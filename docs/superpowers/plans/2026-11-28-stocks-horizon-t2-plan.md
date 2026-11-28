@@ -39,10 +39,20 @@ are absent, not failed, until then.
   `passes_bar`, `failed_criteria`, `verdict`. It writes **no** `active:` entry.
 * Loader `app/services/horizon_verdicts.py`: pure read, cached by file mtime, fails closed
   (unreadable / schema-invalid file => every cell `UNVALIDATED(no_evidence)`; never raises into a scan).
-* Stale rule: evidence is stale when the cell's strategy-signal source hash or `SIGNAL_CACHE_VERSION`
-  differs from the one recorded in the evidence header (the tuner already pins both), or when the
-  adopted `active` params hash differs from `final_params_hash`. Stale => `UNVALIDATED(stale_evidence)`,
-  never PASS. Staleness is checked on every read, not at adoption only.
+* **Provenance does not exist in today's summary header** (audit r1 F2). `tune_horizons.py:538-547`
+  writes `git_commit`, data range, sample sizes, costs, `tuning` only; the source hashes
+  (`source_hashes`, `signal_sources`, `gate_sources`) live in the export manifest
+  (`export_tuning_bars.py:125-128`) and `SIGNAL_CACHE_VERSION` in `cache.py:43`. So the importer
+  takes **two inputs**: `tuning_summary.json` and the run's `export-manifest.json` (published beside
+  it under `2026-11-16-j1-run/`), and records in each verdict entry: manifest sha256, `git_commit`,
+  `signal_sources`, `gate_sources` (including `stock_scorer.py`, `scoring_rules.yaml`,
+  `_direction_conviction_drop`), `SIGNAL_CACHE_VERSION`. Missing any of them => importer refuses.
+* `final_params_hash` = sha256 of canonical JSON (`sort_keys`, `separators=(",",":")`) of the row's
+  `final_params`; defined once in the loader module and used by importer, adopt and staleness.
+* Stale rule, computed on **every read**: evidence is stale when the current sha256 of any recorded
+  signal/gate source file, or the current `SIGNAL_CACHE_VERSION`, differs from the recorded value;
+  or when the adopted block's `params_hash` differs from `final_params_hash`. A missing recorded
+  value counts as stale, never "no difference". Stale => `UNVALIDATED(stale_evidence)`, never PASS.
 
 ### 2.2 Adopt (ticket 06 -> T-C)
 * `POST /api/stocks/horizon-cells/{strategy}/{direction}/{horizon}/adopt` with body
@@ -53,11 +63,21 @@ are absent, not failed, until then.
   (403 while P0B stays; Bearish is never adoptable by this endpoint), strategy not
   research-only (409), `expected_state_version` equals the current `active` version (409 repeated /
   concurrent click).
-* Persistence is atomic: one process lock, read-modify-write of `strategy_params.yaml` to a temp
-  file in the same directory, `os.replace`, then fsync of the directory; the new
-  `active.<direction>.<horizon>.<strategy>` params **and** `adopted` provenance
-  (`adopted_at`, `evidence_sha256`, `params_hash`, `report_path`) land in the same write.
-  A failed write leaves the old file byte-identical (test with an injected `os.replace` failure).
+* Persistence goes **through `strategy_param_store`** (audit r1 F3), not a second writer: the real
+  layout is `strategies.<strategy>.active.<direction lower>.<horizon>` (a legacy flat `active:`
+  exists, `strategy_param_store.py:209-211`; the new path reads and migrates it, never writes it).
+  The existing `adopt()` (L178-229, no lock, no fsync) is refactored into one shared write helper
+  with a module-level lock, temp file in the same directory, fsync of file and directory,
+  `os.replace`, and `_CACHE = None` invalidation (the 60 s TTL must not serve a stale `active`).
+  Params go in `active.<dir>.<horizon>`; provenance (`adopted_at`, `evidence_sha256`, `params_hash`,
+  `report_path`) goes in a **sibling block** `strategies.<s>.adopted.<dir>.<horizon>`, never inside
+  the params dict (it would reach signal kwargs and the params hash). Both land in the same write.
+  The legacy `POST /strategy-tuning/adopt` (`routers/strategy_tuning.py:192`) is, for horizon cells,
+  routed through the same evidence checks (refuses without evidence). A failed write leaves the old
+  file byte-identical (injected `os.replace` failure test).
+* `state_version` = sha256 of the canonical JSON of `{active block, adopted block}` for that cell;
+  returned by the verdict GET and sent back as `expected_state_version`. Mismatch => 409. The
+  concurrent-click test asserts exactly one winner and that provenance and params always agree.
 * Idempotent: a second adopt of the same evidence returns 200 with `already_adopted: true`
   and rewrites nothing.
 * Un-adopt / re-adopt after re-tuning: out of scope except that a **new** evidence sha makes the
@@ -71,6 +91,16 @@ are absent, not failed, until then.
   each stock scan candidate and to the Step-6/7 responses, computed once by the loader; the frontend
   only renders it (no second derivation, no hardcoded copy; same fetch-with-fallback rule as
   `eventThresholdsStore` for any threshold text).
+* **Cell identity at send / arm time (audit r1 F1).** Order schemas carry no strategy or horizon
+  (`broker.py:335-360`), so the cell is resolved **server-side only**: an opening stock order must
+  carry `saved_rec_id` (or a required `cell` field), and the server looks up the stored
+  recommendation / candidate record to get `{strategy, direction, horizon}`; a client-supplied cell
+  that disagrees with the record is refused. **Fail closed:** an OPEN stock order whose cell cannot
+  be resolved to an `ADOPTED` cell is refused (422) - omitting the field never skips the check.
+  `ArmedStrategy` gains `strategy` and `horizon` and the cell is **re-checked at fire time**, not
+  only at arm time (an adoption turned stale after arming stops the fire). Options-mode orders
+  (`sec_type=OPT`) are not stock cells: unchanged by T2, stated in a test so it cannot drift.
+  `effect == "CLOSE"` stays exempt (it is client-supplied today; not a regression, noted).
 * Existing guard that must not weaken: `UNVALIDATED` and `BLOCKED_BEARISH` cap status at CAUTION,
   add the `unvalidated` gate flag (extends today's `BEARISH_UNVALIDATED_MESSAGE` path), are
   **not** auto-armed (`auto_trader.py` refuses via `UnvalidatedDirectionError` generalised to cell
@@ -92,6 +122,7 @@ are absent, not failed, until then.
 
 | Ticket | Scope | Needs real report? |
 |---|---|---|
+| T2-0 provenance precursor | importer reads summary + export manifest; canonical `final_params_hash`; source-hash staleness | No (fixtures) |
 | T2-1 verdict store | schema, importer script, loader, staleness, fail-closed tests on fixtures | No (fixtures); the real import is a separate data commit |
 | T2-2 pooled gate + labels | `cell_verdict` on scan/Step 6/7; enough-data check replaces per-symbol confidence gating; opening-send/auto-arm refusals; frontend rendering; test matrix | No |
 | T2-3 adopt | endpoint, atomic write, provenance, UI button + dialog, repeat/stale/concurrent tests | No |
@@ -110,7 +141,8 @@ behind "no evidence => everything Unvalidated", which is the safe default.
 3. **Profile override.** When Kenneth overrides an adopted profile value in Step 4, cap PASS to
    CAUTION with `profile_overridden`? Recommend yes.
 4. **Research-only strategies** (Pre-Breakout, Fib pullback): never adoptable in T2? Recommend yes.
-5. **Pooled gate vs. per-symbol confidence.** Remove the per-symbol REJECT/CAUTION confidence
+5. **Pooled gate vs. per-symbol confidence.** (Plan section 1 is the recommendation: the enough-data
+   check is always on; the confidence thresholds become an optional filter, default off for Stocks.) Remove the per-symbol REJECT/CAUTION confidence
    thresholds (`confidenceGate`) from stock scans entirely, keeping them only for Options? Or keep
    them as an additional, optional filter? Recommend keep as optional filter, default off for Stocks,
    enough-data check always on.
