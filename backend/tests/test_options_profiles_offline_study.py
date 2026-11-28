@@ -521,3 +521,41 @@ def test_cli_fixture_run(tmp_path, monkeypatch, profiles):
     assert rc == 0
     doc = json.loads((out / "results.json").read_text())
     assert len(doc["per_tier_table"]) == 18
+
+
+@pytest.mark.parametrize("given,expected", [
+    ("postgresql+asyncpg://u:p@h:5433/db", "postgresql://u:p@h:5433/db"),
+    ("postgresql+psycopg2://u:p@h/db", "postgresql://u:p@h/db"),
+    ("postgres+asyncpg://u:p@h/db", "postgresql://u:p@h/db"),
+    ("postgresql://u:p@h/db", "postgresql://u:p@h/db"),
+    ("postgres://u:p@h/db", "postgres://u:p@h/db"),
+])
+def test_dsn_driver_suffix_is_normalised_before_connect(given, expected, capsys):
+    assert ops.normalise_dsn(given) == expected
+    seen = {}
+
+    class Tx:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    class Conn:
+        def transaction(self, readonly=False):
+            return Tx()
+
+        async def fetch(self, sql, *args):
+            return []
+
+        async def close(self):
+            pass
+
+    async def fake_connect(dsn, **kw):
+        seen["dsn"] = dsn
+        return Conn()
+
+    ops.read_bars_db(given, min_bars=10, max_symbols=0, connect=fake_connect)
+    assert seen["dsn"] == expected
+    cap = capsys.readouterr()
+    assert "secret" not in cap.out + cap.err and given not in cap.out + cap.err

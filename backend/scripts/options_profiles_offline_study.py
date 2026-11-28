@@ -80,6 +80,7 @@ SELECTION_END = "2024-12-31"
 HELDOUT_YEAR = "2025"
 SHORTLIST_MIN_CANDIDATES = 20
 SHORTLIST_MIN_DATES = 60
+SHORTLIST_MIN_DATES_HELDOUT = 20   # one held-out year holds ~12-50 grid dates; 20 is the floor
 FLOAT_DIGITS = 6
 VIX_MAX_STALE_DAYS = 7
 VIX_PCT_WINDOW = 252
@@ -404,6 +405,14 @@ def build_universe(
     return {s: built[s] for s in chosen}, spy, meta
 
 
+def normalise_dsn(dsn: str) -> str:
+    """Strip a SQLAlchemy driver suffix (`postgresql+asyncpg://`, `postgres+psycopg2://`) so
+    asyncpg accepts the URL. Never logs or prints the URL."""
+    import re
+
+    return re.sub(r"^postgres(?:ql)?\+[A-Za-z0-9_]+://", "postgresql://", dsn)
+
+
 async def _read_bars_db_async(
     dsn: str, min_bars: int, max_symbols: int, min_date: str,
     connect: Optional[Callable[..., Any]] = None,
@@ -412,7 +421,7 @@ async def _read_bars_db_async(
         import asyncpg
 
         connect = asyncpg.connect
-    conn = await connect(dsn, server_settings={"default_transaction_read_only": "on"})
+    conn = await connect(normalise_dsn(dsn), server_settings={"default_transaction_read_only": "on"})
     try:
         async with conn.transaction(readonly=True):
             counts = await conn.fetch(SQL_COUNTS)
@@ -850,10 +859,11 @@ def shortlist_study(entries: Sequence[Entry], spec: GroupSpec, metric: str = "fw
             diff, se = cluster_diff_se(sel[a], sel[b])
             comp[name] = {"n_a": len(sel[a]), "n_b": len(sel[b]), "diff_of_means": diff,
                           "se_date_clustered": se}
-        thin = len(dates) < SHORTLIST_MIN_DATES
+        min_dates = SHORTLIST_MIN_DATES if part == "selection" else SHORTLIST_MIN_DATES_HELDOUT
+        thin = len(dates) < min_dates
         result[part] = {
             "dates_with_arms": len(dates), "comparisons": comp, "thin": thin,
-            "thin_reason": (f"fewer than {SHORTLIST_MIN_DATES} dates with >= "
+            "thin_reason": (f"fewer than {min_dates} dates with >= "
                             f"{SHORTLIST_MIN_CANDIDATES} candidates; consider --max-symbols 0")
             if thin else None,
         }
@@ -887,6 +897,7 @@ DTE_MULTIPLIER_CURRENT = 2.0
 VERDICT_NONE = "no evidence to change"
 VERDICT_PEAK = "peak, no recommendation"
 VERDICT_CANDIDATE = "candidate change, held-out confirmed"
+VERDICT_CAPPED = "capped: modelled-IV evidence, no recommendation"
 
 
 def _clip(x: float, lo: float, hi: float) -> float:
@@ -1222,7 +1233,11 @@ def analyse_sweep(name: str, paired: bool, points: Sequence[Any], current: Any,
     result["plateau"] = {"ok": plateau_ok, "edge": edge, "rule": "outer neighbours",
                          "neighbours": detail}
     if ok_sel and ok_held:
-        if plateau_ok:
+        if plateau_ok and (iv_modelled or verdict_cap):
+            result["verdict"] = VERDICT_CAPPED
+            result["reasons"].append("modelled-IV or capped evidence: numbers kept, no "
+                                     "recommendation")
+        elif plateau_ok:
             result["verdict"] = VERDICT_CANDIDATE
             result["recommendation"] = {"value": _label(winner)}
         else:
@@ -1708,6 +1723,32 @@ def _sweep_n(sw: dict, part: str) -> int:
         return 0
 
 
+def _shortlist_diff(sl: dict, part: str) -> Tuple[Optional[float], Optional[float]]:
+    c = ((sl.get(part) or {}).get("comparisons") or {}).get("top10_vs_rank11_20") or {}
+    return c.get("diff_of_means"), c.get("se_date_clustered")
+
+
+def _shortlist_status(sl: Any) -> Tuple[str, str]:
+    """Measured only with enough dates with both arms in EACH partition, an un-thin held-out
+    partition and a reported top-10 vs ranks 11-20 difference in both."""
+    if not isinstance(sl, dict):
+        return "thin", "no shortlist study in the results"
+    sel, held = sl.get("selection") or {}, sl.get("heldout") or {}
+    n_sel, n_held = int(sel.get("dates_with_arms", 0)), int(held.get("dates_with_arms", 0))
+    if n_sel < SHORTLIST_MIN_DATES or sel.get("thin", True):
+        return "thin", (f"{n_sel} selection dates with both arms, need {SHORTLIST_MIN_DATES}; "
+                        "consider --max-symbols 0")
+    if n_held < SHORTLIST_MIN_DATES_HELDOUT or held.get("thin", True):
+        return "thin", (f"{n_held} held-out dates with both arms, need "
+                        f"{SHORTLIST_MIN_DATES_HELDOUT}; held-out partition is thin")
+    for part in ("selection", "heldout"):
+        diff, se = _shortlist_diff(sl, part)
+        if diff is None or se is None:
+            return "thin", f"top-10 vs ranks 11-20 difference not estimable in {part}"
+    return "measured", (f"{n_sel} selection / {n_held} held-out dates with both arms; "
+                        "unpaired date-clustered difference reported")
+
+
 def assign_status(item: dict, evidence: Optional[dict]) -> Tuple[str, str]:
     """(status, reason) of one registry item. Rules are fixed by the item's `kind`."""
     kind = item["kind"]
@@ -1721,12 +1762,7 @@ def assign_status(item: dict, evidence: Optional[dict]) -> Tuple[str, str]:
     if kind == "score_floor":
         return "thin", SCORE_REASON
     if kind == "shortlist":
-        sl = ev.get("shortlist")
-        n = int(sl.get("dates_ge_20", 0)) if isinstance(sl, dict) else 0
-        if n >= SHORTLIST_MIN_DATES:
-            return "measured", f"{n} dates with >= {SHORTLIST_MIN_CANDIDATES} candidates"
-        return "thin", (f"{n} dates with >= {SHORTLIST_MIN_CANDIDATES} candidates, need "
-                        f"{SHORTLIST_MIN_DATES}; consider --max-symbols 0")
+        return _shortlist_status(ev.get("shortlist"))
     # underlying
     if item.get("sweep") is None:
         return "thin", item.get("no_sweep_reason", "no sweep in this study")
@@ -1754,6 +1790,15 @@ def recommend(item: dict, status: str, evidence: Optional[dict]) -> str:
         return REC_JUDGEMENT
     if status != "measured" or kind not in ("underlying", "shortlist"):
         return REC_NONE
+    if kind == "shortlist":
+        # keep only when top-10 is not significantly worse than ranks 11-20 in either
+        # partition; a shortlist change is never recommended (no change rule is defined)
+        sl = (evidence or {}).get("shortlist") or {}
+        for part in ("selection", "heldout"):
+            diff, se = _shortlist_diff(sl, part)
+            if diff is None or se is None or diff < -SELECTION_Z * se:
+                return REC_NONE
+        return REC_KEEP
     sw = (evidence or {}).get("sweep")
     if (kind == "underlying" and isinstance(sw, dict)
             and sw.get("verdict") == VERDICT_CANDIDATE and not sw.get("no_effect")):

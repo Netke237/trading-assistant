@@ -410,12 +410,13 @@ def test_unpaired_arm_means_with_month_cluster_se_hand_example():
 def test_plateau_pass_gives_candidate_change():
     meta, _, _ = _meta(100, 80)
     pv = _points(meta, {10: -0.5, 30: 0.9, 40: 1.0, 50: 0.95}, current=20)
-    r = ops.analyse_sweep("target_delta", True, [10, 20, 30, 40, 50], 20, pv, meta)
+    r = ops.analyse_sweep("target_delta", True, [10, 20, 30, 40, 50], 20, pv, meta,
+                          iv_modelled=False)
     assert r["k_comparisons"] == 4
     assert r["winner"] == "40"
     assert r["verdict"] == "candidate change, held-out confirmed"
     assert r["recommendation"] == {"value": "40"}
-    assert r["iv_modelled"] is True
+    assert r["iv_modelled"] is False
 
 
 def test_single_peak_is_peak_no_recommendation():
@@ -432,7 +433,7 @@ def test_adjacent_winner_with_good_outer_neighbour_passes():
     # the current-value side is the baseline and is exempt; only the OUTER side is checked
     meta, _, _ = _meta(100, 80)
     pv = _points(meta, {10: -0.5, 30: 1.0, 40: 0.95, 50: 0.9}, current=20)
-    r = ops.analyse_sweep("x", True, [10, 20, 30, 40, 50], 20, pv, meta)
+    r = ops.analyse_sweep("x", True, [10, 20, 30, 40, 50], 20, pv, meta, iv_modelled=False)
     assert r["winner"] == "30"
     assert r["plateau"]["ok"] is True
     assert [n["point"] for n in r["plateau"]["neighbours"]] == ["40"]
@@ -682,3 +683,18 @@ def test_run_study_carries_proxy_blocks(monkeypatch):
         assert "proxy" in g and g["proxy"]["iv_modelled"] is True, label
     assert "dte_multiplier" in r1["groups"]["SemiAnnual|Bullish"]["proxy"]["sweeps"]
     assert "dte" in r1["groups"]["Swing|Bearish"]["proxy"]["sweeps"]
+
+
+def test_modelled_iv_or_capped_sweep_never_recommends():
+    meta, _, _ = _meta(100, 80)
+    pv = _points(meta, {10: -0.5, 30: 0.9, 40: 1.0, 50: 0.95}, current=20)
+    pts = [10, 20, 30, 40, 50]
+    ok = ops.analyse_sweep("x", True, pts, 20, pv, meta, iv_modelled=False)
+    assert ok["verdict"] == "candidate change, held-out confirmed"
+    for kw in ({"iv_modelled": True}, {"iv_modelled": False, "verdict_cap": "thin"},
+               {"iv_modelled": True, "verdict_cap": "thin"}):
+        r = ops.analyse_sweep("x", True, pts, 20, pv, meta, **kw)
+        assert r["verdict"] == "capped: modelled-IV evidence, no recommendation"
+        assert r["recommendation"] is None
+        assert r["winner"] == "40" and r["plateau"]["ok"] is True       # numbers kept
+        assert r["points"]["40"]["selection"]["diff"] == pytest.approx(ok["points"]["40"]["selection"]["diff"])

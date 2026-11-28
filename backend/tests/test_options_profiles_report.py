@@ -73,8 +73,15 @@ def fake_sweep(n_sel=500, n_held=100, no_effect=False, cap=None, verdict=None, w
     }
 
 
-def fake_shortlist(dates_ge_20=500):
-    return {"dates_ge_20": dates_ge_20, "candidate_dates": dates_ge_20 + 5}
+def fake_shortlist(sel_dates=500, held_dates=40, diff_sel=0.5, diff_held=0.5, se=0.2,
+                   held_thin=False, sel_thin=False):
+    def part(n, diff, thin):
+        c = {"n_a": 100, "n_b": 100, "diff_of_means": diff, "se_date_clustered": se}
+        return {"dates_with_arms": n, "thin": thin,
+                "comparisons": {"top10_vs_rank11_20": c, "top10_vs_top20": c}}
+    return {"dates_ge_20": sel_dates + held_dates, "candidate_dates": sel_dates + held_dates,
+            "selection": part(sel_dates, diff_sel, sel_thin),
+            "heldout": part(held_dates, diff_held, held_thin)}
 
 
 ADVERSARIAL = [
@@ -82,8 +89,8 @@ ADVERSARIAL = [
     {},
     {"sweep": fake_sweep(10**6, 10**6)},
     {"sweep": fake_sweep(10**6, 10**6, verdict=ops.VERDICT_NONE)},
-    {"sweep": fake_sweep(10**6, 10**6), "shortlist": fake_shortlist(10**6)},
-    {"shortlist": fake_shortlist(10**6)},
+    {"sweep": fake_sweep(10**6, 10**6), "shortlist": fake_shortlist(10**6, 10**6)},
+    {"shortlist": fake_shortlist(10**6, 10**6)},
     {"sweep": fake_sweep(10**6, 10**6), "iv_modelled": False, "measurable": True,
      "status": "measured"},
 ]
@@ -182,11 +189,47 @@ def test_min_stock_score_is_capped_at_thin():
     assert status == "thin" and "score" in reason
 
 
-def test_shortlist_cap_status_by_dates():
-    item = next(d for d in ops.REGISTRY_DEFS if d["id"] == "shortlist_cap")
-    assert ops.assign_status(item, {"shortlist": fake_shortlist(60)})[0] == "measured"
-    assert ops.assign_status(item, {"shortlist": fake_shortlist(59)})[0] == "thin"
-    assert ops.assign_status(item, None)[0] == "thin"
+def sl_item():
+    return next(d for d in ops.REGISTRY_DEFS if d["id"] == "shortlist_cap")
+
+
+def test_shortlist_cap_status_needs_per_partition_dates_and_unthin_heldout():
+    it = sl_item()
+    assert ops.assign_status(it, {"shortlist": fake_shortlist(60, 20)})[0] == "measured"
+    assert ops.assign_status(it, {"shortlist": fake_shortlist(59, 20)})[0] == "thin"
+    assert ops.assign_status(it, {"shortlist": fake_shortlist(60, 19)})[0] == "thin"
+    assert ops.assign_status(it, {"shortlist": fake_shortlist(500, 40, held_thin=True)})[0] \
+        == "thin"
+    assert ops.assign_status(it, {"shortlist": fake_shortlist(500, 40, sel_thin=True)})[0] \
+        == "thin"
+    # global dates_ge_20 alone is never enough
+    sl = fake_shortlist(5, 5)
+    sl["dates_ge_20"] = 10**6
+    assert ops.assign_status(it, {"shortlist": sl})[0] == "thin"
+    # no reported difference -> thin
+    sl = fake_shortlist()
+    sl["heldout"]["comparisons"]["top10_vs_rank11_20"]["diff_of_means"] = None
+    assert ops.assign_status(it, {"shortlist": sl})[0] == "thin"
+    assert ops.assign_status(it, None)[0] == "thin"
+
+
+def test_shortlist_keep_only_when_top10_not_significantly_worse():
+    it = sl_item()
+    good = {"shortlist": fake_shortlist()}
+    assert ops.recommend(it, ops.assign_status(it, good)[0], good) == "keep"
+    # top-10 clearly worse than ranks 11-20 in the selection partition
+    bad = {"shortlist": fake_shortlist(diff_sel=-1.0, se=0.2)}
+    assert ops.assign_status(it, bad)[0] == "measured"
+    assert ops.recommend(it, "measured", bad) == "no evidence to change"
+    bad_h = {"shortlist": fake_shortlist(diff_held=-1.0, se=0.2)}
+    assert ops.recommend(it, "measured", bad_h) == "no evidence to change"
+    # within noise stays keep
+    noise = {"shortlist": fake_shortlist(diff_sel=-0.1, diff_held=-0.1, se=0.2)}
+    assert ops.recommend(it, "measured", noise) == "keep"
+    # never a candidate change
+    for ev in (good, bad, bad_h, noise):
+        assert ops.recommend(it, "measured", ev) != "candidate change, held-out confirmed"
+    assert ops.recommend(it, "thin", good) == "no evidence to change"
 
 
 def test_recommendation_rules():
@@ -459,3 +502,7 @@ def test_study_has_underlying_trend_sweep_and_proxy_one_is_supplementary(study):
         assert sw["atr"]["iv_modelled"] is True
     row = next(r for r in study["verdicts"] if r["id"] == "direction_conviction|Swing|Bullish")
     assert row["sweep"] == "trend_floor_underlying"
+
+
+def test_shortlist_study_heldout_thin_uses_its_own_minimum():
+    assert ops.SHORTLIST_MIN_DATES_HELDOUT == 20 < ops.SHORTLIST_MIN_DATES == 60
