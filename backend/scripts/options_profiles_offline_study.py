@@ -1295,14 +1295,17 @@ def paired_sweep(name: str, entries: Sequence[Entry], spec: GroupSpec, ctx: Prox
 
 def gate_sweep(name: str, entries: Sequence[Entry], grid: Sequence[Any], current: Any,
                arm: Callable[[Entry, Any], bool], selection_score: str,
-               verdict_cap: Optional[str] = None) -> dict:
-    """Gate-floor sweep: arms hold different entries -> difference of arm means."""
-    priced = [e for e in entries if "opt_ret" in e.outcomes]
-    values = {x: {entry_id(e): e.outcomes["opt_ret"] for e in priced if arm(e, x)} for x in grid}
+               verdict_cap: Optional[str] = None, metric: str = "opt_ret") -> dict:
+    """Gate-floor sweep: arms hold different entries -> difference of arm means.
+
+    `metric` "opt_ret" passes through the modelled IV (iv_modelled True); "fwd_atr" is the
+    underlying-only ATR-unit forward return (iv_modelled False)."""
+    priced = [e for e in entries if metric in e.outcomes]
+    values = {x: {entry_id(e): e.outcomes[metric] for e in priced if arm(e, x)} for x in grid}
     res = analyse_sweep(name, False, list(grid), current, values, entry_meta(priced),
-                        verdict_cap=verdict_cap)
+                        verdict_cap=verdict_cap, iv_modelled=(metric == "opt_ret"))
     res["selection_score"] = selection_score
-    res["metric"] = "opt_ret"
+    res["metric"] = metric
     return res
 
 
@@ -1342,6 +1345,10 @@ def run_sweeps(entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext) -> 
     sweeps["trend_floor"] = gate_sweep(
         "trend_floor", score_ok, grids["trend_floor"]["grid"], grids["trend_floor"]["current"],
         lambda e, f: e.trend >= f, "renormalised")
+    sweeps["trend_floor_underlying"] = gate_sweep(
+        "trend_floor_underlying", score_ok, grids["trend_floor"]["grid"],
+        grids["trend_floor"]["current"], lambda e, f: e.trend >= f, "renormalised",
+        metric="fwd_atr")
     trend_ok = [e for e in entries if gate_flags(e, spec, "renormalised")[1]]
     for key, label in (("composite", "score_floor_composite"),
                        ("renormalised", "score_floor_renormalised")):
@@ -1614,8 +1621,8 @@ REGISTRY_DEFS: List[dict] = [
      "keys": [r"^scanSettings\.confidenceGate\.atrMult\."],
      "evidence": _E_SWEEP % ("atr", "atr")},
     {"id": "direction_conviction", "label": "direction_conviction trend floor",
-     "kind": "underlying", "scope": "group", "sweep": ["trend_floor"], "keys": [],
-     "evidence": _E_SWEEP % ("trend_floor", "trend_floor")},
+     "kind": "underlying", "scope": "group", "sweep": ["trend_floor_underlying"], "keys": [],
+     "evidence": _E_SWEEP % ("trend_floor_underlying", "trend_floor_underlying")},
     {"id": "min_stock_score", "label": "min_stock_score", "kind": "score_floor",
      "scope": "group", "sweep": ["score_floor_renormalised", "score_floor_composite"],
      "keys": [], "evidence": _E_SWEEP % ("score_floor_*", "score_floor")},
@@ -1726,6 +1733,8 @@ def assign_status(item: dict, evidence: Optional[dict]) -> Tuple[str, str]:
     sw = ev.get("sweep")
     if not isinstance(sw, dict):
         return "thin", "sweep missing from the results (option proxy not run?)"
+    if sw.get("iv_modelled", True):
+        return "thin", "sweep metric passes through modelled IV (option-proxy return)"
     if sw.get("no_effect"):
         return "thin", "no-effect sweep: every point reprices identically"
     if sw.get("verdict_cap"):
@@ -1736,7 +1745,7 @@ def assign_status(item: dict, evidence: Optional[dict]) -> Tuple[str, str]:
     if n_held < MIN_HELDOUT_N:
         return "thin", f"held-out n {n_held} < {MIN_HELDOUT_N}"
     return "measured", (f"underlying-only value; selection n {n_sel}, held-out n {n_held}; "
-                        "sweep metric is the option-proxy return")
+                        "sweep metric is the underlying ATR-unit forward return")
 
 
 def recommend(item: dict, status: str, evidence: Optional[dict]) -> str:

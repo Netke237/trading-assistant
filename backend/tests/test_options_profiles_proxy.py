@@ -646,10 +646,10 @@ def test_proxy_section_end_to_end_and_deterministic():
     assert ops.dumps_canonical(out1) == ops.dumps_canonical(out2)
     assert out1["iv_modelled"] is True
     sw = out1["sweeps"]
-    assert {"target_delta", "dte", "trend_floor", "atr", "score_floor_composite",
-            "score_floor_renormalised"} <= set(sw)
+    assert {"target_delta", "dte", "trend_floor", "trend_floor_underlying", "atr",
+            "score_floor_composite", "score_floor_renormalised"} <= set(sw)
     for name, s in sw.items():
-        assert s["iv_modelled"] is True, name
+        assert s["iv_modelled"] is (name != "trend_floor_underlying"), name
         assert "k_comparisons" in s and "z_threshold" in s
     assert sw["target_delta"]["selection_score"] == "renormalised"
     assert sw["score_floor_composite"]["verdict_cap"] == "thin"

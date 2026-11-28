@@ -57,11 +57,12 @@ def study(profiles):
         strides={"Intraday": 60, "Swing": 60, "SemiAnnual": 100}, source="fixture")
 
 
-def fake_sweep(n_sel=500, n_held=100, no_effect=False, cap=None, verdict=None, winner="40"):
+def fake_sweep(n_sel=500, n_held=100, no_effect=False, cap=None, verdict=None, winner="40",
+               iv_modelled=False):
     verdict = verdict or ops.VERDICT_CANDIDATE
     return {
         "name": "x", "current": "20", "no_effect": no_effect, "verdict_cap": cap,
-        "iv_modelled": False, "winner": winner, "verdict": verdict,
+        "iv_modelled": iv_modelled, "winner": winner, "verdict": verdict,
         "recommendation": {"value": winner} if verdict == ops.VERDICT_CANDIDATE else None,
         "plateau": {"ok": True, "edge": False, "neighbours": []},
         "points": {"20": {"selection": {"n": n_sel, "diff": 0.0, "se": None},
@@ -419,3 +420,42 @@ def test_cli_db_url_env_never_printed(tmp_path, monkeypatch, capsys):
         ops.main(["--db-url-env", "MY_DSN", "--out", str(tmp_path / "o")])
     cap = capsys.readouterr()
     assert "topsecret" not in cap.out + cap.err
+
+
+# ---------------------------------------------------------------------------
+# Modelled-IV sweeps can never back `measured`
+# ---------------------------------------------------------------------------
+
+SWEEP_ITEMS = [d for d in ops.REGISTRY_DEFS if d.get("sweep")]
+
+
+@pytest.mark.parametrize("item", SWEEP_ITEMS, ids=lambda d: d["id"])
+def test_iv_modelled_sweep_is_never_measured(item):
+    status, reason = ops.assign_status(item, {"sweep": fake_sweep(10**6, 10**6,
+                                                                  iv_modelled=True)})
+    assert status != "measured"
+    if item["kind"] == "underlying":
+        assert reason == "sweep metric passes through modelled IV (option-proxy return)"
+
+
+def test_atr_target_stop_is_thin_even_with_perfect_sweep():
+    item = next(d for d in ops.REGISTRY_DEFS if d["id"] == "atr_target_stop")
+    assert ops.assign_status(item, {"sweep": fake_sweep(10**6, 10**6, iv_modelled=True)})[0]         == "thin"
+
+
+def test_trend_floor_reads_only_the_underlying_sweep():
+    item = next(d for d in ops.REGISTRY_DEFS if d["id"] == "direction_conviction")
+    assert item["sweep"] == ["trend_floor_underlying"]
+    assert ops.assign_status(item, {"sweep": fake_sweep()})[0] == "measured"
+
+
+def test_study_has_underlying_trend_sweep_and_proxy_one_is_supplementary(study):
+    for label, g in study["groups"].items():
+        sw = g["proxy"]["sweeps"]
+        assert sw["trend_floor_underlying"]["iv_modelled"] is False
+        assert sw["trend_floor_underlying"]["metric"] == "fwd_atr"
+        assert sw["trend_floor"]["iv_modelled"] is True
+        assert sw["trend_floor"]["metric"] == "opt_ret"
+        assert sw["atr"]["iv_modelled"] is True
+    row = next(r for r in study["verdicts"] if r["id"] == "direction_conviction|Swing|Bullish")
+    assert row["sweep"] == "trend_floor_underlying"
