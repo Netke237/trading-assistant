@@ -47,6 +47,12 @@ are absent, not failed, until then.
   it under `2026-11-16-j1-run/`), and records in each verdict entry: manifest sha256, `git_commit`,
   `signal_sources`, `gate_sources` (including `stock_scorer.py`, `scoring_rules.yaml`,
   `_direction_conviction_drop`), `SIGNAL_CACHE_VERSION`. Missing any of them => importer refuses.
+  **Pairing checks (r2 G3)**: the importer also refuses unless `summary.header.git_commit ==
+  manifest.git_commit`, data range and sample agree, the manifest's `signal_sources` and
+  `gate_sources` equal the summary's `_code_identity()` values (`tune_horizons.py:557-567`), and the
+  live hashes (recomputed with `cache.signal_sources()` / `_gate_sources()`) match at import time
+  (otherwise the evidence is stale on arrival). The same recompute runs at read time and at adopt
+  time.
 * `final_params_hash` = sha256 of canonical JSON (`sort_keys`, `separators=(",",":")`) of the row's
   `final_params`; defined once in the loader module and used by importer, adopt and staleness.
 * Stale rule, computed on **every read**: evidence is stale when the current sha256 of any recorded
@@ -72,8 +78,10 @@ are absent, not failed, until then.
   Params go in `active.<dir>.<horizon>`; provenance (`adopted_at`, `evidence_sha256`, `params_hash`,
   `report_path`) goes in a **sibling block** `strategies.<s>.adopted.<dir>.<horizon>`, never inside
   the params dict (it would reach signal kwargs and the params hash). Both land in the same write.
-  The legacy `POST /strategy-tuning/adopt` (`routers/strategy_tuning.py:192`) is, for horizon cells,
-  routed through the same evidence checks (refuses without evidence). A failed write leaves the old
+  The legacy `POST /strategy-tuning/adopt` (`routers/strategy_tuning.py:192`) has **no horizon**
+  parameter, so it can only touch the legacy flat `active:`; T2-3 verifies by test that it can never
+  write a horizon cell's `active.<dir>.<horizon>` block, and routes it through the same shared write
+  helper (lock, fsync, cache invalidation). A failed write leaves the old
   file byte-identical (injected `os.replace` failure test).
 * `state_version` = sha256 of the canonical JSON of `{active block, adopted block}` for that cell;
   returned by the verdict GET and sent back as `expected_state_version`. Mismatch => 409. The
@@ -91,16 +99,26 @@ are absent, not failed, until then.
   each stock scan candidate and to the Step-6/7 responses, computed once by the loader; the frontend
   only renders it (no second derivation, no hardcoded copy; same fetch-with-fallback rule as
   `eventThresholdsStore` for any threshold text).
-* **Cell identity at send / arm time (audit r1 F1).** Order schemas carry no strategy or horizon
-  (`broker.py:335-360`), so the cell is resolved **server-side only**: an opening stock order must
-  carry `saved_rec_id` (or a required `cell` field), and the server looks up the stored
-  recommendation / candidate record to get `{strategy, direction, horizon}`; a client-supplied cell
-  that disagrees with the record is refused. **Fail closed:** an OPEN stock order whose cell cannot
-  be resolved to an `ADOPTED` cell is refused (422) - omitting the field never skips the check.
-  `ArmedStrategy` gains `strategy` and `horizon` and the cell is **re-checked at fire time**, not
-  only at arm time (an adoption turned stale after arming stops the fire). Options-mode orders
-  (`sec_type=OPT`) are not stock cells: unchanged by T2, stated in a test so it cannot drift.
-  `effect == "CLOSE"` stays exempt (it is client-supplied today; not a regression, noted).
+* **Cell identity at send time (audit r1 F1, r2 G1).** Order schemas carry no strategy or horizon and
+  `saved_rec_id` is an opaque client string with no row behind it (`broker.py:357-358`,
+  `broker_attempts.py:199-204`), so T2-2 **adds a server-minted cell grant**: the stock scan /
+  Step-6/7 response includes, for `ADOPTED` cells only, an HMAC-signed grant (server secret) carrying
+  `{symbol, strategy, direction, horizon, evidence_sha256, params_hash, issued_at, expires_at}`.
+  An OPEN stock order must present it (`cell_grant` field, **no client-supplied bare cell
+  alternative**). The send path verifies signature, expiry, `symbol` == order symbol, and **re-runs
+  the staleness check at send time**; anything else (missing, forged, expired, wrong symbol, cell now
+  stale/unadopted) => 422, fail closed. Tests: forged grant, symbol mismatch, expired grant, grant
+  whose cell went stale, grant for another cell. `effect == "CLOSE"` stays exempt (client-supplied
+  today; not a regression, noted). Options orders (`sec_type=OPT`) are not stock cells and keep
+  today's behaviour; a test pins that an OPT open is neither newly refused nor newly exempted.
+* **Auto-arm.** `ArmedStrategy` (`auto_trader.py:458-479`, built at `auto_trade.py:263`) is an
+  options object (`option_symbol`, `conid`). T2 does **not** touch it: options arms keep today's
+  Bearish-only `UnvalidatedDirectionError` guard (test pins it). Before implementation T2-2 verifies
+  by grep whether any stock auto-arm path exists: if none, the "no auto-arm" requirement is satisfied
+  by the grant rule on the stock send path plus `strategy_watch` arming (which is notify-only) and the
+  test asserts no stock path can open without a grant; if one exists, it is a separate stock arm type
+  that requires a grant at arm time and re-verifies it at fire time. Restarts: arms are in-memory,
+  so nothing persisted can fire as validated.
 * Existing guard that must not weaken: `UNVALIDATED` and `BLOCKED_BEARISH` cap status at CAUTION,
   add the `unvalidated` gate flag (extends today's `BEARISH_UNVALIDATED_MESSAGE` path), are
   **not** auto-armed (`auto_trader.py` refuses via `UnvalidatedDirectionError` generalised to cell
