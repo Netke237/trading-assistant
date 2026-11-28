@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/options-profiles-measure-ba78ab79",
+      "claimed_at": "2026-11-28T22:37:19Z",
+      "expires_at": "2026-11-29T01:37:19Z",
+      "note": "Measure 18 options profiles offline",
+      "task": "OPTIONS-PROFILES-MEASURE"
+    }
+  ]
 }
