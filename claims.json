@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/stocks-horizon-t2-eb821a51",
       "claimed_at": "2026-11-28T22:13:39Z",
-      "expires_at": "2026-11-29T01:17:56Z",
+      "expires_at": "2026-11-29T01:19:23Z",
       "note": "board #116 T2 design/verdict/adopt (design while J1 report pending)",
       "task": "STOCKS-HORIZON-T2"
     }
