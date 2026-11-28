@@ -1,0 +1,27 @@
+{
+  "files": {
+    "VIX.csv": {
+      "first_date": "2009-01-02",
+      "last_date": "2026-11-27",
+      "rows": 4538,
+      "sha256": "8d95430b3e9ef6049adf609c79a883b5a45fd3956cbbe89553ef175dbf7ab069",
+      "source_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    },
+    "VIX3M.csv": {
+      "first_date": "2009-09-18",
+      "last_date": "2026-11-27",
+      "rows": 4325,
+      "sha256": "39970d6807bec63cba7af06ea8c4dfc24a5b2a242f0f504b242b8a35574d5d52",
+      "source_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX3M_History.csv"
+    },
+    "VIX9D.csv": {
+      "first_date": "2011-01-04",
+      "last_date": "2026-11-27",
+      "rows": 3999,
+      "sha256": "7f07493a26729be9fc2a6498d9a7cee5dc9d1c8943e9c2443e7264b485c1169a",
+      "source_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX9D_History.csv"
+    }
+  },
+  "note": "CBOE index history; parsed as CSV only (untrusted data). VIX.csv trimmed to dates >= 2009-01-01.",
+  "retrieved": "2026-11-28"
+}
