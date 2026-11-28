@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """options_profiles_offline_study.py -- offline, bars-only study of the 18 Options search profiles.
 
-Phase OPTIONS-PROFILES-MEASURE (issue #712), ticket T1: the underlying-side core.
+Phase OPTIONS-PROFILES-MEASURE (issue #712), tickets T1 (underlying-side core) and T2
+(option proxy, sweeps, VIX context).
 
 What this module does (T1):
   * loads the 18 search profiles and checks programmatically which keys differ across the
@@ -16,8 +17,10 @@ What this module does (T1):
   * reports the gate funnel, the one-gate-dropped ablation, the per-tier table, the shortlist
     cap study (top-10 vs ranks 11-20) and the selection / held-out split.
 
-The option proxy, sweeps, verdict registry and report writers belong to later tickets; the
-`Entry.outcomes` dict and the plain-dict return values are the extension points.
+T2 adds the Black-Scholes option proxy (IV modelled from realised vol and the VIX / SPY
+ratio, so every proxy figure is `iv_modelled`), the stop-premium fraction, one-parameter
+sweeps with paired / arm-mean differences, month-clustered SEs, held-out and plateau checks,
+and the VIX context. The verdict registry and report writers belong to a later ticket.
 
 Safety: no write path exists in this file. The database reader opens the connection with
 `default_transaction_read_only=on`, runs inside a read-only transaction and only issues the
@@ -46,7 +49,10 @@ _REPO = _BACKEND.parent
 if str(_BACKEND) not in sys.path:
     sys.path[:0] = [str(_BACKEND)]
 
+from app.models.black_scholes import bs_delta, bs_price  # noqa: E402
 from app.scoring import stock_scorer  # noqa: E402
+from app.scoring.dte_window import dte_window  # noqa: E402
+from app.scoring.stop_cost import RISK_FREE_RATE  # noqa: E402
 from app.services.config_loader import (  # noqa: E402
     load_direction_conviction_min_trend,
     load_scoring_cfg,
@@ -76,6 +82,8 @@ SHORTLIST_MIN_CANDIDATES = 20
 SHORTLIST_MIN_DATES = 60
 FLOAT_DIGITS = 6
 VIX_MAX_STALE_DAYS = 7
+VIX_PCT_WINDOW = 252
+VIX_PCT_MIN_OBS = 60
 BENCHMARK = "SPY"
 
 TIER_EFFECT_TEXT = "shortlist cap only (see 2.7); liquidity: judgement-only"
@@ -440,6 +448,21 @@ class IndexSeries:
         if i < 0 or o - self.ords[i] > max_stale_days:
             return None
         return self.values[i]
+
+    def pct_rank(self, date_iso: str, window: int = VIX_PCT_WINDOW,
+                 min_obs: int = VIX_PCT_MIN_OBS,
+                 max_stale_days: int = VIX_MAX_STALE_DAYS) -> Optional[float]:
+        """Percent (0-100) of the trailing `window` closes, up to the as-of date, that are
+        <= the as-of close. Values dated after `date_iso` are never read."""
+        o = _iso_to_ord(date_iso)
+        i = bisect.bisect_right(self.ords, o) - 1
+        if i < 0 or o - self.ords[i] > max_stale_days:
+            return None
+        win = self.values[max(0, i - window + 1): i + 1]
+        if len(win) < min_obs:
+            return None
+        cur = self.values[i]
+        return 100.0 * sum(1 for v in win if v <= cur) / len(win)
 
 
 def parse_index_csv(name: str, text: str) -> IndexSeries:
@@ -825,6 +848,625 @@ def shortlist_study(entries: Sequence[Entry], spec: GroupSpec, metric: str = "fw
 
 
 # ---------------------------------------------------------------------------
+# Option proxy (plan 2.3): Black-Scholes repricing of a long call / put per entry
+# ---------------------------------------------------------------------------
+
+MIN_PREMIUM = 0.05
+CURRENT_TARGET_DELTA = 0.50     # midpoint of the preferred 0.30-0.70 delta band (assumption)
+DELTA_BAND = (0.30, 0.70)
+IV_FLOOR, IV_CAP = 0.10, 2.0
+K_FLOOR, K_CAP = 0.8, 2.0
+EXIT_IV_RATIO_FLOOR, EXIT_IV_RATIO_CAP = 0.5, 2.0
+RV_WINDOW = 20
+FIXED_K_GRID = (1.0, 1.2, 1.4)
+SELECTION_Z = 2.0               # base selection bar, in cluster SEs
+MIN_HELDOUT_N = 60
+
+GRID_TARGET_DELTA = [0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80]
+GRID_DTE = {"Intraday": [23, 30, 45, 58], "Swing": [36, 45, 60, 71]}
+GRID_DTE_MULTIPLIER = [1.5, 2.0, 3.0]
+GRID_TREND_FLOOR = [0, 20, 30, 40, 50, 60]
+GRID_SCORE_FLOOR = [35, 45, 55, 65]
+GRID_ATR_STOP = [1.0, 1.5, 2.0]
+GRID_ATR_TARGET = [2.0, 2.5, 3.0, 4.0]
+DTE_MULTIPLIER_CURRENT = 2.0
+
+VERDICT_NONE = "no evidence to change"
+VERDICT_PEAK = "peak, no recommendation"
+VERDICT_CANDIDATE = "candidate change, held-out confirmed"
+
+
+def _clip(x: float, lo: float, hi: float) -> float:
+    return max(lo, min(hi, x))
+
+
+def solve_strike(S: float, T: float, sigma: float, target_abs_delta: float, is_call: bool,
+                 r: float = RISK_FREE_RATE) -> float:
+    """Strike whose |Black-Scholes delta| equals `target_abs_delta` (bisection on the strike).
+
+    |call delta| falls and |put delta| rises as the strike rises; put delta is negative, so
+    the absolute value is solved.
+    """
+    lo, hi = S * 0.05, S * 20.0
+    for _ in range(100):
+        mid = 0.5 * (lo + hi)
+        too_high = abs(bs_delta(S, mid, T, r, sigma, is_call)) > target_abs_delta
+        # call: delta too high -> raise the strike; put: delta too high -> lower the strike
+        if is_call == too_high:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-10 * S:
+            break
+    return 0.5 * (lo + hi)
+
+
+def realised_vol(closes: Sequence[float], i: int, window: int = RV_WINDOW) -> Optional[float]:
+    """Annualised sample std of the last `window` log returns ending at index i (sqrt(252))."""
+    if i < window or i >= len(closes):
+        return None
+    rets = [math.log(closes[j] / closes[j - 1]) for j in range(i - window + 1, i + 1)]
+    m = sum(rets) / window
+    var = sum((x - m) ** 2 for x in rets) / (window - 1)
+    return math.sqrt(var) * math.sqrt(252.0)
+
+
+def vix_scale_k(vix_points: float, rv_spy: float) -> Optional[float]:
+    """k_t = clip((VIX/100) / rv_SPY, 0.8, 2.0): the market implied / realised ratio."""
+    if not rv_spy or rv_spy <= 0 or not _finite(vix_points):
+        return None
+    return _clip((vix_points / 100.0) / rv_spy, K_FLOOR, K_CAP)
+
+
+def model_iv(rv_stock: float, k: float) -> float:
+    return _clip(rv_stock * k, IV_FLOOR, IV_CAP)
+
+
+def exit_iv(iv_entry: float, vix_exit: float, vix_entry: float) -> float:
+    """Entry IV moved with the market: x clip(VIX_exit / VIX_entry, 0.5, 2.0)."""
+    return iv_entry * _clip(vix_exit / vix_entry, EXIT_IV_RATIO_FLOOR, EXIT_IV_RATIO_CAP)
+
+
+def default_dte(spec: "GroupSpec", multiplier: float = DTE_MULTIPLIER_CURRENT) -> int:
+    return int(dte_window(spec.hold_min, spec.hold_max, multiplier)[0])
+
+
+def stop_premium_thresholds(cfg: Optional[dict] = None) -> Dict[str, float]:
+    cfg = cfg if cfg is not None else load_scoring_cfg()
+    return {sh: float(cfg["horizons"][sh.lower()]["stop_premium"]["pass_max_fraction"])
+            for sh in ("Intraday", "Swing", "Position")}
+
+
+def load_max_iv_abs(path: Path = CONTRACT_RULES) -> float:
+    import yaml
+
+    with open(path, "r", encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh)
+    return float(doc["hard_reject"]["max_iv_abs"])
+
+
+@dataclass(frozen=True)
+class ProxyParams:
+    """One point of the proxy parameter space; None = the profile's current value."""
+    target_delta: float = CURRENT_TARGET_DELTA
+    dte: Optional[int] = None
+    k_fixed: Optional[float] = None
+    target_mult: Optional[float] = None
+    stop_mult: Optional[float] = None
+
+
+class ProxyContext:
+    """Bars, benchmark and index series the proxy needs; caches strike solves."""
+
+    def __init__(self, universe: Dict[str, SymbolBars], spy: SymbolBars,
+                 vix: Optional[Dict[str, IndexSeries]]):
+        self.universe = universe
+        self.spy = spy
+        self.vix = vix
+        self._strikes: Dict[Tuple[float, float, float, float, bool], float] = {}
+
+    def strike(self, S: float, T: float, iv: float, delta: float, is_call: bool) -> float:
+        key = (S, T, iv, delta, is_call)
+        if key not in self._strikes:
+            self._strikes[key] = solve_strike(S, T, iv, delta, is_call)
+        return self._strikes[key]
+
+
+def _term_ratios(vix: Dict[str, IndexSeries], date: str) -> Tuple[Optional[float], Optional[float]]:
+    v = vix["VIX"].asof(date)
+    v9 = vix["VIX9D"].asof(date) if "VIX9D" in vix else None
+    v3 = vix["VIX3M"].asof(date) if "VIX3M" in vix else None
+    r9 = (v9 / v) if (v and v9) else None
+    r3 = (v / v3) if (v and v3) else None
+    return r9, r3
+
+
+def price_entry(e: Entry, spec: GroupSpec, ctx: ProxyContext, params: ProxyParams) -> dict:
+    """Price one entry's long option, exit it, and return the proxy fields.
+
+    Entry-side inputs use data dated on or before the entry date only. The exit is the earlier
+    of the hold-end bar and the first touch of target / stop (stop first on a tie), the exit
+    spot being the level touched. Returns {"skipped": reason} when it cannot be priced.
+    """
+    sb = ctx.universe[e.symbol]
+    t = e.idx
+    S = sb.close[t]
+    rv = realised_vol(sb.close, t)
+    vix = ctx.vix
+    vix_entry = vix["VIX"].asof(e.date) if vix else None
+    if rv is None:
+        return {"skipped": "no_data"}
+    if params.k_fixed is None:
+        spy_i = ctx.spy.index.get(e.date)
+        rv_spy = realised_vol(ctx.spy.close, spy_i) if spy_i is not None else None
+        k = vix_scale_k(vix_entry, rv_spy) if (vix_entry is not None and rv_spy) else None
+        if k is None:
+            return {"skipped": "no_data"}
+    else:
+        k = float(params.k_fixed)
+    iv = model_iv(rv, k)
+    is_call = e.direction == "Bullish"
+    dte = int(params.dte) if params.dte is not None else default_dte(spec)
+    T0 = dte / 365.0
+    K = ctx.strike(S, T0, iv, params.target_delta, is_call)
+    premium = bs_price(S, K, T0, RISK_FREE_RATE, iv, is_call)
+    if premium < MIN_PREMIUM:
+        return {"skipped": "low_premium"}
+    tmult = spec.target_mult if params.target_mult is None else params.target_mult
+    smult = spec.stop_mult if params.stop_mult is None else params.stop_mult
+    out = compute_outcome(sb, t, e.atr, e.direction, spec.hold_max, tmult, smult)
+    if out is None:
+        return {"skipped": "no_data"}
+    sign = 1.0 if e.direction == "Bullish" else -1.0
+    tgt_px = S + sign * tmult * e.atr
+    stp_px = S - sign * smult * e.atr
+    if out["touch"] == "stop":
+        exit_bar, exit_spot, reason = out["touch_bar"], stp_px, "stop"
+    elif out["touch"] == "target":
+        exit_bar, exit_spot, reason = out["touch_bar"], tgt_px, "target"
+    else:
+        exit_bar, exit_spot, reason = out["exit_idx"], sb.close[out["exit_idx"]], "hold"
+    days_held = sb.ords[exit_bar] - sb.ords[t]
+    rem_T = (dte - days_held) / 365.0
+    assert rem_T > 0, f"contract expired before exit (dte={dte}, days_held={days_held})"
+    exit_date = sb.dates[exit_bar]
+    vix_exit = vix["VIX"].asof(exit_date) if vix else None
+    iv_x = iv if (vix_exit is None or not vix_entry) else exit_iv(iv, vix_exit, vix_entry)
+    exit_premium = bs_price(exit_spot, K, rem_T, RISK_FREE_RATE, iv_x, is_call)
+    at_stop = bs_price(stp_px, K, T0, RISK_FREE_RATE, iv, is_call)   # same T, IV unchanged
+    frac = _clip((premium - at_stop) / premium, 0.0, 1.0)
+    r9, r3 = _term_ratios(vix, e.date) if vix else (None, None)
+    return {
+        "opt_ret": exit_premium / premium - 1.0, "premium": premium, "strike": K,
+        "exit_premium": exit_premium, "exit_reason": reason, "exit_date": exit_date,
+        "days_held": days_held, "rem_T": rem_T, "dte": dte, "entry_iv": iv, "exit_iv": iv_x,
+        "rv": rv, "k": k, "vix_entry": vix_entry,
+        "vix_pct252": vix["VIX"].pct_rank(e.date) if vix else None,
+        "vix9d_ratio": r9, "vix3m_ratio": r3, "stop_premium_fraction": frac,
+    }
+
+
+PROXY_OUTCOME_KEYS = ("opt_ret", "premium", "entry_iv", "rv", "k", "vix_pct252",
+                      "vix9d_ratio", "vix3m_ratio", "stop_premium_fraction")
+
+
+def attach_proxy(entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext,
+                 params: Optional[ProxyParams] = None) -> dict:
+    """Fill Entry.outcomes with the proxy fields at the profile's current parameters."""
+    params = params or ProxyParams()
+    counters = {"priced": 0, "skipped_low_premium": 0, "skipped_no_data": 0}
+    for e in entries:
+        res = price_entry(e, spec, ctx, params)
+        if "skipped" in res:
+            counters[f"skipped_{res['skipped']}"] += 1
+            continue
+        counters["priced"] += 1
+        for key in PROXY_OUTCOME_KEYS:
+            if res.get(key) is not None:
+                e.outcomes[key] = float(res[key])
+    return counters
+
+
+# ---------------------------------------------------------------------------
+# Sweep statistics (plan 2.3: paired / arm-mean differences, held-out, plateau)
+# ---------------------------------------------------------------------------
+
+def bonferroni_z(k: int, base_z: float = SELECTION_Z) -> float:
+    """Selection bar for the best of k comparisons; equals `base_z` at k = 1."""
+    from statistics import NormalDist
+
+    nd = NormalDist()
+    alpha = 2.0 * (1.0 - nd.cdf(base_z))
+    return nd.inv_cdf(1.0 - alpha / (2.0 * max(1, int(k))))
+
+
+def entry_id(e: Entry) -> Tuple[str, str]:
+    return (e.symbol, e.date)
+
+
+def entry_meta(entries: Sequence[Entry]) -> Dict[Any, Tuple[str, str]]:
+    """id -> (cluster month, outcome-purged partition)."""
+    return {entry_id(e): (e.month, partition_of(e)) for e in entries}
+
+
+def _label(v: Any) -> str:
+    if isinstance(v, tuple):
+        return "/".join(_label(x) for x in v)
+    if isinstance(v, float):
+        return format(v, "g")
+    return str(v)
+
+
+def _compare(vx: Dict[Any, float], vc: Dict[Any, float], meta: Dict[Any, Tuple[str, str]],
+             part: str, paired: bool) -> dict:
+    if paired:
+        ids = [i for i in sorted(set(vx) & set(vc)) if i in meta and meta[i][1] == part]
+        diff, se = cluster_diff_se([(vx[i] - vc[i], meta[i][0]) for i in ids], [])
+        return {"n": len(ids), "diff": diff, "se": se}
+    a = [(vx[i], meta[i][0]) for i in sorted(vx) if i in meta and meta[i][1] == part]
+    b = [(vc[i], meta[i][0]) for i in sorted(vc) if i in meta and meta[i][1] == part]
+    diff, se = cluster_diff_se(a, b) if (a and b) else (None, None)
+    return {"n": len(a), "n_current": len(b), "diff": diff, "se": se}
+
+
+def _line_neighbours(points: Sequence[Any]) -> Dict[Any, List[Any]]:
+    out = {}
+    for i, p in enumerate(points):
+        out[p] = [points[j] for j in (i - 1, i + 1) if 0 <= j < len(points)]
+    return out
+
+
+def _count_part(vals: Dict[Any, float], meta: Dict[Any, Tuple[str, str]], part: str) -> int:
+    return sum(1 for i in vals if i in meta and meta[i][1] == part)
+
+
+def analyse_sweep(name: str, paired: bool, points: Sequence[Any], current: Any,
+                  point_values: Dict[Any, Dict[Any, float]],
+                  meta: Dict[Any, Tuple[str, str]],
+                  neighbours: Optional[Dict[Any, List[Any]]] = None,
+                  iv_modelled: bool = True, verdict_cap: Optional[str] = None,
+                  min_heldout: int = MIN_HELDOUT_N) -> dict:
+    """One-parameter sweep: every point against the current value, selection then held-out.
+
+    `paired` = same entries at every point (paired difference per entry); otherwise the arms
+    hold different entries (difference of arm means). SE is clustered by entry month.
+    Recommendation needs (i) selection diff >= z_k cluster-SEs (Bonferroni-style for k
+    comparisons), (ii) held-out diff > 0 with 1-SE lower bound >= 0 and n >= min_heldout,
+    (iii) plateau: both neighbours of the winner (the current value counts as a neighbour
+    with diff 0) share the winner's sign and sit within 1 SE of its difference.
+    """
+    pts = list(points)
+    nb = neighbours if neighbours is not None else _line_neighbours(pts)
+    cur_vals = point_values.get(current, {})
+    others = [p for p in pts if p != current]
+    k = len(others)
+    z_k = bonferroni_z(k)
+    rows: Dict[str, dict] = {}
+    for p in pts:
+        if p == current:
+            rows[_label(p)] = {
+                "selection": {"n": _count_part(cur_vals, meta, "selection"), "diff": 0.0,
+                              "se": None},
+                "heldout": {"n": _count_part(cur_vals, meta, "heldout"), "diff": 0.0, "se": None},
+                "is_current": True}
+            continue
+        vx = point_values.get(p, {})
+        rows[_label(p)] = {"selection": _compare(vx, cur_vals, meta, "selection", paired),
+                           "heldout": _compare(vx, cur_vals, meta, "heldout", paired),
+                           "is_current": False}
+    no_effect = False
+    if paired:
+        diffs = [abs(point_values.get(p, {})[i] - cur_vals[i])
+                 for p in others for i in cur_vals if i in point_values.get(p, {})]
+        no_effect = bool(others and diffs and max(diffs) < 1e-12)
+
+    def sel(p: Any) -> dict:
+        return rows[_label(p)]["selection"]
+
+    cand = [p for p in others if sel(p)["diff"] is not None and sel(p)["diff"] > 0]
+    winner = max(cand, key=lambda p: (sel(p)["diff"], -pts.index(p))) if cand else None
+    result: Dict[str, Any] = {
+        "name": name, "paired": paired, "iv_modelled": iv_modelled, "no_effect": no_effect,
+        "current": _label(current), "points": rows, "k_comparisons": k, "z_threshold": z_k,
+        "winner": None if winner is None else _label(winner), "plateau": None,
+        "verdict": VERDICT_NONE, "recommendation": None, "reasons": [],
+        "verdict_cap": verdict_cap,
+    }
+    if no_effect:
+        result["reasons"].append("no-effect sweep: every point reprices identically")
+        return result
+    if winner is None:
+        result["reasons"].append("no point beats the current value on the selection set")
+        return result
+    s, h = sel(winner), rows[_label(winner)]["heldout"]
+    ok_sel = s["se"] is not None and s["diff"] >= z_k * s["se"]
+    n_held = min(h["n"], h.get("n_current", h["n"]))
+    ok_held = (h["diff"] is not None and h["diff"] > 0 and h["se"] is not None
+               and h["diff"] - h["se"] >= 0 and n_held >= min_heldout)
+    if not ok_sel:
+        result["reasons"].append(f"selection diff below {z_k:.2f} SE")
+    if not ok_held:
+        result["reasons"].append("held-out diff not > 0 with 1-SE lower bound >= 0 and n >= "
+                                 f"{min_heldout}")
+    plateau_ok, detail = False, []
+    nbrs = nb.get(winner, [])
+    if len(nbrs) >= 2 and s["se"] is not None:
+        plateau_ok = True
+        for q in nbrs:
+            dq = 0.0 if q == current else sel(q)["diff"]
+            good = dq is not None and dq > 0 and abs(dq - s["diff"]) <= s["se"]
+            detail.append({"point": _label(q), "diff": dq, "ok": bool(good)})
+            plateau_ok = plateau_ok and bool(good)
+    result["plateau"] = {"ok": plateau_ok, "neighbours": detail}
+    if ok_sel and ok_held:
+        if plateau_ok:
+            result["verdict"] = VERDICT_CANDIDATE
+            result["recommendation"] = {"value": _label(winner)}
+        else:
+            result["verdict"] = VERDICT_PEAK
+            result["reasons"].append("plateau rule failed")
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Sweep drivers
+# ---------------------------------------------------------------------------
+
+def sweep_grids(spec: GroupSpec) -> Dict[str, dict]:
+    """Grid and current value of every one-at-a-time sweep for one horizon + direction."""
+    out: Dict[str, dict] = {
+        "target_delta": {"grid": list(GRID_TARGET_DELTA), "current": CURRENT_TARGET_DELTA},
+    }
+    if spec.horizon == "SemiAnnual":
+        out["dte_multiplier"] = {"grid": list(GRID_DTE_MULTIPLIER),
+                                 "current": DTE_MULTIPLIER_CURRENT}
+    else:
+        out["dte"] = {"grid": list(GRID_DTE[spec.horizon]), "current": default_dte(spec)}
+    out["trend_floor"] = {"grid": list(GRID_TREND_FLOOR),
+                          "current": 0 if spec.trend_floor is None else spec.trend_floor}
+    out["score_floor"] = {"grid": list(GRID_SCORE_FLOOR), "current": spec.min_score}
+    out["atr"] = {"grid": [(s, t) for s in GRID_ATR_STOP for t in GRID_ATR_TARGET],
+                  "current": (spec.stop_mult, spec.target_mult)}
+    return out
+
+
+def _grid_neighbours(points: Sequence[Tuple[float, float]]) -> Dict[Any, List[Any]]:
+    stops = sorted({p[0] for p in points})
+    tgts = sorted({p[1] for p in points})
+    have = set(points)
+    out = {}
+    for (s, t) in points:
+        si, ti = stops.index(s), tgts.index(t)
+        cand = [(stops[si + d], t) for d in (-1, 1) if 0 <= si + d < len(stops)]
+        cand += [(s, tgts[ti + d]) for d in (-1, 1) if 0 <= ti + d < len(tgts)]
+        out[(s, t)] = [c for c in cand if c in have]
+    return out
+
+
+def paired_sweep(name: str, entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext,
+                 points: Sequence[Tuple[Any, ProxyParams]], current: Any,
+                 neighbours: Optional[Dict[Any, List[Any]]] = None) -> dict:
+    """Same entries at every point; the metric is the option-proxy return."""
+    values: Dict[Any, Dict[Any, float]] = {}
+    for value, params in points:
+        vals = {}
+        for e in entries:
+            res = price_entry(e, spec, ctx, params)
+            if "skipped" not in res:
+                vals[entry_id(e)] = res["opt_ret"]
+        values[value] = vals
+    res = analyse_sweep(name, True, [v for v, _ in points], current, values,
+                        entry_meta(entries), neighbours)
+    res["selection_score"] = "renormalised"
+    res["metric"] = "opt_ret"
+    res["n_candidates"] = len(entries)
+    return res
+
+
+def gate_sweep(name: str, entries: Sequence[Entry], grid: Sequence[Any], current: Any,
+               arm: Callable[[Entry, Any], bool], selection_score: str,
+               verdict_cap: Optional[str] = None) -> dict:
+    """Gate-floor sweep: arms hold different entries -> difference of arm means."""
+    priced = [e for e in entries if "opt_ret" in e.outcomes]
+    values = {x: {entry_id(e): e.outcomes["opt_ret"] for e in priced if arm(e, x)} for x in grid}
+    res = analyse_sweep(name, False, list(grid), current, values, entry_meta(priced),
+                        verdict_cap=verdict_cap)
+    res["selection_score"] = selection_score
+    res["metric"] = "opt_ret"
+    return res
+
+
+def run_sweeps(entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext) -> Dict[str, dict]:
+    """All one-at-a-time sweeps. `entries` must already carry the proxy outcomes."""
+    grids = sweep_grids(spec)
+    cands = [e for e in entries if "opt_ret" in e.outcomes
+             and all(gate_flags(e, spec, "renormalised"))]
+    sweeps: Dict[str, dict] = {}
+
+    d_pts = [(d, ProxyParams(target_delta=d)) for d in grids["target_delta"]["grid"]]
+    sweeps["target_delta"] = paired_sweep("target_delta", cands, spec, ctx, d_pts,
+                                          grids["target_delta"]["current"])
+    rows = sweeps["target_delta"]["points"]
+    sweeps["target_delta"]["band_edges"] = {
+        _label(b): rows[_label(b)] for b in DELTA_BAND if _label(b) in rows}
+    sweeps["target_delta"]["band_note"] = ("preferred band 0.30-0.70; diffs are vs the "
+                                           f"current target {CURRENT_TARGET_DELTA}")
+
+    if "dte" in grids:
+        pts = [(d, ProxyParams(dte=d)) for d in grids["dte"]["grid"]]
+        sweeps["dte"] = paired_sweep("dte", cands, spec, ctx, pts, grids["dte"]["current"])
+    else:
+        pts = [(m, ProxyParams(dte=default_dte(spec, m)))
+               for m in grids["dte_multiplier"]["grid"]]
+        sweeps["dte_multiplier"] = paired_sweep("dte_multiplier", cands, spec, ctx, pts,
+                                                grids["dte_multiplier"]["current"])
+
+    atr_pts = [((s, t), ProxyParams(stop_mult=s, target_mult=t))
+               for (s, t) in grids["atr"]["grid"]]
+    sweeps["atr"] = paired_sweep("atr", cands, spec, ctx, atr_pts, grids["atr"]["current"],
+                                 neighbours=_grid_neighbours(grids["atr"]["grid"]))
+    sweeps["atr"]["axes"] = "(stop, target) in ATR multiples"
+
+    score_ok = [e for e in entries if gate_flags(e, spec, "renormalised")[0]]
+    sweeps["trend_floor"] = gate_sweep(
+        "trend_floor", score_ok, grids["trend_floor"]["grid"], grids["trend_floor"]["current"],
+        lambda e, f: e.trend >= f, "renormalised")
+    trend_ok = [e for e in entries if gate_flags(e, spec, "renormalised")[1]]
+    for key, label in (("composite", "score_floor_composite"),
+                       ("renormalised", "score_floor_renormalised")):
+        sweeps[label] = gate_sweep(
+            label, trend_ok, grids["score_floor"]["grid"], grids["score_floor"]["current"],
+            lambda e, f, key=key: _score_of(e, key) >= f, key, verdict_cap="thin")
+    return sweeps
+
+
+# ---------------------------------------------------------------------------
+# Stop-premium report, fixed-k sensitivity, VIX context (plan 2.3 / 2.4)
+# ---------------------------------------------------------------------------
+
+def stop_premium_report(entries: Sequence[Entry], spec: GroupSpec,
+                        thresholds: Optional[Dict[str, float]] = None) -> dict:
+    thr = thresholds or stop_premium_thresholds()
+    own = thr[spec.scoring_horizon]
+    have = [e for e in entries if "stop_premium_fraction" in e.outcomes]
+    fr = sorted(e.outcomes["stop_premium_fraction"] for e in have)
+    n = len(fr)
+    passing = [e for e in have if e.outcomes["stop_premium_fraction"] < own]
+    caution = [e for e in have if e.outcomes["stop_premium_fraction"] >= own]
+    return {
+        "iv_modelled": True, "threshold": own,
+        "distribution": {"n": n, "mean": (sum(fr) / n) if n else None,
+                         **{f"p{p}": percentile(fr, p) for p in (10, 25, 50, 75, 90)}},
+        "share_passing": {_label(v): ((sum(1 for x in fr if x < v) / n) if n else None)
+                          for v in sorted(thr.values())},
+        "pass": {"opt_ret": outcome_stats(passing, "opt_ret")},
+        "caution": {"opt_ret": outcome_stats(caution, "opt_ret")},
+    }
+
+
+def _value_stats(pairs: Sequence[Tuple[float, str]]) -> dict:
+    n = len(pairs)
+    if not n:
+        return {"n": 0, "mean": None, "se_month": None}
+    mean, se = cluster_diff_se(list(pairs), [])
+    return {"n": n, "mean": mean, "se_month": se}
+
+
+def fixed_k_sensitivity(cands: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext) -> dict:
+    """Option-proxy return of the candidates under a fixed implied/realised ratio k."""
+    out: Dict[str, dict] = {}
+    arms: List[Tuple[str, Optional[float]]] = [("vix_scaled", None)] + [
+        (f"k={k}", k) for k in FIXED_K_GRID]
+    for label, k in arms:
+        by_part: Dict[str, List[Tuple[float, str]]] = {"selection": [], "heldout": []}
+        skipped = 0
+        for e in cands:
+            res = price_entry(e, spec, ctx, ProxyParams(k_fixed=k))
+            if "skipped" in res:
+                skipped += 1
+                continue
+            part = partition_of(e)
+            if part in by_part:
+                by_part[part].append((res["opt_ret"], e.month))
+        out[label] = {"iv_modelled": True, "skipped": skipped,
+                      **{p: _value_stats(v) for p, v in by_part.items()}}
+    return out
+
+
+def tercile_cuts(values: Sequence[float]) -> Optional[Tuple[float, float]]:
+    xs = sorted(values)
+    if len(xs) < 3:
+        return None
+    return percentile(xs, 100.0 / 3.0), percentile(xs, 200.0 / 3.0)
+
+
+def _bucket_stats(es: Sequence[Entry]) -> dict:
+    return {"n": len(es), "opt_ret": outcome_stats(es, "opt_ret"),
+            "fwd_atr": outcome_stats(es, "fwd_atr")}
+
+
+def vix_context(cands: Sequence[Entry], spec: GroupSpec, limits: Optional[dict] = None,
+                cfg: Optional[dict] = None) -> dict:
+    """Outcome by VIX-percentile tercile (cuts from the selection period only), by term
+    structure state, and by the modelled-IV gate (all marked iv_modelled)."""
+    limits = limits or {"max_iv_abs": load_max_iv_abs()}
+    cfg = cfg if cfg is not None else load_scoring_cfg()
+    es = [e for e in cands if "opt_ret" in e.outcomes]
+    sel_pct = [e.outcomes["vix_pct252"] for e in es
+               if "vix_pct252" in e.outcomes and partition_of(e) == "selection"]
+    cuts = tercile_cuts(sel_pct)
+    terciles: Dict[str, Any] = {"cuts": None if cuts is None else list(cuts), "buckets": {}}
+    if cuts is not None:
+        groups: Dict[str, List[Entry]] = {"low": [], "mid": [], "high": []}
+        for e in es:
+            if "vix_pct252" not in e.outcomes:
+                continue
+            v = e.outcomes["vix_pct252"]
+            groups["low" if v <= cuts[0] else "mid" if v <= cuts[1] else "high"].append(e)
+        terciles["buckets"] = {k: _bucket_stats(v) for k, v in groups.items()}
+    term: Dict[str, Any] = {}
+    for key, name in (("vix9d_ratio", "vix9d_over_vix"), ("vix3m_ratio", "vix_over_vix3m")):
+        back = [e for e in es if key in e.outcomes and e.outcomes[key] > 1.0]
+        cont = [e for e in es if key in e.outcomes and e.outcomes[key] <= 1.0]
+        term[name] = {"backwardation": _bucket_stats(back), "contango": _bucket_stats(cont)}
+    vol = cfg["horizons"][spec.scoring_horizon.lower()]["vol"]
+    pmax, cmax = vol.get("iv_abs_pass_max"), vol.get("iv_abs_caution_max")
+    max_abs = limits.get("max_iv_abs")
+    buckets: Dict[str, List[Entry]] = {}
+    over = 0
+    for e in es:
+        iv = e.outcomes.get("entry_iv")
+        if iv is None:
+            continue
+        pts = iv * 100.0
+        if max_abs is not None and pts > max_abs:
+            over += 1
+        if pmax is None:
+            name = "none"
+        elif pts <= pmax:
+            name = "pass"
+        elif pts <= cmax:
+            name = "caution"
+        else:
+            name = "reject"
+        buckets.setdefault(name, []).append(e)
+    total = sum(len(v) for v in buckets.values())
+    names = ("none",) if pmax is None else ("pass", "caution", "reject")
+    gate = {
+        "iv_modelled": True,
+        "thresholds": {"pass_max": pmax, "caution_max": cmax, "max_iv_abs": max_abs},
+        "buckets": {n: _bucket_stats(buckets.get(n, [])) for n in names},
+        "share": {n: (len(buckets.get(n, [])) / total) if total else None for n in names},
+        "share_over_max_iv_abs": (over / total) if total else None,
+    }
+    return {"iv_modelled": True, "terciles": terciles, "term_structure": term, "iv_gate": gate,
+            "circularity": "modelled IV derives from realised vol; no variance risk premium"}
+
+
+def proxy_section(entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext,
+                  thresholds: Optional[dict] = None) -> dict:
+    """The T2 block of one horizon + direction: proxy, stop fraction, sweeps, VIX context."""
+    if ctx.vix is None:
+        return {"iv_modelled": True, "skipped": "no VIX series supplied: option proxy not run"}
+    counters = attach_proxy(entries, spec, ctx)
+    cands = [e for e in entries if "opt_ret" in e.outcomes
+             and all(gate_flags(e, spec, "renormalised"))]
+    parts = {p: [e for e in cands if partition_of(e) == p] for p in ("selection", "heldout")}
+    return {
+        "iv_modelled": True,
+        "counters": counters,
+        "default": {"all_entries": outcome_stats(entries, "opt_ret"),
+                    "candidates": outcome_stats(cands, "opt_ret"),
+                    "selection": outcome_stats(parts["selection"], "opt_ret"),
+                    "heldout": outcome_stats(parts["heldout"], "opt_ret")},
+        "stop_premium": stop_premium_report(cands, spec),
+        "fixed_k_sensitivity": fixed_k_sensitivity(cands, spec, ctx),
+        "sweeps": run_sweeps(entries, spec, ctx),
+        "vix_context": vix_context(cands, spec),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Study driver
 # ---------------------------------------------------------------------------
 
@@ -865,6 +1507,7 @@ def run_study(universe: Dict[str, SymbolBars], spy: SymbolBars, profiles: Sequen
         grid = build_grid(spy.dates, spec.stride)
         entries, counters = walk_entries(universe, grid, spec, (vix or {}).get("VIX"))
         parts = split_selection_heldout(entries)
+        proxy = proxy_section(entries, spec, ProxyContext(universe, spy, vix))
         groups[spec.label] = {
             "spec": {"stride": spec.stride, "hold_min": spec.hold_min, "hold_max": spec.hold_max,
                      "target_atr": spec.target_mult, "stop_atr": spec.stop_mult,
@@ -882,6 +1525,7 @@ def run_study(universe: Dict[str, SymbolBars], spy: SymbolBars, profiles: Sequen
                 for k, v in sorted(parts.items())
             },
             "shortlist": shortlist_study(entries, spec),
+            "proxy": proxy,
         }
     return {
         "meta": {"symbols": len(universe), "selection_end": SELECTION_END,
