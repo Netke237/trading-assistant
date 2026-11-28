@@ -470,6 +470,11 @@ def load_vix(data_dir: Path = DEFAULT_VIX_DIR, verify: bool = True) -> Dict[str,
     return out
 
 
+def _lf_bytes(path: Path) -> bytes:
+    """File bytes with CRLF folded to LF, so a Windows checkout hashes like the manifest."""
+    return path.read_bytes().replace(bytes([13, 10]), bytes([10]))
+
+
 def verify_manifest(data_dir: Path = DEFAULT_VIX_DIR) -> List[str]:
     """Problems list (empty = every file matches its recorded sha256, CRLF-insensitive)."""
     problems: List[str] = []
@@ -481,9 +486,7 @@ def verify_manifest(data_dir: Path = DEFAULT_VIX_DIR) -> List[str]:
         p = data_dir / fname
         if not p.is_file():
             problems.append(f"{fname} missing")
-        elif hashlib.sha256(p.read_bytes().replace(b"
-", b"
-")).hexdigest() != meta.get("sha256"):
+        elif hashlib.sha256(_lf_bytes(p)).hexdigest() != meta.get("sha256"):
             problems.append(f"{fname} sha256 differs")
     return problems
 
