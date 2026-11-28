@@ -428,12 +428,66 @@ def test_single_peak_is_peak_no_recommendation():
     assert r["plateau"]["ok"] is False
 
 
-def test_winner_next_to_current_has_no_plateau():
+def test_adjacent_winner_with_good_outer_neighbour_passes():
+    # the current-value side is the baseline and is exempt; only the OUTER side is checked
     meta, _, _ = _meta(100, 80)
-    pv = _points(meta, {10: 0.0, 30: 1.0, 40: 1.0, 50: 1.0}, current=20)
+    pv = _points(meta, {10: -0.5, 30: 1.0, 40: 0.95, 50: 0.9}, current=20)
     r = ops.analyse_sweep("x", True, [10, 20, 30, 40, 50], 20, pv, meta)
-    assert r["winner"] in ("30", "40", "50")
-    assert r["verdict"] != "candidate change, held-out confirmed"
+    assert r["winner"] == "30"
+    assert r["plateau"]["ok"] is True
+    assert [n["point"] for n in r["plateau"]["neighbours"]] == ["40"]
+    assert r["verdict"] == "candidate change, held-out confirmed"
+    assert r["recommendation"] == {"value": "30"}
+
+
+def test_adjacent_winner_with_poor_outer_neighbour_fails():
+    meta, _, _ = _meta(100, 80)
+    pv = _points(meta, {10: -0.5, 30: 1.0, 40: 0.0, 50: 0.0}, current=20)
+    r = ops.analyse_sweep("x", True, [10, 20, 30, 40, 50], 20, pv, meta)
+    assert r["winner"] == "30"
+    assert r["plateau"]["ok"] is False
+    assert r["verdict"] == "peak, no recommendation" and r["recommendation"] is None
+
+
+def test_winner_below_current_uses_the_lower_outer_neighbour():
+    meta, _, _ = _meta(100, 80)
+    pv = _points(meta, {10: 0.95, 15: 1.0, 30: -0.5, 40: -0.5}, current=20)
+    r = ops.analyse_sweep("x", True, [10, 15, 20, 30, 40], 20, pv, meta)
+    assert r["winner"] == "15"
+    assert [n["point"] for n in r["plateau"]["neighbours"]] == ["10"]
+    assert r["plateau"]["ok"] is True
+
+
+def test_edge_winner_has_no_outer_neighbour_and_fails():
+    meta, _, _ = _meta(100, 80)
+    pv = _points(meta, {10: -0.5, 30: 0.5, 40: 0.9, 50: 1.0}, current=20)
+    r = ops.analyse_sweep("x", True, [10, 20, 30, 40, 50], 20, pv, meta)
+    assert r["winner"] == "50"
+    assert r["plateau"]["ok"] is False and r["plateau"]["edge"] is True
+    assert r["verdict"] == "peak, no recommendation" and r["recommendation"] is None
+
+
+def test_two_dimensional_grid_uses_outer_manhattan_neighbours():
+    meta, _, _ = _meta(100, 80)
+    pts = [(s, t) for s in (1.0, 1.5, 2.0) for t in (2.0, 2.5, 3.0, 4.0)]
+    cur = (1.5, 3.0)
+    levels = {p: -0.5 for p in pts}
+    levels.update({(1.5, 4.0): 1.0, (1.0, 4.0): 0.95, (2.0, 4.0): 0.95})
+    pv = _points(meta, {p: v for p, v in levels.items() if p != cur}, current=cur)
+    nb = ops._grid_neighbours(pts)
+    r = ops.analyse_sweep("atr", True, pts, cur, pv, meta, neighbours=nb,
+                          coords=ops._grid_coords(pts))
+    assert r["winner"] == "1.5/4"
+    shown = {n["point"] for n in r["plateau"]["neighbours"]}
+    # (1.5, 3) is the current cell (closer to it), so it is not an outer neighbour
+    assert shown == {"1/4", "2/4"}
+    assert r["plateau"]["ok"] is True
+    # the target-axis edge at 4.0 has no outer neighbour along the target axis
+    levels[(1.0, 4.0)] = -0.5
+    pv2 = _points(meta, {p: v for p, v in levels.items() if p != cur}, current=cur)
+    r2 = ops.analyse_sweep("atr", True, pts, cur, pv2, meta, neighbours=nb,
+                           coords=ops._grid_coords(pts))
+    assert r2["plateau"]["ok"] is False
 
 
 def test_heldout_requirements_block_recommendation():

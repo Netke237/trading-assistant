@@ -514,10 +514,10 @@ def test_cli_fixture_run(tmp_path, monkeypatch, profiles):
            {"symbol": "S0", "bars": gen_rows(10, 650)}]
     f = tmp_path / "bars.json"
     f.write_text(json.dumps(raw))
-    out = tmp_path / "out.json"
+    out = tmp_path / "out"
     monkeypatch.delenv("DATABASE_URL", raising=False)
     rc = ops.main(["--bars-json", str(f), "--min-bars", "500", "--max-symbols", "0",
                    "--stride", "Intraday=60", "--out", str(out)])
     assert rc == 0
-    doc = json.loads(out.read_text())
+    doc = json.loads((out / "results.json").read_text())
     assert len(doc["per_tier_table"]) == 18

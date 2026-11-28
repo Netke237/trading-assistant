@@ -20,7 +20,7 @@ What this module does (T1):
 T2 adds the Black-Scholes option proxy (IV modelled from realised vol and the VIX / SPY
 ratio, so every proxy figure is `iv_modelled`), the stop-premium fraction, one-parameter
 sweeps with paired / arm-mean differences, month-clustered SEs, held-out and plateau checks,
-and the VIX context. The verdict registry and report writers belong to a later ticket.
+and the VIX context. T3 adds the verdict registry, the report writers and the directory CLI.
 
 Safety: no write path exists in this file. The database reader opens the connection with
 `default_transaction_read_only=on`, runs inside a read-only transaction and only issues the
@@ -103,15 +103,28 @@ SQL_BARS = (
 )
 
 LIMITS = [
-    "No real bid/ask or spread: option liquidity tiers are judgement-only.",
-    "Scorer runs without earnings dates and without IV: the composite score is on a different "
-    "scale from live scores; the renormalised score (trend/pullback/trigger only) is reported "
-    "alongside.",
-    "Daily bars only: stop and target touches are assumed at the level, both on one bar => "
-    "stop first.",
+    "No real bid/ask or spread: ideal mid fills on both sides; option liquidity tiers "
+    "(spread, volume, open interest) are judgement-only.",
+    "No IV crush and no earnings: earnings dates are not stored, so event windows are "
+    "judgement-only and earnings gaps sit inside the ATR outcomes.",
+    "No skew: flat-smile Black-Scholes, one IV per contract.",
+    "No dividends in the Black-Scholes repricing.",
+    "IV is modelled from realised vol and the VIX / SPY ratio, not real option IV: every "
+    "IV-path value (IV thresholds, stop-premium fractions, delta bands, DTE bands, max_iv_abs) "
+    "is at most thin.",
+    "Daily bars only: a stop or target touched on a bar is assumed filled at the level and "
+    "intrabar order is unknown, so both touched on one bar means stop-first.",
     "Hold is in calendar days mapped to the first trading bar on or after the exit date.",
-    "Survivorship: the stored universe is the current one; one regime sample.",
+    "Survivorship: the stored universe is the current one; names that dropped out are absent, "
+    "which biases bullish results up.",
+    "The score is computed without earnings or IV inputs: the event rule returns PASS 90 (live "
+    "scoring can give REJECT 5 inside the window) and the vol rule CAUTION 50, so the composite "
+    "is on a different scale from live scores; the renormalised score (trend / pullback / "
+    "trigger only) is reported alongside and min_stock_score is capped at thin.",
+    "Continuous strikes and DTE: option expiry listing granularity is ignored.",
+    "Single regime sample: 2010-2026 is bull-dominant.",
     "Shortlist study uses a deterministic symbol subset unless --max-symbols 0 is given.",
+    "Live IV evidence stays with #189.",
 ]
 
 
@@ -1124,6 +1137,7 @@ def analyse_sweep(name: str, paired: bool, points: Sequence[Any], current: Any,
                   point_values: Dict[Any, Dict[Any, float]],
                   meta: Dict[Any, Tuple[str, str]],
                   neighbours: Optional[Dict[Any, List[Any]]] = None,
+                  coords: Optional[Dict[Any, Tuple[int, ...]]] = None,
                   iv_modelled: bool = True, verdict_cap: Optional[str] = None,
                   min_heldout: int = MIN_HELDOUT_N) -> dict:
     """One-parameter sweep: every point against the current value, selection then held-out.
@@ -1132,11 +1146,14 @@ def analyse_sweep(name: str, paired: bool, points: Sequence[Any], current: Any,
     hold different entries (difference of arm means). SE is clustered by entry month.
     Recommendation needs (i) selection diff >= z_k cluster-SEs (Bonferroni-style for k
     comparisons), (ii) held-out diff > 0 with 1-SE lower bound >= 0 and n >= min_heldout,
-    (iii) plateau: both neighbours of the winner (the current value counts as a neighbour
-    with diff 0) share the winner's sign and sit within 1 SE of its difference.
+    (iii) plateau: the neighbour(s) on the OUTER side of the winner (farther from the current
+    value; Manhattan distance on `coords`, default the position in `points`) share the
+    winner's sign and sit within 1 SE of its difference. The current-value side is the
+    baseline and exempt. A winner with no outer neighbour (grid edge) is a peak/edge.
     """
     pts = list(points)
     nb = neighbours if neighbours is not None else _line_neighbours(pts)
+    xy = coords if coords is not None else {p: (i,) for i, p in enumerate(pts)}
     cur_vals = point_values.get(current, {})
     others = [p for p in pts if p != current]
     k = len(others)
@@ -1189,15 +1206,21 @@ def analyse_sweep(name: str, paired: bool, points: Sequence[Any], current: Any,
         result["reasons"].append("held-out diff not > 0 with 1-SE lower bound >= 0 and n >= "
                                  f"{min_heldout}")
     plateau_ok, detail = False, []
-    nbrs = nb.get(winner, [])
-    if len(nbrs) >= 2 and s["se"] is not None:
+
+    def dist(q: Any) -> int:
+        return sum(abs(a - b) for a, b in zip(xy[q], xy[current]))
+
+    outer = [q for q in nb.get(winner, []) if q in xy and dist(q) > dist(winner)]
+    edge = not outer
+    if outer and s["se"] is not None:
         plateau_ok = True
-        for q in nbrs:
-            dq = 0.0 if q == current else sel(q)["diff"]
+        for q in outer:
+            dq = sel(q)["diff"]
             good = dq is not None and dq > 0 and abs(dq - s["diff"]) <= s["se"]
             detail.append({"point": _label(q), "diff": dq, "ok": bool(good)})
             plateau_ok = plateau_ok and bool(good)
-    result["plateau"] = {"ok": plateau_ok, "neighbours": detail}
+    result["plateau"] = {"ok": plateau_ok, "edge": edge, "rule": "outer neighbours",
+                         "neighbours": detail}
     if ok_sel and ok_held:
         if plateau_ok:
             result["verdict"] = VERDICT_CANDIDATE
@@ -1230,6 +1253,12 @@ def sweep_grids(spec: GroupSpec) -> Dict[str, dict]:
     return out
 
 
+def _grid_coords(points: Sequence[Tuple[float, float]]) -> Dict[Any, Tuple[int, int]]:
+    stops = sorted({p[0] for p in points})
+    tgts = sorted({p[1] for p in points})
+    return {(s, t): (stops.index(s), tgts.index(t)) for (s, t) in points}
+
+
 def _grid_neighbours(points: Sequence[Tuple[float, float]]) -> Dict[Any, List[Any]]:
     stops = sorted({p[0] for p in points})
     tgts = sorted({p[1] for p in points})
@@ -1245,7 +1274,8 @@ def _grid_neighbours(points: Sequence[Tuple[float, float]]) -> Dict[Any, List[An
 
 def paired_sweep(name: str, entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext,
                  points: Sequence[Tuple[Any, ProxyParams]], current: Any,
-                 neighbours: Optional[Dict[Any, List[Any]]] = None) -> dict:
+                 neighbours: Optional[Dict[Any, List[Any]]] = None,
+                 coords: Optional[Dict[Any, Tuple[int, ...]]] = None) -> dict:
     """Same entries at every point; the metric is the option-proxy return."""
     values: Dict[Any, Dict[Any, float]] = {}
     for value, params in points:
@@ -1256,7 +1286,7 @@ def paired_sweep(name: str, entries: Sequence[Entry], spec: GroupSpec, ctx: Prox
                 vals[entry_id(e)] = res["opt_ret"]
         values[value] = vals
     res = analyse_sweep(name, True, [v for v, _ in points], current, values,
-                        entry_meta(entries), neighbours)
+                        entry_meta(entries), neighbours, coords)
     res["selection_score"] = "renormalised"
     res["metric"] = "opt_ret"
     res["n_candidates"] = len(entries)
@@ -1304,7 +1334,8 @@ def run_sweeps(entries: Sequence[Entry], spec: GroupSpec, ctx: ProxyContext) -> 
     atr_pts = [((s, t), ProxyParams(stop_mult=s, target_mult=t))
                for (s, t) in grids["atr"]["grid"]]
     sweeps["atr"] = paired_sweep("atr", cands, spec, ctx, atr_pts, grids["atr"]["current"],
-                                 neighbours=_grid_neighbours(grids["atr"]["grid"]))
+                                 neighbours=_grid_neighbours(grids["atr"]["grid"]),
+                                 coords=_grid_coords(grids["atr"]["grid"]))
     sweeps["atr"]["axes"] = "(stop, target) in ATR multiples"
 
     score_ok = [e for e in entries if gate_flags(e, spec, "renormalised")[0]]
@@ -1497,7 +1528,8 @@ def per_tier_table(profiles: Sequence[dict], group_results: Dict[str, dict]) -> 
 def run_study(universe: Dict[str, SymbolBars], spy: SymbolBars, profiles: Sequence[dict],
               thresholds: dict, vix: Optional[Dict[str, IndexSeries]] = None,
               strides: Optional[Dict[str, int]] = None,
-              progress: Optional[Callable[[str], None]] = None) -> dict:
+              progress: Optional[Callable[[str], None]] = None,
+              source: str = "fixture") -> dict:
     """Run the T1 study; returns a plain dict with no timestamps (byte-stable once dumped)."""
     specs = build_specs(profiles, thresholds, strides)
     groups: Dict[str, dict] = {}
@@ -1527,13 +1559,634 @@ def run_study(universe: Dict[str, SymbolBars], spy: SymbolBars, profiles: Sequen
             "shortlist": shortlist_study(entries, spec),
             "proxy": proxy,
         }
-    return {
+    if source not in ("fixture", "real"):
+        raise ValueError("source must be 'fixture' or 'real'")
+    result = {
         "meta": {"symbols": len(universe), "selection_end": SELECTION_END,
-                 "heldout_year": HELDOUT_YEAR, "limits": LIMITS},
+                 "heldout_year": HELDOUT_YEAR, "limits": LIMITS, "source": source},
         "tier_identity": tier_identity_check(profiles),
         "groups": groups,
         "per_tier_table": per_tier_table(profiles, groups),
     }
+    result["verdicts"] = verdict_rows(result, profiles, thresholds)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Verdict registry (plan 2.5)
+# ---------------------------------------------------------------------------
+
+HORIZONS = ("Intraday", "Swing", "SemiAnnual")
+REC_KEEP = "keep"
+REC_NONE = "no evidence to change"
+REC_CANDIDATE = VERDICT_CANDIDATE
+REC_JUDGEMENT = "judgement-only: Kenneth decides"
+IV_REASON = "IV modelled from realised vol, no option data"
+SCORE_REASON = ("score computed without earnings/IV (event rule PASS 90 vs live, vol CAUTION "
+                "50): scale differs from live scores; capped at thin")
+MIN_SELECTION_N = 300
+STATUS_ORDER = ("measured", "thin", "judgement-only")
+
+_J_LIQUIDITY = ("no real bid/ask, spread, volume or open-interest history is stored; option "
+                "liquidity cannot be measured from daily bars")
+_J_EVENT = ("no earnings history is stored; event windows cannot be measured from daily bars")
+_J_FUND = "no point-in-time fundamentals are stored; the fundamentals gate cannot be measured"
+_J_SPREADS = "credit-spread block is out of scope of this long-option bars study"
+_J_UNIVERSE = ("universe is a coverage choice; the study uses the stored, survivor-biased "
+               "universe, so it cannot judge it")
+_J_IVRANK = ("per-contract IV rank needs option-chain data (IBKR / tastytrade); not derivable "
+             "from bars; live evidence stays with #189")
+_J_CONF = ("the confidence gate is a stock-strategy backtest layer; it is not measured by this "
+           "options study (stock-tuning outputs are never read)")
+_E_NONE = "none (judgement-only); see LIMITS.md"
+_E_SWEEP = "results.json groups.{g}.proxy.sweeps.%s; sweeps.md '{g}' %s"
+
+#: Static registry: every value the 18 profiles and their config dependencies carry. `kind`
+#: fixes the ceiling of a status: judgement/structural -> judgement-only; iv_path/score_floor
+#: -> thin at most; underlying/shortlist -> measured only when the evidence rules pass.
+REGISTRY_DEFS: List[dict] = [
+    {"id": "hold_bounds", "label": "holdMin / holdMax", "kind": "underlying",
+     "scope": "horizon", "sweep": None, "keys": [r"^holdMin$", r"^holdMax$"],
+     "no_sweep_reason": "no hold-bound sweep in this study (hold is the outcome window)",
+     "evidence": "results.json groups.{g}|*.spec; no sweep"},
+    {"id": "atr_target_stop", "label": "atrMult target / stop", "kind": "underlying",
+     "scope": "group", "sweep": ["atr"],
+     "keys": [r"^scanSettings\.confidenceGate\.atrMult\."],
+     "evidence": _E_SWEEP % ("atr", "atr")},
+    {"id": "direction_conviction", "label": "direction_conviction trend floor",
+     "kind": "underlying", "scope": "group", "sweep": ["trend_floor"], "keys": [],
+     "evidence": _E_SWEEP % ("trend_floor", "trend_floor")},
+    {"id": "min_stock_score", "label": "min_stock_score", "kind": "score_floor",
+     "scope": "group", "sweep": ["score_floor_renormalised", "score_floor_composite"],
+     "keys": [], "evidence": _E_SWEEP % ("score_floor_*", "score_floor")},
+    {"id": "dte_multiplier", "label": "dte_holding_multiplier", "kind": "iv_path",
+     "scope": "group", "sweep": ["dte_multiplier", "dte"], "keys": [],
+     "evidence": _E_SWEEP % ("dte*", "dte")},
+    {"id": "dte_band", "label": "derived min_dte / max_dte", "kind": "iv_path",
+     "scope": "group", "sweep": ["dte_multiplier", "dte"], "keys": [],
+     "evidence": _E_SWEEP % ("dte*", "dte")},
+    {"id": "dte_static_limits", "label": "static DTE limits (21/90, preferred 21/60)",
+     "kind": "iv_path", "scope": "global", "sweep": None, "keys": [],
+     "no_sweep_reason": "static limits are overridden by the derived band",
+     "evidence": "contract_rules.yaml hard_reject / soft_rank; no sweep"},
+    {"id": "delta_hard", "label": "hard delta band", "kind": "iv_path",
+     "scope": "group", "sweep": ["target_delta"], "keys": [],
+     "evidence": _E_SWEEP % ("target_delta", "target_delta")},
+    {"id": "delta_preferred", "label": "preferred delta band", "kind": "iv_path",
+     "scope": "group", "sweep": ["target_delta"], "keys": [],
+     "evidence": _E_SWEEP % ("target_delta", "target_delta")},
+    {"id": "stop_premium_fraction", "label": "stop-premium pass_max_fraction",
+     "kind": "iv_path", "scope": "horizon", "sweep": None, "keys": [],
+     "no_sweep_reason": "reported, not swept",
+     "evidence": "results.json groups.{g}|*.proxy.stop_premium; sweeps.md '{g}' stop-premium"},
+    {"id": "iv_abs_thresholds", "label": "iv_abs pass / caution thresholds",
+     "kind": "iv_path", "scope": "horizon", "sweep": None, "keys": [],
+     "no_sweep_reason": "reported through the VIX context, not swept",
+     "evidence": "results.json groups.{g}|*.proxy.vix_context.iv_gate; sweeps.md '{g}' VIX"},
+    {"id": "max_iv_abs", "label": "max_iv_abs", "kind": "iv_path", "scope": "global",
+     "sweep": None, "keys": [], "no_sweep_reason": "reported, not swept",
+     "evidence": "results.json groups.*.proxy.vix_context.iv_gate.share_over_max_iv_abs"},
+    {"id": "iv_rank_thresholds", "label": "iv_rank thresholds / max_iv_rank",
+     "kind": "judgement", "scope": "horizon", "sweep": None, "keys": [],
+     "judgement_reason": _J_IVRANK, "evidence": _E_NONE},
+    {"id": "event_windows", "label": "event_reject_days / event_caution_days",
+     "kind": "judgement", "scope": "horizon", "sweep": None,
+     "keys": [r"^scanOverrides\.event_(reject|caution)_days$"],
+     "judgement_reason": _J_EVENT, "evidence": _E_NONE},
+    {"id": "liquidity", "label": "liquidity overrides (spread / volume / OI)",
+     "kind": "judgement", "scope": "horizon_tier", "sweep": None,
+     "keys": [r"^scanOverrides\.(max_bid_ask_spread_pct|min_volume|min_open_interest"
+              r"|preferred_[a-z_]+)$"],
+     "judgement_reason": _J_LIQUIDITY,
+     "evidence": "none (judgement-only); per-tier-table.md; see LIMITS.md"},
+    {"id": "shortlist_cap", "label": "shortlistMaxCandidates", "kind": "shortlist",
+     "scope": "group_tier", "sweep": None,
+     "keys": [r"^scanSettings\.shortlistMaxCandidates$"],
+     "evidence": "results.json groups.{g}.shortlist; sweeps.md '{g}' shortlist"},
+    {"id": "fundamentals_gate", "label": "fundamentalsGate", "kind": "judgement",
+     "scope": "horizon", "sweep": None, "keys": [r"^scanSettings\.fundamentalsGate\."],
+     "judgement_reason": _J_FUND, "evidence": _E_NONE},
+    {"id": "confidence_gate", "label": "confidenceGate cautionBelow / rejectBelow",
+     "kind": "judgement", "scope": "horizon", "sweep": None,
+     "keys": [r"^scanSettings\.confidenceGate\.(enabled|cautionBelow|rejectBelow)$"],
+     "judgement_reason": _J_CONF, "evidence": _E_NONE},
+    {"id": "spreads_block", "label": "spreads block", "kind": "judgement",
+     "scope": "horizon", "sweep": None, "keys": [r"^scanSettings\.spreads\."],
+     "judgement_reason": _J_SPREADS, "evidence": _E_NONE},
+    {"id": "universe", "label": "universe", "kind": "judgement", "scope": "global",
+     "sweep": None, "keys": [r"^universe\."], "judgement_reason": _J_UNIVERSE,
+     "evidence": _E_NONE},
+    {"id": "profile_identity", "label": "profile identity fields", "kind": "structural",
+     "scope": "none", "sweep": None,
+     "keys": [r"^(mode|direction|horizonPreset|id|name|createdAt|updatedAt)$"],
+     "evidence": "not a tunable value"},
+]
+
+
+def registry_item_for_key(key: str) -> Optional[str]:
+    """Registry item id covering a flattened profile key, or None when uncovered."""
+    import re
+
+    for d in REGISTRY_DEFS:
+        for pat in d["keys"]:
+            if re.match(pat, key):
+                return d["id"]
+    return None
+
+
+def _sweep_n(sw: dict, part: str) -> int:
+    try:
+        return int(sw["points"][sw["current"]][part]["n"])
+    except (KeyError, TypeError, ValueError):
+        return 0
+
+
+def assign_status(item: dict, evidence: Optional[dict]) -> Tuple[str, str]:
+    """(status, reason) of one registry item. Rules are fixed by the item's `kind`."""
+    kind = item["kind"]
+    ev = evidence or {}
+    if kind == "structural":
+        return "judgement-only", "identity field, not a tunable value"
+    if kind == "judgement":
+        return "judgement-only", item["judgement_reason"]
+    if kind == "iv_path":
+        return "thin", IV_REASON
+    if kind == "score_floor":
+        return "thin", SCORE_REASON
+    if kind == "shortlist":
+        sl = ev.get("shortlist")
+        n = int(sl.get("dates_ge_20", 0)) if isinstance(sl, dict) else 0
+        if n >= SHORTLIST_MIN_DATES:
+            return "measured", f"{n} dates with >= {SHORTLIST_MIN_CANDIDATES} candidates"
+        return "thin", (f"{n} dates with >= {SHORTLIST_MIN_CANDIDATES} candidates, need "
+                        f"{SHORTLIST_MIN_DATES}; consider --max-symbols 0")
+    # underlying
+    if item.get("sweep") is None:
+        return "thin", item.get("no_sweep_reason", "no sweep in this study")
+    sw = ev.get("sweep")
+    if not isinstance(sw, dict):
+        return "thin", "sweep missing from the results (option proxy not run?)"
+    if sw.get("no_effect"):
+        return "thin", "no-effect sweep: every point reprices identically"
+    if sw.get("verdict_cap"):
+        return "thin", f"sweep verdict capped at {sw['verdict_cap']}"
+    n_sel, n_held = _sweep_n(sw, "selection"), _sweep_n(sw, "heldout")
+    if n_sel < MIN_SELECTION_N:
+        return "thin", f"selection n {n_sel} < {MIN_SELECTION_N}"
+    if n_held < MIN_HELDOUT_N:
+        return "thin", f"held-out n {n_held} < {MIN_HELDOUT_N}"
+    return "measured", (f"underlying-only value; selection n {n_sel}, held-out n {n_held}; "
+                        "sweep metric is the option-proxy return")
+
+
+def recommend(item: dict, status: str, evidence: Optional[dict]) -> str:
+    kind = item["kind"]
+    if kind in ("judgement", "structural") or status == "judgement-only":
+        return REC_JUDGEMENT
+    if status != "measured" or kind not in ("underlying", "shortlist"):
+        return REC_NONE
+    sw = (evidence or {}).get("sweep")
+    if (kind == "underlying" and isinstance(sw, dict)
+            and sw.get("verdict") == VERDICT_CANDIDATE and not sw.get("no_effect")):
+        return REC_CANDIDATE
+    return REC_KEEP
+
+
+def load_contract_rules(path: Path = CONTRACT_RULES) -> dict:
+    import yaml
+
+    with open(path, "r", encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+def _distinct(values: Sequence[Any]) -> Any:
+    uniq: List[Any] = []
+    for v in values:
+        if v not in uniq:
+            uniq.append(v)
+    if not uniq:
+        return None
+    return uniq[0] if len(uniq) == 1 else {"varies": uniq}
+
+
+def _liq(p: dict) -> dict:
+    ov = p.get("scanOverrides", {})
+    return {k: ov[k] for k in sorted(ov)
+            if k in LIQUIDITY_EXACT or k.startswith(LIQUIDITY_PREFIX)}
+
+
+def build_registry_rows(profiles: Sequence[dict], thresholds: Optional[dict] = None,
+                        cfg: Optional[dict] = None,
+                        contract: Optional[dict] = None) -> List[dict]:
+    """One row per registry item and scope (horizon / group / tier), with the CURRENT value
+    read from the profiles and the YAML files. No status yet."""
+    thresholds = thresholds if thresholds is not None else load_thresholds()
+    cfg = cfg if cfg is not None else load_scoring_cfg()
+    contract = contract if contract is not None else load_contract_rules()
+    hard, soft = contract["hard_reject"], contract["soft_rank"]
+    mult = float(contract["dte_holding_multiplier"])
+    sp = stop_premium_thresholds(cfg)
+
+    def of(h: str, d: Optional[str] = None, t: Optional[str] = None) -> List[dict]:
+        return [p for p in profiles if p["horizonPreset"] == h
+                and (d is None or p["direction"] == d) and (t is None or tier_of(p) == t)]
+
+    def cur(defid: str, h: Optional[str], d: Optional[str], t: Optional[str]) -> Any:
+        sh = SCORING_HORIZON[h] if h else None
+        ps = of(h, d, t) if h else list(profiles)
+        if defid == "hold_bounds":
+            return _distinct([{"holdMin": p["holdMin"], "holdMax": p["holdMax"]} for p in ps])
+        if defid == "atr_target_stop":
+            return _distinct([p["scanSettings"]["confidenceGate"]["atrMult"][sh.lower()]
+                              for p in ps])
+        if defid == "direction_conviction":
+            return thresholds["trend_floor"][f"{sh}|{d}"]
+        if defid == "min_stock_score":
+            return thresholds["min_stock_score"]
+        if defid == "dte_multiplier":
+            return mult
+        if defid == "dte_band":
+            hm = _distinct([{"a": p["holdMin"], "b": p["holdMax"]} for p in ps])
+            lo, hi = dte_window(int(hm["a"]), int(hm["b"]), mult)
+            return {"min_dte": lo, "max_dte": hi}
+        if defid == "dte_static_limits":
+            return {"min_dte": hard["min_dte"], "max_dte": hard["max_dte"],
+                    "preferred_dte_min": soft["preferred_dte_min"],
+                    "preferred_dte_max": soft["preferred_dte_max"]}
+        if defid == "delta_hard":
+            return {"min_delta": hard["min_delta"], "max_delta": hard["max_delta"]}
+        if defid == "delta_preferred":
+            return {"min": soft["preferred_delta_min"], "max": soft["preferred_delta_max"]}
+        if defid == "stop_premium_fraction":
+            return sp[sh]
+        if defid == "iv_abs_thresholds":
+            vol = cfg["horizons"][sh.lower()]["vol"]
+            return {"pass_max": vol.get("iv_abs_pass_max"),
+                    "caution_max": vol.get("iv_abs_caution_max")}
+        if defid == "max_iv_abs":
+            return float(hard["max_iv_abs"])
+        if defid == "iv_rank_thresholds":
+            vol = cfg["horizons"][sh.lower()]["vol"]
+            return {"iv_rank_pass_max": vol.get("iv_rank_pass_max"),
+                    "iv_rank_caution_max": vol.get("iv_rank_caution_max"),
+                    "max_iv_rank": hard.get("max_iv_rank"),
+                    "preferred_iv_rank_max": soft.get("preferred_iv_rank_max")}
+        if defid == "event_windows":
+            return _distinct([{k: p["scanOverrides"][k]
+                               for k in ("event_reject_days", "event_caution_days")
+                               if k in p.get("scanOverrides", {})} for p in ps])
+        if defid == "liquidity":
+            return _distinct([_liq(p) for p in ps])
+        if defid == "shortlist_cap":
+            return _distinct([p["scanSettings"].get("shortlistMaxCandidates") for p in ps])
+        if defid == "fundamentals_gate":
+            return _distinct([p["scanSettings"].get("fundamentalsGate") for p in ps])
+        if defid == "confidence_gate":
+            return _distinct([{k: p["scanSettings"]["confidenceGate"].get(k)
+                               for k in ("enabled", "cautionBelow", "rejectBelow")}
+                              for p in ps])
+        if defid == "spreads_block":
+            return _distinct([p["scanSettings"].get("spreads") for p in ps])
+        if defid == "universe":
+            return _distinct([p.get("universe") for p in ps])
+        raise KeyError(defid)
+
+    rows: List[dict] = []
+    for d in REGISTRY_DEFS:
+        scope = d["scope"]
+        if scope == "none":
+            continue
+        combos: List[Tuple[Optional[str], Optional[str], Optional[str]]] = []
+        if scope == "global":
+            combos = [(None, None, None)]
+        elif scope == "horizon":
+            combos = [(h, None, None) for h in HORIZONS]
+        elif scope == "group":
+            combos = [(h, di, None) for h in HORIZONS for di in DIRECTIONS]
+        elif scope == "horizon_tier":
+            combos = [(h, None, t) for h in HORIZONS for t in TIERS]
+        elif scope == "group_tier":
+            combos = [(h, di, t) for h in HORIZONS for di in DIRECTIONS for t in TIERS]
+        for (h, di, t) in combos:
+            label = "|".join(x for x in (h, di, t) if x) or "global"
+            rows.append({
+                "item": d["id"], "id": f"{d['id']}|{label}", "label": d["label"],
+                "kind": d["kind"], "horizon": h, "direction": di, "tier": t,
+                "current": cur(d["id"], h, di, t),
+            })
+    return rows
+
+
+def _def(item: str) -> dict:
+    return next(d for d in REGISTRY_DEFS if d["id"] == item)
+
+
+def verdict_rows(results: dict, profiles: Sequence[dict],
+                 thresholds: Optional[dict] = None) -> List[dict]:
+    """Registry rows with status, reason, recommendation and evidence pointer."""
+    groups = results.get("groups", {})
+    out = []
+    for row in build_registry_rows(profiles, thresholds):
+        d = _def(row["item"])
+        h, di = row["horizon"], row["direction"]
+        glabel = f"{h}|{di}" if di else (h or "global")
+        grp = groups.get(f"{h}|{di}") if di else None
+        sweeps = ((grp or {}).get("proxy") or {}).get("sweeps", {})
+        sw_name = next((n for n in (d["sweep"] or []) if n in sweeps), None)
+        evidence = {"sweep": sweeps.get(sw_name) if sw_name else None,
+                    "shortlist": (grp or {}).get("shortlist")}
+        status, reason = assign_status(d, evidence)
+        rec = recommend(d, status, evidence)
+        cand = None
+        if rec == REC_CANDIDATE and (evidence["sweep"] or {}).get("recommendation"):
+            cand = evidence["sweep"]["recommendation"].get("value")
+        note = None
+        if d["id"] in ("dte_multiplier", "dte_band") and h in ("Intraday", "Swing"):
+            note = ("multiplier is non-binding here (hold_max + 21 floor dominates); the "
+                    "DTE sweep is in calendar days")
+        out.append({**row, "status": status, "reason": reason, "recommendation": rec,
+                    "candidate_value": cand, "sweep": sw_name, "note": note,
+                    "evidence": d["evidence"].format(g=glabel)})
+    return out
+
+
+POSITION_NOTE = [
+    "Position, Quarterly and Annual have no profiles today: the frontend presets collapse "
+    "them onto the Position scoring horizon, which the SemiAnnual profiles also use. This "
+    "note is a recommendation only; no profile is created or changed by this study.",
+    "Would transfer as a starting point (hold-independent, scored on the Position horizon): "
+    "the Position trend floor, the score floor, the ATR target / stop multiples as ATR units, "
+    "the stop-premium fraction as a definition, and the VIX-context method.",
+    "Would NOT transfer: holdMin / holdMax, the DTE band and multiplier (they scale with the "
+    "hold), the option-decay outcome of the proxy, the stride and outcome window, the event "
+    "windows, the shortlist cap and the liquidity tiers. A Quarterly or Annual measurement "
+    "needs its own run with its own hold.",
+]
+
+
+# ---------------------------------------------------------------------------
+# Report writers
+# ---------------------------------------------------------------------------
+
+REPORT_FILES = ("LIMITS.md", "per-tier-table.md", "results.json", "sweeps.md", "verdicts.md")
+
+
+def _header(results: dict) -> str:
+    src = results.get("meta", {}).get("source")
+    if src == "fixture":
+        return "FIXTURE - NOT EVIDENCE"
+    if src == "real":
+        return "REAL DATA"
+    raise ValueError(f"results.meta.source must be 'fixture' or 'real', got {src!r}")
+
+
+def _f(x: Any, digits: int = 4) -> str:
+    if x is None:
+        return "n/a"
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return str(x)
+    if not math.isfinite(x):
+        return "n/a"
+    return f"{x:.{digits}f}"
+
+
+def _cell(x: Any) -> str:
+    if isinstance(x, (dict, list)):
+        return json.dumps(round_floats(x), sort_keys=True, separators=(",", ":")).replace(
+            "|", "/")
+    return "n/a" if x is None else str(x).replace("|", "/").replace("\n", " ")
+
+
+def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> List[str]:
+    out = ["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
+    out += ["| " + " | ".join(_cell(c) for c in r) + " |" for r in rows]
+    return out
+
+
+def _safe_write(out_dir: Path, name: str, text: str) -> Path:
+    """Write `text` (LF endings, UTF-8) to `out_dir/name`; `name` must be a plain file name."""
+    if (not name or name in (".", "..") or any(c in name for c in "/\\:")
+            or name != Path(name).name):
+        raise ValueError(f"refusing to write outside the output directory: {name!r}")
+    root = Path(out_dir).resolve()
+    target = (root / name).resolve()
+    if target.parent != root:
+        raise ValueError(f"refusing to write outside the output directory: {name!r}")
+    target.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+    return target
+
+
+def limits_md(results: dict) -> str:
+    lines = [_header(results), "", "# Limits of this study", "",
+             "Every figure in these files is a bars-only estimate. Read the verdicts with these "
+             "limits in mind.", ""]
+    lines += [f"{i}. {t}" for i, t in enumerate(results["meta"]["limits"], 1)]
+    return "\n".join(lines) + "\n"
+
+
+def per_tier_md(results: dict) -> str:
+    lines = [_header(results), "", "# Per-tier table (all 18 profiles)", "",
+             "Bullish and Bearish side by side. The three tiers of one horizon + direction see "
+             "the same underlying candidates by construction (tier identity check below); only "
+             "the shortlist cap and the option-liquidity overrides differ.", ""]
+    ti = results.get("tier_identity", {})
+    lines.append(f"Tier identity check: tiers identical on the underlying = "
+                 f"{ti.get('tiers_identical_on_underlying')}; unexpected differences = "
+                 f"{_cell(ti.get('unexpected_differences'))}.")
+    lines.append("")
+    by = {}
+    for r in results["per_tier_table"]:
+        by[(r["horizon"], r["tier"], r["direction"])] = r
+    groups = results["groups"]
+    head = ["Horizon", "Tier", "Profiles", "Shortlist cap",
+            "Liquidity overrides (judgement-only)"]
+    for d in DIRECTIONS:
+        head += [f"{d} candidates (renorm / composite)", f"{d} mean fwd ATR",
+                 f"{d} shortlist effect"]
+    head.append("Bars-measurable tier effect")
+    rows = []
+    for h in HORIZONS:
+        for t in TIERS:
+            first = by.get((h, t, "Bullish")) or by.get((h, t, "Bearish"))
+            if first is None:
+                continue
+            row = [h, t, ", ".join(by[(h, t, d)]["profile"] for d in DIRECTIONS
+                                   if (h, t, d) in by),
+                   first["shortlist_cap"], first["liquidity_overrides"]]
+            for d in DIRECTIONS:
+                r = by.get((h, t, d))
+                sl = groups.get(f"{h}|{d}", {}).get("shortlist", {})
+                cmp_ = ((sl.get("selection") or {}).get("comparisons") or {}).get(
+                    "top10_vs_top20", {})
+                row += [
+                    f"{r['underlying_candidates_renormalised']} / "
+                    f"{r['underlying_candidates_composite']}" if r else "n/a",
+                    _f(r["underlying_mean_fwd_atr"]) if r else "n/a",
+                    f"dates>=20 {sl.get('dates_ge_20', 'n/a')}; top10-top20 "
+                    f"{_f(cmp_.get('diff_of_means'))} (se {_f(cmp_.get('se_date_clustered'))})",
+                ]
+            row.append(first["bars_measurable_tier_effect"])
+            rows.append(row)
+    lines += _table(head, rows)
+    lines += ["", "## Gate funnel per horizon + direction", ""]
+    frows = []
+    for label in sorted(groups):
+        g = groups[label]
+        f = g["renormalised"]["funnel"]
+        c = g["composite"]["funnel"]
+        frows.append([label, f["bars_ok"], f["pass_score"], f["pass_trend"], f["candidates"],
+                      c["candidates"], g["spec"]["grid_dates"]])
+    lines += _table(["Group", "entries (bars ok)", "pass score (renorm)", "pass trend",
+                     "candidates (renorm)", "candidates (composite)", "grid dates"], frows)
+    return "\n".join(lines) + "\n"
+
+
+def verdicts_md(results: dict) -> str:
+    lines = [_header(results), "", "# Verdicts per value", "",
+             "Status: `measured` only for underlying-only values with n >= 300 selection and "
+             ">= 60 held-out; `thin` when evidence passes through modelled IV, the score floor, "
+             "or fails n / held-out; `judgement-only` when bars cannot measure it. "
+             "Recommendation `candidate change, held-out confirmed` needs a measured status and "
+             "a plateau sweep. Evidence points to results.json paths and sweeps.md sections.", ""]
+    counts: Dict[str, int] = {}
+    for r in results["verdicts"]:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    lines.append("Status counts: " + ", ".join(f"{k} {counts.get(k, 0)}" for k in STATUS_ORDER)
+                 + ".")
+    lines.append("")
+    rows = [[r["id"], r["current"], r["status"], r["recommendation"] +
+             (f" ({r['candidate_value']})" if r.get("candidate_value") else ""),
+             r["reason"] + (f" [{r['note']}]" if r.get("note") else ""), r["evidence"]]
+            for r in results["verdicts"]]
+    lines += _table(["Value", "Current", "Status", "Recommendation", "Reason", "Evidence"],
+                    rows)
+    lines += ["", "## Position / Quarterly / Annual (recommendation only)", ""]
+    lines += [f"- {t}" for t in POSITION_NOTE]
+    return "\n".join(lines) + "\n"
+
+
+def _sweep_lines(name: str, sw: dict) -> List[str]:
+    out = [f"#### {name}", ""]
+    pl = sw.get("plateau") or {}
+    out.append(
+        f"current {sw.get('current')}; k comparisons {sw.get('k_comparisons')}; selection z "
+        f"{_f(sw.get('z_threshold'), 2)}; paired {sw.get('paired')}; iv_modelled "
+        f"{sw.get('iv_modelled')}; no_effect {sw.get('no_effect')}; verdict cap "
+        f"{sw.get('verdict_cap')}; selection score {sw.get('selection_score')}.")
+    out.append("")
+    rows = []
+    for label, p in sw.get("points", {}).items():
+        s, h = p["selection"], p["heldout"]
+        rows.append([label + (" (current)" if p.get("is_current") else ""), s["n"],
+                     _f(s["diff"]), _f(s["se"]), h["n"], _f(h["diff"]), _f(h["se"])])
+    out += _table(["Point", "sel n", "sel diff", "sel se", "held-out n", "held-out diff",
+                   "held-out se"], rows)
+    out.append("")
+    nb = ", ".join(f"{n['point']} diff {_f(n['diff'])} ok {n['ok']}"
+                   for n in pl.get("neighbours", []))
+    out.append(f"Winner {sw.get('winner')}; plateau ok {pl.get('ok')} (edge {pl.get('edge')}; "
+               f"outer neighbours: {nb or 'none'}); verdict: {sw.get('verdict')}"
+               + (f"; reasons: {'; '.join(sw['reasons'])}" if sw.get("reasons") else "") + ".")
+    out.append("")
+    return out
+
+
+def _stats_row(label: str, st: dict) -> List[Any]:
+    return [label, st.get("n"), _f(st.get("mean")), _f(st.get("median")),
+            _f(st.get("hit_rate")), _f(st.get("p10")), _f(st.get("se_month"))]
+
+
+_STATS_HEAD = ["Arm", "n", "mean", "median", "hit rate", "p10", "se (month)"]
+
+
+def sweeps_md(results: dict) -> str:
+    lines = [_header(results), "", "# Sweeps, ablation and context", "",
+             "All option-proxy figures are `iv_modelled` (IV from realised vol and the VIX / SPY "
+             "ratio); see LIMITS.md. Plateau rule: the neighbour(s) on the outer side of the "
+             "winner (farther from the current value) must share its sign and lie within 1 SE; "
+             "the current-value side is exempt; a grid-edge winner has no recommendation.", ""]
+    for label in sorted(results["groups"]):
+        g = results["groups"][label]
+        lines += [f"## {label}", ""]
+        lines += ["### Ablation (one gate dropped; renormalised score, then composite)", ""]
+        arows = [_stats_row("baseline (all entries)", g["baseline"])]
+        for key in ("renormalised", "composite"):
+            for arm, v in g[key]["ablation"].items():
+                arows.append(_stats_row(f"{key} / {arm} ({v['candidates']} cand.)", v["stats"]))
+        lines += _table(_STATS_HEAD, arows) + [""]
+        lines += ["### Held-out and selection partitions", ""]
+        prow = []
+        for part, v in sorted(g["partitions"].items()):
+            prow.append(_stats_row(f"{part} baseline (n entries {v['n']})", v["baseline"]))
+            prow.append(_stats_row(f"{part} candidates", v["candidates_renormalised"]))
+        lines += _table(_STATS_HEAD, prow) + [""]
+        proxy = g.get("proxy", {})
+        if "skipped" in proxy:
+            lines += [f"Option proxy: {proxy['skipped']}", ""]
+        else:
+            d = proxy["default"]
+            lines += ["### Option proxy (default parameters)", ""]
+            lines += _table(_STATS_HEAD, [_stats_row(k, v) for k, v in d.items()]) + [""]
+            lines += ["### Sweeps (selection / held-out / plateau)", ""]
+            for name in sorted(proxy["sweeps"]):
+                lines += _sweep_lines(name, proxy["sweeps"][name])
+            sp = proxy["stop_premium"]
+            lines += ["### Stop-premium report", "",
+                      f"threshold {sp['threshold']}; distribution {_cell(sp['distribution'])}; "
+                      f"share passing {_cell(sp['share_passing'])}", ""]
+            lines += _table(_STATS_HEAD, [_stats_row("pass", sp["pass"]["opt_ret"]),
+                                          _stats_row("caution", sp["caution"]["opt_ret"])])
+            lines += ["", "### Fixed-k sensitivity (option-proxy return)", ""]
+            krows = []
+            for k, v in proxy["fixed_k_sensitivity"].items():
+                for part in ("selection", "heldout"):
+                    krows.append([k, part, v[part]["n"], _f(v[part]["mean"]),
+                                  _f(v[part]["se_month"]), v["skipped"]])
+            lines += _table(["k", "part", "n", "mean", "se (month)", "skipped"], krows) + [""]
+            vc = proxy["vix_context"]
+            lines += ["### VIX context", "",
+                      f"VIX-percentile tercile cuts (selection only): "
+                      f"{_cell(vc['terciles']['cuts'])}. {vc['circularity']}.", ""]
+            vrows = [_stats_row(f"tercile {k}", v["opt_ret"])
+                     for k, v in vc["terciles"]["buckets"].items()]
+            for tname, tv in vc["term_structure"].items():
+                for state, v in tv.items():
+                    vrows.append(_stats_row(f"{tname} {state}", v["opt_ret"]))
+            gate = vc["iv_gate"]
+            for k, v in gate["buckets"].items():
+                vrows.append(_stats_row(f"modelled IV gate {k}", v["opt_ret"]))
+            lines += _table(_STATS_HEAD, vrows)
+            lines += ["", f"Modelled IV gate thresholds {_cell(gate['thresholds'])}; shares "
+                      f"{_cell(gate['share'])}; share over max_iv_abs "
+                      f"{_f(gate['share_over_max_iv_abs'])}.", ""]
+        sl = g["shortlist"]
+        lines += ["### Shortlist cap (top-10 vs rank 11-20 vs top-20)", "",
+                  f"candidate dates {sl['candidate_dates']}; dates with >= "
+                  f"{SHORTLIST_MIN_CANDIDATES} candidates {sl['dates_ge_20']}; ranking score "
+                  f"{sl['ranking_score']}. {sl['note']}.", ""]
+        srows = []
+        for part in ("selection", "heldout"):
+            for cname, c in sl[part]["comparisons"].items():
+                srows.append([part, cname, c["n_a"], c["n_b"], _f(c["diff_of_means"]),
+                              _f(c["se_date_clustered"]), sl[part]["thin"]])
+        lines += _table(["part", "comparison", "n a", "n b", "diff of means",
+                         "se (date-clustered)", "thin"], srows) + [""]
+    return "\n".join(lines) + "\n"
+
+
+def write_outputs(results: dict, out_dir: Path) -> List[Path]:
+    """Write the five deterministic report files into `out_dir` (created if missing)."""
+    _header(results)                                    # validates meta.source first
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    texts = {
+        "results.json": dumps_canonical(results),
+        "per-tier-table.md": per_tier_md(results),
+        "verdicts.md": verdicts_md(results),
+        "sweeps.md": sweeps_md(results),
+        "LIMITS.md": limits_md(results),
+    }
+    return [_safe_write(out, name, texts[name]) for name in sorted(texts)]
 
 
 # ---------------------------------------------------------------------------
@@ -1561,9 +2214,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     help="deterministic subset size; 0 = all symbols")
     ap.add_argument("--min-bars", type=int, default=DEFAULT_MIN_BARS)
     ap.add_argument("--stride", action="append", default=[], metavar="HORIZON=N")
-    ap.add_argument("--out", type=Path, help="write canonical JSON here (default: stdout)")
+    ap.add_argument("--out", type=Path, help="directory for the report files (required)")
     args = ap.parse_args(argv)
 
+    if args.out is None:
+        print("error: --out DIR is required", file=sys.stderr)
+        return 2
+    if args.out.exists() and not args.out.is_dir():
+        print("error: --out must be a directory, not a file", file=sys.stderr)
+        return 2
     if args.bars_json:
         raw = load_bars_json(args.bars_json)
     else:
@@ -1577,12 +2236,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         universe, spy, load_profiles(args.profiles), load_thresholds(),
         vix=load_vix(args.vix_dir), strides=_parse_strides(args.stride),
         progress=lambda m: print(m, file=sys.stderr),
+        source="fixture" if args.bars_json else "real",
     )
-    text = dumps_canonical(result)
-    if args.out:
-        args.out.write_text(text, encoding="utf-8", newline="\n")
-    else:
-        sys.stdout.write(text)
+    for path in write_outputs(result, args.out):
+        print(f"wrote {path.name}", file=sys.stderr)
     return 0
 
 
