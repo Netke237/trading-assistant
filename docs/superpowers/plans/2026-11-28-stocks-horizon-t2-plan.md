@@ -176,3 +176,18 @@ behind "no evidence => everything Unvalidated", which is the safe default.
 - [ ] Per-symbol check reduced to enough-data; thresholds and PASS/CAUTION boundaries pinned by tests.
 - [ ] Real 50-cell import committed from the **published** report only, chance count recorded (T2-4).
 - [ ] Backend (Python 3.11) full suite, frontend typecheck + Jest green; independent code audit clean.
+
+## 6. Plan audit record (stage cap reached, NOT clean)
+
+* Round 1 (d288cd19): 3 findings, fixed in dc99e096. Round 2 (dc99e096): 3 findings, fixed in cce06c82.
+* **Round 3 (cce06c82): 1 gate finding, UNRESOLVED, cap reached - no round 4.**
+  `_code_identity()` (`tune_horizons.py:554-567`) records `signal_sources` but **not** `gate_sources`
+  (those are only in the cache key and the export manifest). The pairing check in 2.1 therefore cannot
+  compare gate/scorer sources between summary and manifest; a summary tuned under different
+  `stock_scorer.py` / `scoring_rules.yaml` / `_direction_conviction_drop` could be adopted.
+  Proposed fix (not audited): add `gate_sources: _gate_sources()` to `_code_identity()` as a T2-0
+  precursor, applying to the re-run of J1 or any later tuning; for the already-run 50 cells, require
+  the manifest's `gate_sources` to come from the same export run (same `git_commit` + data hash) and
+  treat gate-source pairing as live-recompute only, labelled in the evidence. Kenneth to decide
+  (Question 7 on #116).
+* Audit-pass count for the plan stage: 3 of 3, `audit_clean: false`.
