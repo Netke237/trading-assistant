@@ -10,7 +10,7 @@
     {
       "id": "OPTIONS-PROFILES-MEASURE",
       "name": "Measure the 18 Options search profiles offline, free; finishes #187 (#712)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 712,
       "branch": "board/options-profiles-measure-ba78ab79",
       "size": "L",
