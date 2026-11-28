@@ -471,7 +471,7 @@ def load_vix(data_dir: Path = DEFAULT_VIX_DIR, verify: bool = True) -> Dict[str,
 
 
 def verify_manifest(data_dir: Path = DEFAULT_VIX_DIR) -> List[str]:
-    """Return a list of problems (empty = every file matches its recorded sha256)."""
+    """Problems list (empty = every file matches its recorded sha256, CRLF-insensitive)."""
     problems: List[str] = []
     try:
         man = json.loads((data_dir / "MANIFEST.json").read_text(encoding="utf-8"))
@@ -481,7 +481,9 @@ def verify_manifest(data_dir: Path = DEFAULT_VIX_DIR) -> List[str]:
         p = data_dir / fname
         if not p.is_file():
             problems.append(f"{fname} missing")
-        elif hashlib.sha256(p.read_bytes()).hexdigest() != meta.get("sha256"):
+        elif hashlib.sha256(p.read_bytes().replace(b"
+", b"
+")).hexdigest() != meta.get("sha256"):
             problems.append(f"{fname} sha256 differs")
     return problems
 
