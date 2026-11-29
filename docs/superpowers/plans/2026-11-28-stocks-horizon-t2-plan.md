@@ -48,8 +48,9 @@ are absent, not failed, until then.
   `signal_sources`, `gate_sources` (including `stock_scorer.py`, `scoring_rules.yaml`,
   `_direction_conviction_drop`), `SIGNAL_CACHE_VERSION`. Missing any of them => importer refuses.
   **Pairing checks (r2 G3)**: the importer also refuses unless `summary.header.git_commit ==
-  manifest.git_commit`, data range and sample agree, the manifest's `signal_sources` and
-  `gate_sources` equal the summary's `_code_identity()` values (`tune_horizons.py:557-567`), and the
+  manifest.git_commit`, data range and sample agree, the manifest's `signal_sources` equals the summary's `_code_identity()["signal_sources"]`
+  (`tune_horizons.py:554-567`), and, **for summaries that carry `gate_sources`** (future runs, see
+  T2-0a), the manifest's `gate_sources` equal the summary's; and the
   live hashes (recomputed with `cache.signal_sources()` / `_gate_sources()`) match at import time
   (otherwise the evidence is stale on arrival). The same recompute runs at read time and at adopt
   time.
@@ -191,3 +192,28 @@ behind "no evidence => everything Unvalidated", which is the safe default.
   treat gate-source pairing as live-recompute only, labelled in the evidence. Kenneth to decide
   (Question 7 on #116).
 * Audit-pass count for the plan stage: 3 of 3, `audit_clean: false`.
+
+## 7. Plan audit stage 2 (opened by Kenneth, #116 comment 2026-11-29T20:59:44Z) - Q7 fix
+
+Kenneth's answers: Q1-Q6 as recommended (Bearish hard-blocked; Adopt in Settings > Strategy tuning plus
+read-only verdict panel on Steps 6/7; override caps PASS to CAUTION with `profile_overridden`;
+Pre-Breakout/Fib research-only; per-symbol confidence thresholds become an optional filter default off
+for Stocks, enough-data check always on; a passing cell stays Unvalidated until Adopt). Q8: the report
+(`tuning_report.md`, `tuning_summary.json`, `export-manifest.json` together) is published under
+`docs/superpowers/measurements/` before T2-4 starts. Q7 below.
+
+* **T2-0a (tuner):** add `gate_sources: _gate_sources()` to `_code_identity()` in `tune_horizons.py`
+  (so every future summary header records it). `tune_horizons` pins source hashes in tests; the pinned
+  hash and any test of the header shape are updated in the same ticket. It does **not** change a
+  cache key, `SIGNAL_CACHE_VERSION`, any cell computation or any already-written result.
+* **Existing 50 cells (no `gate_sources` in their summary):** the importer accepts them only as
+  **gate-check = live-recompute-only**: the entry's `gate_pairing` field is `"live_only"`, the
+  manifest's `gate_sources` must come from the same export run (same `git_commit`, data range and
+  data hash as the summary header - refused otherwise), and the staleness check compares the live
+  `_gate_sources()` to the manifest's values on every read and at adopt time; a mismatch or a missing
+  manifest value => `UNVALIDATED(stale_evidence)`. The Adopt dialog and the verdict panel show the label
+  "gate code verified live only". Summaries that carry `gate_sources` get `gate_pairing: "recorded"`
+  and the stricter equality check. A summary whose `gate_pairing` cannot be determined is refused.
+* Acceptance: importer tests for `recorded` and `live_only`, a summary with a mismatching manifest
+  `git_commit`/data hash (refused), a live gate-source change after import (stale), a missing manifest
+  `gate_sources` (refused/stale).
