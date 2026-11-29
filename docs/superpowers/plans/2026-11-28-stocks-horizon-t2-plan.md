@@ -315,3 +315,25 @@ closure would make every cell stale on any unrelated commit. Instead:
 * **F1 (same-module helpers):** the symbol extractor for a `CUT` module closes **transitively over same-module top-level names**: it walks each named symbol's body for `Name` references to top-level `def`/`class`/assignments of that module, to a fixed point, and hashes all of them (e.g. `_aligned_benchmark` -> `_bar_day`; `_read_bars` and any module-level constant it reads). The resolved symbol list is written to the lock file; a test asserts the `stock_scan` entry contains `_bar_day`. Names imported from other modules are followed by the module closure, not here.
 * **F2 (data files):** the generator also resolves **data-file inputs** from path constants and `open()`/loader calls in closure members and adds each **whole file** to the set: at least `config/scoring_rules.yaml`, `config/universe_exclusions.yaml`, and any `config/risk_rules.yaml` or sector-map file the closure reads (the resolver decides; the lock records it; a test edits each such file in a temp tree and asserts every cell goes stale). The cron-updated constituent / liquidity CSVs (`app/data/sp500.csv` and siblings) are **excluded from staleness on purpose**; instead the importer records a hash of the run's own resolved trade, fire and sample symbol lists from the published artifacts (header `sample_symbols`, and the trade/fire lists if the report publishes them; **T2-4 refuses to import if the run's symbol lists are not in the published artifacts**, and T2-0a adds them to the header for future runs).
 * **F3 (one extractor):** `horizon_verdicts.symbol_source(text: str, name: str) -> str`: normalise CRLF to LF **first**, `ast.parse`, slice with `ast.get_source_segment(text, node, padded=False)` extended to the full statement span for `Assign`/`AnnAssign` and to include decorators for `def`/`class`; **never `ast.unparse`**; the same function is called by the importer (on the `git show d15620d8:<path>` blob text) and by the live reader (on the live file text). Tests: identical output for the LF text, the CRLF text and a real `app.routers.stock_scan` blob; unchanged whole files and symbols hash identically between a pinned-commit blob and the live checkout of the same commit.
+
+### 9.4 Stage 3 round 2 fix (G1) - how the 50 existing cells pin their universe (**replaces the last clause of F2 in 9.3**)
+The published run (`2026-11-16-j1-run/` on `origin/claude/j1-tuning-run-0f281a`) has `PINNED_COMMIT.txt`,
+`symbols.txt` (532-symbol union), `export-manifest.json`, README counts (trade 498, fire 512) and the
+header's `sample_size`, but **no trade/fire/sample lists**. The run used the clean pinned worktree, so
+its universe inputs were exactly the **blobs at `d15620d8`**: `sp500.csv`, `universe_exclusions.yaml`,
+the sector map and the basket code. Therefore, for the 50 existing cells (importer `--derive-universe`,
+run once, offline, with git):
+1. check out `d15620d8` into a temporary detached worktree; run **that commit's** `horizon_tuning.basket`
+   / `universe_presets` code on those blobs to derive the sample, trade and fire lists;
+2. **refuse** unless the derived counts equal the published ones (trade 498, fire 512, header
+   `sample_size`) and the derived union equals `symbols.txt` exactly;
+3. record the sha256 of the derived lists and the three blob hashes in each verdict entry as provenance
+   (`universe: {derived_from: "d15620d8", lists_sha256, blobs}`).
+The recorded universe hash is **provenance, not a staleness input**: the evidence is about that frozen
+universe by design and a later `sp500.csv` change does not make it stale (stated in the verdict panel as
+"universe frozen at d15620d8"). What *is* compared live: every `VERDICT_FILES` member (including
+`universe_exclusions.yaml` and the basket/sector **code**), so a change to the rules that build a
+universe still makes the cells stale. Future runs (T2-0a) publish `sample_symbols`, `trade_symbols`,
+`fire_symbols` in the header and the importer takes them from there instead of deriving. If step 2
+fails, the 50 cells are **not imported** and the fix is a re-run under T2-0a; the importer never
+accepts counts alone.
