@@ -402,3 +402,39 @@ def test_probe_json_records_command_identity_and_fixtures(probe_env, monkeypatch
     import hashlib
     assert fx["sha256"] == hashlib.sha256(raw).hexdigest() and fx["bars"] == 300
     assert data["workers"] == 3 and "pullback_ema|Bullish" in data["pairs"]
+
+
+# ── T2-A: the summary header records code identity and universe lists ───────
+
+_T2A_KEYS = ("signal_sources", "gate_sources", "SIGNAL_CACHE_VERSION", "uncommitted_tuner_changes",
+             "data_hash", "sample_symbols", "trade_symbols", "fire_symbols", "bars_manifest_sha256")
+
+
+def test_summary_header_records_code_identity_and_universe_lists(run_env):
+    from app.services.horizon_tuning import cache as tcache
+    bars, argv, tmp = run_env
+    cli = _cli()
+    assert cli.main([*argv, "--cells", "pullback_ema:Swing", "--workers", "1"]) == 0
+    header = json.loads((tmp / "out" / "tuning_summary.json").read_text(encoding="utf-8"))["header"]
+    assert all(k in header for k in _T2A_KEYS)
+    assert header["signal_sources"] == tcache.signal_sources()
+    assert header["gate_sources"] == tcache._gate_sources()
+    assert header["SIGNAL_CACHE_VERSION"] == tcache.SIGNAL_CACHE_VERSION
+    assert isinstance(header["uncommitted_tuner_changes"], list)
+    assert len(header["data_hash"]) == 64
+    assert header["trade_symbols"] == ["AAA", "BBB"] and header["sample_symbols"] == ["AAA", "BBB"]
+    assert header["fire_symbols"] == ["AAA", "BBB", "BIIB"]
+    assert header["trade_universe_size"] == len(header["trade_symbols"])
+    assert header["fire_rate_universe_size"] == len(header["fire_symbols"])
+    assert header["bars_manifest_sha256"] is None          # no export manifest in this bars dir
+
+
+def test_summary_header_hashes_the_export_manifest_when_present(run_env):
+    import hashlib
+    bars, argv, tmp = run_env
+    manifest = tmp / "bars" / "manifest.json"
+    manifest.write_text(json.dumps({"bounds": {"end": "2026-01-02"}}), encoding="utf-8")
+    cli = _cli()
+    assert cli.main([*argv, "--cells", "pullback_ema:Swing", "--workers", "1"]) == 0
+    header = json.loads((tmp / "out" / "tuning_summary.json").read_text(encoding="utf-8"))["header"]
+    assert header["bars_manifest_sha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
