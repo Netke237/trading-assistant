@@ -1080,7 +1080,20 @@ export async function getRiskSettings(): Promise<RiskSettings> {
   return get<RiskSettings>('/settings/risk');
 }
 
+const RISK_LIMIT_KEYS = [
+  'portfolioValue', 'maxSinglePositionPct', 'maxLossPerTradePct', 'maxTotalExposurePct',
+  'maxSingleStockPositionPct', 'maxTotalStockExposurePct', 'maxConcurrentPositions', 'maxDailyRecommendations',
+] as const;
+
+/** MOBILE-P0 T3b-2: refuses a body missing any limit -- a save must carry the
+ *  server's last-read limits plus the user's edits, never client defaults. */
 export async function saveRiskSettings(s: RiskSettings): Promise<void> {
+  for (const k of RISK_LIMIT_KEYS) {
+    const v = s[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error(`Risk limits unavailable: refusing to save without ${k}`);
+    }
+  }
   await post<unknown>('/settings/risk', s);
 }
 

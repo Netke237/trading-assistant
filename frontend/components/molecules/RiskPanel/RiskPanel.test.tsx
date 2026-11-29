@@ -56,3 +56,21 @@ it('an $18k stock row is inside the stock caps and does not move the option band
   expect(m.stockExposurePct).toBeCloseTo(0.18);
   expect(m.status).toBe('CAUTION'); // 18% is above 80% of the 20% stock single cap
 });
+
+/* MOBILE-P0 T3b-2: no exposure figure, tone or verdict without the backend's limits. */
+describe.each(['loading', 'unavailable'] as const)('RiskPanel while riskStatus is %s', (status) => {
+  beforeEach(() => {
+    act(() => {
+      useRiskStore.setState({ riskStatus: status });
+      usePortfolioStore.setState({ positions: [pos('AAPL', 'AAPL|STOCK', 200, 300)] });
+    });
+  });
+  it('shows only "Risk limits unavailable": no stat, no badge', () => {
+    render(<RiskPanel />);
+    expect(screen.getByText('Risk limits unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Option exposure')).toBeNull();
+    expect(screen.queryByText('Stock exposure')).toBeNull();
+    expect(screen.queryByText('REJECT')).toBeNull();
+    expect(screen.queryByText('PASS')).toBeNull();
+  });
+});

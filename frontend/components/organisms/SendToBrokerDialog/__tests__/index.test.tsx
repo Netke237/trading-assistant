@@ -292,3 +292,17 @@ test('T11 non-active basket item warns without requiring a quote confirmation ti
   expect(screen.getByText(/Live quote unavailable — the entry premium is the scan-time mid/)).toBeInTheDocument();
   expect(screen.queryByLabelText('Confirm sending without a live quote')).not.toBeInTheDocument();
 });
+
+/* MOBILE-P0 T3b-2: no verdict and no submit unless the backend's limits are loaded. */
+describe.each(['loading', 'unavailable'] as const)('SendToBrokerDialog while riskStatus is %s', (status) => {
+  afterEach(() => { act(() => { useRiskStore.setState({ riskStatus: 'ready' }); }); });
+
+  it('says "Risk limits unavailable", gives no "Within risk limits" verdict and disables submit', () => {
+    act(() => { useRiskStore.setState({ riskStatus: status }); });
+    const aaa = makeCard({ symbol: 'AAA' });
+    render(<SendToBrokerDialog cards={[aaa]} contractsBySymbol={{}} overridesBySymbol={{}} invalidationBySymbol={{}} methodPickBySymbol={{ AAA: pick() }} onClose={() => {}} onSubmit={jest.fn()} />);
+    expect(screen.getByText('Risk limits unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('Within risk limits.')).toBeNull();
+    expect(screen.getByRole('button', { name: /Add 1 to Portfolio|Override & Submit/ })).toBeDisabled();
+  });
+});

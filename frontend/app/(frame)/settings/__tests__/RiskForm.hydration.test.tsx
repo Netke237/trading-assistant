@@ -43,6 +43,7 @@ describe('Settings page — risk store hydration', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useRiskStore.setState({
+      riskStatus: 'ready',
       limits: { ...STALE_LIMITS },
       dailyRecommendations: 0,
       lastResetDate: new Date().toISOString().split('T')[0],
@@ -68,6 +69,8 @@ describe('Settings page — risk store hydration', () => {
       maxSinglePositionPct: 0.02,
       maxLossPerTradePct: 0.015,
       maxTotalExposurePct: 0.40,
+      maxSingleStockPositionPct: 0.2,
+      maxTotalStockExposurePct: 1,
       maxConcurrentPositions: 15,
       maxDailyRecommendations: 8,
       targetT1Pct: 0.20,
@@ -109,6 +112,7 @@ describe('Settings page — risk store hydration', () => {
     fireEvent.click(screen.getByText('Risk'));
     await waitFor(() => expect(useRiskStore.getState().limits.maxSingleStockPositionPct).toBe(0.15));
     expect(useRiskStore.getState().limits.maxTotalStockExposurePct).toBe(0.8);
+    await waitFor(() => expect(screen.getByRole('button', { name: /save risk limits/i })).toBeEnabled());
     const input = screen.getByLabelText('Max single stock position %') as HTMLInputElement;
     expect(input.value).toBe('15');
     fireEvent.change(input, { target: { value: '25' } });
@@ -119,12 +123,9 @@ describe('Settings page — risk store hydration', () => {
     });
   });
 
-  it('does not reset the portfolioValue staleness nudge when hydration merely reconciles a divergent backend value', async () => {
-    // Regression: the hydration effect's setLimits() call is a resync, not a
-    // user edit — a genuinely-stale timestamp must survive a mount that finds
-    // the backend disagreeing with the locally-cached portfolioValue (e.g. a
-    // value changed in another session/device), exactly the scenario the
-    // test above exercises but never asserted on before this diff.
+  it('takes the portfolioValue staleness stamp from the server, never inventing one on resync', async () => {
+    // The stamp is the server's (T3b-2): a hydration that finds a divergent
+    // backend value adopts the server's stamp; it must not mint a client one.
     useRiskStore.setState({ portfolioValueUpdatedAt: '2026-02-01T00:00:00.000Z' });
 
     mockGetRiskSettings.mockResolvedValue({
@@ -133,11 +134,14 @@ describe('Settings page — risk store hydration', () => {
       maxSinglePositionPct: 0.02,
       maxLossPerTradePct: 0.015,
       maxTotalExposurePct: 0.40,
+      maxSingleStockPositionPct: 0.2,
+      maxTotalStockExposurePct: 1,
       maxConcurrentPositions: 15,
       maxDailyRecommendations: 8,
       targetT1Pct: 0.20,
       targetT2Pct: 0.35,
       targetT3Pct: 0.50,
+      portfolioValueUpdatedAt: '2026-03-03T00:00:00.000Z',
     });
 
     render(<SettingsPage />);
@@ -147,6 +151,6 @@ describe('Settings page — risk store hydration', () => {
       expect(useRiskStore.getState().limits.portfolioValue).toBe(250000);
     });
 
-    expect(useRiskStore.getState().portfolioValueUpdatedAt).toBe('2026-02-01T00:00:00.000Z');
+    expect(useRiskStore.getState().portfolioValueUpdatedAt).toBe('2026-03-03T00:00:00.000Z');
   });
 });

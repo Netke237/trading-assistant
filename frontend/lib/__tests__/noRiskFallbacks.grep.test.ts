@@ -2,7 +2,7 @@
  * MOBILE-P0 T3b: nothing in frontend/lib or frontend/components may invent a
  * risk number. Fails on `|| 100_000`, `= 100_000` / `= 100000` and on any
  * DEFAULT_LIMITS use, outside the definition in lib/riskStore.ts and test
- * files. (The Settings RiskForm in app/ is ticket 3b-2 and is out of scope.)
+ * files. T3b-2 extends the scan to app/ (the Settings RiskForm included).
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -30,7 +30,11 @@ const PATTERNS: [string, RegExp][] = [
 ];
 
 describe('no risk-number fallbacks', () => {
-  const files = [...walk(path.join(ROOT, 'lib')), ...walk(path.join(ROOT, 'components'))];
+  const files = [
+    ...walk(path.join(ROOT, 'lib')),
+    ...walk(path.join(ROOT, 'components')),
+    ...walk(path.join(ROOT, 'app')),
+  ];
 
   it('scans a non-trivial file set', () => expect(files.length).toBeGreaterThan(50));
 

@@ -1,3 +1,4 @@
+import { useRiskStore } from '@/lib/riskStore';
 import { useStockOrderOwnershipStore } from '@/lib/stockExecutionSession';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -9,6 +10,8 @@ import type { PositionCardData, StockExitPlan } from '@/types/stockDomain';
 
 // Phase G piece 5, build step 3 — the stocks half of the control (spec §6.3).
 // Spec test 14 is `offers three methods and no Barrier Race` below.
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

@@ -15,6 +15,9 @@ import type {
 // risk limits: until `riskStatus` is 'ready' these numbers are NOT the user's
 // limits and no sizing, scan request or exposure metric may use them. Read
 // limits through `readyLimits()`, which returns null unless ready.
+// T3b-2: every component reader is now gated on riskStatus too. The numbers
+// are kept (not zeroed) only because ~40 existing suites seed
+// `riskStatus: 'ready'` and rely on them as fixture limits.
 const DEFAULT_LIMITS: RiskLimits = {
   maxSingleTradeExposurePct: 0.05,
   maxTotalExposurePct: 0.25,
@@ -60,6 +63,12 @@ export interface RiskState {
   riskStatus: RiskStatus;
   /** Reads GET /settings/risk; the backend wins. */
   hydrateRisk: () => Promise<void>;
+  /** Applies a server risk object a caller already read (RiskForm's own GET):
+   *  ready + limits + the SERVER's stamp, or unavailable if any limit field is
+   *  missing. Returns whether the store is now ready. */
+  applyServerRisk: (s: RiskSettings) => boolean;
+  /** A caller's own read failed: the limits can no longer be trusted. */
+  markRiskUnavailable: () => void;
   dailyRecommendations: number;
   lastResetDate: string;
   metrics: PortfolioRiskMetrics;
@@ -70,12 +79,11 @@ export interface RiskState {
    *  realized/open P&L, so this is the only signal for "is this still
    *  accurate?" null until the user's first edit. */
   portfolioValueUpdatedAt: string | null;
-  /** `opts.isUserEdit` (default true) gates the `portfolioValueUpdatedAt`
-   *  stamp — pass `false` from a backend-resync path (e.g. RiskForm's
-   *  fetch-on-mount hydration effect) so reconciling the store with a value
-   *  that merely changed in another session doesn't masquerade as "the user
-   *  just edited this," silently resetting the staleness nudge. */
-  setLimits: (l: RiskLimits, opts?: { isUserEdit?: boolean }) => void;
+  /** Mirrors an in-progress Settings edit into the store. REFUSED (no-op)
+   *  unless `riskStatus === 'ready'`, so it can never turn placeholder limits
+   *  into believable ones. It never stamps `portfolioValueUpdatedAt`: the
+   *  stamp is the server's, read back via hydrateRisk / applyServerRisk. */
+  setLimits: (l: RiskLimits) => void;
   incrementDaily: () => void;
   computeMetrics: (positions: PortfolioPosition[]) => void;
 }
@@ -157,17 +165,30 @@ export const useRiskStore = create<RiskState>()(
         if (next) set({ limits: next, riskStatus: 'ready', portfolioValueUpdatedAt: stamp });
         else set({ riskStatus: 'unavailable' });
       },
+      applyServerRisk: (s) => {
+        ++_hydrateSeq; // supersede any hydrate still in flight
+        const next = limitsFromServer(s);
+        if (!next) {
+          set({ riskStatus: 'unavailable' });
+          return false;
+        }
+        set({
+          limits: next,
+          riskStatus: 'ready',
+          portfolioValueUpdatedAt: typeof s.portfolioValueUpdatedAt === 'string' ? s.portfolioValueUpdatedAt : null,
+        });
+        return true;
+      },
+      markRiskUnavailable: () => {
+        ++_hydrateSeq;
+        set({ riskStatus: 'unavailable' });
+      },
       dailyRecommendations: 0,
       lastResetDate: localTodayIso(),
       metrics: { ...DEFAULT_METRICS },
       symbols: [],
       portfolioValueUpdatedAt: null,
-      setLimits: (l, opts) => set((s) => ({
-        limits: l,
-        portfolioValueUpdatedAt: (opts?.isUserEdit ?? true) && l.portfolioValue !== s.limits.portfolioValue
-          ? new Date().toISOString()
-          : s.portfolioValueUpdatedAt,
-      })),
+      setLimits: (l) => set((s) => (s.riskStatus === 'ready' ? { limits: l } : {})),
       incrementDaily: () => {
         const today = localTodayIso();
         set((s) => {

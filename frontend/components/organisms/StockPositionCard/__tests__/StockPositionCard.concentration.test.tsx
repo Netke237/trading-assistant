@@ -6,6 +6,8 @@ import { useRiskStore } from '@/lib/riskStore';
 import { api } from '@/lib/api';
 import type { PositionCardData, StockExitPlan } from '@/types/stockDomain';
 
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
+
 jest.mock('@/lib/api', () => ({
   api: {
     getBrokerStatus: jest.fn().mockResolvedValue({}),
