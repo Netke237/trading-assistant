@@ -7,6 +7,8 @@ import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import * as execution from '@/lib/stockExecutionSession';
 import { api } from '@/lib/api';
 import type { PositionCardData, StockScanResult } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({ api: {
   postStockOrder: jest.fn(), deletePortfolioPosition: jest.fn().mockResolvedValue(undefined),

@@ -5,6 +5,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { buildSubmissionDraft } from '@/lib/submissionDraft';
 import type { TradeCardData, MethodPick } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — every render below must supply a pick for
 // each symbol in the basket, or the new `missing_method_pick` gate

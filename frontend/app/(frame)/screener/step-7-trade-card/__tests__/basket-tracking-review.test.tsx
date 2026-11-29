@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import type { MethodPick, TradeCardData } from '@/types/domain';
 // Role queries scoped to the section each test targets.
 import { findInDecision } from '../../../../../test-utils/tradeCardQueries';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #582 (TC-REVIEW-07) — Step 7's Track basket confirms exactly the values the

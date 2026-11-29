@@ -11,6 +11,8 @@ import { act } from '@testing-library/react';
 import { usePortfolioStore, previewPosition, parsePreview, REVIEW_FINGERPRINT_HEADER } from '@/lib/portfolioStore';
 import { reviewLines, savedDifferences, type TrackingPreview } from '@/lib/trackingReview';
 import type { PortfolioPosition } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const originalFetch = global.fetch;
 

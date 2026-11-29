@@ -7,6 +7,8 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { useAlertStore } from '@/lib/alertStore';
 import { api } from '@/lib/api';
 import { runStockScan } from '@/lib/stockScan';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

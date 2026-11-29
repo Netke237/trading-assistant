@@ -1072,6 +1072,8 @@ export interface RiskSettings {
   targetT1Pct?: number;
   targetT2Pct?: number;
   targetT3Pct?: number;
+  /** ISO time the server last saw portfolioValue change; null until known. */
+  portfolioValueUpdatedAt?: string | null;
 }
 
 export async function getRiskSettings(): Promise<RiskSettings> {

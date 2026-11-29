@@ -8,6 +8,8 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { api } from '@/lib/api';
 import * as execution from '@/lib/stockExecutionSession';
 import type { StockScanResult, PositionCardData } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * Phase G piece 5, build step 4 (§7.3, spec test 9b) — S5, the after-scan

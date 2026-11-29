@@ -5,6 +5,8 @@ import { useScanStore } from '@/lib/scanStore';
 import { useUniverseStore } from '@/lib/universeStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { WATCHLIST_STORAGE_KEY } from '@/lib/watchlistStore';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({ api: {
   getCandles: jest.fn(), prebreakoutScan: jest.fn(), fibPullbackScan: jest.fn(), postStockScan: jest.fn(),

@@ -8,6 +8,7 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { api } from '@/lib/api';
 import type { SearchProfile } from '@/types/searchProfile';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

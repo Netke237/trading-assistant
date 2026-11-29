@@ -54,7 +54,7 @@ function setup(portfolioValue: number, maxLossPerTradePct: number) {
     scanOverrides: {}, stockScanResult: null, stockScanRequest: null,
     activeStrategy: null, scanState: 'IDLE', stockScanError: null,
   } as never);
-  useRiskStore.setState((s) => ({ limits: { ...s.limits, portfolioValue, maxLossPerTradePct } }));
+  useRiskStore.setState((s) => ({ riskStatus: 'ready', limits: { ...s.limits, portfolioValue, maxLossPerTradePct } }));
   useAnalysisStore.setState({ symbol: '', result: null, loading: false, error: null });
 }
 

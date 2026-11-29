@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { reportingLocalStorage } from './reportingLocalStorage';
+import { getRiskSettings, type RiskSettings } from '@/lib/api';
 import type { Status } from '@/lib/status';
 import { riskBandStatus, worstStatus } from '@/lib/status';
 import { exposureMark } from '@/lib/portfolioTotals';
@@ -10,10 +11,10 @@ import type {
   PortfolioRiskMetrics,
 } from '@/types/domain';
 
-// portfolioValue is the account size the risk checks measure exposure against.
-// It is user-editable in Settings; this is only the first-run default. Exposure
-// caps (maxSingleTradeExposurePct etc.) are fractions of THIS value, so a value
-// far below the real paper balance will reject otherwise-normal option trades.
+// A SHAPE placeholder only (MOBILE-P0-SHARED-STATE, T3b). The backend owns the
+// risk limits: until `riskStatus` is 'ready' these numbers are NOT the user's
+// limits and no sizing, scan request or exposure metric may use them. Read
+// limits through `readyLimits()`, which returns null unless ready.
 const DEFAULT_LIMITS: RiskLimits = {
   maxSingleTradeExposurePct: 0.05,
   maxTotalExposurePct: 0.25,
@@ -47,8 +48,18 @@ function localTodayIso(): string {
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().split('T')[0];
 }
 
+export const RISK_UNAVAILABLE_MESSAGE = 'Risk limits unavailable';
+
+/** loading: nothing heard from the backend yet. ready: the last read was a 2xx.
+ *  unavailable: the last read failed (any non-2xx incl. 422, or network). */
+export type RiskStatus = 'loading' | 'ready' | 'unavailable';
+
 export interface RiskState {
+  /** Valid only while `riskStatus === 'ready'`; otherwise a placeholder. */
   limits: RiskLimits;
+  riskStatus: RiskStatus;
+  /** Reads GET /settings/risk; the backend wins. */
+  hydrateRisk: () => Promise<void>;
   dailyRecommendations: number;
   lastResetDate: string;
   metrics: PortfolioRiskMetrics;
@@ -82,62 +93,12 @@ function boundedNumber(value: unknown, fallback: number, min: number, max: numbe
   return parsed >= min && parsed <= max ? parsed : fallback;
 }
 
+// v5: the backend owns the limits; a persisted `limits` is no longer trusted as
+// truth and is dropped on migration (and no longer written, see partialize).
+// The daily counters, symbols and the staleness stamp are kept.
 export function migrateRisk(persistedState: unknown, _version: number): Partial<RiskState> {
   const prev = (persistedState as Partial<RiskState> | null) ?? {};
-  const rawLimits: Record<string, unknown> = isRecord(prev.limits) ? prev.limits : {};
   return {
-    ...prev,
-    limits: {
-      maxSingleTradeExposurePct: boundedNumber(
-        rawLimits.maxSingleTradeExposurePct,
-        DEFAULT_LIMITS.maxSingleTradeExposurePct,
-        0.01,
-        1,
-      ),
-      maxTotalExposurePct: boundedNumber(
-        rawLimits.maxTotalExposurePct,
-        DEFAULT_LIMITS.maxTotalExposurePct,
-        0.01,
-        1,
-      ),
-      maxConcurrentPositions: boundedNumber(
-        rawLimits.maxConcurrentPositions,
-        DEFAULT_LIMITS.maxConcurrentPositions,
-        1,
-        50,
-      ),
-      maxDailyRecommendations: boundedNumber(
-        rawLimits.maxDailyRecommendations,
-        DEFAULT_LIMITS.maxDailyRecommendations,
-        1,
-        50,
-      ),
-      portfolioValue: boundedNumber(
-        rawLimits.portfolioValue,
-        DEFAULT_LIMITS.portfolioValue,
-        1000,
-        Number.MAX_SAFE_INTEGER,
-      ),
-      maxLossPerTradePct: boundedNumber(
-        rawLimits.maxLossPerTradePct,
-        DEFAULT_LIMITS.maxLossPerTradePct,
-        0,
-        1,
-      ),
-      // v4 (STOCK-SENDS): absent before -> the decided defaults.
-      maxSingleStockPositionPct: boundedNumber(
-        rawLimits.maxSingleStockPositionPct,
-        DEFAULT_LIMITS.maxSingleStockPositionPct,
-        0.01,
-        1,
-      ),
-      maxTotalStockExposurePct: boundedNumber(
-        rawLimits.maxTotalStockExposurePct,
-        DEFAULT_LIMITS.maxTotalStockExposurePct,
-        0.01,
-        1,
-      ),
-    },
     dailyRecommendations: Math.max(
       0,
       Math.floor(finiteNumber(prev.dailyRecommendations, 0)),
@@ -148,18 +109,54 @@ export function migrateRisk(persistedState: unknown, _version: number): Partial<
     symbols: Array.isArray(prev.symbols)
       ? prev.symbols.filter((symbol): symbol is string => typeof symbol === 'string')
       : [],
-    // Pre-v3 stores never tracked this — null means "unknown", not "stale
-    // today"; the staleness nudge treats null as neutral rather than caution.
+    // Pre-v3 stores never tracked this: null means "unknown", not "stale today".
     portfolioValueUpdatedAt: typeof prev.portfolioValueUpdatedAt === 'string'
       ? prev.portfolioValueUpdatedAt
       : null,
   };
 }
 
+/** The server's risk object as RiskLimits, or null if any field is missing or
+ *  not finite (a partial answer is not a ready answer). */
+function limitsFromServer(s: RiskSettings): RiskLimits | null {
+  const next = {
+    portfolioValue: s.portfolioValue,
+    maxSingleTradeExposurePct: s.maxSinglePositionPct,
+    maxLossPerTradePct: s.maxLossPerTradePct,
+    maxTotalExposurePct: s.maxTotalExposurePct,
+    maxSingleStockPositionPct: s.maxSingleStockPositionPct,
+    maxTotalStockExposurePct: s.maxTotalStockExposurePct,
+    maxConcurrentPositions: s.maxConcurrentPositions,
+    maxDailyRecommendations: s.maxDailyRecommendations,
+  };
+  for (const v of Object.values(next)) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  }
+  return next as RiskLimits;
+}
+
+let _hydrateSeq = 0;
+
 export const useRiskStore = create<RiskState>()(
   persist(
     (set, get) => ({
       limits: { ...DEFAULT_LIMITS },
+      riskStatus: 'loading' as RiskStatus,
+      hydrateRisk: async () => {
+        const seq = ++_hydrateSeq;
+        let next: RiskLimits | null = null;
+        let stamp: string | null = null;
+        try {
+          const s = await getRiskSettings();
+          next = limitsFromServer(s);
+          stamp = typeof s.portfolioValueUpdatedAt === 'string' ? s.portfolioValueUpdatedAt : null;
+        } catch {
+          next = null;
+        }
+        if (seq !== _hydrateSeq) return; // a newer read superseded this one
+        if (next) set({ limits: next, riskStatus: 'ready', portfolioValueUpdatedAt: stamp });
+        else set({ riskStatus: 'unavailable' });
+      },
       dailyRecommendations: 0,
       lastResetDate: localTodayIso(),
       metrics: { ...DEFAULT_METRICS },
@@ -181,7 +178,16 @@ export const useRiskStore = create<RiskState>()(
         });
       },
       computeMetrics: (positions) => {
-        const { limits, dailyRecommendations } = get();
+        const { dailyRecommendations } = get();
+        const limits = readyLimits(get());
+        // No exposure metric without the backend's limits.
+        if (!limits) {
+          set({
+            metrics: { ...DEFAULT_METRICS, dailyRecommendations, concurrentPositions: positions.length },
+            symbols: positions.map((p) => p.symbol),
+          });
+          return;
+        }
         const portfolioValue = limits.portfolioValue || 1;
         // STOCK-SENDS (decision STOCK-SENDS-STOCK-CAPS-2026-09-27): each kind is
         // judged against its own caps and its totals count only its own rows,
@@ -246,10 +252,9 @@ export const useRiskStore = create<RiskState>()(
         return reportingLocalStorage('Risk limits (this browser)');
       }),
       skipHydration: true,
-      version: 4,
+      version: 5,
       migrate: migrateRisk,
       partialize: (state) => ({
-        limits: state.limits,
         dailyRecommendations: state.dailyRecommendations,
         lastResetDate: state.lastResetDate,
         symbols: state.symbols,
@@ -258,3 +263,9 @@ export const useRiskStore = create<RiskState>()(
     }
   )
 );
+
+/** The limits, or null unless the backend answered (`riskStatus === 'ready'`).
+ *  The only sanctioned way for sizing / scan / exposure code to read them. */
+export function readyLimits(state: RiskState = useRiskStore.getState()): RiskLimits | null {
+  return state.riskStatus === 'ready' ? state.limits : null;
+}

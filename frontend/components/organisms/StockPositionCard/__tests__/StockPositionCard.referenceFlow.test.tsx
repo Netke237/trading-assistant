@@ -5,6 +5,8 @@ import { stockExecutionIdentity, useStockOrderOwnershipStore } from '@/lib/stock
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { api } from '@/lib/api';
 import type { PositionCardData, StockExitPlan } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({ api: {
   getBrokerStatus: jest.fn().mockResolvedValue({}), getStockQuote: jest.fn().mockResolvedValue({ price: 151 }),

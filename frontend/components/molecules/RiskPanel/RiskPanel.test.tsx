@@ -4,6 +4,7 @@ import { RiskPanel } from '.';
 import { useRiskStore } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import type { PortfolioPosition } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /* STOCK-SENDS (plan C3): the dashboard shows options and stocks each against
  * their own caps, from riskStore.computeMetrics (the panel's own source). */

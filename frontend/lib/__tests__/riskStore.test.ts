@@ -37,6 +37,7 @@ describe('riskStore', () => {
   beforeEach(() => {
     act(() => {
       useRiskStore.setState({
+        riskStatus: 'ready',
         limits: { ...DEFAULT_LIMITS },
         dailyRecommendations: 0,
         lastResetDate: new Date().toISOString().split('T')[0],
@@ -118,7 +119,7 @@ describe('riskStore', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-04-08T12:00:00Z'));
     const { result } = renderHook(() => useRiskStore());
     act(() => {
-      useRiskStore.setState({ portfolioValueUpdatedAt: '2026-01-01T00:00:00.000Z' });
+      useRiskStore.setState({ riskStatus: 'ready', portfolioValueUpdatedAt: '2026-01-01T00:00:00.000Z' });
     });
     act(() => {
       result.current.setLimits({ ...DEFAULT_LIMITS, portfolioValue: 250000 }, { isUserEdit: false });
@@ -168,7 +169,7 @@ describe('riskStore daily-recommendation-limit reset — local calendar day, not
 
     const { result } = renderHook(() => useRiskStore());
     act(() => {
-      useRiskStore.setState({ dailyRecommendations: 3, lastResetDate: '2026-03-15' });
+      useRiskStore.setState({ riskStatus: 'ready', dailyRecommendations: 3, lastResetDate: '2026-03-15' });
     });
     act(() => {
       result.current.incrementDaily();
@@ -188,7 +189,7 @@ describe('riskStore daily-recommendation-limit reset — local calendar day, not
 
     const { result } = renderHook(() => useRiskStore());
     act(() => {
-      useRiskStore.setState({ dailyRecommendations: 3, lastResetDate: '2026-03-15' });
+      useRiskStore.setState({ riskStatus: 'ready', dailyRecommendations: 3, lastResetDate: '2026-03-15' });
     });
     act(() => {
       result.current.incrementDaily();

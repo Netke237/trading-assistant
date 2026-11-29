@@ -187,24 +187,15 @@ describe('Lane I: Historical Version Migrations', () => {
     });
   });
 
-  describe('riskStore (bamendjou-risk-v1, v4) and settingsStore (bamendjou-settings, v24)', () => {
-    it('migrates riskStore v3 by bounding exposure limits to fallback when out of range', () => {
+  describe('riskStore (bamendjou-risk-v1, v5) and settingsStore (bamendjou-settings, v24)', () => {
+    it('migrates riskStore v3 by dropping persisted limits (the backend owns them) and keeping counters', () => {
       const v3State = {
-        limits: {
-          maxSingleTradeExposurePct: 150, // exceeds max bound 1 (100%) -> falls back to default 0.05
-        },
+        limits: { maxSingleTradeExposurePct: 150 },
+        dailyRecommendations: 2,
       };
       const migrated = migrateRisk(v3State, 3);
-      expect(migrated.limits?.maxSingleTradeExposurePct).toBe(0.05);
-
-      // In-range fraction preserved
-      const validState = {
-        limits: {
-          maxSingleTradeExposurePct: 0.25,
-        },
-      };
-      const migratedValid = migrateRisk(validState, 3);
-      expect(migratedValid.limits?.maxSingleTradeExposurePct).toBe(0.25);
+      expect('limits' in migrated).toBe(false);
+      expect(migrated.dailyRecommendations).toBe(2);
     });
 
     it('migrates settingsStore v0 by populating markov, shortlist, and premiumStopPct defaults', () => {

@@ -2,6 +2,8 @@ import { buildStockScanRequestBody, type ResolvedStockScanContext } from '@/lib/
 import { resolveProfileToScanRequest } from '@/lib/scanScheduleResolve';
 import { SCAN_PARAM_DEFAULTS } from '@/lib/scanParamsStore';
 import type { SearchProfile } from '@/types/searchProfile';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const baseContext: ResolvedStockScanContext = {
   universe: ['SP500'],

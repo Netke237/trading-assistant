@@ -38,7 +38,7 @@ function stockPosition(i: number, currentPrice: number): PortfolioPosition {
 
 function badge(limits: RiskLimits, positions: PortfolioPosition[], daily = 0): PortfolioRiskMetrics {
   act(() => {
-    useRiskStore.setState({ limits, dailyRecommendations: daily });
+    useRiskStore.setState({ riskStatus: 'ready', limits, dailyRecommendations: daily });
     useRiskStore.getState().computeMetrics(positions);
   });
   return useRiskStore.getState().metrics;

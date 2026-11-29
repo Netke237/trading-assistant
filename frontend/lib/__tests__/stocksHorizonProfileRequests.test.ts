@@ -55,7 +55,7 @@ beforeEach(() => {
   } as never);
   useScanParamsStore.setState({ ...SCAN_PARAM_DEFAULTS });
   useSettingsStore.setState({ confidenceGate: { ...DEFAULT_CONFIDENCE_GATE } });
-  useRiskStore.setState((s) => ({ limits: { ...s.limits, portfolioValue: 50_000, maxLossPerTradePct: 0.01 } }));
+  useRiskStore.setState((s) => ({ riskStatus: 'ready', limits: { ...s.limits, portfolioValue: 50_000, maxLossPerTradePct: 0.01 } }));
 });
 
 async function scanBody(strategy: string, overrides = {}) {

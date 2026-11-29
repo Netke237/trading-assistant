@@ -68,7 +68,7 @@ function reset(portfolioValue = 50_000) {
   useSettingsStore.setState({
     confidenceGate: { ...DEFAULT_CONFIDENCE_GATE, enabled: true, cautionBelow: 58, rejectBelow: 41 },
   });
-  useRiskStore.setState((s) => ({ limits: { ...s.limits, portfolioValue } }));
+  useRiskStore.setState((s) => ({ riskStatus: 'ready', limits: { ...s.limits, portfolioValue } }));
 }
 
 async function step34Body(key: string, overrides = {}) {

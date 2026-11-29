@@ -42,6 +42,11 @@ export function StoreHydration() {
     useAutoTradeStore.persist.rehydrate();
     useDrawingStore.persist.rehydrate();
     useRiskStore.persist.rehydrate();
+    // MOBILE-P0 T3b: the backend owns the risk limits. Read them now and again
+    // whenever the window regains focus; until a 2xx lands the store is 'loading'.
+    void useRiskStore.getState().hydrateRisk();
+    const onFocus = () => { void useRiskStore.getState().hydrateRisk(); };
+    window.addEventListener('focus', onFocus);
     usePortfolioStore.persist.rehydrate();
     useAlertStore.persist.rehydrate();
     useScanParamsStore.persist.rehydrate();
@@ -150,6 +155,7 @@ export function StoreHydration() {
         // Same fallback behavior as above.
       }
     })();
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   return null;
