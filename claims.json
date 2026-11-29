@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/options-profiles-measure-ba78ab79",
-      "claimed_at": "2026-11-29T19:56:02Z",
-      "expires_at": "2026-11-29T22:56:02Z",
-      "note": "options profiles measure PR 718",
-      "task": "OPTIONS-PROFILES-MEASURE"
-    }
-  ]
+  "claims": []
 }
