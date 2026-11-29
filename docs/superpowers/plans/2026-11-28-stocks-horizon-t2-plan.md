@@ -48,9 +48,9 @@ are absent, not failed, until then.
   `signal_sources`, `gate_sources` (including `stock_scorer.py`, `scoring_rules.yaml`,
   `_direction_conviction_drop`), `SIGNAL_CACHE_VERSION`. Missing any of them => importer refuses.
   **Pairing checks (r2 G3)**: the importer also refuses unless `summary.header.git_commit ==
-  manifest.git_commit`, data range and sample agree, the manifest's `signal_sources` equals the summary's `_code_identity()["signal_sources"]`
-  (`tune_horizons.py:554-567`), and, **for summaries that carry `gate_sources`** (future runs, see
-  T2-0a), the manifest's `gate_sources` equal the summary's; and the
+  manifest.git_commit`, data range and sample agree, the manifest's `signal_sources` equal the summary header's `signal_sources` **where the header
+  carries it** (future runs only, T2-0a; today's header does not - `tune_horizons.py:538-552`), likewise
+  `gate_sources`; and the
   live hashes (recomputed with `cache.signal_sources()` / `_gate_sources()`) match at import time
   (otherwise the evidence is stale on arrival). The same recompute runs at read time and at adopt
   time.
@@ -202,18 +202,28 @@ for Stocks, enough-data check always on; a passing cell stays Unvalidated until 
 (`tuning_report.md`, `tuning_summary.json`, `export-manifest.json` together) is published under
 `docs/superpowers/measurements/` before T2-4 starts. Q7 below.
 
-* **T2-0a (tuner):** add `gate_sources: _gate_sources()` to `_code_identity()` in `tune_horizons.py`
-  (so every future summary header records it). `tune_horizons` pins source hashes in tests; the pinned
-  hash and any test of the header shape are updated in the same ticket. It does **not** change a
-  cache key, `SIGNAL_CACHE_VERSION`, any cell computation or any already-written result.
-* **Existing 50 cells (no `gate_sources` in their summary):** the importer accepts them only as
-  **gate-check = live-recompute-only**: the entry's `gate_pairing` field is `"live_only"`, the
-  manifest's `gate_sources` must come from the same export run (same `git_commit`, data range and
-  data hash as the summary header - refused otherwise), and the staleness check compares the live
-  `_gate_sources()` to the manifest's values on every read and at adopt time; a mismatch or a missing
-  manifest value => `UNVALIDATED(stale_evidence)`. The Adopt dialog and the verdict panel show the label
-  "gate code verified live only". Summaries that carry `gate_sources` get `gate_pairing: "recorded"`
-  and the stricter equality check. A summary whose `gate_pairing` cannot be determined is refused.
-* Acceptance: importer tests for `recorded` and `live_only`, a summary with a mismatching manifest
-  `git_commit`/data hash (refused), a live gate-source change after import (stale), a missing manifest
+* **T2-0a (tuner):** the summary header is built inline at `tune_horizons.py:538-552` (not by
+  `_code_identity()`, which only feeds the `--probe` JSON, audit s2r1 G1). T2-0a adds
+  `signal_sources`, `gate_sources`, `SIGNAL_CACHE_VERSION`, `uncommitted_tuner_changes` and the run
+  `data_hash` (already computed at L476) to that header dict. It does **not** change a cache key,
+  `run_identity`, any cell computation or any written result. A test runs the real `write_report`
+  path and asserts those keys are in `tuning_summary.json` (not probe-only).
+* **Existing 50 cells (header lacks them; audit s2r1 G2).** `git_commit` equality does not prove the
+  code (a dirty tree is not recorded) and no header-level data hash exists, so the plan does **not**
+  rely on them. The one real binding is each cell file's stored `run_key` =
+  `run_identity(cell, config, grid, data_hash)` (`tune_horizons.py:424-433`), which hashes the signal
+  and gate sources, `SIGNAL_CACHE_VERSION` and the data hash. The importer gets a **binding step**
+  (`--verify-run-keys --bars-dir <frozen bars> --data <cell dir>`): it rebuilds `data_hash` from the
+  frozen bars exactly as the tuner does, recomputes `run_identity` with the **live** code and compares
+  it with each cell file's `run_key`. Match => the live code is the code that produced the cell:
+  `binding: "run_key"`, no `gate_sources` equality needed. No match, or the step not run =>
+  `UNVALIDATED(unbound_evidence)`, never adoptable. This is stricter than Kenneth's Q7 answer
+  ("live-recompute-only, labelled"); it is flagged to him as such on #116, and falls back to his
+  labelled live-only rule only if he re-confirms it knowing it proves nothing about the tuner's code.
+  Future summaries carry `signal_sources`/`gate_sources` in the header (`binding: "recorded"`).
+  The binding step runs where the frozen bars are (mini PC); its output (per-cell match table with
+  the recomputed key) is committed beside the report as part of T2-4, never estimated.
+* Acceptance: importer tests for `recorded` and `run_key` binding (fixture cells with known keys), a
+  cell whose recomputed key differs (unbound_evidence, not adoptable), binding step not run (same), a
+  live gate/signal source change after import (stale on read and at adopt), a missing manifest
   `gate_sources` (refused/stale).
