@@ -383,3 +383,21 @@ accepts counts alone.
    re-run under T2-0a; the importer never falls back to counts alone, live data or the live DB.
 6. T2-0a adds `sample_symbols`, `trade_symbols`, `fire_symbols` and the verified-bars manifest hash to
    future headers, so later runs need no derivation.
+
+### 11.1 Stage 4 round 1 fixes (G1, G2) - amend section 11
+* **G1 (pre- vs post-filter counts).** Two separate check sets, never mixed:
+  * **Unfiltered** (`trade_universe(union)` / `fire_rate_universe(union)` on `symbols.txt`): sizes equal the
+    README **498 / 512** and the manifest's `universes.trade` / `universes.fire` lists exactly.
+  * **Bars-filtered** (`[s for s in names if s in bars]`, as `tune_horizons.run` does; L3H has no bars):
+    sizes equal the **published report header's** `trade_universe_size` / `fire_rate_universe_size`
+    (derivation gives 497 / 511 by the manifest overlap with `available`, which the importer asserts
+    rather than assumes), and the filtered lists equal the manifest lists intersected with `available`.
+  * `sample_size` equals the header's; `available` equals the manifest's; derived union equals `symbols.txt`.
+* **G2 (isolation).** The derivation runs in a **separate Python 3.11 subprocess** with `cwd` and
+  `PYTHONPATH` = `<temp worktree>/backend`, the worktree clean and `HEAD == PINNED_COMMIT.txt`. The
+  subprocess's first act asserts that the `__file__` of `app`, `app.services.horizon_tuning.basket`,
+  `app.services.strategy_param_store`, `app.data.universe_exclusions` and `app.data.universe_presets` all lie
+  under the worktree, and that `held_out_months`, `per_sector` and every config/CSV it reads come from the
+  worktree's `config/` and `app/data/`; any other location => refuse. Test: with a deliberately modified live
+  `basket.py`, `universe_exclusions.yaml` and `strategy_params.yaml`, the derivation output is unchanged;
+  with `PYTHONPATH` pointing at the live tree the assertion fires.
