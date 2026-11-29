@@ -357,3 +357,29 @@ accepts counts alone.
 * Plan-stage audit count: stage 1 = 3/3, stage 2 = 3/3, stage 3 = 3/3; `audit_clean: false`.
 * Scope note: only **T2-4** (the real import of the 50 existing cells) depends on 9.4. T2-0..T2-3 do
   not, but no ticket is cut while the plan is not clean (board rule).
+
+## 11. Stage 4 (opened by Kenneth in chat, 2026-11-29: "Open stage 4") - fix for the section 10 finding; **replaces steps 1-2 of 9.4**
+
+`--derive-universe` for the 50 existing cells is a **mini-PC run**, not "offline with git":
+1. **Inputs (all pinned or verified):** the pinned-commit code (`d15620d8`, detached temp worktree,
+   `PINNED_COMMIT.txt` must equal it); the **union input = the published `symbols.txt`** (532), *not*
+   `universe_union()` (534; SGEN and ANSS were removed by Kenneth on 2026-11-16 and that removal is in no
+   YAML); the frozen bars at `--bars-dir` (the run's own `bars-2026-11-13`), **verified file by file**
+   against `export-bars-2026-11-13.sha256.csv` and the manifest `ohlcv_hash` before use (any mismatch,
+   missing file or extra file => refuse); the blobs at `d15620d8` for `universe_exclusions.yaml`,
+   sector map and `universe_presets`.
+2. **Derivation:** run the pinned commit's own universe code exactly as `tune_horizons.run` does
+   (`trade`/`fire` = names present in the bars; `pre` = the cell calendar's `heldout_start` from those
+   bars; liquidity = `basket.dollar_volume(bars[s], heldout_start)`; then `sample_basket`) to get the
+   sample, trade and fire lists.
+3. **Checks (refuse on any difference):** trade count 498, fire count 512 (README), sample size equals
+   `summary.header.sample_size`, the derived `available` set equals the manifest's `available` list, and
+   the derived union equals `symbols.txt`. The importer also checks that the number of verified bars
+   equals the manifest count.
+4. **Output:** `universe: {derived_from: "d15620d8", symbols_txt_sha256, bars_verified: true,
+   lists_sha256, blobs}` per verdict entry - provenance only (as 9.4), not a staleness input; the
+   derivation report (counts, hashes) is committed beside the published report in T2-4.
+5. If the bars are not available or not verified, the 50 cells are **not imported** and the fix is a
+   re-run under T2-0a; the importer never falls back to counts alone, live data or the live DB.
+6. T2-0a adds `sample_symbols`, `trade_symbols`, `fire_symbols` and the verified-bars manifest hash to
+   future headers, so later runs need no derivation.
