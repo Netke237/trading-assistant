@@ -7,14 +7,6 @@
       "expires_at": "2026-11-30T00:02:59Z",
       "note": "board #723 shared-state migration",
       "task": "MOBILE-P0-SHARED-STATE"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/stocks-horizon-t2-aecf9992",
-      "claimed_at": "2026-11-29T21:07:59Z",
-      "expires_at": "2026-11-30T00:14:17Z",
-      "note": "board #116 stage 3 plan audit",
-      "task": "STOCKS-HORIZON-T2"
     }
   ]
 }
