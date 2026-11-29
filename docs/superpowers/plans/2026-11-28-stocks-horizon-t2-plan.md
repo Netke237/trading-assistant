@@ -242,3 +242,27 @@ for Stocks, enough-data check always on; a passing cell stays Unvalidated until 
   changes (signal file, gate file, horizon_tuning module, tune_horizons.py, YAML search section) at
   read time and at adopt time, no staleness when only `active:`/`adopted:` change, `--rebind` refused
   without the explicit flag, and the `recorded` path for T2-0a headers.
+
+## 8. Plan audit record, stage 2 (opened by Kenneth) - cap reached, NOT clean
+
+* Stage 2 round 1 (438f2b8c): 2 findings, fixed in f74ea6c8. Round 2 (f74ea6c8): 2 findings, fixed in 1fe4f583.
+* **Round 3 (1fe4f583): 2 gate findings, UNRESOLVED, cap reached - no round 4 without Kenneth.**
+  * **G1: `VERDICT_FILES` is too small.** Direct verdict inputs not in the set: `horizon_profiles.py`
+    (`HOLD_MAX_DAYS`, `TUNED_HORIZONS`), `strategy_backtest.py` (`TradeRecord`, `_entry_side`,
+    `normalize_direction`), `walk_forward.py` (`build_folds`, `param_combos`), `strategy_basket.py`,
+    `universe_exclusions.py`, `sector_map.py`, `universe_presets.py`, `confidence_cache.py`
+    (`BARS_BASIS_VERSION`), and the `stock_scan` router (`_aligned_benchmark`; `gates.py` imports it).
+    Proposed fix: define `VERDICT_FILES` as the transitive closure of in-repo `app.*` imports from
+    `tune_horizons.py` + `horizon_tuning/*` (script-computed, listed in the plan), a test failing on any
+    new import outside the set, and hash the `HOLD_MAX_DAYS` values.
+  * **G2: hash method unspecified; the deployed backend has no `.git`** (`backend/Dockerfile` copies
+    `app/`, `scripts/`, `config/`), and raw blob hashes differ under CRLF checkouts. Proposed fix: the
+    importer materialises an LF-normalised sha256 (same normalisation as `cache._source_text`) per
+    `VERDICT_FILES` member, taken from the pinned-commit blob, into `horizon_verdicts.yaml`; read and
+    adopt recompute the same function from live files with no git; tests for CRLF and no-`.git`; name the
+    YAML-section canonicalisation function.
+  * Checked and fine: `d15620d8` exists and is an ancestor of `origin/main`; **no day-one staleness**
+    (no diff since `d15620d8` in any tuning-relevant file listed by the auditor); Adopt's writes to
+    `active:`/`adopted:` are outside the hashed YAML set.
+* Plan-stage audit count: stage 1 = 3/3, stage 2 = 3/3, `audit_clean: false`. Needs Kenneth to open a
+  stage 3 (fixes G1/G2 above are described, not yet written into 2.1/section 7 and not audited).
