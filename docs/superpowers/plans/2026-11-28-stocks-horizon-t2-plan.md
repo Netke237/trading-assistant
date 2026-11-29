@@ -208,22 +208,37 @@ for Stocks, enough-data check always on; a passing cell stays Unvalidated until 
   `data_hash` (already computed at L476) to that header dict. It does **not** change a cache key,
   `run_identity`, any cell computation or any written result. A test runs the real `write_report`
   path and asserts those keys are in `tuning_summary.json` (not probe-only).
-* **Existing 50 cells (header lacks them; audit s2r1 G2).** `git_commit` equality does not prove the
-  code (a dirty tree is not recorded) and no header-level data hash exists, so the plan does **not**
-  rely on them. The one real binding is each cell file's stored `run_key` =
-  `run_identity(cell, config, grid, data_hash)` (`tune_horizons.py:424-433`), which hashes the signal
-  and gate sources, `SIGNAL_CACHE_VERSION` and the data hash. The importer gets a **binding step**
-  (`--verify-run-keys --bars-dir <frozen bars> --data <cell dir>`): it rebuilds `data_hash` from the
-  frozen bars exactly as the tuner does, recomputes `run_identity` with the **live** code and compares
-  it with each cell file's `run_key`. Match => the live code is the code that produced the cell:
-  `binding: "run_key"`, no `gate_sources` equality needed. No match, or the step not run =>
-  `UNVALIDATED(unbound_evidence)`, never adoptable. This is stricter than Kenneth's Q7 answer
-  ("live-recompute-only, labelled"); it is flagged to him as such on #116, and falls back to his
-  labelled live-only rule only if he re-confirms it knowing it proves nothing about the tuner's code.
-  Future summaries carry `signal_sources`/`gate_sources` in the header (`binding: "recorded"`).
-  The binding step runs where the frozen bars are (mini PC); its output (per-cell match table with
-  the recomputed key) is committed beside the report as part of T2-4, never estimated.
-* Acceptance: importer tests for `recorded` and `run_key` binding (fixture cells with known keys), a
-  cell whose recomputed key differs (unbound_evidence, not adoptable), binding step not run (same), a
-  live gate/signal source change after import (stale on read and at adopt), a missing manifest
-  `gate_sources` (refused/stale).
+* **Existing 50 cells (header lacks them; audit s2 r1 G2, r2 G-A/G-B).** The `run_key` recompute
+  idea is **dropped**: it covers only signal and gate sources (not `walk_forward_cell`, `report.py`
+  verdict logic, `basket`, `gates`, `tune_horizons.py`), and its `data_hash` needs live universe /
+  sector / YAML inputs that legitimately drift (`sp500.csv` is cron-updated). Instead the binding is
+  the **pinned clean worktree** the run actually used: `PINNED_COMMIT.txt` (`d15620d8`) in
+  `2026-11-16-j1-run/`, whose README records the worktree as detached and clean (re-checked 11-19).
+  Binding rules (`binding: "pinned_commit"`), all enforced by the importer:
+  1. `PINNED_COMMIT.txt` == `summary.header.git_commit` == `manifest.git_commit`, and that commit
+     exists in the repo (ancestor of `origin/main`); else refused.
+  2. The importer records, per verdict entry, the **git blob hashes at the pinned commit** of the
+     verdict-relevant file set `VERDICT_FILES`: `signal_sources` + `gate_sources` files, everything
+     under `backend/app/services/horizon_tuning/`, `backend/scripts/tune_horizons.py`,
+     `backend/app/services/strategy_param_store.py` (read path), and the **canonicalised `tuning`
+     block and the strategies' search/baseline/exit sections** of `strategy_params.yaml` (never the
+     `active:` / `adopted:` blocks, which Adopt itself writes).
+  3. Staleness (on every read and at adopt): any live hash of a `VERDICT_FILES` member differing from
+     the recorded pinned-commit hash => `UNVALIDATED(stale_evidence)`. A new commit that touches one of
+     those files therefore invalidates the cell until a re-tune or a **re-confirmed binding** (below).
+  4. The cell file's stored `row` (`final_params_hash`, `verdict`, `passes_bar`) must equal the
+     summary row the importer reads (same artifact); else refused.
+  5. Data identity is the frozen-bar manifest (per-file sha256, `ohlcv_hash`), recorded by manifest
+     sha256 and **not** compared to live data (it is frozen by design).
+  Because a legitimate later change to a `VERDICT_FILES` member would make every cell stale, a commit
+  that touches them must either be a documented no-behaviour change that the **importer's
+  `--rebind` step** re-records (requires an explicit audit-cited diff and Kenneth's click-through,
+  never automatic) or triggers a re-tune. `--rebind` is never run by a scan, scheduler or agent
+  without Kenneth's instruction. Future summaries (T2-0a header) carry the same identity natively.
+  A mismatch is never relaxed to a "live-only" label; this supersedes the Q7 live-only wording as a
+  stricter rule, flagged to Kenneth on #116.
+* Acceptance: importer tests for `pinned_commit` binding on a temp git repo (commit mismatch refused;
+  non-ancestor refused; row != cell-file row refused), staleness when each `VERDICT_FILES` category
+  changes (signal file, gate file, horizon_tuning module, tune_horizons.py, YAML search section) at
+  read time and at adopt time, no staleness when only `active:`/`adopted:` change, `--rebind` refused
+  without the explicit flag, and the `recorded` path for T2-0a headers.
