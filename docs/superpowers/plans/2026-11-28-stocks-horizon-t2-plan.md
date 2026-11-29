@@ -266,3 +266,46 @@ for Stocks, enough-data check always on; a passing cell stays Unvalidated until 
     `active:`/`adopted:` are outside the hashed YAML set.
 * Plan-stage audit count: stage 1 = 3/3, stage 2 = 3/3, `audit_clean: false`. Needs Kenneth to open a
   stage 3 (fixes G1/G2 above are described, not yet written into 2.1/section 7 and not audited).
+
+## 9. Stage 3 (opened by Kenneth, #116 comment 2026-11-29T21:07Z, Q9/Q10 answered "agree") - fixes for stage-2 G1/G2
+
+Q10 accepted: existing cells bind to the pinned commit `d15620d8` (section 7); no live-only label.
+
+### 9.1 `VERDICT_FILES` (G1) - generated, tested, bounded
+A full import closure of the tuner is **126 files** (`stock_scan` pulls in the whole app), so a file-level
+closure would make every cell stale on any unrelated commit. Instead:
+* `backend/scripts/verdict_files.py` computes the set by AST from `tune_horizons.py` and
+  `horizon_tuning/*`: **whole-file members** are the in-repo `app.*` modules reachable through imports
+  (top-level and function-level), **cut at** an explicit `CUT` list of broad modules, which contribute
+  only the **source text of the named symbols the tuner uses**. Initial `CUT` (each justified in the
+  script): `app.routers.stock_scan` -> symbols `_RS_BENCHMARK_PROXY`, `_aligned_benchmark`,
+  `_direction_conviction_drop`; `app.database` -> none (session factory only); `app.services.historical_store`
+  -> `_read_bars`; notifications, broker, auto-trade and model modules -> none.
+* Initial whole-file members (depth-1 from the tuner, verified by AST on 2026-11-29): `universe_exclusions`,
+  `confidence_cache` (`BARS_BASIS_VERSION`), `sector_map`, `universe_presets`, `stock_scorer`,
+  `config_loader`, `setup_entries`, `strategy_engine`, `horizon_profiles` (incl. its `DEFAULT_HOLD_MAX`
+  source in `stock_scorer`), `strategy_backtest` (+ `strategy_backtest_details`), `strategy_basket`,
+  `strategy_param_store`, `walk_forward`, all `horizon_tuning/*`, `tune_horizons.py`, and
+  `strategy_engine`'s lazy imports (`regime_omm` etc.) as the script resolves them.
+* The resolved list is **committed** (`backend/config/verdict_files.lock.json`: path -> or symbol list)
+  and a test regenerates it and fails on any difference, so a new import into the tuning modules cannot
+  silently stay outside the set. The resolved `HOLD_MAX_DAYS` / `TUNED_HORIZONS` / `DEFAULT_HOLD_MAX`
+  **values** are hashed in addition to source (a config-like constant edited in place is caught either way).
+* If the test shows the set is larger than review can bear, the answer is cutting more modules (with a
+  recorded reason), never leaving a verdict input out.
+
+### 9.2 Hash method (G2) - no git at runtime
+* Hash function `verdict_hash(member) = sha256` over the **LF-normalised** UTF-8 text (same normalisation
+  as `cache._source_text`); for a symbol member, the AST-extracted source of that symbol, normalised the
+  same way; for the YAML, `canonical_yaml_section_hash(sections)` = sha256 of canonical JSON
+  (`sort_keys`, compact separators) of the `tuning` block and each strategy's `search`/`baseline`/`exit`
+  sections, never `active`/`adopted`. All of it lives in `app/services/horizon_verdicts.py` and uses no
+  subprocess and no `.git`.
+* The importer takes each recorded hash **from the pinned-commit blob** (`git show d15620d8:<path>`,
+  run once at import time on a machine with the repo) and writes it into `horizon_verdicts.yaml`. Read and
+  adopt recompute the same function from live files only (the Docker image copies `app/`, `scripts/`,
+  `config/`, so `verdict_files.lock.json` and `scripts/verdict_files.py` must be in the image; a test
+  asserts a missing lock/script/file => `stale_evidence`, never skipped).
+* Tests: a CRLF copy of every member hashes identically to the LF copy; evaluation under a temp tree with
+  no `.git` works; a missing live member => stale; a changed symbol body => stale; only `active:` /
+  `adopted:` edits => not stale.
