@@ -401,3 +401,10 @@ accepts counts alone.
   worktree's `config/` and `app/data/`; any other location => refuse. Test: with a deliberately modified live
   `basket.py`, `universe_exclusions.yaml` and `strategy_params.yaml`, the derivation output is unchanged;
   with `PYTHONPATH` pointing at the live tree the assertion fires.
+
+## 12. Plan audit record - CLEAN (stage 4 round 2, aa764245, 0 gate findings)
+Stage 4 round 1 (6480f92f): 2 findings, fixed in aa764245 (11.1). **Round 2: 0 gate findings.** Below-gate
+note, applied here: where 9.4 step 2 or section 11 step 3 still say "498/512" or "derived counts", 11.1 is the
+authority (unfiltered 498/512 vs bars-filtered 497/511 checks); a literal reading would only fail closed.
+Audit counters: plan stage 1 = 3/3 (not clean), stage 2 = 3/3 (not clean), stage 3 = 3/3 (not clean),
+**stage 4 = 2 rounds, clean** (stages 2-4 opened by Kenneth). The plan is clean; tickets may now be cut.
