@@ -337,3 +337,23 @@ universe still makes the cells stale. Future runs (T2-0a) publish `sample_symbol
 `fire_symbols` in the header and the importer takes them from there instead of deriving. If step 2
 fails, the 50 cells are **not imported** and the fix is a re-run under T2-0a; the importer never
 accepts counts alone.
+
+## 10. Plan audit record, stage 3 (opened by Kenneth) - cap reached, NOT clean
+
+* Stage 3 round 1 (ace4dd5f): 4 findings, fixed in a64ed012 (9.3). Round 2 (a64ed012): 1 finding, fixed in 9006cad9 (9.4).
+* **Round 3 (9006cad9): 1 gate finding, UNRESOLVED, cap reached - no round 4 without Kenneth.**
+  * **9.4 is not executable as written.** (1) The sample list depends on the **frozen bars**
+    (`tune_horizons.run` L~448-466: `trade`/`fire` keep only symbols present in `--bars-dir`; the sample
+    uses `basket.dollar_volume(bars[s], heldout_start)`); the published run has no bars (manifest: per-file
+    sha256, `ohlcv_hash`, `available` list of 511). So `--derive-universe` is not "offline with git": it
+    needs the mini PC's `C:\bamendjou-tuning\bars-2026-11-13`, verified file by file against
+    `export-bars-2026-11-13.sha256.csv` and the manifest `ohlcv_hash`. (2) The run's union input was
+    `symbols.txt` (532 = `universe_union()` 534 minus SGEN and ANSS, a manual removal by Kenneth on
+    2026-11-16, not in `universe_exclusions.yaml`), so "derived union equals symbols.txt" fails if the
+    derivation starts from `universe_union()`; `symbols.txt` must be the union **input**.
+  * Proposed fix (not audited): 9.4 inputs = pinned-commit code + `symbols.txt` as union + the verified
+    frozen bars via `--bars-dir`; run on the mini PC; counts checked against README (498/512) and header
+    `sample_size`; importer refuses if the bars are absent or unverified.
+* Plan-stage audit count: stage 1 = 3/3, stage 2 = 3/3, stage 3 = 3/3; `audit_clean: false`.
+* Scope note: only **T2-4** (the real import of the 50 existing cells) depends on 9.4. T2-0..T2-3 do
+  not, but no ticket is cut while the plan is not clean (board rule).
