@@ -29,7 +29,7 @@ export const SHIPPED_NOT_CHECKED = [
 
 export const CLEAN_REPORT: ConfigHealthReport = {
   ok: true, checked: [...SHIPPED_CHECKED], not_checked: [...SHIPPED_NOT_CHECKED], pid: 4242,
-  errors: [], warnings: [], stale: [],
+  errors: [], warnings: [], stale: [], delivery: [],
 };
 
 export const ERROR_REPORT: ConfigHealthReport = {
@@ -58,5 +58,17 @@ export const WARNING_REPORT: ConfigHealthReport = {
 export const CRASH_REPORT: ConfigHealthReport = {
   ok: false, checked: [], not_checked: [...SHIPPED_NOT_CHECKED], pid: 4242,
   errors: [{ file: '', path: '', blocks: '', message: "health check crashed: RuntimeError('boom')" }],
-  warnings: [], stale: [],
+  warnings: [], stale: [], delivery: [],
+};
+
+/** NOTIFY-DELIVERY-HEALTH: config files clean (`ok: true`) but Gmail's last real send failed. */
+export const DELIVERY_FAILING_REPORT: ConfigHealthReport = {
+  ...CLEAN_REPORT,
+  delivery: [{ channel: 'gmail', state: 'failing', reason: 'Gmail rejected the login', at: 1_700_000_000 }],
+};
+
+/** An enabled channel with no real send since the backend started. */
+export const DELIVERY_UNVERIFIED_REPORT: ConfigHealthReport = {
+  ...CLEAN_REPORT,
+  delivery: [{ channel: 'telegram', state: 'unverified', reason: '', at: 0 }],
 };

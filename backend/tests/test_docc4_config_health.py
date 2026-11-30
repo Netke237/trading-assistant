@@ -430,7 +430,8 @@ async def test_t15_endpoint(cfg_dir):
         body = resp.json()
         assert body["ok"] is True
         assert set(body) == {"ok", "checked", "not_checked", "pid", "errors",
-                             "warnings", "stale"}
+                             "warnings", "stale", "delivery"}
+        assert isinstance(body["delivery"], list)   # NOTIFY-DELIVERY-HEALTH
         assert isinstance(body["pid"], int)
         rewrite(cfg_dir, "scoring_rules.yaml", lambda doc: doc.pop("regime_gate"))
         resp = await ac.get("/api/config/health")

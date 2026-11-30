@@ -92,3 +92,5 @@ no persisted data is written.
 - Round 2 (fresh gate-auditor ada4010c4c925a311, git show e8d2e0d2): 1 gate finding — a send that
   began under the old config can record a success after the reset. Fixed: credential fingerprint
   (backend item 4, rev 3) replaces reset-on-save.
+- Round 3 (fresh gate-auditor ab3a128ef8f6a6e8c, git show 6b7a0b13): ZERO gate findings. Plan stage
+  closed clean after 3 rounds (new stage; cap not exceeded). Implementation follows.
