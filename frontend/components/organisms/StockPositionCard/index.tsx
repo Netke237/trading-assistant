@@ -13,6 +13,7 @@ import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { buildPaperStockPosition, stockCardSnapshotOf, invalidTargetRungs, stockPositionLevels } from '@/lib/paperTrade';
 import { checkMethodPick, MISSING_METHOD_PICK_TITLE, MISSING_METHOD_PICK_MESSAGE } from '@/lib/risk';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
+import { cellOpenBlock } from '@/lib/cellVerdict';
 import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
 import { api } from '@/lib/api';
 import { buildCandidateChartHref } from '@/lib/candidateChart';
@@ -311,6 +312,8 @@ export function StockPositionCard({
   const scanTimestamp = useScanStore((s) => s.stockScanResult?.timestamp);
   const scanVetoDays  = useScanStore((s) => s.stockScanResult?.veto_days);
   const earningsVeto  = stockEarningsGate(card, scanTimestamp, scanVetoDays).veto;
+  // STOCKS-HORIZON-T2: the backend's verdict says the cell is not Adopted -> no opening order (null otherwise).
+  const cellBlock = cellOpenBlock(card);
   // STOCKS-HORIZON-T1 H6: the scan's hold, written on the position so a stock
   // raises TIME_STOP once held that long. No scan context -> no hold.
   const scanContext  = useScanStore((s) => s.context);
@@ -572,6 +575,7 @@ export function StockPositionCard({
   async function submit(orderType: 'LMT' | 'MKT') {
     if (execMode === 'recommendation' || orderId != null || placingType != null || orderOwnership) return;
     if (isBearishUnvalidated(card.direction)) { setErr(BEARISH_UNVALIDATED_MESSAGE); return; }
+    if (cellBlock) { setErr(cellBlock); return; }
     if (earningsVeto) { setErr(EARNINGS_VETO_MESSAGE); return; }
     const validationBlock = stockExecutionBlock();
     if (validationBlock) { setErr(validationBlock); return; }
@@ -616,6 +620,8 @@ export function StockPositionCard({
         action: card.direction === 'Bullish' ? 'BUY' : 'SELL',
         addPosition,
         earningsVeto,
+        cellGrant: card.cell_grant ?? null,
+        cellVerdict: card.cell_verdict ?? null,
       });
       // A placed order, or one whose status is unknown after a confirmed save,
       // disables the buttons: a second click could duplicate a live order.
@@ -1615,8 +1621,8 @@ export function StockPositionCard({
             type="button"
             className={styles.actionBtn}
             onClick={() => submit('LMT')}
-            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
-            title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
+            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || cellBlock !== null || earningsVeto}
+            title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : cellBlock ? cellBlock : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
           >
             <Text size={12}>{placingType === 'LMT' ? 'Placing…' : `Limit @ $${overlay.entry.toFixed(2)}`}</Text>
           </button>
@@ -1624,8 +1630,8 @@ export function StockPositionCard({
             type="button"
             className={styles.actionBtn}
             onClick={() => submit('MKT')}
-            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
-            title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
+            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || cellBlock !== null || earningsVeto}
+            title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : cellBlock ? cellBlock : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
           >
             <Text size={12}>{placingType === 'MKT' ? 'Placing…' : 'Market Order'}</Text>
           </button>

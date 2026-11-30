@@ -23,6 +23,7 @@ from app.data.order_errors import (
 )
 from app.data.option_symbol import option_right
 from app.database import get_db
+from app.services import cell_grant as cell_grant_gate
 from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
 from app.services.broker_attempts import (
     BrokerAttemptConflict,
@@ -83,7 +84,8 @@ def _reserve_open_budget(hooks, attempt_id, *, instrument, quantity, source, mul
     )
 
 
-def _dispatch_order(router_, broker, order, hooks, attempt_id, saved_rec_id=None, exposure_hooks=None):
+def _dispatch_order(router_, broker, order, hooks, attempt_id, saved_rec_id=None, exposure_hooks=None,
+                    cell_grant=None):
     """Validate current configuration in the worker immediately before dispatch."""
     if order.effect == "OPEN":
         bearish = order.sec_type == "STK" and order.action == "SELL"
@@ -95,6 +97,9 @@ def _dispatch_order(router_, broker, order, hooks, attempt_id, saved_rec_id=None
             bearish = (order.action == "BUY" and right == "P") or (order.action == "SELL" and right == "C")
         if bearish:
             raise HTTPException(status_code=422, detail=BEARISH_UNVALIDATED_MESSAGE)
+        # STOCKS-HORIZON-T2: an OPEN stock order must present a server-minted grant for an ADOPTED
+        # cell, re-checked here against the live verdict. CLOSE orders and options never reach it.
+        cell_grant_gate.require_stock_open_grant(order, cell_grant)
     try:
         adapter = _selected_adapter(router_, broker)
     except ValueError as exc:
@@ -357,6 +362,9 @@ class StockOrderRequest(BaseModel):
     saved_rec_id: Optional[str] = Field(
         default=None, validation_alias=AliasChoices("saved_rec_id", "savedRecId"),
     )
+    # STOCKS-HORIZON-T2: the server-minted cell grant carried by the scan / Analysis card. Required
+    # for an OPEN order (checked at dispatch); ignored for CLOSE. Not part of the attempt fingerprint.
+    cell_grant: Optional[str] = None
 
 
 class OptionOrderRequest(BaseModel):
@@ -582,7 +590,7 @@ async def _lead_submission(kind, req, order, service, claim, rec_id, exposure_se
     exposure_hooks = capture_exposure_hooks(exposure_sessions) if order.effect == "OPEN" else None
     result = await asyncio.to_thread(
         _dispatch_order, router_, req.broker, order, hooks, claim.attempt_id,
-        claim.saved_rec_id, exposure_hooks,
+        claim.saved_rec_id, exposure_hooks, getattr(req, "cell_grant", None),
     )
     if _confirmation_question(result) is not None:
         _raise_if_awaiting_confirmation(result, rec_id, kind, req.symbol)

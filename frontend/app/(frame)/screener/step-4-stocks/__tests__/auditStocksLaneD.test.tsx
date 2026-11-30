@@ -55,6 +55,7 @@ describe('Lane D Audit: Stocks Scan Request Resolution & Hydration Lifecycle (#3
     },
     confidenceGate: {
       enabled: true,
+      stocksFilterEnabled: true,
       cautionBelow: 50,
       rejectBelow: 35,
       atrMult: {

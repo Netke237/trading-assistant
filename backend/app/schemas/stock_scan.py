@@ -158,6 +158,17 @@ class BacktestOut(BaseModel):
     hold_max_days:    Optional[int] = None
 
 
+class CellVerdictOut(BaseModel):
+    """STOCKS-HORIZON-T2: the pooled verdict of the candidate's strategy x direction x tuned horizon
+    cell (``horizon_verdicts.CellVerdict.as_dict``), computed once by the backend and only rendered
+    by the frontend."""
+    state: Literal["ADOPTED", "UNVALIDATED", "BLOCKED_BEARISH"]
+    reason: Optional[str] = None
+    failed_criteria: list[str] = Field(default_factory=list)
+    evidence_ref: Optional[dict] = None
+    adopted_at: Optional[str] = None
+
+
 class PositionCardOut(BaseModel):
     backtest_artifact_id: str | None = None
     backtest_artifact_status: Literal["available", "unsupported", "insufficient_history", "invalid_input", "failed", "invalid_evidence", "storage_unavailable", "capture_unavailable", "original_unavailable"] | None = None
@@ -202,6 +213,13 @@ class PositionCardOut(BaseModel):
     # stock_status. None on results persisted before P1, or if the evidence
     # failed validation (logged; the candidate is kept).
     stock_explanation: Optional[StockExplanation] = None
+    # STOCKS-HORIZON-T2: the cell verdict decides PASS eligibility; ``cell_grant`` is minted for an
+    # ADOPTED cell only and is what an OPEN stock order must present (routers/broker.py);
+    # ``profile_overridden`` = a horizon-profile value was overridden (caps PASS). Defaults so a
+    # result persisted before T2 still validates.
+    cell_verdict: Optional[CellVerdictOut] = None
+    cell_grant: Optional[str] = None
+    profile_overridden: bool = False
 
 
 class GateFlag(BaseModel):
@@ -303,6 +321,13 @@ class StockAnalysisOut(BaseModel):
     sector: Optional[SectorTileOut] = None
     sector_rs: Optional[SectorRsOut] = None
     market_backdrop: Optional[MarketBackdropOut] = None
+    # STOCKS-HORIZON-T2: the cell verdict decides PASS eligibility; ``cell_grant`` is minted for an
+    # ADOPTED cell only and is what an OPEN stock order must present (routers/broker.py);
+    # ``profile_overridden`` = a horizon-profile value was overridden (caps PASS). Defaults so a
+    # result persisted before T2 still validates.
+    cell_verdict: Optional[CellVerdictOut] = None
+    cell_grant: Optional[str] = None
+    profile_overridden: bool = False
 
 
 class StockPipeline(BaseModel):

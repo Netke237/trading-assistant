@@ -162,6 +162,9 @@ export function buildStockScanRequestBody(ctx: ResolvedStockScanContext): StockS
   );
 
   const confidenceGate = ctx.confidenceGate;
+  // STOCKS-HORIZON-T2 Q5: the per-symbol thresholds are an optional Stocks filter, default off; the pooled
+  // cell verdict decides PASS. A gate saved before the field existed reads as off.
+  const confidenceFilterOn = confidenceGate.enabled && confidenceGate.stocksFilterEnabled === true;
   const hasFullAtrOverride =
     typeof rawOverrides.confidence_atr_mult_target === 'number' &&
     typeof rawOverrides.confidence_atr_mult_stop === 'number';
@@ -211,12 +214,12 @@ export function buildStockScanRequestBody(ctx: ResolvedStockScanContext): StockS
     risk_pct: ctx.riskPct,
     shortlist_max_candidates: p.stockShortlistMax,
     overrides: stocksOverrides,
-    confidence_caution_below: confidenceGate.enabled
+    confidence_caution_below: confidenceFilterOn
       ? (typeof rawOverrides.confidence_caution_below === 'number' && Number.isFinite(rawOverrides.confidence_caution_below)
           ? rawOverrides.confidence_caution_below
           : confidenceGate.cautionBelow)
       : undefined,
-    confidence_reject_below: confidenceGate.enabled
+    confidence_reject_below: confidenceFilterOn
       ? (typeof rawOverrides.confidence_reject_below === 'number' && Number.isFinite(rawOverrides.confidence_reject_below)
           ? rawOverrides.confidence_reject_below
           : confidenceGate.rejectBelow)

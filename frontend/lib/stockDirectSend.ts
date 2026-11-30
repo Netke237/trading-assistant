@@ -2,6 +2,8 @@ import { stockExecutionBlock, stockExecutionIdentity, useStockOrderOwnershipStor
 import { useScanStore } from './scanStore';
 import { BEARISH_UNVALIDATED_MESSAGE } from './unvalidated';
 import { EARNINGS_VETO_MESSAGE } from './earningsGate';
+import { cellOpenBlock } from './cellVerdict';
+import type { CellVerdict } from '@/types/stockDomain';
 /*
  * STOCK-SENDS (phase STOCK-SENDS-SAVE-FIRST-THEN-REAL-SHARES, Part A) — the ONE
  * way a Stocks-mode path sends a broker order: SAVE the position first, then send
@@ -114,12 +116,21 @@ type StockSendArgs = {
    *  Required, so no caller can forget it; refuses the ORDER even if a
    *  disabled button is bypassed (Step 7's belt-and-braces early return). */
   earningsVeto: boolean;
+  /** STOCKS-HORIZON-T2 — the candidate's server-minted cell grant (`card.cell_grant`, ADOPTED cells only).
+   *  Sent on the OPEN order; the backend refuses an opening stock order without a valid one. */
+  cellGrant?: string | null;
+  /** STOCKS-HORIZON-T2 — the candidate's backend cell verdict (`card.cell_verdict`). When it says the cell
+   *  is not Adopted the send is refused here, before anything is saved; absent (a result saved before T2)
+   *  leaves the refusal to the backend. */
+  cellVerdict?: CellVerdict | null;
 };
 
 export async function sendStockSaveFirst(args: StockSendArgs): Promise<StockSendOutcome> {
   if (args.action === 'SELL') return { kind: 'not-placed', message: BEARISH_UNVALIDATED_MESSAGE };
   // Nothing saved, nothing claimed, no broker request.
   if (args.earningsVeto) return { kind: 'refused', message: EARNINGS_VETO_MESSAGE };
+  const cellBlock = cellOpenBlock({ cell_verdict: args.cellVerdict });
+  if (cellBlock) return { kind: 'refused', message: cellBlock };
   const validationBlock = stockExecutionBlock();
   if (validationBlock) return { kind: 'refused', message: validationBlock };
   const ownership = useStockOrderOwnershipStore.getState();
@@ -229,6 +240,8 @@ async function performStockSaveFirst(args: StockSendArgs, identity: string | nul
         tif: 'DAY' as const,
         attempt_id: `stk-${recId}`,
         savedRecId: recId,
+        // STOCKS-HORIZON-T2: omitted (not null) when the candidate has none, so the backend's own refusal speaks.
+        ...(args.cellGrant ? { cell_grant: args.cellGrant } : {}),
       };
       const res = await api.postStockOrder(orderRequest);
       outcome = classifyDirectFailure({ response: res });

@@ -7,6 +7,7 @@ import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { SavedScanReportInspector } from '@/components/organisms/SavedScanReportInspector';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
+import { CellVerdictPanel } from '@/components/molecules/CellVerdictPanel';
 import { ConfidenceBadge } from '@/components/atoms/ConfidenceBadge';
 import { WatchStar } from '@/components/atoms/WatchStar';
 import { Tooltip } from '@/components/atoms/Tooltip';
@@ -307,6 +308,7 @@ export default function Step6BacktestPage() {
                       vetoDays={result?.veto_days}
                     />
                   )}
+                  {open && <CellVerdictPanel verdict={c.cell_verdict} profileOverridden={c.profile_overridden} label={c.symbol} />}
                   {open && (
                     <StockPositionCard
                       // See stockPositionCardKey's doc comment: an adversarial audit

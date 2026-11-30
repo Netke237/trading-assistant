@@ -71,7 +71,7 @@ function reset() {
     stockScanError: null,
   } as never);
   useSettingsStore.setState({
-    confidenceGate: { ...DEFAULT_CONFIDENCE_GATE, enabled: true, cautionBelow: 55, rejectBelow: 35 },
+    confidenceGate: { ...DEFAULT_CONFIDENCE_GATE, enabled: true, stocksFilterEnabled: true, cautionBelow: 55, rejectBelow: 35 },
   });
   useAnalysisStore.setState({ symbol: '', result: null, basis: null, loading: false, error: null });
 }

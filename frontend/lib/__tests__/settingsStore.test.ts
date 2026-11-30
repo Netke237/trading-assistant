@@ -83,7 +83,7 @@ describe('settingsStore — migrate is cumulative', () => {
 describe('settingsStore — confidenceGate', () => {
   it('defaults to enabled 50/35 with per-horizon ATR pairs', () => {
     expect(useSettingsStore.getState().confidenceGate).toEqual({
-      enabled: true, cautionBelow: 50, rejectBelow: 35, atrMult: DEFAULT_ATR_MULT_BY_HORIZON,
+      enabled: true, cautionBelow: 50, rejectBelow: 35, stocksFilterEnabled: false, atrMult: DEFAULT_ATR_MULT_BY_HORIZON,
     });
   });
 

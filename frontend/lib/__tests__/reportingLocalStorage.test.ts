@@ -6,7 +6,7 @@ import { useRiskStore } from '../riskStore';
 import { useScanParamsStore } from '../scanParamsStore';
 
 const stores = [
-  { name: 'settings', key: 'bamendjou-settings', label: 'Settings (this browser)', version: 24,
+  { name: 'settings', key: 'bamendjou-settings', label: 'Settings (this browser)', version: 25,
     write: (value: number) => useSettingsStore.getState().setMaxContractsPerChain(value),
     read: () => useSettingsStore.getState().maxContractsPerChain, old: 13, next: 27, later: 39 },
   { name: 'theme', key: 'bamendjou:theme', label: 'Appearance (this browser)', version: 1,
