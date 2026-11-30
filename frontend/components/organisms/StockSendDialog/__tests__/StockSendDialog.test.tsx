@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import type { PositionCardData } from '@/types/stockDomain';
 import type { MethodPick } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 (§7.2, S4) — this suite is about basket
 // send/retry mechanics, not the method-pick gate, so every fixture stamps a

@@ -31,7 +31,7 @@ import { SelectedSetupChart } from './SelectedSetupChart';
 import {useSelectedStockContext, SelectedSentimentFundamentals, SelectedStockScores} from './SelectedStockContext';
 import {SelectedStockNews} from './SelectedStockNews';
 import { fmtThreshold, truncPreBreakoutInts, truncFibInts, rememberScan, scanSnapshot, type ScanSnapshot } from './scanThresholds';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { scanSizingFromRisk } from '@/lib/stockScan';
 
 type ScanMode = 'prebreakout' | 'pullback' | 'fib';
@@ -212,12 +212,14 @@ export default function Step4PreBreakoutPage() {
     }
   }, [scanMode, symbolOverride, universePick, customRaw, direction, params, fibParams, context?.horizon, pullbackEmaParams.emaPeriod, pullbackEmaParams.trendEma, setResults, setFibResults]);
 
-  const inspectionRisk = useRiskStore(s=>s.limits);
+  // MOBILE-P0 T3b: no sizing in a described request, and no pullback scan, without the backend's limits.
+  const inspectionRisk = useRiskStore(s=>s.riskStatus==='ready'?s.limits:null);
+  const riskReady = inspectionRisk !== null;
   const inspectionWatchlist = useWatchlistStore(s=>s.added);
   const manualSymbols = parseSymbols(symbolOverride);
   const inspectionSymbols = manualSymbols.length ? manualSymbols : universePick === 'Custom' ? parseSymbols(customRaw) : universePick === 'Watchlist' ? inspectionWatchlist : [];
   const inspectionUniverse = inspectionSymbols.length || universePick === 'Custom' || universePick === 'Watchlist' ? null : [universePick];
-  const inspectionInputs = scanMode === 'pullback' ? {universe:inspectionUniverse??inspectionSymbols,direction,horizon:_horizonEnum(context?.horizon),strategy:'pullback_ema',pullback_ema_period:pullbackEmaParams.emaPeriod,pullback_trend_ema:pullbackEmaParams.trendEma,account_size:inspectionRisk.portfolioValue,risk_pct:inspectionRisk.maxLossPerTradePct} : {symbols:inspectionSymbols,universe:inspectionUniverse,direction,params_override:scanMode==='fib'?{fib_swing_lookback:fibParams.fibSwingLookback,fib_levels:fibParams.fibLevels,fib_tolerance_pct:fibParams.fibTolerancePct,ema_filter_period:fibParams.emaFilterPeriod}:{atr_compression_ratio:params.atrCompressionRatio,atr_avg_lookback:params.atrAvgLookback,range_atr_mult:params.rangeAtrMult,range_lookback_bars:params.rangeLookbackBars,vol_compression_ratio:params.volCompressionRatio,resistance_proximity_pct:params.resistanceProximityPct,swing_lookback:params.swingLookback}};
+  const inspectionInputs = scanMode === 'pullback' ? (inspectionRisk===null ? undefined : {universe:inspectionUniverse??inspectionSymbols,direction,horizon:_horizonEnum(context?.horizon),strategy:'pullback_ema',pullback_ema_period:pullbackEmaParams.emaPeriod,pullback_trend_ema:pullbackEmaParams.trendEma,account_size:inspectionRisk.portfolioValue,risk_pct:inspectionRisk.maxLossPerTradePct}) : {symbols:inspectionSymbols,universe:inspectionUniverse,direction,params_override:scanMode==='fib'?{fib_swing_lookback:fibParams.fibSwingLookback,fib_levels:fibParams.fibLevels,fib_tolerance_pct:fibParams.fibTolerancePct,ema_filter_period:fibParams.emaFilterPeriod}:{atr_compression_ratio:params.atrCompressionRatio,atr_avg_lookback:params.atrAvgLookback,range_atr_mult:params.rangeAtrMult,range_lookback_bars:params.rangeLookbackBars,vol_compression_ratio:params.volCompressionRatio,resistance_proximity_pct:params.resistanceProximityPct,swing_lookback:params.swingLookback}};
   const sorted: PreBreakoutResultRow[] = [...preResults].sort((a, b) => b.confidence - a.confidence);
 
   const activeRows = scanMode === 'prebreakout' ? sorted : scanMode === 'fib' ? fibResults : pullbackResults;
@@ -336,10 +338,11 @@ export default function Step4PreBreakoutPage() {
               type="button"
               className={styles.runBtn}
               onClick={runScan}
-              disabled={scanning}
+              disabled={scanning || !riskReady}
             >
               {scanning ? 'Scanning…' : 'Run Scan'}
             </button>
+            {!riskReady && <Text size={12} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>}
           </div>
 
           {error && <Text size={12} tone="reject">{error}</Text>}

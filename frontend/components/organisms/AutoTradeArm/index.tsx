@@ -5,7 +5,7 @@ import { Text } from '@/components/primitives';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { useAutoTradeStore, type AutoTradeMode } from '@/lib/autoTradeStore';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useScanStore } from '@/lib/scanStore';
 import { sanitizeHoldDays, scoringHorizonFromLabel } from '@/lib/horizonPresets';
@@ -296,7 +296,10 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
   /* Task 10c -- see the `armBlockedReason` prop doc. Fire now is blocked only
    * when the armed trade is this card's (or the server named no symbol). */
   const bearishUnvalidated = isBearishUnvalidated(card.direction);
-  const effectiveArmBlockedReason = bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : armBlockedReason;
+  // MOBILE-P0 T3b: the daily-loss gate's portfolio_value is the backend's; without it nothing arms or fires.
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
+  const effectiveArmBlockedReason = bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
+    : !riskReady ? RISK_UNAVAILABLE_MESSAGE : armBlockedReason;
   const armBlocked = effectiveArmBlockedReason != null;
   const fireBlocked = armBlocked && (armedSymbol == null || armedSymbol === card.symbol);
   /* NOTE: externally supplied refusal disclosures are the CALLER'S, and that is a
@@ -331,6 +334,8 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
     // Task 10c: same belt-and-braces shape, on the same reading `armBlocked`
     // was derived from.
     if (armBlocked) return;
+    const arming = readyLimits();
+    if (!arming) return; // belt and braces: never post a made-up portfolio_value
     // Yaml plan §9.10 (Kenneth, 2026-09-17): arming into a contract already
     // held WARNS, it does not block. Checked here, at arm, because this is the
     // one moment a human consents for BOTH triggers -- the scan trigger fires
@@ -416,7 +421,7 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
         // Must match the value the frontend's own checkTrade/computeMetrics use, or the
         // frontend and backend exposure/daily-loss gates silently disagree on the same
         // armed trade (see commit 003040c for the same bug in portfolioStore.ts).
-        portfolio_value: useRiskStore.getState().limits.portfolioValue,
+        portfolio_value: arming.portfolioValue,
         // Phase G piece 5, build step 5 (§8) — the pick, frozen at arm. SPREAD,
         // not five hand-written keys, and snake_case rather than the portfolio
         // path's camelCase: see `armPickedFieldsFrom`'s own doc for why the two
@@ -563,6 +568,9 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
         ))}
       </div>
 
+      {!riskReady && !bearishUnvalidated && (
+        <Text size={11} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+      )}
       {bearishUnvalidated && armBlockedReason !== BEARISH_UNVALIDATED_MESSAGE && (
         <Text size={11} tone="reject">{BEARISH_UNVALIDATED_MESSAGE}</Text>
       )}

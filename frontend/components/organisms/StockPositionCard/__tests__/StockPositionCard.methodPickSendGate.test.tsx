@@ -8,6 +8,8 @@ import { useScanStore } from '@/lib/scanStore';
 import { api } from '@/lib/api';
 import type { PositionCardData } from '@/types/stockDomain';
 import type { MethodPick } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 (§7.2, S1/S2, spec test 9) — the send gate
 // itself, isolated from StockPositionCard.methodPick.test.tsx (which covers

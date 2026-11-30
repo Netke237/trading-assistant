@@ -59,7 +59,7 @@ function stockProfile(overrides: Partial<SearchProfile> = {}): SearchProfile {
 
 beforeEach(() => {
   useWatchlistStore.setState({ added: ['AAPL', 'MSFT'] });
-  useRiskStore.setState({ limits: { ...BASE_RISK_LIMITS } });
+  useRiskStore.setState({ riskStatus: 'ready', limits: { ...BASE_RISK_LIMITS } });
 });
 
 describe('resolveProfileToScanRequest — universe resolution, options mode', () => {
@@ -108,7 +108,7 @@ describe('resolveProfileToScanRequest — universe resolution, stocks mode', () 
 
 describe('resolveProfileToScanRequest — risk fields (stocks mode)', () => {
   it('pulls account_size/risk_pct from the live riskStore, not hardcoded defaults', () => {
-    useRiskStore.setState({ limits: { ...BASE_RISK_LIMITS, portfolioValue: 250_000, maxLossPerTradePct: 0.02 } });
+    useRiskStore.setState({ riskStatus: 'ready', limits: { ...BASE_RISK_LIMITS, portfolioValue: 250_000, maxLossPerTradePct: 0.02 } });
     const req = resolveProfileToScanRequest(stockProfile()) as StockScanRequestBody;
     expect(req.account_size).toBe(250_000);
     expect(req.risk_pct).toBe(0.02);

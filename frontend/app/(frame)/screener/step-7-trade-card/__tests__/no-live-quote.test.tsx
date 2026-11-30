@@ -10,6 +10,7 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, PortfolioPosition } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * P1b-i (P1-CARD-SAVE-FIRST-SEND-TRIMMED-2026-09-25) — Step 7's two direct

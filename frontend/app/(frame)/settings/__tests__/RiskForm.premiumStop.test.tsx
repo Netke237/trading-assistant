@@ -21,7 +21,7 @@ const mockGet = getRiskSettings as jest.MockedFunction<typeof getRiskSettings>;
 const mockSave = saveRiskSettings as jest.MockedFunction<typeof saveRiskSettings>;
 const riskBody = (premiumStopPct: number) => ({
   premiumStopPct, portfolioValue: 250000, maxSinglePositionPct: 0.02, maxLossPerTradePct: 0.015,
-  maxTotalExposurePct: 0.40, maxConcurrentPositions: 15, maxDailyRecommendations: 8,
+  maxTotalExposurePct: 0.40, maxSingleStockPositionPct: 0.2, maxTotalStockExposurePct: 1, maxConcurrentPositions: 15, maxDailyRecommendations: 8,
   targetT1Pct: 0.20, targetT2Pct: 0.35, targetT3Pct: 0.50,
 });
 

@@ -11,6 +11,8 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { useAnalysisStore, analysisRequestFor } from '@/lib/analysisStore';
 import { StoreHydration } from '@/components/StoreHydration';
 import { api } from '@/lib/api';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),

@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { useRiskStore } from '@/lib/riskStore';
 import { useScanParamsStore, NO_OVERRIDES } from '@/lib/scanParamsStore';
 import type { PositionCardData } from '@/types/stockDomain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: { postStockScan: jest.fn(), getLastStockScanStatus: jest.fn() },
@@ -282,13 +283,13 @@ describe('runStockScan', () => {
       // Restore the store's real value (riskStore's DEFAULT_LIMITS, 0.0375),
       // read before the change rather than guessed.
       const priorMaxLoss = useRiskStore.getState().limits.maxLossPerTradePct;
-      useRiskStore.setState((s) => ({ limits: { ...s.limits, maxLossPerTradePct: 0 } }));
+      useRiskStore.setState((s) => ({ riskStatus: 'ready', limits: { ...s.limits, maxLossPerTradePct: 0 } }));
       try {
         await runStockScan('breakout_base');
         expect(useScanStore.getState().stockScanError).toBe(SCAN_RISK_ZERO_MESSAGE);
         expect(consoleError).not.toHaveBeenCalled();
       } finally {
-        useRiskStore.setState((s) => ({ limits: { ...s.limits, maxLossPerTradePct: priorMaxLoss } }));
+        useRiskStore.setState((s) => ({ riskStatus: 'ready', limits: { ...s.limits, maxLossPerTradePct: priorMaxLoss } }));
       }
     });
 

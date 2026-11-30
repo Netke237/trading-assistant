@@ -70,10 +70,10 @@ export function SearchProfileBar() {
     }
   }
 
-  function handleUpdate() {
+  async function handleUpdate() {
     if (!selected) return;
     try {
-      updateProfile(selected.id, captureCurrentSnapshot(activeMode));
+      await updateProfile(selected.id, captureCurrentSnapshot(activeMode));
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -142,15 +142,14 @@ export function SearchProfileBar() {
         <SaveProfileDialog
           mode={screenerMode}
           onClose={() => setShowSaveDialog(false)}
-          onSave={(name) => {
+          onSave={async (name) => {
+            setShowSaveDialog(false); // closed first: no double submit while the backend answers
             try {
-              const id = useSearchProfilesStore.getState().saveProfile(name, captureCurrentSnapshot(activeMode));
+              const id = await useSearchProfilesStore.getState().saveProfile(name, captureCurrentSnapshot(activeMode));
               setSelectedId(id);
               setError(null);
-              setShowSaveDialog(false);
             } catch (err) {
               setError(err instanceof Error ? err.message : String(err));
-              setShowSaveDialog(false);
             }
           }}
         />
@@ -159,14 +158,13 @@ export function SearchProfileBar() {
         <RenameProfileDialog
           currentName={selected.name}
           onClose={() => setShowRenameDialog(false)}
-          onSave={(name) => {
+          onSave={async (name) => {
+            setShowRenameDialog(false);
             try {
-              renameProfile(selected.id, name);
+              await renameProfile(selected.id, name);
               setError(null);
-              setShowRenameDialog(false);
             } catch (err) {
               setError(err instanceof Error ? err.message : String(err));
-              setShowRenameDialog(false);
             }
           }}
         />
@@ -175,15 +173,14 @@ export function SearchProfileBar() {
         <ConfirmDialog
           title={`Delete profile "${selected.name}"?`}
           onCancel={() => setShowDeleteConfirm(false)}
-          onConfirm={() => {
+          onConfirm={async () => {
+            setShowDeleteConfirm(false);
             try {
-              deleteProfile(selected.id);
+              await deleteProfile(selected.id);
               setSelectedId(null);
               setError(null);
-              setShowDeleteConfirm(false);
             } catch (err) {
               setError(err instanceof Error ? err.message : String(err));
-              setShowDeleteConfirm(false);
             }
           }}
         />

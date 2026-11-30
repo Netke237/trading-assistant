@@ -6,9 +6,12 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useNotesStore } from '@/lib/notesStore';
 import { useSettingsStore } from '@/lib/settingsStore';
+import { useRiskStore } from '@/lib/riskStore';
 import { premiumStopThresholdPrice, resolvePremiumStopPct } from '@/lib/premiumStop';
 import { scanPortfolio } from '@/lib/alertEngine';
 import type { PortfolioPosition } from '@/types/domain';
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {
@@ -490,6 +493,23 @@ describe('MaxLossBanner', () => {
     targets: [],
     atr: 3.1,
   };
+
+  describe.each(['loading', 'unavailable'] as const)('MOBILE-P0 T3b-2: riskStatus %s', (status) => {
+    it('shows "Risk limits unavailable" and no limit, verdict, size or override control', () => {
+      useRiskStore.setState({ riskStatus: status });
+      const position = makeOptionPosition({
+        contract: 'AAPL|220|2026-09-16|C', entryPrice: 10, contracts: 20,
+        exitPlan: { ...baseExitPlan, stop: { ...baseExitPlan.stop, contractPrice: 1 } },
+      });
+      render(<EditDrawer position={position} onClose={noop} onChange={noop} onRemove={noop} />);
+      expect(screen.getByText('Risk limits unavailable')).toBeInTheDocument();
+      expect(screen.queryByText('$18,000')).not.toBeInTheDocument();
+      expect(screen.queryByText('REJECT')).not.toBeInTheDocument();
+      expect(screen.queryByText('PASS')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Risk-derived size/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Set override')).not.toBeInTheDocument();
+    });
+  });
 
   it('renders nothing when entryPrice is 0 (data-integrity guard), even with a computed exit plan', () => {
     const position = makeOptionPosition({ contract: 'AAPL|220|2026-09-16|C', entryPrice: 0, exitPlan: baseExitPlan });

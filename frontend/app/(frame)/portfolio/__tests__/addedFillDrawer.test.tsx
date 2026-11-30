@@ -10,6 +10,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { rejectionMessage } from '@/lib/portfolioRejection';
 import type { PortfolioPosition } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

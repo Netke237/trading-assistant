@@ -12,6 +12,8 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   confirmReview, decisionRegion, findInDecision, profitTargetMethods,
 } from '../../../../../test-utils/tradeCardQueries';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — this suite is isolating the INVALIDATION
 // gate, so every fixture also needs a satisfied METHOD PICK gate or the new

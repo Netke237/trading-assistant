@@ -18,7 +18,7 @@ import { SymbolNotes } from '@/components/molecules/SymbolNotes';
 import { flushPendingPositionPatches, useIsSymbolHeld, usePortfolioStore } from '@/lib/portfolioStore';
 import { rejectionMessage } from '@/lib/portfolioRejection';
 import { useWatchlistStore } from '@/lib/watchlistStore';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { riskAtStopOf, resolveMaxLossLimitDollar, recommendedContractSize, formatRecommendedContractSizeRaw } from '@/lib/risk';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { _horizonEnum } from '@/lib/analysisStore';
@@ -900,6 +900,8 @@ function MaxLossBanner({
   onChange: (patch: Partial<PortfolioPosition>) => void;
 }) {
   const limits = useRiskStore((s) => s.limits);
+  // MOBILE-P0 T3b: no limit, verdict, sizing or override seed without the backend's limits.
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
   const exitPlan = position.exitPlan;
   const contracts = position.contracts ?? 1;
   const override = position.maxLossOverride ?? null;
@@ -918,11 +920,11 @@ function MaxLossBanner({
 
   const [editingOverride, setEditingOverride] = useState(false);
   const [draftMode, setDraftMode] = useState<'dollar' | 'percent'>(override?.mode ?? 'percent');
-  const [draftValue, setDraftValue] = useState(() =>
-    override
-      ? (override.mode === 'percent' ? override.value * 100 : override.value)
-      : Math.round(limits.maxLossPerTradePct * 100 * 100) / 100
+  // null = untouched: the editor then shows the account default, read at render time from ready limits.
+  const [draftEdit, setDraftValue] = useState<number | null>(() =>
+    override ? (override.mode === 'percent' ? override.value * 100 : override.value) : null
   );
+  const draftValue = draftEdit ?? Math.round(limits.maxLossPerTradePct * 100 * 100) / 100;
 
   // entryPrice <= 0 is a data-integrity glitch, not a real 0-loss trade
   // (mirrors the "never a real premium" convention `floorStop` applies to
@@ -930,6 +932,14 @@ function MaxLossBanner({
   // below reports a reassuring "PASS — $0 max loss" for a position whose
   // loss genuinely can't be computed.
   if (!exitPlan || position.contract.endsWith('|STOCK') || position.entryPrice <= 0) return null;
+  if (!riskReady) {
+    return (
+      <div className={styles.targetEditor}>
+        <Text size={11} tone="secondary">Max loss at stop</Text>
+        <Text size={11} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+      </div>
+    );
+  }
 
   // Non-null: the guard above is exactly riskAtStopOf's own precondition.
   const lossAtStop = riskAtStopOf(position, debounced.contracts) ?? 0;

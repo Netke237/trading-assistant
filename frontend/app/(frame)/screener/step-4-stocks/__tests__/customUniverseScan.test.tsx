@@ -8,6 +8,8 @@ import { useUniverseStore } from '@/lib/universeStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { api } from '@/lib/api';
 import type { StockScanResult } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({

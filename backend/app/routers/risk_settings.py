@@ -1,6 +1,7 @@
 """GET/POST /settings/risk — read and persist premium_stop_pct from risk_rules.yaml."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -161,6 +162,7 @@ async def get_risk_settings() -> dict:
     return {
         'premiumStopPct': float(rr.get('premium_stop_pct', 0.60)),
         'portfolioValue': server_value,
+        'portfolioValueUpdatedAt': portfolio.get('portfolio_value_updated_at'),
         'maxSinglePositionPct': float(portfolio.get('max_single_position_pct', 0.05)),
         'maxLossPerTradePct': float(portfolio.get('max_loss_per_trade_pct', 0.0375)),
         'maxTotalExposurePct': float(portfolio.get('max_total_exposure_pct', 0.25)),
@@ -188,6 +190,11 @@ async def save_risk_settings(body: RiskConfig) -> dict:
     if 'portfolio' not in cfg:
         cfg['portfolio'] = {}
     if body.portfolioValue is not None:
+        # Server-side stamp, set only when the value actually changes. The
+        # request model has no field for it, so a client-sent value is ignored.
+        if cfg['portfolio'].get('portfolio_value') != body.portfolioValue:
+            cfg['portfolio']['portfolio_value_updated_at'] = (
+                datetime.now(timezone.utc).isoformat())
         cfg['portfolio']['portfolio_value'] = body.portfolioValue
     if body.maxSinglePositionPct is not None:
         cfg['portfolio']['max_single_position_pct'] = body.maxSinglePositionPct
@@ -211,6 +218,7 @@ async def save_risk_settings(body: RiskConfig) -> dict:
     return {
         'premiumStopPct': body.premiumStopPct,
         'portfolioValue': body.portfolioValue,
+        'portfolioValueUpdatedAt': cfg['portfolio'].get('portfolio_value_updated_at'),
         'maxSinglePositionPct': body.maxSinglePositionPct,
         'maxLossPerTradePct': body.maxLossPerTradePct,
         'maxTotalExposurePct': body.maxTotalExposurePct,

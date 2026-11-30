@@ -186,6 +186,17 @@ export interface DataSourceInfo {
   detail: string | null;
 }
 
+/** One row of GET /api/search-profiles (MOBILE-P0 T6). `snapshot` is opaque JSON: the
+ *  client's whole profile minus id and name, returned exactly as stored. */
+export interface SearchProfileRow {
+  id: string;
+  name: string;
+  snapshot: Record<string, unknown>;
+  schema_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SymbolNote {
   symbol: string;
   body: string;
@@ -663,6 +674,13 @@ export const api = {
     post<{ contract_id: string }>('/api/watched-contracts',
       grading !== undefined ? { contract_id: contractId, grading } : { contract_id: contractId }),
   removeWatchedContract:  (contractId: string) => del(`/api/watched-contracts/${encodeURIComponent(contractId)}`),
+  getSearchProfiles: () => get<SearchProfileRow[]>('/api/search-profiles'),
+  /** An existing id is a no-op on the server (never overwritten). */
+  createSearchProfile: (body: { id: string; name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    post<SearchProfileRow>('/api/search-profiles', body),
+  replaceSearchProfile: (id: string, body: { name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    put<SearchProfileRow>(`/api/search-profiles/${encodeURIComponent(id)}`, body),
+  deleteSearchProfile: (id: string) => del(`/api/search-profiles/${encodeURIComponent(id)}`),
   postScan: (
     universe: string[],
     direction: string,
@@ -1072,13 +1090,28 @@ export interface RiskSettings {
   targetT1Pct?: number;
   targetT2Pct?: number;
   targetT3Pct?: number;
+  /** ISO time the server last saw portfolioValue change; null until known. */
+  portfolioValueUpdatedAt?: string | null;
 }
 
 export async function getRiskSettings(): Promise<RiskSettings> {
   return get<RiskSettings>('/settings/risk');
 }
 
+const RISK_LIMIT_KEYS = [
+  'portfolioValue', 'maxSinglePositionPct', 'maxLossPerTradePct', 'maxTotalExposurePct',
+  'maxSingleStockPositionPct', 'maxTotalStockExposurePct', 'maxConcurrentPositions', 'maxDailyRecommendations',
+] as const;
+
+/** MOBILE-P0 T3b-2: refuses a body missing any limit -- a save must carry the
+ *  server's last-read limits plus the user's edits, never client defaults. */
 export async function saveRiskSettings(s: RiskSettings): Promise<void> {
+  for (const k of RISK_LIMIT_KEYS) {
+    const v = s[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error(`Risk limits unavailable: refusing to save without ${k}`);
+    }
+  }
   await post<unknown>('/settings/risk', s);
 }
 

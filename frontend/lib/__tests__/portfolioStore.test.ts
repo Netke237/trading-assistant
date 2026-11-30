@@ -54,6 +54,7 @@ describe('portfolioStore', () => {
     (global as unknown as { fetch: jest.Mock }).fetch = jest.fn()
       .mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
     useRiskStore.setState({
+      riskStatus: 'ready',
       limits: {
         maxSingleTradeExposurePct: 0.05, maxTotalExposurePct: 0.25,
         maxConcurrentPositions: 10, maxDailyRecommendations: 5, portfolioValue: 50000,
@@ -2164,6 +2165,7 @@ describe('portfolioStore — backend payload portfolioValue', () => {
     act(() => {
       usePortfolioStore.setState({ positions: [] });
       useRiskStore.setState((s) => ({
+        riskStatus: 'ready',
         limits: { ...s.limits, portfolioValue: 73_000 },
       }));
     });

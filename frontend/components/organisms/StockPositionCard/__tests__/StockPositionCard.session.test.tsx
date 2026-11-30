@@ -1,3 +1,4 @@
+import { useRiskStore } from '@/lib/riskStore';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StockPositionCard } from '@/components/organisms/StockPositionCard';
 import { useScanStore } from '@/lib/scanStore';
@@ -6,6 +7,8 @@ import { useSettingsStore } from '@/lib/settingsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { api } from '@/lib/api';
 import type { PositionCardData, StockScanResult } from '@/types/stockDomain';
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({ api: {
   getBrokerStatus: jest.fn().mockResolvedValue({}), getStockQuote: jest.fn(),

@@ -8,6 +8,8 @@ import { useSettingsStore } from '@/lib/settingsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { api } from '@/lib/api';
 import type { StockExitPlan, PositionCardData, StockScanResult } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // CSS modules are empty in Jest; retain the real primitive and expose its tone for assertions.
 jest.mock('@/components/primitives/Data', () => {

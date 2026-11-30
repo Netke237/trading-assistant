@@ -14,6 +14,7 @@ import type { TradeCardData, MethodPick, PortfolioPosition } from '@/types/domai
 import {
   BROKER_ORDER_REVIEW, decisionRegion, executionPanel, findInBasketDialog, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * P1b-i (P1-CARD-SAVE-FIRST-SEND-TRIMMED-2026-09-25) — Step 7's two direct
