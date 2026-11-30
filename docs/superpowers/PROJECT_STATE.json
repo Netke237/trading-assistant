@@ -11871,30 +11871,37 @@
     {
       "id": "MOBILE-P0-SHARED-STATE",
       "name": "Move browser-only stores (risk, watchlist, watched contracts, search profiles; alert config pending Kenneth) to the backend (#723)",
-      "status": "planned",
+      "status": "built",
       "tracking_issue": 723,
       "branch": "board/mobile-p0-shared-state-65062596",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 10,
+      "completion_pct": 85,
       "plan": "docs/superpowers/plans/2026-11-29-mobile-p0-shared-state-plan.md",
-      "audit_rounds": 3,
-      "audit_clean": false,
+      "audit_rounds": 4,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "frontend/lib/riskStore.ts",
         "pattern": "riskStatus",
-        "note": "Presence only; absent until ticket 3b lands."
+        "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-11-29 per-store check posted on #723. Plan audit: r1 3 findings (merge-by-key upload, no destructive clear, risk tri-state), r2 1 finding (Settings RiskForm save guard + portfolioStore toBackendPayload 100k default), r3 zero. Code not started; alert-config ticket waits on Kenneth's answer.",
+      "note": "2026-11-29 per-store check posted on #723. Plan audit: r1 3 findings (merge-by-key upload, no destructive clear, risk tri-state), r2 1 finding (Settings RiskForm save guard + portfolioStore toBackendPayload 100k default), r3 zero. Tickets #724-#730 built and closed. Code audit round 1 (fresh gate-auditor a195169d9cc08fb8d) on git diff origin/main..48745f31: 0 gate findings. NOT BUILT: the alert-config ticket (alertStore.config), which waits on Kenneth's answer on #723; item acceptance 'alert rules' is therefore open. Auto-trade prefs and scan params deliberately not planned.",
       "plan_stage": {
         "rounds": 3,
         "clean": true,
         "closed_by": "clean",
         "reviewer": "fresh gate-auditors a2d93d22086b39ed2 (r1), a7dba7393b02c9a17 (r2), acb270f91e519ecb9 (r3)",
         "reviewed": "plan @91939609; git show e267fd41; git show 314ec9e3"
-      }
+      },
+    "code_stage": {
+      "rounds": 1,
+      "clean": true,
+      "closed_by": "clean",
+      "reviewer": "fresh gate-auditor a195169d9cc08fb8d (round 1)",
+      "reviewed": "git diff origin/main..48745f31 (origin/main af4dbd61)"
+    }
     }
   ],
   "already_shipped": [
