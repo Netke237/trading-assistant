@@ -12,7 +12,6 @@
  */
 
 import { useWatchlistStore } from '@/lib/watchlistStore';
-import { api } from '@/lib/api';
 import styles from './WatchStar.module.css';
 
 interface WatchStarProps {
@@ -42,13 +41,8 @@ export function WatchStar({ symbol, size = 'md', className }: WatchStarProps) {
       ].filter(Boolean).join(' ')}
       onClick={(e) => {
         e.stopPropagation();
-        if (watched) {
-          removeSymbol(symbol);
-          api.removeWatchlist(symbol).catch(() => { addSymbol(symbol); });
-        } else {
-          addSymbol(symbol);
-          api.addWatchlist(symbol).catch(() => { removeSymbol(symbol); });
-        }
+        // Backend first: the store updates optimistically and reverts itself on failure.
+        void (watched ? removeSymbol(symbol) : addSymbol(symbol));
       }}
       aria-label={watched ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
       aria-pressed={watched}
