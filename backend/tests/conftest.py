@@ -641,3 +641,30 @@ def _legacy_option_quote_gate(request, monkeypatch):
     """Legacy fire tests isolate their original gates; dedicated tests opt in."""
     if request.node.get_closest_marker("real_quote_gate") is None:
         monkeypatch.setattr("app.services.auto_trader._option_quote_state", lambda _: "live")
+
+
+@pytest.fixture(autouse=True)
+def _legacy_cell_gate(request, monkeypatch):
+    """Legacy stock tests isolate their original gates; the T2-C tests opt in.
+
+    STOCKS-HORIZON-T2: a stock candidate is capped at CAUTION unless its strategy x direction x horizon
+    cell is ADOPTED, and an OPEN stock order must present a cell grant. The checked-in verdict file is
+    empty by design, so every legacy scan/send test would see Unvalidated / refused. They are about other
+    gates, so they run against an ADOPTED cell and an accepted grant, exactly as
+    `_legacy_option_quote_gate` above does for the option quote gate. `@pytest.mark.real_cell_gate`
+    (module-level `pytestmark`) runs the real gate; test_t2c_*.py all do."""
+    if request.node.get_closest_marker("real_cell_gate") is not None:
+        return
+    from app.services import horizon_verdicts as hv
+
+    adopted = hv.CellVerdict(hv.ADOPTED, None, evidence_ref={
+        "report_path": "legacy-test", "report_sha256": "0" * 64, "code_commit": "0" * 40,
+        "evidence_sha256": "1" * 64, "params_hash": "2" * 64}, adopted_at="2026-01-01T00:00:00+00:00")
+
+    def legacy_verdict(strategy, direction, params_horizon, **_):
+        if hv._direction(direction) == "Bearish":
+            return hv.CellVerdict(hv.BLOCKED_BEARISH, hv.BEARISH_BLOCKED)
+        return adopted
+
+    monkeypatch.setattr("app.services.stock_cell_gate.verdict_for", legacy_verdict)
+    monkeypatch.setattr("app.services.cell_grant.require_stock_open_grant", lambda order, token: None)

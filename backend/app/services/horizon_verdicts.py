@@ -383,7 +383,8 @@ class CellVerdict:
 def _ref(cell: dict) -> dict:
     ev = cell["evidence"]
     return {"report_path": ev["report_path"], "report_sha256": ev["report_sha256"],
-            "code_commit": ev["code_commit"], "evidence_sha256": evidence_sha256(cell)}
+            "code_commit": ev["code_commit"], "evidence_sha256": evidence_sha256(cell),
+            "params_hash": cell["final_params_hash"]}
 
 
 def stale_members(cell: dict, root: Path) -> list[str]:

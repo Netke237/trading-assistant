@@ -32,7 +32,7 @@ from app.database import AsyncSessionLocal, get_db
 from app.models.scan_session import ScanSession
 
 from app.services.audit import new_rec_id
-from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
+from app.services import cell_grant, stock_cell_gate
 from app.scoring.conviction_sizing import (
     SizingConfigError,
     conviction_mult,
@@ -74,7 +74,7 @@ from app.services.strategy_engine import (
 from app.services.strategy_backtest import run_strategy_backtest
 from app.services.strategy_backtest_details import ENGINE_CONTRACT_VERSION
 from app.services.horizon_profiles import (
-    hold_for_backtest, migrate_saved_stock_request, resolve_params_horizon,
+    STRATEGY_REQUEST_FIELDS, hold_for_backtest, migrate_saved_stock_request, resolve_params_horizon,
 )
 from app.services.strategy_param_store import get_active, get_costs, get_exit, get_profile
 from app.services.walk_forward import commission_for
@@ -267,6 +267,41 @@ def _params_source(req: StockScanRequest) -> str:
     """The card's params_source: "tuned" when a tuned profile exists for the
     request's strategy x direction x params horizon, else "baseline"."""
     return get_profile(req.strategy, req.direction, _params_horizon(req))[1]
+
+
+def _profile_overridden(req: StockScanRequest) -> bool:
+    """True when a request value changes the effective strategy parameters away from the profile
+    for its direction x params horizon (STOCKS-HORIZON-T2 Q3). Compared against the same request
+    with every strategy field unset, so a value equal to the profile's is not an override and the
+    answer cannot drift from what the scan actually merges. Fails closed: an error counts as an
+    override (it only ever caps a PASS)."""
+    try:
+        blank = req.model_copy(update={**{f: None for f in STRATEGY_REQUEST_FIELDS},
+                                       "pullback_require_reversal": False})
+        if req.strategy == "mean_reversion_multi":
+            return _multi_params(req) != _multi_params(blank)
+        horizon = _params_horizon(req)
+        kwargs = _SIGNAL_KWARGS.get(req.strategy, lambda r: {})
+        return (_merge_strategy_params(req.strategy, req.direction, kwargs(req), horizon)
+                != _merge_strategy_params(req.strategy, req.direction, kwargs(blank), horizon))
+    except Exception:  # noqa: BLE001
+        logger.exception("profile override check failed for %s; treating as overridden", req.strategy)
+        return True
+
+
+def _cell_context(req: StockScanRequest) -> tuple[Any, bool]:
+    """The request's cell verdict and whether its profile was overridden, computed once per
+    request (STOCKS-HORIZON-T2): the verdict is the same for every symbol of a scan."""
+    return stock_cell_gate.verdict_for(req.strategy, req.direction, _params_horizon(req)), _profile_overridden(req)
+
+
+def _cell_fields(symbol: str, req: StockScanRequest, verdict, overridden: bool) -> dict:
+    """The response fields every stock candidate and Analysis result carries: the verdict, the grant
+    (ADOPTED cells only) and the override flag."""
+    return {"cell_verdict": verdict.as_dict(),
+            "cell_grant": cell_grant.mint_cell_grant(symbol, req.strategy, req.direction,
+                                                     _params_horizon(req) or "", verdict),
+            "profile_overridden": overridden}
 
 
 # ── A5c: scan-drop filters shared by _process_stock and _analyze_core ────────
@@ -943,6 +978,8 @@ class _AnalyzeCore:
     earnings_veto: bool = False
     # The hold passed to bt_result's backtest (hold_for_backtest; None = no hold).
     bt_hold: int | None = None
+    # STOCKS-HORIZON-T2: {cell_verdict, cell_grant, profile_overridden} (see _cell_fields).
+    cell: dict | None = None
 
 
 async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCore | None":
@@ -1181,11 +1218,13 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
             gate_flags.append({"gate": "confidence", "status": "CAUTION",
                                "detail": f"{conf_val:.0f}% < {req.confidence_caution_below:.0f}%"})
 
-    if req.direction == "Bearish":
-        if card.status == "PASS":
-            card = dataclasses.replace(card, status="CAUTION")
-        gate_flags.append({"gate": "unvalidated", "status": "CAUTION",
-                           "detail": BEARISH_UNVALIDATED_MESSAGE})
+    # The pooled cell verdict decides PASS eligibility (STOCKS-HORIZON-T2); Bearish is the
+    # BLOCKED_BEARISH cell state, so its flag and message are unchanged.
+    _cell_v, _overridden = _cell_context(req)
+    _status, _cell_flags = stock_cell_gate.apply_cell_policy(card.status, _cell_v, _overridden)
+    if _status != card.status:
+        card = dataclasses.replace(card, status=_status)
+    gate_flags.extend(_cell_flags)
 
     # Earnings veto over the hold (B6), as the scan applies it. Unknown
     # earnings is not a veto on stocks (see _stock_earnings_veto).
@@ -1218,6 +1257,7 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
         daily_bars=bars, intraday_bars=_intraday_bars, daily_regime_bars=daily_regime_bars, gate_flags=gate_flags,
         earnings_days=earnings_days, earnings_veto=_earn_flag is not None,
         bt_hold=_bt_hold,
+        cell=_cell_fields(symbol, req, _cell_v, _overridden),
     )
 
 
@@ -1400,7 +1440,7 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         ema_trend=_ema_trend(closes), iv_rank=None,
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,
-        market_backdrop=backdrop)
+        market_backdrop=backdrop, **(getattr(core, "cell", None) or {}))
 
 
 def _position_size(account: float, risk_pct: float | None, risk_fixed: float | None,
@@ -1435,6 +1475,7 @@ async def _process_stock(
     fund_gate: dict | None = None,
     rs_benchmark_candles: list[dict] | None = None,
     veto_days: int | None = None,
+    cell: tuple[Any, bool] | None = None,
 ) -> PositionCardOut | dict:
     # Resolved OUTSIDE the `try` below, which converts every exception into a
     # per-symbol rejection: a malformed threshold has to propagate as an error,
@@ -1723,12 +1764,13 @@ async def _process_stock(
                     if _SEVERITY.get(card.status, 0) < _SEVERITY["CAUTION"]:
                         card = dataclasses.replace(card, status="CAUTION")
 
-            gate_flags = []
-            if req.direction == "Bearish":
-                if card.status == "PASS":
-                    card = dataclasses.replace(card, status="CAUTION")
-                gate_flags.append(GateFlag(gate="unvalidated", status="CAUTION",
-                                           detail=BEARISH_UNVALIDATED_MESSAGE))
+            # The pooled cell verdict decides PASS eligibility (STOCKS-HORIZON-T2). Resolved once per
+            # scan by _execute_stock_scan_core; a direct caller (tests) gets the same resolution.
+            _cell_v, _overridden = cell if cell is not None else _cell_context(req)
+            _status, _cell_flags = stock_cell_gate.apply_cell_policy(card.status, _cell_v, _overridden)
+            if _status != card.status:
+                card = dataclasses.replace(card, status=_status)
+            gate_flags = [GateFlag(**f) for f in _cell_flags]
 
             sizing_cfg = full_cfg.get("regime_sizing", {"enabled": False})
             _sizing = resolve_sizing(sizing_cfg)
@@ -1833,6 +1875,7 @@ async def _process_stock(
                 params_horizon=_params_horizon(req),
                 params_source=_params_source(req),
                 stock_explanation=_stock_explanation_out(symbol, card),
+                **_cell_fields(symbol, req, _cell_v, _overridden),
             )
         except Exception as exc:
             observe_terminal(symbol, "error", "data_processing_failed")
@@ -2045,8 +2088,10 @@ async def _execute_stock_scan_core(
     # Earnings veto window, max(reject_days, hold), resolved once (B6).
     veto_days = _resolve_stock_veto_days(req)
     observe_configuration("stocks.earnings_veto", {"veto_days": veto_days})
+    # The cell verdict is the same for every symbol: resolved once, not per worker.
+    cell = _cell_context(req)
     tasks = [_process_stock(s, req, scan_id, price_map, benchmark_closes, fund_gate=fund_gate,
-                            rs_benchmark_candles=rs_benchmark_candles, veto_days=veto_days)
+                            rs_benchmark_candles=rs_benchmark_candles, veto_days=veto_days, cell=cell)
              for s in symbols]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
