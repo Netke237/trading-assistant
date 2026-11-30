@@ -13,7 +13,7 @@ Kenneth chose "option 2, simplify" in chat (relayed by the parent session). Deci
     `Gmail alerts have not been verified since the backend restarted. Open Settings > Notifications.`
   - **ok** (last real send delivered): nothing shown.
   A success replaces failing/unverified; a failure replaces ok/unverified. A disabled channel is
-  not reported (its record is ignored, not deleted). A settings.yaml that exists but cannot be read
+  not reported. A settings.yaml that exists but cannot be read
   gives one fail-loud entry `{channel:"", state:"unreadable"}`, never green.
 - Known limit (stated in the module header): after a fix the channel stays shown until the next
   real alert is sent; the app has no way to verify sooner. After a restart every enabled channel
@@ -38,13 +38,23 @@ Kenneth chose "option 2, simplify" in chat (relayed by the parent session). Deci
    `report["delivery"] = channel_health.report(read_notification_config())` inside try/except;
    on exception log the exception type only and return one `unreadable` entry. `config_health.py`
    is untouched. `ok` keeps meaning "config files clean".
-4. `save_notifications` (routers/notification_settings.py) calls `channel_health.reset()` for
-   BOTH channels on every save, after the yaml write succeeds: it DELETES the channel's record,
-   so an enabled channel returns to "unverified" (shown) until its next real send. A stale
-   success can therefore never mask a changed password, address or enabled flag, and disable then
-   re-enable cannot bring an old record back. Resetting to "unverified" never produces a green,
-   so resetting an unchanged channel only costs a caution (accepted). A failed yaml write resets
-   nothing. This replaces "its record is ignored, not deleted" above: records ARE deleted on save.
+4. CREDENTIAL FINGERPRINT replaces any reset-on-save (rev 3; round 2 showed a reset cannot
+   invalidate a send that began under the old config). Each record stores the sha256 (in memory
+   only, never in the payload or logs) of the credentials/target the send ACTUALLY used:
+   Gmail `(smtp_user, effective password, to)`, Telegram `(effective bot token, chat id)`, where
+   effective = the value passed to the send, else the env fallback the sender itself applies
+   (`BAMENDJOU_GMAIL_*`, `BAMENDJOU_TELEGRAM_*`). `fp_from_send(channel, kwargs)` is computed in
+   `_safe_notify` from the kwargs of that very send (so from the config snapshot the send used).
+   `report(cfg)` computes `fp_from_cfg(channel, cfg)` from the CURRENT saved config with the same
+   resolution and treats a record whose fingerprint differs as ABSENT, i.e. "unverified". So a
+   success or failure observed under old credentials/target can never describe the current ones,
+   whether the change came from Settings save, a hand edit of settings.yaml, an env change, or a
+   send that was in flight during a save (it records under the OLD fingerprint and is ignored).
+   An unchanged config keeps its record; disable then re-enable with identical credentials keeps
+   it too (the same credentials were exercised). No change to `save_notifications` beyond the
+   comment fix. Tests: success, then save a different password/to/chat id -> unverified; send
+   begun with old creds finishing after the config changed -> unverified; same creds -> record
+   kept; fp_from_send and fp_from_cfg agree for the same credentials incl. env-fallback cases.
 5. Fix the comment at `routers/notification_settings.py:35` (and the Telegram line 42): the
    password/token IS persisted to `config/settings.yaml` by `save_notifications`.
 
@@ -79,3 +89,6 @@ no persisted data is written.
 - Round 1 (fresh gate-auditor a1ea02d2edaba01e0, whole v2 plan @d6494c73): 1 gate finding — a
   success recorded before a settings change hides a newly broken config. Fixed above (backend
   item 4: reset both channels on every save; test: success, save, health shows unverified).
+- Round 2 (fresh gate-auditor ada4010c4c925a311, git show e8d2e0d2): 1 gate finding — a send that
+  began under the old config can record a success after the reset. Fixed: credential fingerprint
+  (backend item 4, rev 3) replaces reset-on-save.
