@@ -51,3 +51,24 @@ def test_gmail_strips_spaces_and_uses_saved_config(monkeypatch):
     assert _call(channel='gmail')['status'] == 'sent'
     assert seen['smtp_password'] == 'abcdefgh'
     assert seen['smtp_user'] == 'u@gmail.com' and seen['to'] == 't@x.com'
+
+
+def test_gmail_login_offers_plain_only_so_535_is_not_masked(monkeypatch):
+    """A rejected password must raise SMTPAuthenticationError, not the
+    SMTPServerDisconnected smtplib produces when it falls back to AUTH LOGIN."""
+    import asyncio
+
+    class FakeSMTP:
+        def __init__(self, *a, **k):
+            self.esmtp_features = {}
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def ehlo(self):
+            self.esmtp_features = {'auth': 'LOGIN PLAIN XOAUTH2'}
+        def login(self, user, pw):
+            assert self.esmtp_features['auth'] == 'PLAIN'
+            raise smtplib.SMTPAuthenticationError(535, b'bad')
+
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', FakeSMTP)
+    with pytest.raises(smtplib.SMTPAuthenticationError):
+        asyncio.run(gmail_mod.send_gmail(to='a@b.c', subject='s', body='b', smtp_user='u', smtp_password='p'))
