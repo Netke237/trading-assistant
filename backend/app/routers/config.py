@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter
 
 from app.services import strategy_param_store
 from app.services.config_health import config_health
 from app.services.config_loader import load_scoring_cfg
 from app.services.horizon_profiles import TUNED_HORIZONS
+from app.services.notifications import channel_health
+from app.services.notifications.dispatch import read_notification_config
+
+logger = logging.getLogger(__name__)
 
 # The strategies with per-horizon profiles (STOCKS-HORIZON-T1 cells).
 _PROFILE_STRATEGIES = (
@@ -100,7 +106,16 @@ def get_config_health() -> dict:
     Always 200 -- the payload carries the verdict, and this endpoint must never
     500 over the config it reports on. Re-reads the three files on every call
     (decision DOCC-9.4-9.5-RATIFIED-RESTAT-2026-09-28)."""
-    return config_health.report()
+    report = config_health.report()
+    # NOTIFY-DELIVERY-HEALTH: failing/unverified alert channels. `ok` stays "config
+    # files clean"; the frontend tier (not `ok`) decides what the user sees.
+    try:
+        cfg, readable = read_notification_config()
+        report["delivery"] = channel_health.report(cfg, readable)
+    except Exception as exc:   # must never 500, and never read as green
+        logger.error("delivery status unavailable (type=%s)", type(exc).__name__)
+        report["delivery"] = [dict(channel_health.UNREADABLE)]
+    return report
 
 
 @router.get("/strategy-profiles")
