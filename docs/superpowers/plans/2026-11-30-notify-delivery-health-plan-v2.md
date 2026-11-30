@@ -38,7 +38,14 @@ Kenneth chose "option 2, simplify" in chat (relayed by the parent session). Deci
    `report["delivery"] = channel_health.report(read_notification_config())` inside try/except;
    on exception log the exception type only and return one `unreadable` entry. `config_health.py`
    is untouched. `ok` keeps meaning "config files clean".
-4. Fix the comment at `routers/notification_settings.py:35` (and the Telegram line 42): the
+4. `save_notifications` (routers/notification_settings.py) calls `channel_health.reset()` for
+   BOTH channels on every save, after the yaml write succeeds: it DELETES the channel's record,
+   so an enabled channel returns to "unverified" (shown) until its next real send. A stale
+   success can therefore never mask a changed password, address or enabled flag, and disable then
+   re-enable cannot bring an old record back. Resetting to "unverified" never produces a green,
+   so resetting an unchanged channel only costs a caution (accepted). A failed yaml write resets
+   nothing. This replaces "its record is ignored, not deleted" above: records ARE deleted on save.
+5. Fix the comment at `routers/notification_settings.py:35` (and the Telegram line 42): the
    password/token IS persisted to `config/settings.yaml` by `save_notifications`.
 
 ## Frontend
@@ -67,3 +74,8 @@ banner headlines; chip label.
 False green (a failing or unverified channel shown as `Config OK`), secret leak into payload or
 the failure log line, health route 500 or payload the strict parser refuses. In-memory only:
 no persisted data is written.
+
+## Stage-2 audit record
+- Round 1 (fresh gate-auditor a1ea02d2edaba01e0, whole v2 plan @d6494c73): 1 gate finding — a
+  success recorded before a settings change hides a newly broken config. Fixed above (backend
+  item 4: reset both channels on every save; test: success, save, health shows unverified).
