@@ -125,3 +125,26 @@ window is the few milliseconds of a concurrent read-merge-write); and multi-work
 reported by DOCC-4's `stale` entry, which ranks ABOVE `delivery`, so it is not masked.
 A failed write (disk, permissions) is logged by exception type only, never raises into the
 send path, and leaves the previous file intact (os.replace is atomic; temp is removed).
+
+## Audit record — PLAN STAGE NOT CLEAN, CAP REACHED (audit_clean: false)
+
+| Round | Reviewer | Scope | Gate findings |
+|---|---|---|---|
+| 1 | fresh gate-auditor subagent | whole plan rev 1 | 3 (test button clears real failure; token in log via exc_info; memory-only state false green after restart) — fixed in rev 2 |
+| 2 | fresh gate-auditor subagent | rev 2 fixes | 2 (fixed channel stuck red: Settings Test always sends saved values; write path unspecified) — fixed in rev 3 |
+| 3 | fresh gate-auditor subagent | rev 3 fixes | 2 — UNRESOLVED, see below |
+
+Three plan rounds were run without a clean one, so per audit_rule (cap three per stage) auditing
+STOPS here. No fourth round was run, and no implementation was started. Kenneth decides next.
+
+Unresolved round-3 findings (both false green) and the fix each reviewer proposed:
+1. R2-1b clears BOTH channels on every Settings save, but the Settings page always posts the whole
+   block (blank password = keep existing), so changing only Telegram wipes a still-revoked Gmail
+   failure. Proposed: clear a channel only when its effective settings changed in that save
+   (enabled/to/smtp_user/chat_id changed, or a non-empty incoming password/token); still rewrite
+   the file to heal corruption without dropping outcomes.
+2. The test route resolves the Gmail recipient as `body.to or saved.to or env BAMENDJOU_GMAIL_RECIPIENT
+   or user`, but real sends use `saved.to or env BAMENDJOU_GMAIL_TO` with no user fallback, so a
+   passing test with an empty saved `to` records success while real alerts still fail. Proposed:
+   record a test observation only when the effective recipient equals the one dispatch uses
+   (non-empty), or have the test route share dispatch's resolution.
