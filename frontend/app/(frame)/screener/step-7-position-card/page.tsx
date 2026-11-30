@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Title, Text, Data } from '@/components/primitives';
 import { StockPositionCard } from '@/components/organisms/StockPositionCard';
+import { CellVerdictPanel } from '@/components/molecules/CellVerdictPanel';
 import { StockSendDialog } from '@/components/organisms/StockSendDialog';
 import { DirectSendNotesPanel } from '@/components/organisms/DirectSendNotesPanel';
 import { useScanStore } from '@/lib/scanStore';
@@ -58,6 +59,8 @@ export default function Step7PositionCardPage() {
               </button>
             ))}
           </nav>
+
+          <CellVerdictPanel verdict={card.cell_verdict} profileOverridden={card.profile_overridden} label={card.symbol} />
 
           <section className={styles.card} aria-label={`${card.symbol} position`}>
             <StockPositionCard

@@ -16,6 +16,7 @@ const baseContext: ResolvedStockScanContext = {
   scanOverrides: {},
   confidenceGate: {
     enabled: true,
+    stocksFilterEnabled: true, // T2 Q5: the Stocks confidence filter is opt-in; these cases exercise it on
     cautionBelow: 50,
     rejectBelow: 35,
     atrMult: {
@@ -152,6 +153,7 @@ describe('buildStockScanRequestBody — confidence threshold overrides (#383)', 
       scanSettings: {
         confidenceGate: {
           enabled: true,
+          stocksFilterEnabled: true, // T2 Q5: the Stocks confidence filter is opt-in; these cases exercise it on
           cautionBelow: 50,
           rejectBelow: 35,
           atrMult: {

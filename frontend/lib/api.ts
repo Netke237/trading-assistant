@@ -371,6 +371,12 @@ export interface MarketBackdrop {
   vix: number | null;
 }
 
+/** STOCKS-HORIZON-T2: GET /api/stocks/horizon-cells/{strategy}/{direction}/{horizon}. */
+export interface HorizonCellView {
+  cell_verdict: import('@/types/stockDomain').CellVerdict;
+  state_version: string;
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -392,6 +398,10 @@ export interface StockAnalysis {
    *  from before B6. */
   earnings_days?: number | null;
   earnings_veto?: boolean;
+  /** STOCKS-HORIZON-T2: as on PositionCardData. */
+  cell_verdict?: import('@/types/stockDomain').CellVerdict | null;
+  cell_grant?: string | null;
+  profile_overridden?: boolean;
   rules: RuleContribution[];
   gate_flags: GateFlag[];
   ema_trend: EmaTrend | null;
@@ -740,7 +750,19 @@ export const api = {
     broker: string; symbol: string; action: 'BUY' | 'SELL'; effect: 'OPEN' | 'CLOSE';
     quantity: number; order_type: 'MKT' | 'LMT';
     limit_price: number | null; tif: 'DAY' | 'GTC';
+    /** STOCKS-HORIZON-T2: the server-minted cell grant of the candidate. Required by the backend on an
+     *  OPEN order (422 without it); a CLOSE order carries none. */
+    cell_grant?: string;
   }) => post<{ order_id: string; status: string; broker: string }>('/broker/stock-order', req),
+
+  /** STOCKS-HORIZON-T2: one cell's backend verdict plus the `state_version` the Adopt click must echo. */
+  getHorizonCell: (strategy: string, direction: string, horizon: string) =>
+    get<HorizonCellView>(`/api/stocks/horizon-cells/${encodeURIComponent(strategy)}/${encodeURIComponent(direction)}/${encodeURIComponent(horizon)}`),
+
+  /** STOCKS-HORIZON-T2: the explicit Adopt click. Only the Settings > Strategy tuning button calls this. */
+  adoptHorizonCell: (strategy: string, direction: string, horizon: string, body: { evidence_sha256: string; expected_state_version: string }) =>
+    post<HorizonCellView & { ok: boolean; already_adopted: boolean }>(
+      `/api/stocks/horizon-cells/${encodeURIComponent(strategy)}/${encodeURIComponent(direction)}/${encodeURIComponent(horizon)}/adopt`, body),
 
   postOptionOrder: (req: {
     broker: string; symbol: string; option_symbol: string;

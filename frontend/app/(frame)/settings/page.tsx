@@ -18,6 +18,7 @@ import { useSettingsStore, MARKOV_PRESETS, clampGateThresholds, type MarkovPrese
 import { Row, SectionIntro } from './SettingsRow';
 import { useSettingsSaveStatus, trackSave, settleAll, outstanding, retryLocalWrites, isSaving, setDraft as reportDraft, discardDraft, clearDiscarded } from '@/lib/settingsSaveStatus';
 import { IvThresholdsSection } from './IvThresholdsSection';
+import { HorizonCellAdopt } from '@/components/organisms/HorizonCellAdopt';
 import { TiingoBudget } from '@/components/molecules/TiingoBudget';
 import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useThemeStore, type Density } from '@/lib/theme';
@@ -393,6 +394,16 @@ function ScanForm() {
         <Toggle
           defaultOn={confidenceGate.enabled}
           onChange={(on) => setConfidenceGate({ ...confidenceGate, enabled: on })}
+        />
+      </Row>
+      <Row
+        label="Also filter Stocks scans"
+        hint="Stocks PASS comes from the Adopted cell verdict. When on, the thresholds below also cap a Stocks candidate by its own confidence. Options always use them. A symbol without enough history to measure confidence is capped at CAUTION whatever this says."
+        defaultValue="Off"
+      >
+        <Toggle
+          defaultOn={confidenceGate.stocksFilterEnabled === true}
+          onChange={(on) => setConfidenceGate({ ...confidenceGate, stocksFilterEnabled: on })}
         />
       </Row>
       <Row
@@ -3047,6 +3058,8 @@ function StrategyTuningForm() {
 
   return (
     <div>
+      <HorizonCellAdopt />
+
       <ScheduleSection
         channel="schedule:tuning" saveLabel="Strategy tuning schedule"
         title="Automatic tuning schedule"
