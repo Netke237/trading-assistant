@@ -97,3 +97,31 @@ read/parsed is treated as unknown and surfaces as the fail-loud `delivery` entry
 missing file = no observation. A write failure is logged (type name only) and the in-memory
 state still holds; it never raises into the send path. Settings > Notifications save does
 not touch it. Tests use a tmp path via a module-level `STATE_PATH` patched per test.
+
+## Round-2 audit fixes (plan revision 3)
+
+R2-1 (a fixed channel must be able to go green without waiting for a real alert).
+ a. The test endpoint counts as exercising the SAVED config when every credential field the
+    request supplies, after the route's own normalisation (strip, spaces removed from the Gmail
+    password), EQUALS the effective saved value (settings.yaml value, else the env var the
+    route already falls back to). Empty fields count as equal. Only a field that DIFFERS is an
+    override, and then nothing is recorded. This makes the Settings Test button (which always
+    sends the loaded saved values) a valid observation.
+ b. `save_notifications` (the Settings save) calls `channel_health.clear(channel)` for both
+    channels, which removes their recorded outcome (a changed config has no outcome yet; the
+    next real send or test records one) and REWRITES the state file from memory, which also
+    replaces a corrupt file. Disable/re-enable therefore does not resurrect a stale failure.
+ c. The fail-loud "could not be read" entry is cleared by any successful write of the state
+    file (any record on change, or `clear`), so a corrupt file heals on the next Settings save,
+    send outcome change or test. The health route reports it only while the file is unreadable.
+
+R2-2 (persistence write path). The file is the single source of truth: there is NO in-memory
+cache. Every health request reads the file (a few hundred bytes). `record_*` and `clear` each
+hold ONE module-level `threading.Lock` across read -> merge by channel -> write temp file made
+with `tempfile.mkstemp(dir=same dir)` -> `os.replace`, so in-process ordering is serial and
+no temp name is shared. A write happens only when the channel's outcome (ok, reason) changes.
+Cross-process (WEB_CONCURRENCY>1) safety is by re-reading before every merge-write (lost-update
+window is the few milliseconds of a concurrent read-merge-write); and multi-worker is already
+reported by DOCC-4's `stale` entry, which ranks ABOVE `delivery`, so it is not masked.
+A failed write (disk, permissions) is logged by exception type only, never raises into the
+send path, and leaves the previous file intact (os.replace is atomic; temp is removed).
