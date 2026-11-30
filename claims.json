@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p0-alert-config-3d49ffd6",
       "claimed_at": "2026-11-30T06:02:17Z",
-      "expires_at": "2026-11-30T09:02:17Z",
+      "expires_at": "2026-11-30T09:07:10Z",
       "note": "alert config ticket",
       "task": "MOBILE-P0-SHARED-STATE"
     }
