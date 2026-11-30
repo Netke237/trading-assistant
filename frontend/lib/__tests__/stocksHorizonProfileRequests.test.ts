@@ -9,7 +9,7 @@ import { useScanStore } from '@/lib/scanStore';
 import {
   useScanParamsStore, migrateScanParams, SCAN_PARAM_DEFAULTS, OVERRIDE_FIELDS,
 } from '@/lib/scanParamsStore';
-import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
+import { parseLegacySearchProfiles } from '@/lib/searchProfilesStore';
 import { captureCurrentSnapshot, applySearchProfile } from '@/lib/searchProfileSnapshot';
 import { resolveProfileToScanRequest } from '@/lib/scanScheduleResolve';
 import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
@@ -115,7 +115,6 @@ describe('scanParamsStore migration (v11 -> v12)', () => {
 });
 
 describe('searchProfilesStore migration (v4 -> v5)', () => {
-  const key = 'bamendjou:search-profiles';
   const baseProfile = {
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
@@ -146,29 +145,22 @@ describe('searchProfilesStore migration (v4 -> v5)', () => {
     },
   };
 
-  beforeEach(() => {
-    localStorage.clear();
-    useSearchProfilesStore.setState({ profiles: [], legacyTargetPctDropped: false });
-  });
-
   it('resets each saved profile\'s override fields to follow the profile, other fields kept', async () => {
-    localStorage.setItem(key, JSON.stringify({ version: 4, state: { profiles: [{
+    const raw = JSON.stringify({ version: 4, state: { profiles: [{
       ...baseProfile,
       id: 'saved', name: 'Saved', mode: 'stocks', strategy: 'pullback_ema', scanOverrides: { fast_ema: 11 },
       strategyParams: {
         ...SCAN_PARAM_DEFAULTS, pullbackTolerancePct: 0.08, rsiOversold: 25, maCrossoverFast: 20,
         meanReversionVariants: ['mean_reversion_rsi'], btMinTrades: 12, btMinWinRate: 0.5,
       },
-    }, { ...baseProfile, id: 'opt', name: 'Options', mode: 'options', scanOverrides: {} }] } }));
-    await useSearchProfilesStore.persist.rehydrate();
-    const [stocks, options] = useSearchProfilesStore.getState().profiles;
+    }, { ...baseProfile, id: 'opt', name: 'Options', mode: 'options', scanOverrides: {} }] } });
+    const [stocks, options] = parseLegacySearchProfiles(raw).items;
     const sp = stocks.strategyParams as unknown as Record<string, unknown>;
     for (const f of OVERRIDE_FIELDS) expect(sp[f] ?? null).toBeNull();
     expect(sp.btMinTrades).toBe(12);
     expect(sp.btMinWinRate).toBe(0.5);
     expect(stocks.scanOverrides).toEqual({ fast_ema: 11 });
     expect(options.strategyParams).toBeUndefined();
-    expect(JSON.parse(localStorage.getItem(key)!).version).toBe(5);
   });
 });
 

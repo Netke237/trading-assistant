@@ -8,6 +8,15 @@ import { useScanStore } from '@/lib/scanStore';
 import { DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import type { SearchProfile } from '@/types/searchProfile';
 
+jest.mock('@/lib/api', () => ({
+  api: {
+    createSearchProfile: jest.fn(() => Promise.resolve({})),
+    replaceSearchProfile: jest.fn(() => Promise.resolve({})),
+    deleteSearchProfile: jest.fn(() => Promise.resolve()),
+    getScanSchedule: jest.fn(() => Promise.resolve([])),
+  },
+}));
+
 describe('scanParamsStore — validation on setParam and loadParams', () => {
   beforeEach(() => {
     useScanParamsStore.getState().resetToDefaults();
@@ -98,7 +107,7 @@ describe('searchProfilesStore & applySearchProfile — atomic validation', () =>
     });
   });
 
-  it('saveProfile and updateProfile reject snapshots with invalid strategy overrides', () => {
+  it('saveProfile and updateProfile reject snapshots with invalid strategy overrides', async () => {
     const invalidSnapshot = {
       ...validSnapshot,
       strategyParams: {
@@ -107,17 +116,17 @@ describe('searchProfilesStore & applySearchProfile — atomic validation', () =>
       },
     };
 
-    expect(() =>
+    await expect(
       useSearchProfilesStore.getState().saveProfile('Bad Profile', invalidSnapshot),
-    ).toThrow(StrategyScanValidationError);
+    ).rejects.toThrow(StrategyScanValidationError);
     expect(useSearchProfilesStore.getState().profiles).toHaveLength(0);
 
-    const validId = useSearchProfilesStore.getState().saveProfile('Good Profile', validSnapshot);
+    const validId = await useSearchProfilesStore.getState().saveProfile('Good Profile', validSnapshot);
     expect(useSearchProfilesStore.getState().profiles).toHaveLength(1);
 
-    expect(() =>
+    await expect(
       useSearchProfilesStore.getState().updateProfile(validId, invalidSnapshot),
-    ).toThrow(StrategyScanValidationError);
+    ).rejects.toThrow(StrategyScanValidationError);
     // Profile untouched
     expect(useSearchProfilesStore.getState().profiles[0].strategyParams).toEqual(
       validSnapshot.strategyParams,

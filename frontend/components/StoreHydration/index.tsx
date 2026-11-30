@@ -13,7 +13,6 @@ import { useRiskStore } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useAlertStore } from '@/lib/alertStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
-import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { contextFromScanRequest, resultMatchesContext } from '@/lib/scanContextFromResult';
 import { api } from '@/lib/api';
 import { useUniverseStore } from '@/lib/universeStore';
@@ -46,7 +45,6 @@ export function StoreHydration() {
     usePortfolioStore.persist.rehydrate();
     useAlertStore.persist.rehydrate();
     useScanParamsStore.persist.rehydrate();
-    useSearchProfilesStore.persist.rehydrate();
 
     (async () => {
       await useScanStore.persist.rehydrate();

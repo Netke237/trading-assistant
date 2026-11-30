@@ -186,6 +186,17 @@ export interface DataSourceInfo {
   detail: string | null;
 }
 
+/** One row of GET /api/search-profiles (MOBILE-P0 T6). `snapshot` is opaque JSON: the
+ *  client's whole profile minus id and name, returned exactly as stored. */
+export interface SearchProfileRow {
+  id: string;
+  name: string;
+  snapshot: Record<string, unknown>;
+  schema_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SymbolNote {
   symbol: string;
   body: string;
@@ -663,6 +674,13 @@ export const api = {
     post<{ contract_id: string }>('/api/watched-contracts',
       grading !== undefined ? { contract_id: contractId, grading } : { contract_id: contractId }),
   removeWatchedContract:  (contractId: string) => del(`/api/watched-contracts/${encodeURIComponent(contractId)}`),
+  getSearchProfiles: () => get<SearchProfileRow[]>('/api/search-profiles'),
+  /** An existing id is a no-op on the server (never overwritten). */
+  createSearchProfile: (body: { id: string; name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    post<SearchProfileRow>('/api/search-profiles', body),
+  replaceSearchProfile: (id: string, body: { name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    put<SearchProfileRow>(`/api/search-profiles/${encodeURIComponent(id)}`, body),
+  deleteSearchProfile: (id: string) => del(`/api/search-profiles/${encodeURIComponent(id)}`),
   postScan: (
     universe: string[],
     direction: string,

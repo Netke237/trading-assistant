@@ -1,14 +1,8 @@
-import { useSearchProfilesStore } from '../searchProfilesStore';
+import { migrateSearchProfiles, CURRENT_SEARCH_PROFILES_SCHEMA_VERSION } from '../searchProfilesStore';
 import { DEFAULT_SPREADS } from '../settingsStore';
 
-// Reach into the store's persist config for the real migrate() callback — same
-// approach as scanStoreIvMigration.test.ts.
-const { migrate, version } = (useSearchProfilesStore as unknown as {
-  persist: { getOptions: () => {
-    migrate: (state: unknown, version: number) => unknown;
-    version: number;
-  } };
-}).persist.getOptions();
+const migrate = (state: unknown, version: number): unknown => migrateSearchProfiles(state, version);
+const version = CURRENT_SEARCH_PROFILES_SCHEMA_VERSION;
 
 type Migrated = {
   profiles: Array<{

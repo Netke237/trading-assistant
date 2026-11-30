@@ -9,6 +9,23 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { captureCurrentSnapshot } from '@/lib/searchProfileSnapshot';
 import type { SearchProfile } from '@/types/searchProfile';
 
+// The backend list the store reads; rows are { id, name, snapshot, schema_version }.
+let backendRows: Array<Record<string, unknown>> = [];
+jest.mock('@/lib/api', () => ({
+  api: {
+    getSearchProfiles: jest.fn(() => Promise.resolve(JSON.parse(JSON.stringify(backendRows)))),
+    createSearchProfile: jest.fn(() => Promise.resolve({})),
+    replaceSearchProfile: jest.fn(() => Promise.resolve({})),
+    deleteSearchProfile: jest.fn(() => Promise.resolve()),
+    getScanSchedule: jest.fn(() => Promise.resolve([])),
+  },
+}));
+
+function rowOf(p: Record<string, unknown>, schema_version = 5) {
+  const { id, name, ...snapshot } = p;
+  return { id, name, snapshot, schema_version, created_at: '2026-11-01T00:00:00+00:00', updated_at: '2026-11-01T00:00:00+00:00' };
+}
+
 const validProfile: SearchProfile = {
   id: 'valid-profile-1',
   name: 'Valid Profile',
@@ -43,6 +60,7 @@ const STORAGE_KEY = 'bamendjou:search-profiles';
 
 describe('SearchProfileBar — Malformed profile handling & future-version write barrier (#381)', () => {
   beforeEach(() => {
+    backendRows = [];
     localStorage.clear();
     useScanStore.setState({
       screenerMode: 'stocks',
@@ -80,25 +98,10 @@ describe('SearchProfileBar — Malformed profile handling & future-version write
   });
 
   describe('Defect C3 — Malformed current-version profile', () => {
-    it('rejects malformed profile with null updatedAt on rehydration and preserves valid profile', async () => {
-      const malformed = {
-        ...validProfile,
-        id: 'bad-profile',
-        name: 'Bad Profile',
-        updatedAt: null,
-      };
-
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: 5,
-          state: {
-            profiles: [malformed, validProfile],
-          },
-        }),
-      );
-
-      await useSearchProfilesStore.persist.rehydrate();
+    it('hides a backend row whose snapshot is malformed and keeps the valid profile', async () => {
+      const malformed = { ...validProfile, id: 'bad-profile', name: 'Bad Profile', updatedAt: null };
+      backendRows = [rowOf(malformed as never), rowOf(validProfile as never)];
+      await useSearchProfilesStore.getState().syncFromBackend();
 
       const profiles = useSearchProfilesStore.getState().profiles;
       expect(profiles).toHaveLength(1);
@@ -106,27 +109,15 @@ describe('SearchProfileBar — Malformed profile handling & future-version write
       expect(profiles[0].name).toBe('Valid Profile');
     });
 
-    it('rejects a store with only a malformed profile leaving zero profiles', async () => {
-      const malformed = {
-        ...validProfile,
-        id: 'bad-profile-only',
-        updatedAt: null,
-      };
+    it('leaves a legacy payload holding a malformed profile untouched and uploads nothing', async () => {
+      const malformed = { ...validProfile, id: 'bad-profile-only', updatedAt: null };
+      const raw = JSON.stringify({ version: 5, state: { profiles: [malformed, validProfile] } });
+      localStorage.setItem(STORAGE_KEY, raw);
 
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: 5,
-          state: {
-            profiles: [malformed],
-          },
-        }),
-      );
+      await useSearchProfilesStore.getState().syncFromBackend();
 
-      await useSearchProfilesStore.persist.rehydrate();
-
-      const profiles = useSearchProfilesStore.getState().profiles;
-      expect(profiles).toHaveLength(0);
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(raw);
+      expect(useSearchProfilesStore.getState().profiles).toHaveLength(0);
     });
 
     it('renders SearchProfileBar safely without crash even if an invalid profile exists in memory', () => {
@@ -149,63 +140,28 @@ describe('SearchProfileBar — Malformed profile handling & future-version write
     });
   });
 
-  describe('Finding S3 — Unknown future-version write barrier', () => {
-    it('preserves exact future envelope disk bytes upon rehydration (beforeRaw === afterRaw)', async () => {
-      const futurePayload = {
-        version: 9999,
-        state: {
-          profiles: [validProfile],
-          futureAuditSentinel: 'must-survive-older-client',
-        },
-      };
-
-      const beforeRaw = JSON.stringify(futurePayload);
-      localStorage.setItem(STORAGE_KEY, beforeRaw);
-
-      // Rehydrate store (simulating Step 3 mount / StoreHydration)
-      await useSearchProfilesStore.persist.rehydrate();
-
-      // Check disk bytes: MUST remain 100% byte-for-byte identical!
-      const afterRaw = localStorage.getItem(STORAGE_KEY);
-      expect(afterRaw).toBe(beforeRaw);
-
-      // Check in-memory state: valid profile is safely loaded for display
-      const profiles = useSearchProfilesStore.getState().profiles;
-      expect(profiles).toHaveLength(1);
-      expect(profiles[0].id).toBe('valid-profile-1');
-
-      // Check UI render: profile displays in the dropdown
-      render(<SearchProfileBar />);
-      expect(screen.getByRole('option', { name: /Valid Profile/i })).toBeInTheDocument();
+  describe('Finding S3 — Unknown future-version payload', () => {
+    const futureRaw = JSON.stringify({
+      version: 9999,
+      state: { profiles: [validProfile], futureAuditSentinel: 'must-survive-older-client' },
     });
 
-    it('refuses subsequent writes when a future-version envelope exists on disk', async () => {
-      const futurePayload = {
-        version: 9999,
-        state: {
-          profiles: [validProfile],
-          futureAuditSentinel: 'must-survive-older-client',
-        },
-      };
+    it('preserves exact future envelope disk bytes across a load (beforeRaw === afterRaw)', async () => {
+      localStorage.setItem(STORAGE_KEY, futureRaw);
+      await useSearchProfilesStore.getState().syncFromBackend();
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(futureRaw);
+      expect(useSearchProfilesStore.getState().profiles).toHaveLength(0);
+    });
 
-      const beforeRaw = JSON.stringify(futurePayload);
-      localStorage.setItem(STORAGE_KEY, beforeRaw);
+    it('later writes go to the backend and never touch a future-version envelope on disk', async () => {
+      localStorage.setItem(STORAGE_KEY, futureRaw);
+      await useSearchProfilesStore.getState().syncFromBackend();
 
-      await useSearchProfilesStore.persist.rehydrate();
+      const id = await useSearchProfilesStore.getState().saveProfile('Brand New Profile', captureCurrentSnapshot('stocks'));
 
-      // Attempt to save a new profile
-      const snapshot = captureCurrentSnapshot('stocks');
-      expect(() => {
-        useSearchProfilesStore.getState().saveProfile('Brand New Profile', snapshot);
-      }).toThrow(/Write barrier: refusing write to newer schema version 9999/);
-
-      // In-memory profiles must not have mutated
-      expect(useSearchProfilesStore.getState().profiles).toHaveLength(1);
-
-      // Disk bytes must NOT be downgraded to version 5, and futureAuditSentinel must survive
-      const afterRaw = localStorage.getItem(STORAGE_KEY);
-      expect(afterRaw).toBe(beforeRaw);
-      const parsedDisk = JSON.parse(afterRaw!);
+      expect(useSearchProfilesStore.getState().profiles.map((p) => p.id)).toEqual([id]);
+      const parsedDisk = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(futureRaw);
       expect(parsedDisk.version).toBe(9999);
       expect(parsedDisk.state.futureAuditSentinel).toBe('must-survive-older-client');
     });
