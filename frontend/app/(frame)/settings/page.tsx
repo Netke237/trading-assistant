@@ -1942,7 +1942,13 @@ function NotificationForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      setTestResult(res.ok ? 'Test sent successfully' : `Failed: ${res.status}`);
+      if (res.ok) {
+        setTestResult('Test sent successfully');
+      } else {
+        const data = await res.json().catch(() => null);
+        const detail = data && typeof data.detail === 'string' ? data.detail : '';
+        setTestResult(detail ? `Failed: ${detail}` : `Failed: ${res.status}`);
+      }
     } catch (e: unknown) {
       setTestResult(`Error: ${e instanceof Error ? e.message : 'unknown'}`);
     } finally {

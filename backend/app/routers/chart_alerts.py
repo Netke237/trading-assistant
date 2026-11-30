@@ -893,24 +893,50 @@ async def test_rule(rule_id: str, body: AlertTestRequest, db: AsyncSession = Dep
 
 @router.post('/notifications/test')
 async def test_notification(body: NotificationTestRequest):
+    # A failed send must reach the browser as a JSON error: an unhandled
+    # exception becomes a bare 500 without CORS headers, which the browser
+    # reports as the useless "Failed to fetch".
     if body.channel == 'gmail':
+        import smtplib
         from app.services.notifications.gmail import send_gmail as _send_gmail
-        to = body.to or os.getenv('BAMENDJOU_GMAIL_RECIPIENT', os.getenv('BAMENDJOU_GMAIL_USER', ''))
-        await _send_gmail(
-            to=to,
-            subject=body.subject or 'Bamendjou - Test Notification',
-            body='This is a test notification from Bamendjou.',
-            smtp_user=body.smtp_user or os.getenv('BAMENDJOU_GMAIL_USER', ''),
-            smtp_password=body.smtp_password or os.getenv('BAMENDJOU_GMAIL_PASSWORD', ''),
-        )
+        saved = (_load_notification_config().get('gmail') or {})
+        user = body.smtp_user or saved.get('smtp_user') or os.getenv('BAMENDJOU_GMAIL_USER', '')
+        # Google shows App Passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
+        password = (body.smtp_password or saved.get('smtp_password')
+                    or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', '')
+        to = body.to or saved.get('to') or os.getenv('BAMENDJOU_GMAIL_RECIPIENT', user)
+        try:
+            sent = await _send_gmail(
+                to=to,
+                subject=body.subject or 'Bamendjou - Test Notification',
+                body='This is a test notification from Bamendjou.',
+                smtp_user=user,
+                smtp_password=password,
+            )
+        except smtplib.SMTPAuthenticationError:
+            raise HTTPException(status_code=400, detail=(
+                'Gmail rejected the login (wrong or revoked App Password). '
+                'Create a new one at myaccount.google.com/apppasswords.'))
+        except (smtplib.SMTPException, OSError) as e:
+            logger.error('Gmail test send failed', exc_info=True)
+            raise HTTPException(status_code=502, detail=f'Gmail send failed: {type(e).__name__}: {e}')
+        if not sent:
+            raise HTTPException(status_code=400, detail='Gmail is not configured: enter the SMTP user and App Password.')
         return {'status': 'sent', 'channel': 'gmail'}
     elif body.channel == 'telegram':
         from app.services.notifications.telegram import send_telegram as _send_tg
-        await _send_tg(
-            text='<b>Bamendjou</b> - Test notification from your trading assistant.',
-            bot_token=body.bot_token or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', ''),
-            chat_id=body.chat_id or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''),
-        )
+        saved = (_load_notification_config().get('telegram') or {})
+        try:
+            sent = await _send_tg(
+                text='<b>Bamendjou</b> - Test notification from your trading assistant.',
+                bot_token=body.bot_token or saved.get('bot_token') or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', ''),
+                chat_id=body.chat_id or str(saved.get('chat_id') or '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''),
+            )
+        except Exception as e:
+            logger.error('Telegram test send failed', exc_info=True)
+            raise HTTPException(status_code=502, detail=f'Telegram send failed: {type(e).__name__}')
+        if not sent:
+            raise HTTPException(status_code=400, detail='Telegram is not configured: enter the bot token and chat id.')
         return {'status': 'sent', 'channel': 'telegram'}
     raise HTTPException(status_code=400, detail=f'Unknown channel: {body.channel}')
 
