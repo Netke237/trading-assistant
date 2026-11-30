@@ -59,7 +59,7 @@ Results:
 
 ### Deliberate inventory extension — CANDIDATE-BACKTEST-CHART (2026-10-15)
 
-The original 34-leaf inventory above is retained as historical evidence. This extension took the route-wide ratchet to **35 untyped leaves** (now 39, see the #582 extension below), adding exactly:
+The original 34-leaf inventory above is retained as historical evidence. This extension took the route-wide ratchet to **35 untyped leaves** (now 41, see the #582 and #729 extensions below), adding exactly:
 
 | Route | Parameter kind | Leaf kind | Schema path |
 |---|---|---|---|
@@ -81,6 +81,17 @@ The route-wide ratchet (`backend/tests/test_request_finite_inventory.py`, `EXPEC
 | `POST /api/portfolio/preview` | body | any-dict | `body.<PortfolioPositionCreate>.maxLossOverride` |
 
 The preview takes the same `PortfolioPositionCreate` body as `POST /api/portfolio`, so these are the same four model fields already inventoried for that route, reached through a second route. The preview writes no position. The application-wide `NonFiniteJsonGuard` covers their numeric literals as it does for the create route. Documentation of the existing ratchet only: no runtime or test change.
+
+### Deliberate inventory extension — MOBILE-P0 #729 `/api/search-profiles` (2026-11-30)
+
+The ratchet (`EXPECTED_UNTYPED_COUNT = 41`) now pins **41 untyped leaves**: the 39 above plus these 2.
+
+| Route | Parameter kind | Leaf kind | Schema path |
+|---|---|---|---|
+| `POST /api/search-profiles` | body | any-dict | `body.<ProfileCreate>.snapshot` |
+| `PUT /api/search-profiles/{profile_id}` | body | any-dict | `body.<ProfileReplace>.snapshot` |
+
+`snapshot` is the client's saved scan-parameter state, deliberately opaque (the shape belongs to the frontend and changes with its `schema_version`). The backend stores it as JSON and returns it verbatim; it is size-capped by a validator and is never read numerically server side, so there is nothing to type. The application-wide `NonFiniteJsonGuard` rejects NaN/Infinity/overflowing literals at any depth before validation; `test_search_profiles.py::test_snapshot_nonfinite_literal_rejected_by_guard` pins that for this route. Documentation of the ratchet plus that test: no runtime change.
 
 ## 2. Validation outcome (one rule, everywhere)
 

@@ -61,6 +61,7 @@ type Mod = typeof import('@/lib/searchProfilesStore');
 function freshStore(): Mod['useSearchProfilesStore'] {
   let m!: Mod;
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     m = require('@/lib/searchProfilesStore');
   });
   return m.useSearchProfilesStore;
@@ -233,6 +234,7 @@ describe('searchProfilesStore — backend is the truth', () => {
   });
 
   it('a profile save is not blocked when resolving it for a schedule entry throws: the entry goes stale', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const resolve = require('@/lib/scanScheduleResolve').resolveProfileToScanRequest as jest.Mock;
     mockBackend.rows = [rowOf(profile('a', 'A'))];
     mockBackend.schedule = [{ id: 'e1', profile_id: 'a', label: 'L' }];

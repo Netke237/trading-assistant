@@ -124,8 +124,14 @@ EXPECTED_UNTYPED: frozenset[tuple[str, str, str, str]] = frozenset({
     # Section 1 extension: exact per-strategy validation runs after the dict schema.
     ("POST /api/backtest-artifacts/fresh", "body", "any-dict",
      "request.<FreshBacktestRequest>.params"),
+    # MOBILE-P0 #729: the saved search profile's opaque client snapshot. Stored and
+    # returned verbatim, never read numerically by the backend; the JSON guard
+    # rejects non-finite literals (test_search_profiles.py).
+    ("POST /api/search-profiles", "body", "any-dict", "body.<ProfileCreate>.snapshot"),
+    ("PUT /api/search-profiles/{profile_id}", "body", "any-dict",
+     "body.<ProfileReplace>.snapshot"),
 })
-EXPECTED_UNTYPED_COUNT = 39  # 35 in section 1 + the #582 preview's 4
+EXPECTED_UNTYPED_COUNT = 41  # 35 in section 1 + the #582 preview's 4 + #729 search profiles' 2
 
 
 # ── the walk ──────────────────────────────────────────────────────────────────

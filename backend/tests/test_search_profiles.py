@@ -100,6 +100,21 @@ async def test_snapshot_is_opaque_roundtrip():
 
 
 @pytest.mark.asyncio
+async def test_snapshot_nonfinite_literal_rejected_by_guard():
+    """The snapshot is an untyped leaf (numeric-api-inputs plan, #729 extension):
+    only the app-wide JSON guard keeps NaN/Infinity out of the stored blob."""
+    from app.request_guards import NonFiniteJsonGuard
+    app = await _make_app()
+    guarded = NonFiniteJsonGuard(app)
+    async with AsyncClient(transport=ASGITransport(app=guarded), base_url='http://t') as c:
+        for lit in ('NaN', 'Infinity', '-Infinity'):
+            raw = '{"id":"p1","name":"N","schema_version":5,"snapshot":{"a":{"b":[%s]}}}' % lit
+            r = await c.post('/api/search-profiles', content=raw, headers={'content-type': 'application/json'})
+            assert r.status_code == 422, lit
+        assert (await c.get('/api/search-profiles')).json() == []
+
+
+@pytest.mark.asyncio
 async def test_put_replaces_and_404_when_missing():
     app = await _make_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://t') as c:

@@ -37,6 +37,7 @@ type Mod = typeof import('@/lib/watchlistStore');
 function freshStore(): Mod['useWatchlistStore'] {
   let m!: Mod;
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     m = require('@/lib/watchlistStore');
   });
   return m.useWatchlistStore;
