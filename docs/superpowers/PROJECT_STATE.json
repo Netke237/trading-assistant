@@ -11836,21 +11836,21 @@
     {
       "id": "STOCKS-HORIZON-T2",
       "name": "Pooled per-cell verdict, Unvalidated labels, explicit Adopt (#116)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 116,
       "branch": "board/stocks-horizon-t2-a38217c3",
       "size": "XL",
       "complexity": 5,
-      "completion_pct": 15,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-11-28-stocks-horizon-t2-plan.md",
-      "audit_rounds": 0,
-      "audit_clean": false,
+      "audit_rounds": 1,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "backend/app/services/horizon_verdicts.py",
         "pattern": "def final_params_hash",
-        "note": "Presence probe for the T2-B verdict store (#732); T2-A (#731) is built and covered by its own test."
+        "note": "Presence probe for the T2-B verdict store (#732); T2-A (#731) is built and covered by its own test. || 2026-11-30 T2-A..E built (#731-#735 closed); T2-F (#736 real import) HELD for the published J1 report. Code stage round 1: fresh gate-auditor a45fe30c08c8d1478 reviewed git diff origin/main..9027365d (T2 commits b20b0744, fe3e7da9, f0d525c5, 31ad7768, 9027365d), 0 gate findings, clean. Logged against main (not gate): stockExecutionBlock() still blocks all stock sends (C4 authority), so adopting does not enable sends; chance count and survivorship label not in evidence_ref."
       },
       "owner": "agent",
       "depends_on": [
