@@ -7,6 +7,7 @@ from pathlib import Path
 
 import yaml
 
+from app.services.notifications import channel_health
 from app.services.notifications.gmail import send_gmail
 from app.services.notifications.telegram import send_telegram
 from app.services.notifications.sent_log import log_sent
@@ -17,21 +18,30 @@ _SETTINGS_PATH = Path(__file__).parent.parent.parent.parent / 'config' / 'settin
 
 
 async def _safe_notify(channel: str, _subject: str = '', **kwargs) -> bool:
+    if channel not in ('gmail', 'telegram'):
+        return False
+    # Fingerprint of what THIS send uses, taken before it starts (channel_health).
+    fp = channel_health.fp_from_send(channel, kwargs)
     try:
         if channel == 'gmail':
             sent = await send_gmail(**kwargs)
             recipient = kwargs.get('to', '')
-        elif channel == 'telegram':
+        else:
             sent = await send_telegram(**kwargs)
             recipient = kwargs.get('chat_id', '')
-        else:
-            return False
         if sent:
+            channel_health.record(channel, True, '', fp)
             log_sent(channel, recipient, _subject)
             logger.info('Alert %s sent to %s', channel, recipient or '?')
+        else:
+            channel_health.record(channel, False, channel_health.not_configured_reason(channel), fp)
         return bool(sent)
-    except Exception:
-        logger.error('Alert notification failed (channel=%s)', channel, exc_info=True)
+    except Exception as exc:
+        # No exc_info: httpx errors embed the request URL, which carries the Telegram bot token.
+        reason = channel_health.reason_for(channel, exc)
+        logger.error('Alert notification failed (channel=%s reason=%s type=%s)',
+                     channel, reason, type(exc).__name__)
+        channel_health.record(channel, False, reason, fp)
         return False
 
 

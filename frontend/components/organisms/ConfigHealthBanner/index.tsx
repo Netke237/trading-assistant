@@ -11,7 +11,7 @@ import { useEffect, useRef } from 'react';
 import { Text } from '@/components/primitives';
 import { useConfigHealthStore, useConfigHealthView } from '@/lib/configHealthStore';
 import {
-  CONFIG_HEALTH_BANNER_ID, POLL_INTERVAL_MS, hhmmss, type ConfigHealthReport, type HealthTier,
+  CONFIG_HEALTH_BANNER_ID, POLL_INTERVAL_MS, hhmmss, deliveryHeadline, type ConfigHealthReport, type HealthTier,
 } from '@/lib/configHealth';
 import styles from './ConfigHealthBanner.module.css';
 
@@ -38,6 +38,7 @@ function headline(tier: HealthTier, r: ConfigHealthReport | null, reason: string
     return `Config error: ${plural(r.errors.length, 'problem')}${where}.${blocks}`;
   }
   if (tier === 'stale') return 'Config changed on disk: restart the backend to apply it.';
+  if (tier === 'delivery') return deliveryHeadline(r.delivery);
   if (tier === 'multiworker') {
     return 'The backend answers from several worker processes; each has its own config, and this check sees one of them.';
   }
@@ -49,9 +50,10 @@ function alsoCounts(tier: HealthTier, r: ConfigHealthReport | null): string {
   if (!r) return '';
   const parts: string[] = [];
   if (tier === 'error' && r.stale.length) parts.push(`${r.stale.length} stale`);
-  if ((tier === 'error' || tier === 'stale' || tier === 'multiworker') && r.warnings.length) {
+  if ((tier === 'error' || tier === 'stale' || tier === 'delivery' || tier === 'multiworker') && r.warnings.length) {
     parts.push(plural(r.warnings.length, 'warning'));
   }
+  if (tier !== 'delivery' && r.delivery.length) parts.push(plural(r.delivery.length, 'alert channel'));
   return parts.length ? ` · also ${parts.join(', ')}` : '';
 }
 
@@ -152,6 +154,19 @@ export function ConfigHealthBanner() {
                 <li key={`w${i}`}>
                   <Text size={11} tone="primary">
                     {[e.file, e.path].filter(Boolean).join(' · ')}{e.file || e.path ? ': ' : ''}{e.message}
+                  </Text>
+                </li>
+              ))}
+            </ul>
+          )}
+          {r && r.delivery.length > 0 && (
+            <ul className={styles.list} aria-label="Alert delivery">
+              {r.delivery.map((e, i) => (
+                <li key={`d${i}`}>
+                  <Text size={11} tone="primary">
+                    {e.channel ? `${e.channel}: ` : ''}
+                    {e.state === 'failing' ? e.reason : e.state === 'unverified' ? 'not verified since the backend restarted' : e.reason}
+                    {e.state === 'failing' && e.at > 0 ? ` (last attempt ${hhmmss(e.at * 1000)})` : ''}
                   </Text>
                 </li>
               ))}

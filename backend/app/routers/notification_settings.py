@@ -32,12 +32,12 @@ class GmailConfig(BaseModel):
     enabled: bool = False
     to: str = ''
     smtp_user: str = ''
-    smtp_password: Optional[str] = None  # accepted for backward compat but NOT persisted — credential lives in .env (BAMENDJOU_GMAIL_PASSWORD)
+    smtp_password: Optional[str] = None  # persisted to config/settings.yaml (gitignored) by save_notifications when non-empty (blank = keep existing); BAMENDJOU_GMAIL_PASSWORD in .env is only the fallback when settings.yaml has none
 
 
 class TelegramConfig(BaseModel):
     enabled: bool = False
-    bot_token: Optional[str] = None  # accepted for backward compat but NOT persisted — credential lives in .env (BAMENDJOU_TELEGRAM_BOT_TOKEN)
+    bot_token: Optional[str] = None  # persisted to config/settings.yaml (gitignored) by save_notifications when non-empty (blank = keep existing); BAMENDJOU_TELEGRAM_BOT_TOKEN in .env is only the fallback when settings.yaml has none
     chat_id: str = ''
 
 

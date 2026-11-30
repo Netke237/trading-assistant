@@ -213,6 +213,7 @@ export const CONFIG_HEALTH_CLEAN = {
   errors: [] as unknown[],
   warnings: [] as unknown[],
   stale: [] as unknown[],
+  delivery: [] as unknown[],
 };
 
 export async function setupApiMocks(page: Page): Promise<void> {

@@ -12,6 +12,9 @@ import { isPlainObject } from '@/lib/eventThresholdsStore';
 
 export interface ConfigHealthError { file: string; path: string; message: string; blocks: string }
 export interface ConfigHealthLine  { file: string; path: string; message: string }
+/** NOTIFY-DELIVERY-HEALTH: an enabled alert channel that is failing, or not yet verified. */
+export type DeliveryState = 'failing' | 'unverified' | 'unreadable';
+export interface ConfigHealthDelivery { channel: string; state: DeliveryState; reason: string; at: number }
 export interface ConfigHealthReport {
   ok: boolean;
   checked: string[];
@@ -20,11 +23,13 @@ export interface ConfigHealthReport {
   errors: ConfigHealthError[];
   warnings: ConfigHealthLine[];
   stale: ConfigHealthLine[];
+  /** Alert delivery. NOT part of `ok`, which stays "config files clean"; `tierOf` decides. */
+  delivery: ConfigHealthDelivery[];
 }
 
 export type HealthStatus = 'idle' | 'loading' | 'ready' | 'failed';
 export type HealthTier =
-  'checking' | 'clean' | 'warning' | 'multiworker' | 'unknown' | 'stale' | 'error';
+  'checking' | 'clean' | 'warning' | 'multiworker' | 'unknown' | 'stale' | 'error' | 'delivery';
 
 /** Two 30 s poll intervals plus the 10 s fetch timeout. */
 export const POLL_INTERVAL_MS = 30_000;
@@ -59,7 +64,29 @@ function lines<K extends string>(
   });
 }
 
-const REQUIRED = ['ok', 'checked', 'not_checked', 'pid', 'errors', 'warnings', 'stale'] as const;
+const REQUIRED = ['ok', 'checked', 'not_checked', 'pid', 'errors', 'warnings', 'stale', 'delivery'] as const;
+const DELIVERY_STATES: readonly string[] = ['failing', 'unverified', 'unreadable'];
+
+function deliveryLines(raw: Record<string, unknown>): ConfigHealthDelivery[] {
+  const v = raw.delivery;
+  if (!Array.isArray(v)) throw new Error('delivery: expected an array');
+  return v.map((entry, i) => {
+    if (!isPlainObject(entry)) throw new Error(`delivery[${i}]: expected an object`);
+    for (const f of ['channel', 'reason'] as const) {
+      if (typeof entry[f] !== 'string') throw new Error(`delivery[${i}].${f}: expected a string`);
+    }
+    if (typeof entry.state !== 'string' || !DELIVERY_STATES.includes(entry.state)) {
+      throw new Error(`delivery[${i}].state: expected failing, unverified or unreadable`);
+    }
+    if (typeof entry.at !== 'number' || !Number.isFinite(entry.at)) {
+      throw new Error(`delivery[${i}].at: expected a number`);
+    }
+    return {
+      channel: entry.channel as string, state: entry.state as DeliveryState,
+      reason: entry.reason as string, at: entry.at,
+    };
+  });
+}
 
 /** Throws an Error naming the path, e.g. "errors[1].blocks: expected a string". */
 export function parseConfigHealth(raw: unknown): ConfigHealthReport {
@@ -80,6 +107,7 @@ export function parseConfigHealth(raw: unknown): ConfigHealthReport {
     errors: lines(raw, 'errors', ['file', 'path', 'message', 'blocks'] as const),
     warnings: lines(raw, 'warnings', ['file', 'path', 'message'] as const),
     stale: lines(raw, 'stale', ['file', 'path', 'message'] as const),
+    delivery: deliveryLines(raw),
   };
   const clean = report.errors.length === 0 && report.warnings.length === 0 && report.stale.length === 0;
   if (report.ok !== clean) throw new Error('ok: contradicts errors/warnings/stale');
@@ -122,6 +150,7 @@ export function tierOf(view: HealthView): HealthTier {
   if (fetchedAt === null || now - fetchedAt > MAX_REPORT_AGE_MS) return 'unknown';
   if (report.errors.length) return 'error';
   if (report.stale.length) return 'stale';
+  if (report.delivery.length) return 'delivery';
   if (multiWorker) return 'multiworker';
   if (report.warnings.length) return 'warning';
   return 'clean';
@@ -137,6 +166,7 @@ export function fingerprintOf(view: HealthView): string {
     ...r.errors.map((e) => `error|${e.file}|${e.path}|${e.message}|${e.blocks}`),
     ...r.stale.map((e) => `stale|${e.file}|${e.path}|${e.message}`),
     ...r.warnings.map((e) => `warning|${e.file}|${e.path}|${e.message}`),
+    ...r.delivery.map((e) => `delivery|${e.channel}|${e.state}|${e.reason}`),
   ].sort();
   return [tier, `mw=${view.multiWorker}`, ...parts].join('\n');
 }
@@ -144,7 +174,7 @@ export function fingerprintOf(view: HealthView): string {
 export type HealthTone = 'reject' | 'caution' | 'pass' | 'dim';
 export const TIER_TONE: Record<HealthTier, HealthTone> = {
   error: 'reject', stale: 'caution', unknown: 'caution', multiworker: 'caution',
-  warning: 'caution', checking: 'dim', clean: 'pass',
+  warning: 'caution', checking: 'dim', clean: 'pass', delivery: 'caution',
 };
 export const TIER_SHORT_LABEL: Record<HealthTier, string> = {
   checking: 'Config: checking…',
@@ -154,6 +184,7 @@ export const TIER_SHORT_LABEL: Record<HealthTier, string> = {
   unknown: 'Config unknown',
   multiworker: 'Several workers',
   warning: 'Config warning',
+  delivery: 'Alerts need attention',
 };
 
 /** The banner's element id; the chip focuses it. */
@@ -163,4 +194,18 @@ export function hhmmss(ms: number): string {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, '0');
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+const CHANNEL_NAMES: Record<string, string> = { gmail: 'Gmail', telegram: 'Telegram' };
+
+/** One sentence per entry; the reasons are fixed strings from the backend, never secrets. */
+export function deliveryHeadline(delivery: readonly ConfigHealthDelivery[]): string {
+  return delivery.map((d) => {
+    if (d.state === 'unreadable') return 'Alert delivery status could not be read.';
+    const name = CHANNEL_NAMES[d.channel] ?? d.channel;
+    if (d.state === 'failing') {
+      return `${name} alerts are failing: ${d.reason}. Open Settings > Notifications.`;
+    }
+    return `${name} alerts have not been verified since the backend restarted. Open Settings > Notifications.`;
+  }).join(' ');
 }
