@@ -6,7 +6,6 @@ import { useChartAlertStore } from '@/lib/chartAlertStore';
 import { useScanStore, toLocalWallClock } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useStructureStore } from '@/lib/structureStore';
-import { useWatchedContractsStore } from '@/lib/watchedContractsStore';
 import { useThemeStore } from '@/lib/theme';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDrawingStore } from '@/lib/drawingStore';
@@ -35,7 +34,6 @@ export function StoreHydration() {
     useChartAlertStore.persist.rehydrate();
     useSettingsStore.persist.rehydrate();
     useStructureStore.persist.rehydrate();
-    useWatchedContractsStore.persist.rehydrate();
     useThemeStore.persist.rehydrate();
     useAutoTradeStore.persist.rehydrate();
     useDrawingStore.persist.rehydrate();

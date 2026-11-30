@@ -3,10 +3,12 @@
 import { useEffect } from 'react';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
+import { useWatchedContractsStore } from '@/lib/watchedContractsStore';
 
 export function InitStores() {
   const syncPortfolio = usePortfolioStore((s) => s.syncFromBackend);
   const syncWatchlist = useWatchlistStore((s) => s.syncFromBackend);
+  const syncContracts = useWatchedContractsStore((s) => s.syncFromBackend);
 
   useEffect(() => {
     // Rehydrate the portfolio from localStorage immediately (skipHydration is true).
@@ -14,7 +16,8 @@ export function InitStores() {
     // Then overlay with fresh backend data.
     syncPortfolio();
     syncWatchlist();
-  }, [syncPortfolio, syncWatchlist]);
+    syncContracts();
+  }, [syncPortfolio, syncWatchlist, syncContracts]);
 
   return null;
 }

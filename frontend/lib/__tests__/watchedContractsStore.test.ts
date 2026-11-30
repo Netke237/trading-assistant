@@ -1,28 +1,61 @@
-jest.mock('@/lib/api', () => ({
-  api: {
-    getWatchedContractsDetail: jest.fn(),
-    getWatchedContracts:       jest.fn(),
-  },
-}));
-
-import { api } from '@/lib/api';
+import { legacyBackupKey } from '@/lib/legacyUpload';
 import {
-  migrateWatchedContracts, sanitizePersisted, useWatchedContractsStore, WATCHED_CONTRACTS_STORAGE_KEY,
+  migrateWatchedContracts, sanitizePersisted, parseLegacyWatchedContracts, WATCHED_CONTRACTS_STORAGE_KEY,
 } from '@/lib/watchedContractsStore';
 import type { ContractGrading } from '@/types/domain';
 
-const mockApi = api as jest.Mocked<typeof api>;
-
 const A = 'AAPL|190|2026-05-15|C';
 const B = 'MSFT|400|2026-06-19|P';
+const C = 'XOM|110|2026-07-17|C';
 const G: ContractGrading = { contract_rules: { min_volume: 20 }, hold_min_days: 20, hold_max_days: 25, stock_score: 72 };
 const G2: ContractGrading = { ...G, stock_score: 55 };
 
-beforeEach(() => {
-  jest.clearAllMocks();
-  localStorage.clear();
-  useWatchedContractsStore.setState({ ids: [], grading: {} });
-});
+// One fake backend shared by every store instance in a test.
+const mockBackend = {
+  rows: [] as { contract_id: string; grading: ContractGrading | null }[],
+  down: false,
+  failAdd: false,
+  failRemove: false,
+  failDetail: false,
+  posts: [] as { id: string; grading: ContractGrading | null | undefined }[],
+  deletes: [] as string[],
+};
+
+jest.mock('@/lib/api', () => ({
+  api: {
+    getWatchedContractsDetail: jest.fn(async () => {
+      if (mockBackend.down || mockBackend.failDetail) throw new Error('down');
+      return JSON.parse(JSON.stringify(mockBackend.rows));
+    }),
+    addWatchedContract: jest.fn(async (id: string, grading?: ContractGrading | null) => {
+      if (mockBackend.down || mockBackend.failAdd) throw new Error('add failed');
+      mockBackend.posts.push({ id, grading });
+      const row = mockBackend.rows.find((r) => r.contract_id === id);
+      // Like the backend: an explicit grading (object or null) overwrites; no key keeps.
+      if (row) { if (grading !== undefined) row.grading = grading; }
+      else mockBackend.rows.push({ contract_id: id, grading: grading ?? null });
+      return { contract_id: id };
+    }),
+    removeWatchedContract: jest.fn(async (id: string) => {
+      if (mockBackend.down || mockBackend.failRemove) throw new Error('remove failed');
+      mockBackend.deletes.push(id);
+      mockBackend.rows = mockBackend.rows.filter((r) => r.contract_id !== id);
+    }),
+  },
+}));
+
+type Mod = typeof import('@/lib/watchedContractsStore');
+
+function freshStore(): Mod['useWatchedContractsStore'] {
+  let m!: Mod;
+  jest.isolateModules(() => {
+    m = require('@/lib/watchedContractsStore');
+  });
+  return m.useWatchedContractsStore;
+}
+
+const legacy = (ids: string[], grading: Record<string, unknown> = {}, version = 3) =>
+  JSON.stringify({ state: { ids, grading }, version });
 
 describe('watchedContractsStore — migrate', () => {
   it('v1 -> v3 keeps the ids and adds an empty grading map', () => {
@@ -40,11 +73,7 @@ describe('watchedContractsStore — migrate', () => {
   it('drops orphan keys and corrupt grading entries during migration', () => {
     expect(migrateWatchedContracts({
       ids: [A],
-      grading: {
-        [A]: G,
-        [B]: G2,
-        corrupt: { stock_score: 999 },
-      },
+      grading: { [A]: G, [B]: G2, corrupt: { stock_score: 999 } },
     }, 3)).toEqual({ ids: [A], grading: { [A]: G } });
   });
 
@@ -55,197 +84,260 @@ describe('watchedContractsStore — migrate', () => {
 
 describe('watchedContractsStore — sanitizePersisted', () => {
   it('drops orphan keys not present in ids', () => {
-    const raw = {
-      ids: [A],
-      grading: {
-        [A]: G,
-        [B]: G2,
-      },
-    };
-    expect(sanitizePersisted(raw)).toEqual({ ids: [A], grading: { [A]: G } });
+    expect(sanitizePersisted({ ids: [A], grading: { [A]: G, [B]: G2 } })).toEqual({ ids: [A], grading: { [A]: G } });
   });
 
   it('drops invalid grading entries', () => {
-    const raw = {
-      ids: [A],
-      grading: {
-        [A]: { stock_score: 999 }, // invalid score > 100
-      },
-    };
-    expect(sanitizePersisted(raw)).toEqual({ ids: [A], grading: {} });
+    expect(sanitizePersisted({ ids: [A], grading: { [A]: { stock_score: 999 } } })).toEqual({ ids: [A], grading: {} });
   });
 
   it('handles non-array ids by resetting ids to [] and grading to {}', () => {
-    const raw = {
-      ids: 'not-an-array',
-      grading: { [A]: G },
-    };
-    expect(sanitizePersisted(raw)).toEqual({ ids: [], grading: {} });
+    expect(sanitizePersisted({ ids: 'not-an-array', grading: { [A]: G } })).toEqual({ ids: [], grading: {} });
   });
 });
 
-describe('watchedContractsStore — rehydrate repairs hand-corrupted v3 storage', () => {
-  // persist() calls migrate only when the stored version differs, so a v3
-  // blob is repaired by the merge option or not at all.
-  it.each([
-    ['null', null],
-    ['an array', [G]],
-    ['a string', 'x'],
-  ])('grading %s rehydrates as {}', async (_label, bad) => {
-    localStorage.setItem(WATCHED_CONTRACTS_STORAGE_KEY, JSON.stringify({
-      state: { ids: [A], grading: bad }, version: 3,
-    }));
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().grading).toEqual({});
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    useWatchedContractsStore.getState().add(B, G);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [B]: G });
-  });
-
-  it('non-string or empty ids are dropped; a non-array ids rehydrates as []', async () => {
-    localStorage.setItem(WATCHED_CONTRACTS_STORAGE_KEY, JSON.stringify({
-      state: { ids: [A, 7, '', null, B], grading: { [A]: G } }, version: 3,
-    }));
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A, B]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-    localStorage.setItem(WATCHED_CONTRACTS_STORAGE_KEY, JSON.stringify({
-      state: { ids: 'oops', grading: {} }, version: 3,
-    }));
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().ids).toEqual([]);
-  });
-
-  it('drops orphan keys and corrupt grading entries on rehydrate', async () => {
-    localStorage.setItem(WATCHED_CONTRACTS_STORAGE_KEY, JSON.stringify({
-      state: {
-        ids: [A],
-        grading: {
-          [A]: G,
-          [B]: G2,
-          corrupt: { stock_score: 999 },
-        },
-      },
-      version: 3,
-    }));
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-  });
-
-  it('nothing stored leaves the current state alone', async () => {
-    useWatchedContractsStore.setState({ ids: [A], grading: { [A]: G } });
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-  });
-});
-
-describe('watchedContractsStore — add / remove / clearGrading', () => {
-  it('add(id, g) stores g; remove drops it', () => {
-    useWatchedContractsStore.getState().add(A, G);
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-    useWatchedContractsStore.getState().remove(A);
-    expect(useWatchedContractsStore.getState().ids).toEqual([]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({});
-  });
-
-  it('add on an existing id updates its grading (a rollback restoring it)', () => {
-    useWatchedContractsStore.getState().add(A, G);
-    useWatchedContractsStore.getState().add(A, G2);
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading[A]).toEqual(G2);
-  });
-
-  it('add without grading keeps an existing grading', () => {
-    useWatchedContractsStore.getState().add(A, G);
-    useWatchedContractsStore.getState().add(A);
-    expect(useWatchedContractsStore.getState().grading[A]).toEqual(G);
-  });
-
-  it('clearGrading drops only the grading', () => {
-    useWatchedContractsStore.getState().add(A, G);
-    useWatchedContractsStore.getState().clearGrading(A);
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({});
-  });
-
-  it('toggle no longer exists (it would be a grading-less star path)', () => {
-    expect((useWatchedContractsStore.getState() as unknown as Record<string, unknown>).toggle).toBeUndefined();
-  });
-});
-
-describe('watchedContractsStore — syncFromBackend', () => {
-  it('replaces ids and grading from /detail (null grading -> no key)', async () => {
-    useWatchedContractsStore.setState({ ids: ['OLD|1|2026-01-01|C'], grading: {} });
-    mockApi.getWatchedContractsDetail.mockResolvedValue([
+describe('parseLegacyWatchedContracts', () => {
+  it('maps ids and their grading through migrateWatchedContracts', () => {
+    expect(parseLegacyWatchedContracts(legacy([A, B], { [A]: G })).items).toEqual([
       { contract_id: A, grading: G },
       { contract_id: B, grading: null },
     ]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A, B]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-    expect(mockApi.getWatchedContracts).not.toHaveBeenCalled();
   });
 
-  it('on a /detail failure, falls back to the ids and keeps the surviving local grading', async () => {
-    useWatchedContractsStore.setState({ ids: [A, B], grading: { [A]: G, [B]: G2 } });
-    mockApi.getWatchedContractsDetail.mockRejectedValue(new Error('API /api/watched-contracts/detail → 404: Not Found'));
-    mockApi.getWatchedContracts.mockResolvedValue([A]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
+  it('a v2 payload carries no grading', () => {
+    expect(parseLegacyWatchedContracts(legacy([A], { [A]: G }, 2)).items).toEqual([{ contract_id: A, grading: null }]);
   });
 
-  it('the fallback keeps grading rehydrated from v3 storage', async () => {
-    localStorage.setItem(WATCHED_CONTRACTS_STORAGE_KEY, JSON.stringify({
-      state: { ids: [A, B], grading: { [A]: G } }, version: 3,
-    }));
-    await useWatchedContractsStore.persist.rehydrate();
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
-    mockApi.getWatchedContractsDetail.mockRejectedValue(new Error('down'));
-    mockApi.getWatchedContracts.mockResolvedValue([A, B]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A, B]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
+  it('flags future versions and rejects malformed payloads', () => {
+    expect(parseLegacyWatchedContracts(legacy([A], {}, 4)).unrepresentable).toBe(true);
+    expect(() => parseLegacyWatchedContracts('not json')).toThrow();
+    expect(() => parseLegacyWatchedContracts(JSON.stringify({ state: { ids: 'x' }, version: 3 }))).toThrow();
+    expect(() => parseLegacyWatchedContracts(JSON.stringify({ state: null, version: 3 }))).toThrow();
+  });
+});
+
+describe('watchedContractsStore — backend is the truth', () => {
+  let mem: Record<string, string>;
+
+  beforeEach(() => {
+    mem = {};
+    Object.defineProperty(window, 'localStorage', {
+      value: {
+        getItem: jest.fn((k: string) => (k in mem ? mem[k] : null)),
+        setItem: jest.fn((k: string, v: string) => { mem[k] = v; }),
+        removeItem: jest.fn((k: string) => { delete mem[k]; }),
+      },
+      writable: true,
+      configurable: true,
+    });
+    Object.assign(mockBackend, { rows: [], down: false, failAdd: false, failRemove: false, failDetail: false, posts: [], deletes: [] });
   });
 
-  it('the fallback keeps only non-empty string ids', async () => {
-    useWatchedContractsStore.setState({ ids: [A], grading: { [A]: G } });
-    mockApi.getWatchedContractsDetail.mockRejectedValue(new Error('down'));
-    mockApi.getWatchedContracts.mockResolvedValue([A, 7, '', null, { id: B }, B] as unknown as string[]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A, B]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
+  it('before the first load nothing is watched', () => {
+    const useStore = freshStore();
+    const s = useStore.getState();
+    expect(s.ids).toEqual([]);
+    expect(s.loaded).toBe(false);
+    expect(s.isWatched(A)).toBe(false);
   });
 
-  it('both endpoints failing keeps state', async () => {
-    useWatchedContractsStore.setState({ ids: [A], grading: { [A]: G } });
-    mockApi.getWatchedContractsDetail.mockRejectedValue(new Error('down'));
-    mockApi.getWatchedContracts.mockRejectedValue(new Error('down'));
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().ids).toEqual([A]);
-    expect(useWatchedContractsStore.getState().grading).toEqual({ [A]: G });
+  it('syncFromBackend loads ids and grading from /detail; an empty backend is a valid empty list', async () => {
+    mockBackend.rows = [{ contract_id: A, grading: G }, { contract_id: B, grading: null }];
+    const useStore = freshStore();
+    await useStore.getState().syncFromBackend();
+    expect(useStore.getState().ids).toEqual([A, B]);
+    expect(useStore.getState().grading).toEqual({ [A]: G });
+    expect(useStore.getState().loaded).toBe(true);
+    mockBackend.rows = [];
+    await useStore.getState().syncFromBackend();
+    expect(useStore.getState().ids).toEqual([]);
+    expect(useStore.getState().grading).toEqual({});
+    expect(useStore.getState().error).toBe(false);
   });
 
-  it('a structurally identical sync does not set (no new references)', async () => {
-    useWatchedContractsStore.setState({ ids: [A], grading: { [A]: G } });
-    const before = useWatchedContractsStore.getState();
-    const listener = jest.fn();
-    const unsub = useWatchedContractsStore.subscribe(listener);
-    mockApi.getWatchedContractsDetail.mockResolvedValue([{ contract_id: A, grading: { ...G } }]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    unsub();
-    expect(listener).not.toHaveBeenCalled();
-    expect(useWatchedContractsStore.getState().ids).toBe(before.ids);
-    expect(useWatchedContractsStore.getState().grading).toBe(before.grading);
+  it('backend down keeps the last good state and sets error', async () => {
+    mockBackend.rows = [{ contract_id: A, grading: G }];
+    const useStore = freshStore();
+    await useStore.getState().syncFromBackend();
+    mockBackend.down = true;
+    await useStore.getState().syncFromBackend();
+    expect(useStore.getState().ids).toEqual([A]);
+    expect(useStore.getState().grading).toEqual({ [A]: G });
+    expect(useStore.getState().error).toBe(true);
+    mockBackend.down = false;
+    await useStore.getState().syncFromBackend();
+    expect(useStore.getState().error).toBe(false);
   });
 
-  it('a changed grading alone does set', async () => {
-    useWatchedContractsStore.setState({ ids: [A], grading: { [A]: G } });
-    mockApi.getWatchedContractsDetail.mockResolvedValue([{ contract_id: A, grading: G2 }]);
-    await useWatchedContractsStore.getState().syncFromBackend();
-    expect(useWatchedContractsStore.getState().grading[A]).toEqual(G2);
+  it('a no-op sync keeps the ids and grading references', async () => {
+    mockBackend.rows = [{ contract_id: A, grading: G }];
+    const useStore = freshStore();
+    await useStore.getState().syncFromBackend();
+    const before = useStore.getState();
+    await useStore.getState().syncFromBackend();
+    expect(useStore.getState().ids).toBe(before.ids);
+    expect(useStore.getState().grading).toBe(before.grading);
+  });
+
+  it('add writes the backend with the grading (optimistic) and resolves true', async () => {
+    const useStore = freshStore();
+    const p = useStore.getState().add(A, G);
+    expect(useStore.getState().isWatched(A)).toBe(true);
+    expect(await p).toBe(true);
+    expect(mockBackend.rows).toEqual([{ contract_id: A, grading: G }]);
+    expect(useStore.getState().grading[A]).toEqual(G);
+  });
+
+  it('add reverts when the backend write fails (no local-only state)', async () => {
+    mockBackend.failAdd = true;
+    const useStore = freshStore();
+    expect(await useStore.getState().add(A, G)).toBe(false);
+    expect(useStore.getState().ids).toEqual([]);
+    expect(useStore.getState().grading).toEqual({});
+    expect(useStore.getState().error).toBe(true);
+  });
+
+  it('a failed re-add of a present id restores its previous grading', async () => {
+    mockBackend.rows = [{ contract_id: A, grading: G }];
+    const useStore = freshStore();
+    await useStore.getState().syncFromBackend();
+    mockBackend.failAdd = true;
+    expect(await useStore.getState().add(A, G2)).toBe(false);
+    expect(useStore.getState().ids).toEqual([A]);
+    expect(useStore.getState().grading[A]).toEqual(G);
+  });
+
+  it('remove calls the backend; a failure restores the id, its grading and its place', async () => {
+    mockBackend.rows = [{ contract_id: A, grading: G }, { contract_id: B, grading: G2 }, { contract_id: C, grading: null }];
+    const useStore = freshStore();
+    await useStore.getState().syncFromBackend();
+    mockBackend.failRemove = true;
+    expect(await useStore.getState().remove(B)).toBe(false);
+    expect(useStore.getState().ids).toEqual([A, B, C]);
+    expect(useStore.getState().grading[B]).toEqual(G2);
+    mockBackend.failRemove = false;
+    expect(await useStore.getState().remove(B)).toBe(true);
+    expect(useStore.getState().ids).toEqual([A, C]);
+    expect(useStore.getState().grading[B]).toBeUndefined();
+    expect(mockBackend.deletes).toEqual([B]);
+  });
+
+  it('a failure reverts only its own id, leaving a concurrent change intact', async () => {
+    const useStore = freshStore();
+    mockBackend.failAdd = true;
+    const p1 = useStore.getState().add(A, G);
+    mockBackend.failAdd = false;
+    const p2 = useStore.getState().add(B);
+    await Promise.all([p1, p2]);
+    expect(useStore.getState().ids).toEqual([B]);
+  });
+
+  it('a 422 on the grading retries once with null: the star stays, YAML-graded', async () => {
+    const api = require('@/lib/api').api as { addWatchedContract: jest.Mock };
+    api.addWatchedContract.mockRejectedValueOnce(new Error('API /api/watched-contracts → 422: grading: bad'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const useStore = freshStore();
+    expect(await useStore.getState().add(A, G)).toBe(true);
+    expect(mockBackend.posts).toEqual([{ id: A, grading: null }]);
+    expect(useStore.getState().ids).toEqual([A]);
+    expect(useStore.getState().grading[A]).toBeUndefined();
+    (console.warn as jest.Mock).mockRestore();
+  });
+
+  it('two store instances over one backend show identical data after reload', async () => {
+    const one = freshStore();
+    await one.getState().add(A, G);
+    await one.getState().add(B);
+    await one.getState().remove(B);
+    const two = freshStore();
+    await one.getState().syncFromBackend();
+    await two.getState().syncFromBackend();
+    expect(two.getState().ids).toEqual(one.getState().ids);
+    expect(two.getState().grading).toEqual(one.getState().grading);
+    expect(two.getState().ids).toEqual([A]);
+  });
+
+  it('does not persist to localStorage', async () => {
+    const useStore = freshStore();
+    await useStore.getState().add(A, G);
+    expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBeUndefined();
+  });
+
+  describe('legacy upload', () => {
+    it('uploads local ids with grading, verifies, removes the key (backup kept)', async () => {
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A, B], { [A]: G });
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(useStore.getState().ids).toEqual([A, B]);
+      expect(useStore.getState().grading).toEqual({ [A]: G });
+      expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBeUndefined();
+      expect(mem[legacyBackupKey(WATCHED_CONTRACTS_STORAGE_KEY)]).toBeDefined();
+      expect(mockBackend.posts).toEqual([{ id: A, grading: G }, { id: B, grading: undefined }]);
+    });
+
+    it('backend-only + local-only: union, nothing lost', async () => {
+      mockBackend.rows = [{ contract_id: B, grading: G2 }];
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A], { [A]: G });
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(useStore.getState().ids.slice().sort()).toEqual([A, B].sort());
+      expect(useStore.getState().grading).toEqual({ [A]: G, [B]: G2 });
+    });
+
+    it('a local grading is never uploaded over an existing backend row', async () => {
+      mockBackend.rows = [{ contract_id: A, grading: G2 }];
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A, B], { [A]: G, [B]: G });
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(mockBackend.posts).toEqual([{ id: B, grading: G }]);
+      expect(useStore.getState().grading[A]).toEqual(G2);
+      expect(mockBackend.rows.find((r) => r.contract_id === A)!.grading).toEqual(G2);
+    });
+
+    it('failed upload keeps the local copy and the store keeps reading the backend', async () => {
+      mockBackend.rows = [{ contract_id: B, grading: null }];
+      mockBackend.failAdd = true;
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A], { [A]: G });
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBe(legacy([A], { [A]: G }));
+      expect(useStore.getState().ids).toEqual([B]);
+      expect(useStore.getState().loaded).toBe(true);
+    });
+
+    it('backend down keeps the local copy and does not clear it', async () => {
+      mockBackend.down = true;
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A], { [A]: G });
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBeDefined();
+      expect(useStore.getState().error).toBe(true);
+      expect(useStore.getState().ids).toEqual([]);
+    });
+
+    it('future-version and malformed payloads stay untouched', async () => {
+      for (const raw of [legacy([A], {}, 4), 'not json', JSON.stringify({ state: { ids: 'x' }, version: 3 })]) {
+        mem = { [WATCHED_CONTRACTS_STORAGE_KEY]: raw };
+        const useStore = freshStore();
+        await useStore.getState().syncFromBackend();
+        expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBe(raw);
+        expect(mockBackend.posts).toEqual([]);
+      }
+    });
+
+    it('an old v1 payload is understood through migrateWatchedContracts', async () => {
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A], {}, 1);
+      const useStore = freshStore();
+      await useStore.getState().syncFromBackend();
+      expect(useStore.getState().ids).toEqual([A]);
+      expect(mem[WATCHED_CONTRACTS_STORAGE_KEY]).toBeUndefined();
+    });
+
+    it('StrictMode double mount does not double-upload', async () => {
+      mem[WATCHED_CONTRACTS_STORAGE_KEY] = legacy([A], { [A]: G });
+      const useStore = freshStore();
+      await Promise.all([useStore.getState().syncFromBackend(), useStore.getState().syncFromBackend()]);
+      expect(mockBackend.posts).toHaveLength(1);
+    });
   });
 });
