@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/mobile-p0-shared-state-65062596",
-      "claimed_at": "2026-11-29T21:02:59Z",
-      "expires_at": "2026-11-30T04:43:59Z",
-      "note": "board #723 shared-state migration",
-      "task": "MOBILE-P0-SHARED-STATE"
-    }
-  ]
+  "claims": []
 }
