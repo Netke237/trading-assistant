@@ -13,6 +13,8 @@ jest.mock('@/lib/api', () => ({
   api: {
     getLastScan: jest.fn(),
     getLastStockScan: jest.fn(),
+    addWatchlist: jest.fn().mockResolvedValue({ symbol: 'AAPL' }),
+    removeWatchlist: jest.fn().mockResolvedValue(undefined),
   },
 }));
 

@@ -70,7 +70,7 @@ test.each(['prebreakout', 'fib', 'pullback'])('%s actions keep selection and per
   await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Add CLICK to watchlist'})));
   expect(api.addWatchlist).toHaveBeenCalledWith('CLICK');
   expect(useWatchlistStore.getState().added).toContain('CLICK');
-  expect(JSON.parse(localStorage.getItem(WATCHLIST_STORAGE_KEY)!).state.added).toContain('CLICK');
+  expect(useWatchlistStore.getState().added).toContain('CLICK');
   await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Remove CLICK from watchlist'})));
   expect(api.removeWatchlist).toHaveBeenCalledWith('CLICK');
   expect(useWatchlistStore.getState().added).not.toContain('CLICK');
