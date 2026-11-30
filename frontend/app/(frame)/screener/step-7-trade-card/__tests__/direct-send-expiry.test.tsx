@@ -9,6 +9,8 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #591 / #612 (DIRECT-SEND-EXPIRY-PLACEHOLDER) — Place Limit and Right Now —

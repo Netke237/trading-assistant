@@ -25,6 +25,8 @@ const render = (...args: Parameters<typeof renderCard>) => {
   return view;
 };
 
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
+
 jest.mock('@/lib/api', () => ({
   api: {
     getStructuralStop: jest.fn(),

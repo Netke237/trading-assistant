@@ -30,7 +30,7 @@ import {
   type BrokerResponseFacts, type CapturedBrokerRequest, type DirectOrderOutcome,
 } from '@/lib/brokerReview';
 import { usePortfolioStore, persistPosition, applyPersistedPosition, previewPosition } from '@/lib/portfolioStore';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useScanStore } from '@/lib/scanStore';
 import { selectCardEdits } from '@/lib/cardEdits';
 import { logAudit } from '@/lib/audit';
@@ -634,6 +634,8 @@ export default function Step7Page() {
 
   const addPosition = usePortfolioStore((s) => s.addPosition);
   const incrementDaily = useRiskStore((s) => s.incrementDaily);
+  // MOBILE-P0 T3b: no send, arm or sized order from this page unless the backend's limits are loaded.
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
 
   const cardIndex = useMemo(
     () => Object.fromEntries(cards.map((c) => [c.symbol, c])),
@@ -1064,6 +1066,7 @@ export default function Step7Page() {
   async function reviewDirectOrder(orderType: 'LMT' | 'MKT') {
     const card = effectiveCard;
     if (!card || !selectedBroker || isBearishUnvalidated(card.direction)) return;
+    if (!riskReady) return;
     // Fix #3 (review). An earnings veto refuses the ORDER, not just the button.
     // Audit round 1, F4: judged as of TODAY (the scan's distance aged by the
     // scan's age), the same reading as `earningsVeto` below. P0B B7: against
@@ -1586,9 +1589,10 @@ export default function Step7Page() {
               type="button"
               className={paperStyles.paperBtnLimit}
               onClick={placeLimitPaper}
-              disabled={limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated}
+              disabled={!riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated}
               title={
                 bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
+                : !riskReady ? RISK_UNAVAILABLE_MESSAGE
                 : earningsVeto ? EARNINGS_VETO_MESSAGE
                 : stopMissing ? MISSING_INVALIDATION_TITLE
                 : pickMissing ? MISSING_METHOD_PICK_TITLE
@@ -1601,11 +1605,12 @@ export default function Step7Page() {
               type="button"
               className={paperStyles.paperBtnMarket}
               onClick={placeMarketNow}
-              disabled={limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated || marketBlocked != null}
+              disabled={!riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated || marketBlocked != null}
               title={
                 // Direction and broker refusals cannot be cured by filling a field.
                 bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
                 : marketBlocked != null ? marketBlocked
+                : !riskReady ? RISK_UNAVAILABLE_MESSAGE
                 : earningsVeto ? EARNINGS_VETO_MESSAGE
                 : stopMissing ? MISSING_INVALIDATION_TITLE
                 : pickMissing ? MISSING_METHOD_PICK_TITLE
@@ -1686,6 +1691,11 @@ export default function Step7Page() {
           {!earningsVeto && earningsGate.armBlockedReason && (
             <Text size={11} tone="caution">
               {earningsGate.armBlockedReason}
+            </Text>
+          )}
+          {!riskReady && (
+            <Text size={11} tone="caution">
+              {RISK_UNAVAILABLE_MESSAGE}
             </Text>
           )}
           {!planReady && (
@@ -1896,7 +1906,7 @@ export default function Step7Page() {
               recId={recIdMap[effectiveCard.symbol]}
               onSendToBroker={() => !basketEmpty && !basketPlansPending && setDialogOpen(true)}
               sendLabel={sendLabel}
-              sendDisabled={basketEmpty || basketPlansPending}
+              sendDisabled={basketEmpty || basketPlansPending || !riskReady}
               contracts={orderContractsBySymbol[effectiveCard.symbol] ?? 1}
               // `editKeyFor(effectiveCard)`, not the strict `contractKey`:
               // the readers key off the effective card too, and a null key

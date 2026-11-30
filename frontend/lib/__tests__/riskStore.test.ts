@@ -37,6 +37,7 @@ describe('riskStore', () => {
   beforeEach(() => {
     act(() => {
       useRiskStore.setState({
+        riskStatus: 'ready',
         limits: { ...DEFAULT_LIMITS },
         dailyRecommendations: 0,
         lastResetDate: new Date().toISOString().split('T')[0],
@@ -89,43 +90,52 @@ describe('riskStore', () => {
     expect(result.current.metrics.largestConcentrationPct).toBe(5000 / 100000);
   });
 
-  it('setLimits stamps portfolioValueUpdatedAt when portfolioValue actually changes', () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-04-08T12:00:00Z'));
+  it('setLimits never invents a portfolioValueUpdatedAt stamp, only the server does', () => {
     const { result } = renderHook(() => useRiskStore());
     expect(result.current.portfolioValueUpdatedAt).toBeNull();
     act(() => {
       result.current.setLimits({ ...DEFAULT_LIMITS, portfolioValue: 75000 });
     });
-    expect(result.current.portfolioValueUpdatedAt).toBe('2026-04-08T12:00:00.000Z');
-    jest.useRealTimers();
-  });
-
-  it('setLimits leaves portfolioValueUpdatedAt untouched when portfolioValue is unchanged', () => {
-    const { result } = renderHook(() => useRiskStore());
-    act(() => {
-      // A no-op resync (e.g. RiskForm's hydration effect re-pushing the same
-      // fetched value) must not look like a fresh edit.
-      result.current.setLimits({ ...DEFAULT_LIMITS, maxConcurrentPositions: 8 });
-    });
+    expect(result.current.limits.portfolioValue).toBe(75000);
     expect(result.current.portfolioValueUpdatedAt).toBeNull();
   });
 
-  it('setLimits with isUserEdit:false does not stamp portfolioValueUpdatedAt even when portfolioValue differs', () => {
-    // Regression: RiskForm's fetch-on-mount hydration effect calls setLimits
-    // purely to reconcile the store with whatever the backend currently
-    // holds (e.g. a value changed in another session/device) — that is NOT
-    // the user editing the field, and must not reset the staleness nudge.
-    jest.useFakeTimers().setSystemTime(new Date('2026-04-08T12:00:00Z'));
+  it('setLimits leaves an existing server stamp untouched', () => {
     const { result } = renderHook(() => useRiskStore());
     act(() => {
       useRiskStore.setState({ portfolioValueUpdatedAt: '2026-01-01T00:00:00.000Z' });
     });
     act(() => {
-      result.current.setLimits({ ...DEFAULT_LIMITS, portfolioValue: 250000 }, { isUserEdit: false });
+      result.current.setLimits({ ...DEFAULT_LIMITS, portfolioValue: 250000 });
     });
-    expect(result.current.limits.portfolioValue).toBe(250000);
     expect(result.current.portfolioValueUpdatedAt).toBe('2026-01-01T00:00:00.000Z');
-    jest.useRealTimers();
+  });
+
+  it.each(['loading', 'unavailable'] as const)('setLimits is refused while riskStatus is %s', (status) => {
+    const { result } = renderHook(() => useRiskStore());
+    act(() => {
+      useRiskStore.setState({ riskStatus: status });
+    });
+    const before = result.current.limits;
+    act(() => {
+      result.current.setLimits({ ...DEFAULT_LIMITS, portfolioValue: 999999 });
+    });
+    expect(result.current.limits).toBe(before);
+    expect(result.current.riskStatus).toBe(status);
+  });
+
+  it('applyServerRisk applies the server object and stamp; a partial object is unavailable', () => {
+    const full = {
+      premiumStopPct: 0.5, portfolioValue: 5000, maxSinglePositionPct: 0.1, maxLossPerTradePct: 0.02,
+      maxTotalExposurePct: 0.3, maxSingleStockPositionPct: 0.2, maxTotalStockExposurePct: 0.9,
+      maxConcurrentPositions: 7, maxDailyRecommendations: 3, portfolioValueUpdatedAt: '2026-11-02T00:00:00Z',
+    };
+    expect(useRiskStore.getState().applyServerRisk(full)).toBe(true);
+    expect(useRiskStore.getState().riskStatus).toBe('ready');
+    expect(useRiskStore.getState().limits.portfolioValue).toBe(5000);
+    expect(useRiskStore.getState().portfolioValueUpdatedAt).toBe('2026-11-02T00:00:00Z');
+    expect(useRiskStore.getState().applyServerRisk({ ...full, portfolioValue: undefined })).toBe(false);
+    expect(useRiskStore.getState().riskStatus).toBe('unavailable');
   });
 
   it('incrementDaily increases count', () => {
@@ -168,7 +178,7 @@ describe('riskStore daily-recommendation-limit reset — local calendar day, not
 
     const { result } = renderHook(() => useRiskStore());
     act(() => {
-      useRiskStore.setState({ dailyRecommendations: 3, lastResetDate: '2026-03-15' });
+      useRiskStore.setState({ riskStatus: 'ready', dailyRecommendations: 3, lastResetDate: '2026-03-15' });
     });
     act(() => {
       result.current.incrementDaily();
@@ -188,7 +198,7 @@ describe('riskStore daily-recommendation-limit reset — local calendar day, not
 
     const { result } = renderHook(() => useRiskStore());
     act(() => {
-      useRiskStore.setState({ dailyRecommendations: 3, lastResetDate: '2026-03-15' });
+      useRiskStore.setState({ riskStatus: 'ready', dailyRecommendations: 3, lastResetDate: '2026-03-15' });
     });
     act(() => {
       result.current.incrementDaily();

@@ -15,6 +15,8 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   confirmReview, decisionRegion, findInBasketDialog, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #581 — OUTBOUND PAYLOAD PARITY GUARD.

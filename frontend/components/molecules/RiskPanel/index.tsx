@@ -10,7 +10,7 @@ import { Text, Data } from '@/components/primitives';
 import { RiskBadge } from '@/components/atoms/RiskBadge';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { riskStatusTooltip } from '@/lib/statusTooltips';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import styles from './RiskPanel.module.css';
 
@@ -19,10 +19,20 @@ export function RiskPanel() {
   const metrics = useRiskStore((s) => s.metrics);
   const limits = useRiskStore((s) => s.limits);
   const computeMetrics = useRiskStore((s) => s.computeMetrics);
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
 
   useEffect(() => {
     computeMetrics(positions);
   }, [positions, computeMetrics]);
+
+  // MOBILE-P0 T3b: no exposure figure, tone or verdict without the backend's limits.
+  if (!riskReady) {
+    return (
+      <div className={styles.wrap}>
+        <Text size={12} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.wrap}>

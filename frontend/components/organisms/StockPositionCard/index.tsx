@@ -9,7 +9,7 @@ import type { MethodPickOption } from '@/components/molecules/MethodPickSelector
 import type { MethodPick, PickedMethod } from '@/types/domain';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { buildPaperStockPosition, stockCardSnapshotOf, invalidTargetRungs, stockPositionLevels } from '@/lib/paperTrade';
 import { checkMethodPick, MISSING_METHOD_PICK_TITLE, MISSING_METHOD_PICK_MESSAGE } from '@/lib/risk';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
@@ -238,6 +238,8 @@ export function StockPositionCard({
   // portfolio value and single-position cap the risk checks use, so editing
   // either in Settings moves this warning with them.
   const riskLimits = useRiskStore((s) => s.limits);
+  // MOBILE-P0 T3b: no concentration verdict, share-apply or broker send unless the backend's limits are loaded.
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
 
   const patch = useCallback((partial: Partial<StockEditOverlay>) => {
     setOverlay((prev) => {
@@ -1396,7 +1398,8 @@ export function StockPositionCard({
                 It sits directly under the SHARES row because the implied-notional
                 line above already ships and is easy to skim past next to a bold
                 share number. A FLAG, never a gate: Apply stays enabled below. */}
-            {(() => {
+            {!riskReady && <Text size={10} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>}
+            {riskReady && (() => {
               const c = concentrationFlag(
                 plan.recommendedShares,
                 overlay.entry,
@@ -1421,7 +1424,7 @@ export function StockPositionCard({
                 guard. Without it an "Apply 0 shares" button wrote shares: 0
                 straight past the SHARES field's own clamp, into the order
                 quantity and into the persisted position. */}
-            {plan.recommendedShares != null && plan.recommendedShares > 0
+            {riskReady && plan.recommendedShares != null && plan.recommendedShares > 0
               && plan.recommendedShares !== overlay.shares && (
               <div className={styles.actionRow}>
                 <button
@@ -1612,7 +1615,7 @@ export function StockPositionCard({
             type="button"
             className={styles.actionBtn}
             onClick={() => submit('LMT')}
-            disabled={placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
+            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
             title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
           >
             <Text size={12}>{placingType === 'LMT' ? 'Placing…' : `Limit @ $${overlay.entry.toFixed(2)}`}</Text>
@@ -1621,7 +1624,7 @@ export function StockPositionCard({
             type="button"
             className={styles.actionBtn}
             onClick={() => submit('MKT')}
-            disabled={placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
+            disabled={!riskReady || placingType !== null || orderId !== null || pickMissing || bearishUnvalidated || earningsVeto}
             title={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : earningsVeto ? EARNINGS_VETO_MESSAGE : pickMissing ? MISSING_METHOD_PICK_TITLE : undefined}
           >
             <Text size={12}>{placingType === 'MKT' ? 'Placing…' : 'Market Order'}</Text>

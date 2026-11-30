@@ -1,0 +1,31 @@
+# OPTIONS-PROFILES-MEASURE code audit, round 1 (fresh independent auditor)
+
+Scope: `git diff origin/main..HEAD` (whole change). Python 3.11.9; the 3 test files: 260 passed.
+GATE FINDINGS: 3
+
+## F1. shortlist_cap is labelled `measured` / `keep` with no statistic and no held-out support
+- File: backend/scripts/options_profiles_offline_study.py:1723-1729 (assign_status, kind "shortlist"), 1755-1761 (recommend), 816-860 (shortlist_study).
+- Why it breaks the gate: the status depends only on `dates_ge_20 >= 60`, counted over ALL partitions (selection, purged, other, held-out). It ignores `shortlist[heldout].thin` and ignores the top10-vs-top20 / top10-vs-rank11_20 difference and its SE. recommend() then returns `keep` for every `measured` shortlist row, whatever the sign of the difference. Failing scenario: a real run with 150 symbols and a Swing grid gives ~190 dates, many with >= 20 candidates, so `dates_ge_20 >= 60` is true. The held-out year has only about 12 grid dates (Swing stride 21), so `shortlist.heldout.thin` is True. verdicts.md still prints shortlist_cap rows as `measured | keep`. If top-10 is worse than top-20, it still says `keep` for cap 10. The plan (2.5) says `measured` needs n >= 300 selection and >= 60 held-out, and the acceptance bullet says "held-out year used for every recommendation". The data cannot support this verdict.
+- Fix: require `shortlist[heldout]` not thin, enough selection and held-out dates (count dates with arms per partition, not the global `dates_ge_20`), and a significance rule on the unpaired date-clustered diff. Otherwise `thin`. Never emit `keep` or a candidate change unless the comparison passes. Do not call "cap 10 vs 20" measured when the diff is within noise.
+
+## F2. Sweeps on modelled-IV paths and on capped (score-floor) sweeps still emit `candidate change, held-out confirmed` plus a recommendation value
+- File: backend/scripts/options_profiles_offline_study.py:1224-1231 (analyse_sweep sets VERDICT_CANDIDATE and `recommendation` without looking at `iv_modelled` or `verdict_cap`), consumed by results.json and sweeps.md (_sweep_lines, 2096-2098).
+- Evidence (run): a synthetic paired sweep passed to `analyse_sweep(..., iv_modelled=True, verdict_cap='thin')` returned verdict `candidate change, held-out confirmed`, recommendation `{'value': '0.7'}`, iv_modelled True, verdict_cap thin. The real sweeps target_delta, dte, dte_multiplier, atr, trend_floor (opt_ret) and score_floor_* all go through this path.
+- Why it breaks the gate: plan 2.5 caps every IV-modelled value and the score floor at `thin`, and says the verdict `candidate change` must never come from modelled-IV paths. verdicts.md applies the cap (registry rows are thin / no evidence), but results.json (the machine output) and sweeps.md (the page Kenneth reads for the sweeps) print "verdict: candidate change, held-out confirmed" and a recommended value for e.g. a target delta or ATR stop/target whose evidence is modelled IV. Two files of the same run then contradict each other, and a reader of sweeps.md gets a recommendation the plan forbids.
+- Fix: in analyse_sweep, when `iv_modelled` or `verdict_cap` is set, never set VERDICT_CANDIDATE or `recommendation`. Use a distinct non-recommending verdict (for example "thin: modelled IV, not a recommendation") and keep the numbers. Add a test that an `iv_modelled=True` sweep with a clear winner yields no recommendation.
+
+## F3. The documented real-run command cannot connect with the repo's own DATABASE_URL form (acceptance: runs SELECT-only on real data / #717)
+- File: backend/scripts/options_profiles_offline_study.py:407-415 (`asyncpg.connect(dsn, ...)` with no DSN normalisation); docs/superpowers/measurements/options-profiles/README.md (command: "postgresql+asyncpg or postgresql URL from the repo-root .env").
+- Evidence (run): `asyncpg.connect('postgresql+asyncpg://...')` raises `ClientConfigurationError: invalid DSN: scheme is expected to be either "postgresql" or "postgres", got 'postgresql+asyncpg'`. `.env.example` sets `DATABASE_URL=postgresql+asyncpg://...@localhost:5433/...`, which is the form the README tells Kenneth to export. The only test of the reader uses an injected fake `connect`, so this was never exercised.
+- Why it breaks the gate: the one-and-only real-data step (#717) that the whole phase's acceptance rests on fails on the documented input, so the study cannot be run SELECT-only on the stored bars as the acceptance requires. It fails loudly, not with a wrong number, but the delivered path to the evidence is broken.
+- Fix: normalise `postgresql+asyncpg://` and `postgresql+psycopg2://` to `postgresql://` before `asyncpg.connect` (without logging the URL), add a test for that mapping, and keep the README command as written.
+
+## Checked and found sound (no finding)
+- Put/call strike solve (bisection direction and sign): recomputed, call |delta| 0.30000000008 and put -0.29999999995 for target 0.30.
+- BS inputs: T = DTE/365, rem_T = (dte - calendar days held)/365, r = repo RISK_FREE_RATE, rv sqrt(252) on log returns, VIX percent to decimal (`/100`) in the k ratio and IV-gate bucket (`iv*100`). Stop-premium fraction matches stop_cost.py (reprice at the stop level, today's T, IV unchanged).
+- No look-ahead: score window `bars[:t+1]`, ATR Wilder up to t, VIX as-of never after the date, selection purge on exit date <= 2024-12-31, held-out = entries in 2025, terciles cut on selection only. Exit IV uses exit-date VIX by design.
+- Exit-bar mapping (first bar >= entry + hold_max calendar days, Intraday hold 0 maps to the next bar), stop-first on ties, bearish sign flips.
+- cluster_diff_se (cluster totals of deviations with g/(g-1)), Bonferroni z equals 2.0 at k = 1, plateau outer-neighbour logic on the Manhattan distance from the current value.
+- Hard constraints: reader is SELECT-only in a read-only transaction with `default_transaction_read_only=on`; changed files are only the allowed new files plus this phase's PROJECT_STATE entry; no profile or config value changed; tests use no DB or network (injected connect).
+- FIXTURE vs REAL header comes from `meta.source`, which is "fixture" whenever `--bars-json` is given; the fixture-example is headed FIXTURE - NOT EVIDENCE.
+- #717 exists as the Kenneth follow-up for the real run.

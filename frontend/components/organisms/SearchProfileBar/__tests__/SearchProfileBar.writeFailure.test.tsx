@@ -8,7 +8,17 @@ import { useUniverseStore } from '@/lib/universeStore';
 import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import type { SearchProfile } from '@/types/searchProfile';
 
-const STORAGE_KEY = 'bamendjou:search-profiles';
+// The backend refuses writes while `failMsg` is set (it stands in for any non-2xx or network error).
+let failMsg: string | null = null;
+const refuse = () => (failMsg ? Promise.reject(new Error(failMsg)) : Promise.resolve({}));
+jest.mock('@/lib/api', () => ({
+  api: {
+    createSearchProfile: jest.fn(() => refuse()),
+    replaceSearchProfile: jest.fn(() => refuse()),
+    deleteSearchProfile: jest.fn(() => refuse()),
+    getScanSchedule: jest.fn(() => Promise.resolve([])),
+  },
+}));
 
 const baselineProfile: SearchProfile = {
   id: 'baseline-profile-1',
@@ -40,11 +50,9 @@ const baselineProfile: SearchProfile = {
   },
 };
 
-describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Finding S1 / Issue #398)', () => {
-  const origSetItem = Storage.prototype.setItem;
-
+describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Finding S1 / Issue #398, backend-first)', () => {
   beforeEach(() => {
-    Storage.prototype.setItem = origSetItem;
+    failMsg = null;
     localStorage.clear();
 
     useScanStore.setState({
@@ -81,29 +89,10 @@ describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Findin
       legacyTargetPctDropped: false,
       staleScheduleEntryIds: [],
     });
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        version: 5,
-        state: {
-          profiles: [baselineProfile],
-          legacyTargetPctDropped: false,
-        },
-      }),
-    );
-  });
-
-  afterEach(() => {
-    Storage.prototype.setItem = origSetItem;
   });
 
   it('renders role="alert" and rolls back memory when Save as new fails with QuotaExceededError', async () => {
-    Storage.prototype.setItem = function (k: string, v: string) {
-      if (k === STORAGE_KEY) {
-        throw new DOMException('QuotaExceededError: localStorage quota exceeded', 'QuotaExceededError');
-      }
-      return origSetItem.call(this, k, v);
-    };
+    failMsg = 'QuotaExceededError: localStorage quota exceeded';
 
     render(<SearchProfileBar />);
 
@@ -157,12 +146,7 @@ describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Findin
     expect(updateBtn).not.toBeDisabled();
 
     // Inject SecurityError
-    Storage.prototype.setItem = function (k: string, v: string) {
-      if (k === STORAGE_KEY) {
-        throw new DOMException('SecurityError: storage access denied', 'SecurityError');
-      }
-      return origSetItem.call(this, k, v);
-    };
+    failMsg = 'SecurityError: storage access denied';
 
     fireEvent.click(updateBtn);
 
@@ -192,12 +176,7 @@ describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Findin
     });
 
     // Inject storage failure
-    Storage.prototype.setItem = function (k: string, v: string) {
-      if (k === STORAGE_KEY) {
-        throw new DOMException('QuotaExceededError: disk full', 'QuotaExceededError');
-      }
-      return origSetItem.call(this, k, v);
-    };
+    failMsg = 'QuotaExceededError: disk full';
 
     // Click Save inside RenameProfileDialog
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -222,12 +201,7 @@ describe('SearchProfileBar — Write Failure UI Alerts & Memory Rollback (Findin
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     // Inject storage failure
-    Storage.prototype.setItem = function (k: string, v: string) {
-      if (k === STORAGE_KEY) {
-        throw new DOMException('SecurityError: access restricted', 'SecurityError');
-      }
-      return origSetItem.call(this, k, v);
-    };
+    failMsg = 'SecurityError: access restricted';
 
     // Click Confirm
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));

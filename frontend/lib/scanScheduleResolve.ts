@@ -20,7 +20,7 @@ import type { SearchProfile } from '@/types/searchProfile';
 import { presetByKey, resolveParamsHorizon, tunedParamsHorizon } from '@/lib/horizonPresets';
 import { SCAN_PARAM_DEFAULTS } from '@/lib/scanParamsStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { buildOptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
 import { buildStockScanRequestBody } from '@/lib/resolveStockScanRequest';
 import type { OptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
@@ -115,7 +115,8 @@ export function resolveProfileToScanRequest(
   // actually set their real position sizing. risk_fixed_usd has no
   // frontend source anywhere today (confirmed by the plan's own audit) and
   // is left at its backend default (None) — not mapped here.
-  const risk = useRiskStore.getState().limits;
+  const risk = readyLimits(useRiskStore.getState());
+  if (!risk) throw new Error(RISK_UNAVAILABLE_MESSAGE);
 
   return buildStockScanRequestBody({
     universe: resolveUniversePick(profile),

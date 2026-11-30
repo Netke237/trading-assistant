@@ -1,5 +1,7 @@
 import { useAnalysisStore, _horizonEnum } from '@/lib/analysisStore';
 import { api } from '@/lib/api';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({ api: { analyzeStock: jest.fn() } }));
 

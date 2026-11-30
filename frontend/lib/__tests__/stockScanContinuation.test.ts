@@ -5,6 +5,8 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { runStockScanWithContinuation, isStockManualScanCurrent } from '@/lib/stockScan';
 import * as execution from '@/lib/stockExecutionSession';
 import type { PositionCardData, StockScanResult } from '@/types/stockDomain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 jest.mock('@/lib/api', () => ({ api: { postStockScan: jest.fn(), getLastStockScanStatus: jest.fn().mockResolvedValue({ status: 'idle' }) } }));
 const candidate = (symbol: string, status = 'PASS') => ({ symbol, direction: 'Bullish', shares: 30, stock_status: status, strategy: { entry_price: 150, stop_price: 145, target_price: 160, targets: [160, 165] } } as PositionCardData);
 const result = (id: string, candidates: PositionCardData[] = []) => ({ scan_id: id, timestamp: 't', candidates, rejected: [] } as unknown as StockScanResult);

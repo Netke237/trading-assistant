@@ -8,6 +8,34 @@
   "audit_rule": "NOTHING counts as done until an adversarial round comes back clean AT THE GATE BELOW. Rewritten 2026-09-07 (AUDIT-RULE-V2) after Phase A ran SIX rounds without converging and Phase D took THIRTEEN. The intent is unchanged -- do not ship uncontrolled -- but the previous version could not terminate. Three defects, three fixes. || (1) THE GATE IS THE ONLY THING THAT COUNTS, AND THE REVIEWER IS TOLD SO. A finding blocks only if it can put a WRONG NUMBER in front of a user or on a broker order, or CORRUPT PERSISTED DATA. Everything else -- wording, comments, test hygiene, dead code, stale records, latent defects with no reachable path -- is not a finding for this purpose, and the audit brief must instruct the reviewer NOT TO REPORT IT AT ALL. Round 6 returned 16 findings of which 5 were real bugs; the other 11 cost triage time and are now recorded forever. An adversarial reviewer with no severity floor ALWAYS finds something, so 'clean' was unreachable by construction. || (2) THE TARGET SHRINKS, IT DOES NOT GROW. Round 1 reviews the whole change. Round N>1 reviews ONLY what changed since round N-1 -- the previous round's fixes -- plus any interaction those fixes have with already-reviewed code. Re-auditing the cumulative diff every round is what turned each round's fixes into the next round's findings: 9 of round 5's 15 findings sat in round 3-4 FIX CODE, including BOTH BLOCKING, while the original Phase A implementation produced ZERO BLOCKING across rounds 4 and 5. The feature was converging; the fixing was not. || (3) THE EXIT IS OBJECTIVE, NOT THE REVIEWER'S SILENCE. audit_clean is true when a round returns ZERO gate-level findings. Such a round triggers no fixes, so there is nothing new for a further round to look at -- and the round that reviewed the last batch of fixes was already the second look. One zero-finding round ends it. || HARD CAP: if a phase reaches THREE rounds without going clean, STOP AUDITING AND TELL KENNETH. (COUNTED PER STAGE -- decision AUDIT-CAP-PER-STAGE-2026-09-25: the PLAN rounds and the CODE rounds each have their own cap of three; a clean plan round closes the plan stage and the code stage starts at round 1 of 3. Phase records keep numbering rounds continuously, e.g. 'round 3 (code round 1)'.) That is evidence the batch is too big to audit, not that it needs a fourth round. || BATCH SIZE is the root cause the gate merely exposes. Phase A was 62 files across every layer of the app; nothing that size audits to clean. Split work so one change touches one layer, or roughly 500 lines. A change that size clears in one round. || FIXING: only gate-level findings are fixed in-branch. Nothing else -- not 'while I am here', not a one-line nit. Everything else is logged against main. Rounds 4 and 5 fixed 10 and 12 findings against a rule that already said this, and that non-compliance is a large part of why the loop stayed alive. || audit_rounds counts rounds RUN. A phase with status=shipped and audit_clean=false is NOT finished. This applies to `already_shipped` entries identically -- being written in that list means the CODE is done, never that the WORK is. || *** (1b) THE COMMENT-TRUTH EXCEPTION -- NARROWED, AND WRITTEN DOWN FOR THE FIRST TIME. Kenneth, 2026-09-22, answering pending_kenneth on AUTOTRADE-2B-MEASUREMENT-CORE: 'fix the rule, not the target'. *** Clause (1) above excludes 'wording, comments' from the gate, but PRACTICE HAD OPENED AN UNWRITTEN EXCEPTION TO IT: round 1 of the measurement core faulted F-5 on a comment claim, and from then on every round of that target counted comment claims as gate-level BY PRECEDENT, with no clause anywhere saying so and no bound on what qualified. UNBOUNDED, IT REPRODUCED AUDIT-RULE-V1'S NON-TERMINATION THROUGH THE ONE DOORWAY V2 LEFT OPEN -- three rounds, three findings, each an under-qualified claim inside the very comment written to correct the previous under-qualified claim (F-5 -> F2-1 -> F3-1). A dense docstring manufactures one finding per round forever, because each correction adds new prose carrying new claims. || THE EXCEPTION IS KEPT, BECAUSE A COMMENT THAT MISSTATES MECHANISM GETS ACTED ON, AND IT IS NOW BOUNDED: A COMMENT CLAIM IS GATE-LEVEL ONLY IF A COMPETENT READER, ACTING ON IT, WOULD WRITE A WRONG CHANGE -- i.e. only when it misstates MECHANISM: what the code does, which function is authoritative, what a guard is actually testing, which failure mode is live, or what is safe to change. THOSE STILL BLOCK, and the price-probe-versus-hours-test confusion that started this whole target is exactly one of them. || A COMMENT CLAIM IS *NOT* GATE-LEVEL when it is an ARITHMETIC WORKED-EXAMPLE, an ENUMERATION, or an ILLUSTRATIVE FIGURE inside a RESIDUALS, LIMITATIONS or WORKED-EXAMPLE block -- host-offset tables, DST hour counts, 'four hours daily', sample timestamps. Those ILLUSTRATE a mechanism stated elsewhere; they do not state it. PER CLAUSE (1), THE AUDIT BRIEF MUST INSTRUCT THE REVIEWER NOT TO REPORT THEM AT ALL. The one carve-back: if such a figure is wrong AND no correct statement of the mechanism appears nearby, the reader has nothing right to act on, so it IS a mechanism finding and blocks. THE TEST IS WHAT THE READER WOULD DO, NOT WHETHER THE ARITHMETIC CHECKS OUT. || THE TIEBREAK, so this is not re-litigated every round: IF A REVIEWER CANNOT DECIDE WHICH SIDE A CLAIM FALLS ON, IT IS NOT GATE-LEVEL -- log it against main, do not fix it in-branch. AND A PROSE FINDING NEVER BY ITSELF KEEPS A TARGET OPEN WHOSE BEHAVIOURAL AUDIT HAS ALREADY CONVERGED. || COROLLARY ON THE HARD CAP, which follows from the above and is flagged as an addition beyond the literal words Kenneth approved -- STRIKE THIS SENTENCE IF UNWANTED: the cap's stated reason is 'the batch is too big to audit'. WHEN A TARGET'S BEHAVIOURAL AUDIT HAS RETURNED ZERO GATE-LEVEL FINDINGS AND THE ONLY UNCONVERGED FINDINGS ARE PROSE, THE CAP'S USUAL REMEDY (SPLIT THE BATCH) IS A MISDIAGNOSIS. Say so and take it to Kenneth rather than splitting. Acting on a misdiagnosis is how a fifth split gets invented.",
   "phases": [
     {
+      "id": "OPTIONS-PROFILES-MEASURE",
+      "name": "Measure the 18 Options search profiles offline, free; finishes #187 (#712)",
+      "status": "built",
+      "tracking_issue": 712,
+      "branch": "board/options-profiles-measure-ba78ab79",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-11-28-options-profiles-measure-plan.md",
+      "audit_rounds": 5,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "code_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor a6948d72280127d05 on git diff 648aeb9e..12bcba66 (round 2): 0 gate findings, report code-r2.md", "closure_evidence": "Code round 1 (fresh gate-auditor adbbff3f748653600, git diff origin/main..648aeb9e): 3 gate findings (shortlist verdict without per-partition evidence; capped sweeps emitting candidate change; asyncpg DSN scheme), fixed at 12bcba66; report docs/superpowers/audits/OPTIONS-PROFILES-MEASURE/code-r1.md"},
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "closure_evidence": "Fresh gate-auditors: r1 aaa81367dab8fa496 (7 findings), r2 a5a70c497fea6ce05 (3), r3 a00e667e1f7ed1df1 on 97ec8eff..2cf33824: 0 gate findings; reports docs/superpowers/audits/OPTIONS-PROFILES-MEASURE/plan-r1.md, plan-r2.md, plan-r3.md"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/scripts/options_profiles_offline_study.py",
+        "pattern": "options_profiles_offline_study",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "note": "Evidence and recommendations only; no profile/config value changes. Real-data run is Kenneth's step after #115 (follow-up issue)."
+    },
+    {
       "id": "PORTFOLIO-EDITOR-LAYOUT",
       "name": "Portfolio position editor regrouped into five sections, no field removed (#662)",
       "status": "shipped",
@@ -11818,6 +11846,12 @@
       "audit_rounds": 0,
       "audit_clean": false,
       "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/horizon_verdicts.py",
+        "pattern": "def final_params_hash",
+        "note": "Presence probe for the T2-B verdict store (#732); T2-A (#731) is built and covered by its own test."
+      },
       "owner": "agent",
       "depends_on": [
         "STOCKS-HORIZON-TUNING-RUN"
@@ -11829,6 +11863,76 @@
       ],
       "summary": "Pooled per-cell gate from tuned results (per-symbol check = enough-data only); Unvalidated labels and blocks for bullish cells that miss the adoption bar; the Adopt action (Kenneth clicks). Unblocks STOCKS-STEP-MERGE-S2 W1.",
       "note": "2026-11-29 taken from board #116. Plan audit: stage 1 (3 rounds), stages 2-4 opened by Kenneth; stage 4 round 2 (aa764245) CLEAN, 0 gate findings. T2-4 (real import of the 50 J1 cells) waits for the published report; the J1 report was not on origin/main on 2026-11-29. Code audit not started; NOT clean."
+    },
+    {
+      "id": "PORTFOLIO-ALERT-ACTION",
+      "name": "Turn stop/target alerts into action: Action needed list, episode escalation for Telegram/email/in-app, target-then-loss History flag (#672, points 1-3; point 4 parked)",
+      "status": "built",
+      "tracking_issue": 672,
+      "branch": "board/portfolio-alert-action-255a4b3c",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-11-27-portfolio-alert-action-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/alert_episodes.py",
+        "pattern": "def split_episodes",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "note": "2026-11-27 taken by board worker. Point 4 (automatic exit / any order placement) PARKED by Kenneth's decision in chat 2026-11-27: out of scope, not built, not a needs-kenneth question. Plan drafted; plan audit pending. Plan round 1 (fresh gate-auditor aa44e11e52f7873a2) on plan @0db8aa82: 4 gate findings - (1) notifier start would move forward as history is pruned, freezing 'Active for 30 days' and wrong trigger date; (2) truncated episodes would show a wrong 'since' date; (3) daily summary 'success' did not detect swallowed quote failures; (4) alertStore episodes not in partialize/merge, wiped on every hydration. All fixed in plan at 3065e327. Plan round 2 (fresh gate-auditor aa5c6722303f8f02a) on git diff 0db8aa82..3065e327: 2 gate findings - (1) legacy _first_seen seed could predate the current episode and overstate 'since before'; (2) updating last_seen before gating would hide a new episode while a type is muted. Fixed in plan: no legacy seed; episode-state update on every call against the previous last_seen, gating only the send; failure restores only last_sent. Plan round 3 (fresh gate-auditor a206cf96e83981da7) on git diff 3065e327..a6680435: 0 gate findings - plan clean. Below-gate note logged into ticket T2: also re-save alert_dedup.json on a send-failure rollback (as today). Tickets #706 T1 (d851ede0), #707 T2 (433017f6), #708 T3 (079334c1), #709 T4 (a64dc25a), #710 T5 (df3813d8) built, coordinator-verified and closed. Coordinator full runs: backend per ticket in clean checkouts (only known Windows-only failures plus load-timing flakes that pass alone: tradier governor, heston_perf); full frontend on df3813d8 idle: 388/388 suites, 6958 tests; typecheck clean. Postgres migration up/down run by the T3 implementer against a throwaway postgres:15 container. origin/main already merged (0 new commits at df3813d8). Code audit pending. Code audit round 1 (fresh gate-auditor a46c1b8e0cfaec739) on git diff origin/main..df3813d8: 0 gate findings - code clean. SELF-MERGE PENDING, PR #711, audited head df3813d8 (later commits documentation-only state records).",
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors aa44e11e52f7873a2 (round 1), aa5c6722303f8f02a (round 2), a206cf96e83981da7 (round 3)",
+        "reviewed": "plan @0db8aa82; git diff 0db8aa82..3065e327; git diff 3065e327..a6680435"
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a46c1b8e0cfaec739 (round 1)",
+        "reviewed": "git diff origin/main..df3813d8 (origin/main 6f5881cd)"
+      }
+    },
+    {
+      "id": "MOBILE-P0-SHARED-STATE",
+      "name": "Move browser-only stores (risk, watchlist, watched contracts, search profiles; alert config pending Kenneth) to the backend (#723)",
+      "status": "built",
+      "tracking_issue": 723,
+      "branch": "board/mobile-p0-shared-state-65062596",
+      "size": "XL",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-11-29-mobile-p0-shared-state-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/riskStore.ts",
+        "pattern": "riskStatus",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "note": "2026-11-29 per-store check posted on #723. Plan audit: r1 3 findings (merge-by-key upload, no destructive clear, risk tri-state), r2 1 finding (Settings RiskForm save guard + portfolioStore toBackendPayload 100k default), r3 zero. Tickets #724-#730 built and closed. Code audit round 1 (fresh gate-auditor a195169d9cc08fb8d) on git diff origin/main..48745f31: 0 gate findings. NOT BUILT: the alert-config ticket (alertStore.config), which waits on Kenneth's answer on #723; item acceptance 'alert rules' is therefore open. Auto-trade prefs and scan params deliberately not planned.",
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors a2d93d22086b39ed2 (r1), a7dba7393b02c9a17 (r2), acb270f91e519ecb9 (r3)",
+        "reviewed": "plan @91939609; git show e267fd41; git show 314ec9e3"
+      },
+    "code_stage": {
+      "rounds": 1,
+      "clean": true,
+      "closed_by": "clean",
+      "reviewer": "fresh gate-auditor a195169d9cc08fb8d (round 1)",
+      "reviewed": "git diff origin/main..48745f31 (origin/main af4dbd61)"
+    }
     }
   ],
   "already_shipped": [

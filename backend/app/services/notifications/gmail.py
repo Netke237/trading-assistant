@@ -54,6 +54,12 @@ async def send_gmail(
         msg['From'] = _sanitize_header_value(user)
         msg['To'] = _sanitize_header_value(to)
         with smtplib.SMTP_SSL(smtp_host, smtp_port) as server:
+            # Gmail drops the connection after a rejected AUTH PLAIN, so smtplib's
+            # fallback to AUTH LOGIN dies with SMTPServerDisconnected and hides the
+            # real cause (535 bad/revoked App Password). Offer PLAIN only so a
+            # rejected password surfaces as SMTPAuthenticationError.
+            server.ehlo()
+            server.esmtp_features['auth'] = 'PLAIN'
             server.login(user, password)
             server.send_message(msg)
 

@@ -6,6 +6,7 @@ import { useRiskStore } from '@/lib/riskStore';
 import { buildSubmissionDraft } from '@/lib/submissionDraft';
 import type { ReviewedTrackingOrder, TrackingSubmitResult } from '@/lib/trackingReview';
 import type { TradeCardData, MethodPick } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #582 (TC-REVIEW-07) — the basket dialog shows, for every row, the request

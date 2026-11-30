@@ -30,51 +30,24 @@ describe('persist migrations', () => {
     expect(migrateAlerts(postV3, 3).config?.enabledTypes).toEqual(['TP_HIT', 'STOP_REACHED', 'PREMIUM_STOP']);
   });
 
-  it('riskStore migration restores missing nested limits', () => {
-    const state = { limits: { maxDailyRecommendations: 5 } };
-    expect(migrateRisk(state, 1)).toMatchObject({
-      limits: {
-        maxDailyRecommendations: 5,
-        portfolioValue: 100000,
-      },
-    });
+  // v5 (MOBILE-P0 T3b): the backend owns the limits, so migration drops any
+  // persisted `limits` and keeps only the local counters and the stamp.
+  it('riskStore migration never carries persisted limits forward', () => {
+    for (const v of [0, 1, 2, 3, 4]) {
+      expect('limits' in migrateRisk({ limits: { portfolioValue: 75000, maxDailyRecommendations: 5 } }, v)).toBe(false);
+    }
   });
 
   it('riskStore migration handles null persisted state', () => {
-    expect(migrateRisk(null, 0).limits?.portfolioValue).toBe(100000);
-  });
-
-  it('riskStore v2->v3 migration backfills maxLossPerTradePct and portfolioValueUpdatedAt', () => {
-    const preV3 = { limits: { maxDailyRecommendations: 5, portfolioValue: 75000 } };
-    const migrated = migrateRisk(preV3, 2);
-    expect(migrated.limits?.maxLossPerTradePct).toBe(0.0375);
+    const migrated = migrateRisk(null, 0);
+    expect('limits' in migrated).toBe(false);
+    expect(migrated.dailyRecommendations).toBe(0);
     expect(migrated.portfolioValueUpdatedAt).toBeNull();
   });
 
-  it('riskStore migration preserves an already-migrated maxLossPerTradePct/portfolioValueUpdatedAt', () => {
-    const postV3 = {
-      limits: { maxDailyRecommendations: 5, portfolioValue: 75000, maxLossPerTradePct: 0.02 },
-      portfolioValueUpdatedAt: '2026-04-01T00:00:00.000Z',
-    };
-    const migrated = migrateRisk(postV3, 3);
-    expect(migrated.limits?.maxLossPerTradePct).toBe(0.02);
-    expect(migrated.portfolioValueUpdatedAt).toBe('2026-04-01T00:00:00.000Z');
-  });
-
-  // STOCK-SENDS (plan C1): v3 -> v4 backfills the stock caps with the decided
-  // defaults and leaves every existing limit as it was.
-  it('riskStore v3->v4 migration backfills the stock caps and keeps the rest', () => {
-    const v3 = { limits: { maxSingleTradeExposurePct: 0.07, maxTotalExposurePct: 0.3, portfolioValue: 75000, maxLossPerTradePct: 0.02 } };
-    const migrated = migrateRisk(v3, 3);
-    expect(migrated.limits).toMatchObject({
-      maxSingleStockPositionPct: 0.2, maxTotalStockExposurePct: 1,
-      maxSingleTradeExposurePct: 0.07, maxTotalExposurePct: 0.3, portfolioValue: 75000, maxLossPerTradePct: 0.02,
-    });
-  });
-
-  it('riskStore migration keeps saved stock caps', () => {
-    const v4 = { limits: { maxSingleStockPositionPct: 0.15, maxTotalStockExposurePct: 0.8 } };
-    expect(migrateRisk(v4, 4).limits).toMatchObject({ maxSingleStockPositionPct: 0.15, maxTotalStockExposurePct: 0.8 });
+  it('riskStore migration preserves the counters and portfolioValueUpdatedAt', () => {
+    const migrated = migrateRisk({ dailyRecommendations: 3, lastResetDate: '2026-04-01', symbols: ['AAPL'], portfolioValueUpdatedAt: '2026-04-01T00:00:00.000Z' }, 4);
+    expect(migrated).toMatchObject({ dailyRecommendations: 3, lastResetDate: '2026-04-01', symbols: ['AAPL'], portfolioValueUpdatedAt: '2026-04-01T00:00:00.000Z' });
   });
 
   it('structureStore migration restores missing visibility keys', () => {

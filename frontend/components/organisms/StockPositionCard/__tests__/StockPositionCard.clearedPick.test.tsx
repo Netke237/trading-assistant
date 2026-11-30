@@ -1,3 +1,4 @@
+import { useRiskStore } from '@/lib/riskStore';
 import { useStockOrderOwnershipStore } from '@/lib/stockExecutionSession';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -14,6 +15,8 @@ import type { PositionCardData, StockExitPlan } from '@/types/stockDomain';
 // removes the pick. The refusal must say THAT, not the generic "choose a
 // method". The clear rule itself is unchanged, so the pick is still gone and
 // the send buttons still refuse.
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

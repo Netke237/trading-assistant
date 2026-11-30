@@ -239,3 +239,72 @@ async def test_get_returns_a_stored_legacy_1_0_unclamped(tmp_path, monkeypatch):
         resp = await ac.get('/settings/risk')
     assert resp.status_code == 200
     assert resp.json()['premiumStopPct'] == 1.0
+
+
+# --- portfolioValueUpdatedAt (MOBILE-P0-SHARED-STATE 3a) ---------------------
+
+def _fake_risk(tmp_path, monkeypatch, portfolio_extra=''):
+    import app.routers.risk_settings as rs
+    fake = tmp_path / 'risk_rules.yaml'
+    fake.write_text(
+        'portfolio:\n  portfolio_value: 100000.0\n' + portfolio_extra +
+        'reward_risk:\n  premium_stop_pct: 0.60\n'
+    )
+    monkeypatch.setattr(rs, '_RISK_PATH', fake)
+    return fake
+
+
+@pytest.mark.asyncio
+async def test_updated_at_is_null_until_value_changes(tmp_path, monkeypatch):
+    _fake_risk(tmp_path, monkeypatch)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as ac:
+        assert (await ac.get('/settings/risk')).json()['portfolioValueUpdatedAt'] is None
+
+
+@pytest.mark.asyncio
+async def test_updated_at_set_only_when_value_changes(tmp_path, monkeypatch):
+    import yaml
+    from datetime import datetime
+    fake = _fake_risk(tmp_path, monkeypatch)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as ac:
+        same = await ac.post('/settings/risk', json={'portfolioValue': 100000.0})
+        assert same.json()['portfolioValueUpdatedAt'] is None
+        assert 'portfolio_value_updated_at' not in yaml.safe_load(fake.read_text())['portfolio']
+
+        changed = await ac.post('/settings/risk', json={'portfolioValue': 250000.0})
+        stamp = changed.json()['portfolioValueUpdatedAt']
+        assert isinstance(stamp, str)
+        datetime.fromisoformat(stamp)
+        assert yaml.safe_load(fake.read_text())['portfolio']['portfolio_value_updated_at'] == stamp
+        assert (await ac.get('/settings/risk')).json()['portfolioValueUpdatedAt'] == stamp
+
+        # Re-save unchanged, and a save that omits the value, keep the stamp.
+        again = await ac.post('/settings/risk', json={'portfolioValue': 250000.0})
+        assert again.json()['portfolioValueUpdatedAt'] == stamp
+        omitted = await ac.post('/settings/risk', json={'premiumStopPct': 0.5})
+        assert omitted.json()['portfolioValueUpdatedAt'] == stamp
+        assert (await ac.get('/settings/risk')).json()['portfolioValueUpdatedAt'] == stamp
+
+
+@pytest.mark.asyncio
+async def test_client_supplied_updated_at_is_ignored(tmp_path, monkeypatch):
+    fake = _fake_risk(tmp_path, monkeypatch)
+    forged = '2001-01-01T00:00:00+00:00'
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as ac:
+        r = await ac.post('/settings/risk', json={
+            'portfolioValue': 100000.0, 'portfolioValueUpdatedAt': forged})
+        assert r.json()['portfolioValueUpdatedAt'] is None
+        r = await ac.post('/settings/risk', json={
+            'portfolioValue': 300000.0, 'portfolioValueUpdatedAt': forged})
+        assert r.json()['portfolioValueUpdatedAt'] != forged
+        assert r.json()['portfolioValueUpdatedAt'] is not None
+
+
+@pytest.mark.asyncio
+async def test_get_still_422_on_invalid_account_value(tmp_path, monkeypatch):
+    import app.routers.risk_settings as rs
+    fake = tmp_path / 'risk_rules.yaml'
+    fake.write_text('portfolio:\n  portfolio_value: -5\nreward_risk:\n  premium_stop_pct: 0.6\n')
+    monkeypatch.setattr(rs, '_RISK_PATH', fake)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as ac:
+        assert (await ac.get('/settings/risk')).status_code == 422

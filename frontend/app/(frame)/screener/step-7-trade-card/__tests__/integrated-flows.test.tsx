@@ -15,6 +15,8 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   decisionRegion, findInDecision, findInProfitTargetMethods, profitTargetMethods,
 } from '../../../../../test-utils/tradeCardQueries';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #584 — the whole Step 7 flow, card to server review to confirmation, for the

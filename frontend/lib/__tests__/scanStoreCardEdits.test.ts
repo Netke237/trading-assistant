@@ -20,6 +20,8 @@ jest.mock('@/lib/api', () => ({
 }));
 import { api } from '@/lib/api';
 import { runStockScan } from '@/lib/stockScan';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const AAPL_190 = 'AAPL|190|2027-01-15|C';
 const AAPL_200 = 'AAPL|200|2027-01-15|C';

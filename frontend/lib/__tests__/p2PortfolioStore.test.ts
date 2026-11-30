@@ -26,7 +26,7 @@ const postBodies = () => (global.fetch as jest.Mock).mock.calls
 
 const originalFetch = global.fetch;
 beforeEach(() => {
-  useRiskStore.setState({ limits: { ...useRiskStore.getState().limits, portfolioValue: 50000 } } as never);
+  useRiskStore.setState({ riskStatus: 'ready', limits: { ...useRiskStore.getState().limits, portfolioValue: 50000 } } as never);
   act(() => {
     usePortfolioStore.setState({
       positions: [], lastSyncError: null, lastPremiumStopDropped: null, premiumStopDropQueue: [],

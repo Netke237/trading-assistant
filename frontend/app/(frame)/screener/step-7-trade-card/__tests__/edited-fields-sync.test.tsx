@@ -14,6 +14,7 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   confirmReview, decisionRegion, findInBasketDialog, findInDecision, profitTargetMethods,
 } from '../../../../../test-utils/tradeCardQueries';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 
 // Phase G piece 5, build step 4 — this suite is about the edited-field sync

@@ -4,6 +4,7 @@ import {api} from '@/lib/api';
 import {useScanStore} from '@/lib/scanStore';
 import {useUniverseStore} from '@/lib/universeStore';
 import {useRiskStore} from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 jest.mock('@/lib/api',()=>({api:{prebreakoutScan:jest.fn(),fibPullbackScan:jest.fn(),postStockScan:jest.fn(),analyzeStock:jest.fn(),getNews:jest.fn()}}));
 jest.mock('../SelectedSetupChart',()=>({SelectedSetupChart:()=> <div>Selected chart preserved</div>}));
 jest.mock('@/components/organisms/SavedScanReportInspector',()=>({SavedScanReportInspector:({category,tableRunId}:{category:string;tableRunId:string})=><div>Saved report {category} {tableRunId}</div>}));

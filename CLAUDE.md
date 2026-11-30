@@ -121,10 +121,10 @@ frontend/
 | `scanStore.ts` | Scan state, scan context (universe/direction/horizon), regime status, `screenerMode` ('options'\|'stocks'\|'prebreakout') |
 | `scanParamsStore.ts` | Execution parameters (strategy params, horizon preset) fed into stock scan |
 | `settingsStore.ts` | Broker config (IBKR/Tradier/Alpaca/Tastytrade paper+live), `premiumStopPct`, `confidenceGate`, `fundamentalsGate`, `markov` config, shortlist/contract/price limits |
-| `watchlistStore.ts` | Starred symbols — symmetric add/remove, versioned migrate |
-| `watchedContractsStore.ts` | Starred contracts |
+| `watchlistStore.ts` | Starred symbols — the backend (`/api/watchlist`) is the truth, **no `persist()`**; optimistic add/remove that reverts on failure; the old `bamendjou-watchlist-v1` copy is uploaded once by `lib/legacyUpload.ts` (merge by key) and then removed |
+| `watchedContractsStore.ts` | Starred contracts (with grading) — backend is the truth, **no `persist()`**, same legacy upload as the watchlist |
 | `portfolioStore.ts` | Open positions — `addPosition` merges duplicate contracts |
-| `riskStore.ts` | Risk settings (position sizing, max loss per trade) |
+| `riskStore.ts` | Risk settings (position sizing, max loss per trade) — backend is the truth; `riskStatus` is `loading`/`ready`/`unavailable` and `limits` must only be read when `ready` (`readyLimits()`); limits are no longer persisted |
 | `alertStore.ts` | Price/condition alerts |
 | `chartAlertStore.ts` | Chart-drawn alert levels |
 | `strategyWatchStore.ts` | Strategy watch subscriptions |
@@ -137,7 +137,7 @@ frontend/
 | `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error |
 | `eventThresholdsStore.ts` | Per-horizon event-proximity reject/caution day windows, fetched from the backend at app start (mirrors `scoring_rules.yaml`'s `horizons.<horizon>.event` block; falls back to hardcoded values if the fetch fails) |
 | `ivThresholdsStore.ts` | Per-horizon IV rank pass/caution thresholds, fetched from the backend at app start (same fetch-with-fallback pattern as `eventThresholdsStore`) |
-| `searchProfilesStore.ts` | Saved scan-parameter search profiles (name + snapshot) — persisted, CRUD via `saveProfile`/`updateProfile`/`renameProfile`/`deleteProfile` |
+| `searchProfilesStore.ts` | Saved scan-parameter search profiles (name + snapshot) — backend (`/api/search-profiles`, opaque JSON snapshot) is the truth, **no `persist()`**; CRUD via async `saveProfile`/`updateProfile`/`renameProfile`/`deleteProfile`; legacy `bamendjou:search-profiles` copy uploaded once via `lib/legacyUpload.ts` |
 | `journalStore.ts` | Trade-journal entries — the backend is the sole source of truth from the first write, so **no `persist()`** and no localStorage key (a deliberate divergence from `chartAlertStore`). Optimistic local mutation + `syncEntries()` reconcile; the order of its error handling is load-bearing (a failed mutation must `await syncEntries()` *before* setting `error`) — read the file header before touching it |
 | `notesStore.ts` | One overwritable free-text note per symbol, backend-synced (not localStorage). Shared by the Chart sidebar, the Portfolio EditDrawer and the Portfolio sidebar, so an edit in one is visible in the others without a refresh. Local edit applies instantly; the backend write is debounced 600ms via a module-level timer `Map` (not Zustand state — timers aren't serializable), mirroring `portfolioStore`'s patch-flush pattern |
 | `portfolioUiStore.ts` | Ephemeral `selectedSymbol` for the Portfolio page, shared with its `@contextRail` sidebar — a separate parallel-route component that cannot read the page's local state. Not persisted |

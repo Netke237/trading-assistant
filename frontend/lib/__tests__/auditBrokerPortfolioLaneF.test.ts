@@ -14,6 +14,8 @@ import {
 } from '@/lib/directOrder';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { contractId, contractLabel, type PortfolioPosition } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 let _recIdCounter = 0;
 const makePosition = (overrides: Partial<PortfolioPosition> = {}): PortfolioPosition => ({

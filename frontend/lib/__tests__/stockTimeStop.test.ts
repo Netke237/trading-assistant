@@ -8,6 +8,8 @@ import { act } from '@testing-library/react';
 import { scanPortfolio, type AlertPosition } from '@/lib/alertEngine';
 import { usePortfolioStore, persistPosition, migratePortfolioPersist } from '@/lib/portfolioStore';
 import { buildPaperStockPosition } from '@/lib/paperTrade';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Local noon, 2026-10-09: "today" for both the engine and the entry dates.
 const NOW = new Date(2026, 9, 9, 12, 0, 0);

@@ -9,7 +9,7 @@ import { useSettingsStore } from '@/lib/settingsStore';
 import { buildStockScanRequestBody } from '@/lib/resolveStockScanRequest';
 import { StrategyScanValidationError } from './strategyScanValidation';
 import { tunedParamsHorizon } from '@/lib/horizonPresets';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useUniverseStore } from '@/lib/universeStore';
 import { useWatchlistStore } from './watchlistStore';
 import { resolveUniverseSymbols, universeEmptyReason } from '@/lib/universeResolution';
@@ -62,7 +62,10 @@ export class ScanSizingError extends Error {
  * path shows `SCAN_RISK_ZERO_MESSAGE`.
  */
 export function scanSizingFromRisk(): { accountSize: number; riskPct: number } {
-  const { portfolioValue, maxLossPerTradePct } = useRiskStore.getState().limits;
+  const limits = readyLimits(useRiskStore.getState());
+  // MOBILE-P0 T3b: no sizing from a placeholder; loading / unavailable refuses.
+  if (!limits) throw new ScanSizingError(RISK_UNAVAILABLE_MESSAGE);
+  const { portfolioValue, maxLossPerTradePct } = limits;
   if (!Number.isFinite(maxLossPerTradePct) || maxLossPerTradePct <= 0) {
     throw new ScanSizingError();
   }
