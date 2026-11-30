@@ -32,6 +32,7 @@ NOT built here (held, ticket T2-F): the real import of the 50 existing cells and
 """
 from __future__ import annotations
 
+import copy
 import argparse
 import hashlib
 import json
@@ -195,6 +196,7 @@ def build_cells(summary_path: Path, manifest_path: Path, *, pinned_commit_file: 
             "strategy": row["strategy"], "direction": row["direction"], "horizon": row["horizon"],
             "passes_bar": row["passes_bar"], "failed_criteria": list(row["failed_criteria"]),
             "verdict_label": row["verdict"], "final_params_hash": hv.final_params_hash(row["final_params"]),
+            "final_params": copy.deepcopy(row["final_params"]),
             "research_only": bool(row.get("research_only", False)),
             "evidence": {
                 "report_path": report_path, "report_sha256": _sha(summary_bytes),

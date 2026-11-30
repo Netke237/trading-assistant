@@ -281,6 +281,9 @@ def validate_cell(cell: Any) -> str | None:
         return "evidence.binding must be pinned_commit or recorded"
     if not all(isinstance(k, str) and isinstance(v, str) for k, v in ev["members"].items()):
         return "evidence.members must map member id -> sha256"
+    if "final_params" in cell and (not isinstance(cell["final_params"], dict)
+                                   or final_params_hash(cell["final_params"]) != cell["final_params_hash"]):
+        return "final_params does not match final_params_hash"
     if cell["horizon"] not in TUNED_HORIZONS or cell["direction"] not in ("Bullish", "Bearish"):
         return "unknown horizon or direction"
     return None
