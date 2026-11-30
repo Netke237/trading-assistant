@@ -49,6 +49,7 @@ type Mod = typeof import('@/lib/watchedContractsStore');
 function freshStore(): Mod['useWatchedContractsStore'] {
   let m!: Mod;
   jest.isolateModules(() => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     m = require('@/lib/watchedContractsStore');
   });
   return m.useWatchedContractsStore;
@@ -233,6 +234,7 @@ describe('watchedContractsStore — backend is the truth', () => {
   });
 
   it('a 422 on the grading retries once with null: the star stays, YAML-graded', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const api = require('@/lib/api').api as { addWatchedContract: jest.Mock };
     api.addWatchedContract.mockRejectedValueOnce(new Error('API /api/watched-contracts → 422: grading: bad'));
     jest.spyOn(console, 'warn').mockImplementation(() => {});
