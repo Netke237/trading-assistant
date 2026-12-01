@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/stocks-horizon-t3-de7a916d",
+      "claimed_at": "2026-12-01T16:08:59Z",
+      "expires_at": "2026-12-01T19:08:59Z",
+      "note": "T3 scorer research protocol",
+      "task": "STOCKS-HORIZON-T3"
+    }
+  ]
 }
