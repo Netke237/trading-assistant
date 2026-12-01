@@ -1,4 +1,6 @@
-# MOBILE-P1-ACCESS-READONLY — plan (draft 4: plan audit fixes r1 F1-F3, r2 R2-F1; r3 R3-F1 fixed but NOT audited - plan stage at its 3-round cap, not clean)
+# MOBILE-P1-ACCESS-READONLY (#719, now the phone half P1b) - DRAFT carried over from the combined plan (draft 4)
+
+> **Status 2026-12-01: not an audit target yet.** Kenneth split the combined plan: sections 1, 2, 8 (backend guard, passkeys, guide) moved to `2026-12-01-mobile-p1a-access-backend-plan.md` (#753). The sections below are the combined plan's text, audited in plan rounds 1-3 (round-3 fix R3-F1 not independently audited; Kenneth opened a new plan stage for one more round). It is **re-planned against the built P1a API** when #719 is taken, and that plan gets the extra round. Sections 1, 2 and the setup guide belong to P1a; T1, T2, T8 below are P1a tickets.
 
 Board item #719 (it is the tracking issue). Scope and acceptance are in the item body. Kenneth's answers (comment 2026-12-01, "I agree with all the recommendations Q1 to Q5") fix these decisions:
 
