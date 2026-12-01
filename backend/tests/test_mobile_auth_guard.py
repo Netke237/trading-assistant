@@ -459,6 +459,38 @@ def test_trusted_networks_accept_a_list_with_spaces_and_host_bits():
     assert {"192.168.1.0/24", "10.0.0.0/8", "127.0.0.0/8", "::1/128"} <= text
 
 
+class _Records(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record):
+        self.records.append(record)
+
+
+@pytest.fixture
+def caplog():
+    """Records the "uvicorn.error" logger directly. pytest's own caplog relies on
+    propagation to the root logger, which another test's uvicorn logging setup
+    can switch off for the whole session."""
+    logger = logging.getLogger("uvicorn.error")
+    handler, level = _Records(), logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
+    class _View:
+        records = handler.records
+
+        @staticmethod
+        def at_level(*_a, **_k):
+            import contextlib
+            return contextlib.nullcontext()
+
+    yield _View
+    logger.removeHandler(handler)
+    logger.setLevel(level)
+
+
 @pytest.fixture
 def clean_env(monkeypatch):
     import os

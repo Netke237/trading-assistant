@@ -70,7 +70,11 @@ WS_CLOSE_UNAVAILABLE = 1013
 
 # uvicorn configures this logger at INFO, so the policy line is visible in the
 # console the backend runs in without any logging setup of our own.
-policy_logger = logging.getLogger("uvicorn.error")
+def policy_logger() -> logging.Logger:
+    """Looked up on every use, never cached in a module global."""
+    return logging.getLogger("uvicorn.error")
+
+
 logger = logging.getLogger(__name__)
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network

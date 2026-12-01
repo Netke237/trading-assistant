@@ -476,10 +476,10 @@ def create_app() -> FastAPI:
     if login_available:
         from app.routers.mobile_auth import router as mobile_auth_router
         app.include_router(mobile_auth_router)
-    policy_logger.info(describe_policy(
+    policy_logger().info(describe_policy(
         mobile_policy, session_days=settings.MOBILE_SESSION_DAYS, login_available=login_available))
     if mobile_policy.active and not login_available:
-        policy_logger.warning(
+        policy_logger().warning(
             "mobile access: WEBAUTHN_RP_ID and/or WEBAUTHN_ORIGIN are not set, so passkey login is "
             "unavailable; every request from outside is refused until they are set.")
 
