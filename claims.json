@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/mobile-p1-access-readonly-560e69aa",
       "claimed_at": "2026-12-01T16:57:39Z",
-      "expires_at": "2026-12-01T20:10:50Z",
+      "expires_at": "2026-12-01T20:12:35Z",
       "note": "plan + plan audit (Kenneth answered Q1-Q5: all recommendations)",
       "task": "MOBILE-P1-ACCESS-READONLY"
     }
