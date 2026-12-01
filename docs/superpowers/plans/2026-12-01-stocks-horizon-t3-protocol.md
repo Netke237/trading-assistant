@@ -1,6 +1,6 @@
 # STOCKS-HORIZON-T3 — scorer research protocol (ticket 07, pre-registration)
 
-Phase: `STOCKS-HORIZON-T3` (board item #117). Status: DRAFT, awaiting independent plan audit, then Kenneth's approval.
+Phase: `STOCKS-HORIZON-T3` (board item #117). Status: **APPROVED by Kenneth 2026-12-01** (decision `STOCKS-HORIZON-T3-PROTOCOL-2026-12-01`; recommended option taken for D1-D10). Plan audit: 2 rounds, clean. The holdout stays sealed until Kenneth approves the freeze.
 Written 2026-12-01 by an agent. **Nothing in this document has been run.** No tuned value, held-out result or scorer output was read to write it.
 
 ## 0. What this phase delivers and what it does not
