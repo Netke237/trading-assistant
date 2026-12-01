@@ -28,6 +28,15 @@ Library in `backend/app/services/scorer_research/` (precedent: `horizon_tuning/`
 
 Replay safeguards: the replay is the same call `gates.py` makes; a test pins that `rule score x stored weights` reproduces `card.score` bit for bit, and that the benchmark alignment equals `_aligned_benchmark`.
 
+## 2a. Provenance chain (one code identity from signals to holdout)
+
+- `code_sha256` = sha256 over (LF-normalised, sorted by path) the whole `scorer_research` package, the CLI, **and the replay dependencies**: `routers/stock_scan.py`, `services/config_loader.py`, `services/horizon_tuning/gates.py`, `scoring/stock_scorer.py`, `scoring/signal_confidence.py`, `config/scoring_rules.yaml`, `config/universe_exclusions.yaml`, `config/strategy_params.yaml`, `data/universe_exclusions.py`. The file list and each file's own sha256 are written beside the value.
+- Every artefact records the `code_sha256` it was produced under plus the export manifest sha256: the signals manifest (and so the holdout signal file, by its sha256 listed there), `result.json`, `selection.json`.
+- `report` refuses unless the signals manifest's `code_sha256`, its export manifest sha256 and the current tree agree. `freeze-draft` refuses unless the signals manifest, `selection.json` and the current tree agree on `code_sha256` and export manifest sha256, and pins that single value plus the selection.json and holdout-file sha256.
+- `holdout` re-checks all three artefacts and the current tree against the pin, and that the holdout signal file's sha256 equals the one listed in the signals manifest and in the freeze. Any change to code, config or data after the selection run therefore voids the freeze (the signals and `report` must be re-run, and a new freeze approved).
+
+Decision metrics use **gross** barrier R (protocol section 5 primary, section 6 statistics); net R and both forward-return outcomes are reported alongside and never enter a class or a selection.
+
 ## 3. Reusing the protocol numbers (nothing re-derived)
 
 - Barriers/horizon from `signal_confidence.load_backtest_cfg` (Swing 10 bars 3.0/1.5 ATR, Position 40 bars 2.5/1.5, ATR 14); outcome via `evaluate_fire`; R conversion identical to `scripts/evidence/score_calibration.forward_r` (win +target/stop, loss -1, flat close move over stop distance), re-implemented in the library (the evidence harness is not importable from `backend`) and pinned by a test against it.
