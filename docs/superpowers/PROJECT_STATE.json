@@ -11976,9 +11976,10 @@
       "complexity": 5,
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md",
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
       "plan_audit_clean": false,
+      "plan_stage": {"rounds": 1, "clean": false, "reviewer": "fresh gate-auditor a9867f7c694569b0a (plan round 1)", "reviewed": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md at 0e29a3a3", "findings": "5 gate findings (F1 pooled IC, F2 sample vs gates.py, F3 validation length, F4 selection unit, F5 exclusion scope), all fixed in the plan; round 2 reviews only those fixes"},
       "verify": {
         "kind": "present",
         "path": "backend/scripts/scorer_research.py",
@@ -11993,7 +11994,7 @@
         "decision C4-ROUND1-2026-10-05 Q1"
       ],
       "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter). This session: protocol only; tickets 08 and 09 wait for Kenneth's protocol approval.",
-      "note": "2026-12-01. Protocol drafted, plan audit not started. Live weights stay unchanged under every outcome."
+      "note": "2026-12-01. Protocol drafted; plan round 1 found 5 gate findings, fixed; round 2 pending. Live weights stay unchanged under every outcome."
     }
   ],
   "already_shipped": [
