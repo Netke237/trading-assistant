@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Title, Text, Data } from '@/components/primitives';
 import { useAlertStore, DEFAULT_CONFIG } from '@/lib/alertStore';
@@ -13,7 +13,7 @@ import AlertRuleBuilder from '@/components/organisms/AlertRuleBuilder';
 import { api, type CompositeWatch } from '@/lib/api';
 import { compositeWatchSummary } from '@/lib/compositeWatchSummary';
 import { resolvePremiumStopPct, premiumStopPctLabel } from '@/lib/premiumStop';
-import type { AlertType, ToastItem } from '@/types/domain';
+import type { AlertConfig, AlertType, ToastItem } from '@/types/domain';
 import type { AlertRule, Condition } from '@/types/alerts';
 import styles from './page.module.css';
 
@@ -166,14 +166,58 @@ function AlertRow({ toast }: { toast: ToastItem }) {
 
 /* ─── Toggle helper ─── */
 
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ on, onChange, disabled = false }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      disabled={disabled}
       className={[styles.toggle, on ? styles.toggleOn : ''].join(' ')}
       onClick={() => onChange(!on)}
+    />
+  );
+}
+
+/** A server-owned whole-number setting. The text is a draft until blur / Enter,
+ *  so one edit is one save (not one per keystroke); the shown value is always
+ *  the last one the backend confirmed. */
+function DeliveryNumberInput({ value, min, max, disabled, onCommit }: {
+  value: number | null;
+  min: number;
+  max: number;
+  disabled: boolean;
+  onCommit: (n: number) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const invalid = draft !== null && !(draft.trim() !== '' && Number.isInteger(Number(draft)) && Number(draft) >= min && Number(draft) <= max);
+
+  function commit(revertIfInvalid: boolean) {
+    if (draft === null) return;
+    if (invalid) {
+      if (revertIfInvalid) setDraft(null);
+      return;
+    }
+    const n = Number(draft);
+    if (n === value) {
+      setDraft(null);
+      return;
+    }
+    void onCommit(n).finally(() => setDraft(null));
+  }
+
+  return (
+    <input
+      type="number"
+      className={styles.input}
+      min={min}
+      max={max}
+      disabled={disabled}
+      aria-invalid={invalid || undefined}
+      value={draft ?? (value === null ? '' : String(value))}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => commit(true)}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(false); }}
     />
   );
 }
@@ -205,7 +249,11 @@ function conditionsSummary(rule: AlertRule): string {
 /* ─── Main page ─── */
 
 export default function AlertsPage() {
-  const { toasts, config, setConfig, clearAll, clearOldAlerts, acknowledgeAlert, testSound } = useAlertStore();
+  const {
+    toasts, config, setConfig, clearAll, clearOldAlerts, acknowledgeAlert, testSound,
+    deliveryStatus, serverDelivery, deliveryError, deliveryLegacyBlocked,
+    setDeliveryConfig, retryLegacyUpload, adoptServerDelivery,
+  } = useAlertStore();
   const { rules, setRuleEnabled, deleteRule, unsavedRules } = useChartAlertStore();
   const premiumStopPct = useSettingsStore((s) => s.premiumStopPct);
 
@@ -216,59 +264,12 @@ export default function AlertsPage() {
   const [watches, setWatches] = useState<CompositeWatch[]>([]);
   const [watchesLoaded, setWatchesLoaded] = useState(false);
 
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-  const deliverySyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const deliveryLoaded = useRef(false);
-
-  // Load delivery prefs from backend on mount and merge into store
-  useEffect(() => {
-    fetch(`${BASE_URL}/settings/alert-delivery`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) {
-          setConfig({
-            ...config,
-            enabledTypes: data.enabledTypes ?? config.enabledTypes,
-            dedupWindowMinutes: data.dedupWindowMinutes ?? config.dedupWindowMinutes,
-            reminderIntervalHours: data.reminderIntervalHours ?? config.reminderIntervalHours,
-            checkIntervalSeconds: data.checkIntervalSeconds ?? config.checkIntervalSeconds,
-            retentionDays: data.retentionDays ?? config.retentionDays,
-            // No UI control yet (deferred) — still round-tripped so this page's
-            // save effect doesn't clobber a value set through another path.
-            positionSustainMinutes: data.positionSustainMinutes ?? config.positionSustainMinutes,
-            positionAlertRetentionDays: data.positionAlertRetentionDays ?? config.positionAlertRetentionDays,
-          });
-        }
-        deliveryLoaded.current = true;
-      })
-      .catch(() => { deliveryLoaded.current = true; });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [BASE_URL]);
-
-  // Debounced save of delivery-relevant prefs to backend
-  useEffect(() => {
-    if (!deliveryLoaded.current) return;
-    if (deliverySyncTimer.current) clearTimeout(deliverySyncTimer.current);
-    deliverySyncTimer.current = setTimeout(() => {
-      fetch(`${BASE_URL}/settings/alert-delivery`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          masterEnabled: true,
-          enabledTypes: config.enabledTypes,
-          dedupWindowMinutes: config.dedupWindowMinutes,
-          reminderIntervalHours: config.reminderIntervalHours,
-          checkIntervalSeconds: config.checkIntervalSeconds,
-          retentionDays: config.retentionDays,
-          positionSustainMinutes: config.positionSustainMinutes,
-          positionAlertRetentionDays: config.positionAlertRetentionDays,
-        }),
-      }).catch(() => {});
-    }, 800);
-    return () => {
-      if (deliverySyncTimer.current) clearTimeout(deliverySyncTimer.current);
-    };
-  }, [BASE_URL, config.enabledTypes, config.dedupWindowMinutes, config.reminderIntervalHours, config.checkIntervalSeconds, config.retentionDays, config.positionSustainMinutes, config.positionAlertRetentionDays]);
+  // MOBILE-P0 T7: the 8 server-owned delivery fields live in alertStore (loaded by
+  // StoreHydration, written through setDeliveryConfig). This page never fetches them.
+  const deliveryReady = deliveryStatus === 'ready';
+  const supportedTypes = serverDelivery?.supportedTypes ?? null;
+  const patchLocal = (partial: Partial<AlertConfig>) =>
+    setConfig({ ...useAlertStore.getState().config, ...partial });
 
   const loadWatches = useCallback(() => {
     api.listCompositeWatches()
@@ -314,12 +315,16 @@ export default function AlertsPage() {
   const recent = sorted.filter((t) => new Date(t.firedAt).getTime() >= cutoff);
   const unacknowledgedCount = toasts.filter((t) => !t.acknowledged).length;
 
-  const toggleType = useCallback((type: AlertType, on: boolean) => {
-    const next = on
-      ? [...config.enabledTypes, type]
-      : config.enabledTypes.filter((t) => t !== type);
-    setConfig({ ...config, enabledTypes: next });
-  }, [config, setConfig]);
+  const toggleType = (type: AlertType, on: boolean) => {
+    const withType = (list: readonly string[]) => (on ? [...list.filter((t) => t !== type), type] : list.filter((t) => t !== type));
+    if (supportedTypes?.includes(type)) {
+      // Server-owned: queued against the latest confirmed value, so two quick toggles both land.
+      void setDeliveryConfig((cur) => ({ enabledTypes: withType(cur.enabledTypes) }));
+    } else {
+      // Device-local type: stays in this browser.
+      patchLocal({ enabledTypes: withType(useAlertStore.getState().config.enabledTypes) as AlertType[] });
+    }
+  };
 
   function ackAll() {
     toasts.filter((t) => !t.acknowledged).forEach((t) => acknowledgeAlert(t.id));
@@ -403,6 +408,31 @@ export default function AlertsPage() {
           <section className={styles.section}>
             <Text size={11} tone="secondary" weight={600}>Alert Settings</Text>
             <Text size={12} tone="secondary">Toggles control both in-app and Telegram / email delivery.</Text>
+            {!deliveryReady && (
+              <div role="status">
+                <Text size={12} tone="reject">
+                  {deliveryStatus === 'loading' ? 'Loading delivery settings…' : 'Delivery settings unavailable'}
+                </Text>
+                {deliveryLegacyBlocked && (
+                  <>
+                    <Text size={11} tone="secondary">
+                      Your earlier settings from this browser could not be saved to the server yet.
+                    </Text>
+                    <div className={styles.soundControl}>
+                      <button type="button" className={styles.btnSecondary} onClick={() => { void retryLegacyUpload(); }}>
+                        Retry upload
+                      </button>
+                      <button type="button" className={styles.btnSecondary} onClick={() => { void adoptServerDelivery(); }}>
+                        Use server values
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {deliveryReady && deliveryError && (
+              <Text size={12} tone="reject">{`Could not save delivery settings: ${deliveryError}`}</Text>
+            )}
 
             <div className={styles.settingsGrid}>
               <SettingsRow label="Keep alerts for (days)" hint="Alerts older than this are auto-purged." defaultValue="30">
@@ -415,62 +445,46 @@ export default function AlertsPage() {
                   onChange={(e) => {
                     const val = Number(e.target.value);
                     if (val >= 1 && val <= 365) {
-                      setConfig({ ...config, keepAlertsDays: val });
+                      patchLocal({ keepAlertsDays: val });
                       clearOldAlerts();
                     }
                   }}
                 />
               </SettingsRow>
               <SettingsRow label="Deduplication window (min)" hint="Minutes before the same alert can fire again." defaultValue="15">
-                <input
-                  type="number"
-                  className={styles.input}
+                <DeliveryNumberInput
+                  value={serverDelivery ? serverDelivery.dedupWindowMinutes : null}
                   min={1}
                   max={120}
-                  value={config.dedupWindowMinutes}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val >= 1 && val <= 120) setConfig({ ...config, dedupWindowMinutes: val });
-                  }}
+                  disabled={!deliveryReady}
+                  onCommit={(n) => setDeliveryConfig({ dedupWindowMinutes: n })}
                 />
               </SettingsRow>
               <SettingsRow label="Background check frequency (sec)" hint="How often the server re-checks price/portfolio/chart-rule alerts, even with the app closed. Lower = faster detection, more API calls." defaultValue="60">
-                <input
-                  type="number"
-                  className={styles.input}
+                <DeliveryNumberInput
+                  value={serverDelivery ? serverDelivery.checkIntervalSeconds : null}
                   min={15}
                   max={900}
-                  value={config.checkIntervalSeconds}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val >= 15 && val <= 900) setConfig({ ...config, checkIntervalSeconds: val });
-                  }}
+                  disabled={!deliveryReady}
+                  onCommit={(n) => setDeliveryConfig({ checkIntervalSeconds: n })}
                 />
               </SettingsRow>
               <SettingsRow label="Reminder interval (hours)" hint="While a condition stays true, how often it is re-logged to alert history (and how often regime-change reminders are sent). Portfolio stop / target email and Telegram now remind once a day per active alert, plus a daily 09:00 summary." defaultValue="4">
-                <input
-                  type="number"
-                  className={styles.input}
+                <DeliveryNumberInput
+                  value={serverDelivery ? serverDelivery.reminderIntervalHours : null}
                   min={1}
                   max={168}
-                  value={config.reminderIntervalHours}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val >= 1 && val <= 168) setConfig({ ...config, reminderIntervalHours: val });
-                  }}
+                  disabled={!deliveryReady}
+                  onCommit={(n) => setDeliveryConfig({ reminderIntervalHours: n })}
                 />
               </SettingsRow>
               <SettingsRow label="Keep sent-message log for (days)" hint="Delivered email / Telegram records older than this are auto-purged." defaultValue="30">
-                <input
-                  type="number"
-                  className={styles.input}
+                <DeliveryNumberInput
+                  value={serverDelivery ? serverDelivery.retentionDays : null}
                   min={1}
                   max={365}
-                  value={config.retentionDays}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val >= 1 && val <= 365) setConfig({ ...config, retentionDays: val });
-                  }}
+                  disabled={!deliveryReady}
+                  onCommit={(n) => setDeliveryConfig({ retentionDays: n })}
                 />
               </SettingsRow>
               <SettingsRow label="Sound" hint="Play a short tone when a new alert fires." defaultValue="Off">
@@ -478,24 +492,33 @@ export default function AlertsPage() {
                   <button type="button" className={styles.btnSecondary} onClick={testSound}>
                     Test
                   </button>
-                  <Toggle on={config.soundEnabled} onChange={(on) => setConfig({ ...config, soundEnabled: on })} />
+                  <Toggle on={config.soundEnabled} onChange={(on) => patchLocal({ soundEnabled: on })} />
                 </div>
               </SettingsRow>
 
               <div className={styles.divider} />
               <Text size={12} tone="secondary">Alert types</Text>
-              {(Object.keys(ALERT_TYPE_LABELS) as AlertType[]).map((type) => (
-                <SettingsRow
-                  key={type}
-                  label={alertTypeLabel(type, premiumStopPct, 'type')}
-                  defaultValue={DEFAULT_CONFIG.enabledTypes.includes(type) ? 'On' : 'Off'}
-                >
-                  <Toggle
-                    on={config.enabledTypes.includes(type)}
-                    onChange={(on) => toggleType(type, on)}
-                  />
-                </SettingsRow>
-              ))}
+              {(Object.keys(ALERT_TYPE_LABELS) as AlertType[]).map((type) => {
+                // Until the server's supportedTypes is known, nobody can tell which
+                // types are server-owned, so none is editable.
+                const serverOwned = supportedTypes === null ? null : supportedTypes.includes(type);
+                const on = serverOwned === true
+                  ? !!serverDelivery?.enabledTypes.includes(type)
+                  : serverOwned === false && config.enabledTypes.includes(type);
+                return (
+                  <SettingsRow
+                    key={type}
+                    label={alertTypeLabel(type, premiumStopPct, 'type')}
+                    defaultValue={DEFAULT_CONFIG.enabledTypes.includes(type) ? 'On' : 'Off'}
+                  >
+                    <Toggle
+                      on={on}
+                      disabled={serverOwned === null || (serverOwned && !deliveryReady)}
+                      onChange={(next) => toggleType(type, next)}
+                    />
+                  </SettingsRow>
+                );
+              })}
             </div>
           </section>
         </aside>
