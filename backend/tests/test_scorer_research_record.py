@@ -733,8 +733,10 @@ def test_check_freeze_refuses_a_missing_holdout_file(full, tmp_path):
         check(c)
 
 
-@pytest.mark.parametrize("rel", ["../outside.jsonl.gz", "holdout/../../outside.jsonl.gz", "/etc/outside.gz",
-                                 "C:\\outside\\x.gz"])
+@pytest.mark.parametrize("rel", [
+    "../outside.jsonl.gz", "holdout/../../outside.jsonl.gz", "/etc/outside.gz",
+    # a drive path is only absolute on Windows; on POSIX it is an ordinary relative file name
+    pytest.param("C:\\outside\\x.gz", marks=pytest.mark.skipif(os.name != "nt", reason="Windows path"))])
 def test_check_freeze_refuses_a_holdout_path_that_escapes_the_signals_dir(full, tmp_path, rel):
     c = make_chain(tmp_path, full)
     rewrite_manifest(c.sig, lambda m: m["holdout_file"].__setitem__("file", rel))
