@@ -12000,12 +12000,12 @@
     {
       "id": "STOCKS-HORIZON-T3-BUILD",
       "name": "Scorer research script and mini-PC run-book (ticket 08 of #117); the run, the freeze and ticket 09 are not part of this target",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 117,
       "branch": "board/stocks-horizon-t3-3f18e88d",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 10,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-research-script-plan.md",
       "audit_rounds": 2,
       "audit_clean": false,
@@ -12020,7 +12020,7 @@
       "owner": "agent",
       "covers": ["STOCKS-HORIZON-T3 ticket 08", "decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01"],
       "summary": "Implements the approved T3 protocol as backend/scripts/scorer_research.py plus a scorer_research package; tests on synthetic bars only; run-book for Kenneth's mini-PC run. Holdout stays sealed; live weights and scorer unchanged. Claim and branch stay under the board phase id STOCKS-HORIZON-T3.",
-      "note": "2026-12-01. Own audit target so the protocol plan stage of STOCKS-HORIZON-T3 (2 rounds, clean) keeps its record. Build plan audited clean in 2 rounds (round 1: 1 finding, fixed; round 2: 0)."
+      "note": "2026-12-01. Own audit target so the protocol plan stage of STOCKS-HORIZON-T3 (2 rounds, clean) keeps its record. Build plan audited clean in 2 rounds (round 1: 1 finding, fixed; round 2: 0). Built 2026-12-01: tickets #748-#751 closed, 340 research/export/tuning tests green on Python 3.11 after merging origin/main (clean merge); code audit not yet run, audit_clean false. The mini-PC run, the freeze approval and ticket 09 are not done."
     }
   ],
   "already_shipped": [
