@@ -11915,7 +11915,7 @@
       "verify": {
         "kind": "present",
         "path": "frontend/lib/mobile/passkey.ts",
-        "pattern": "navigator\.credentials",
+        "pattern": "navigator[.]credentials",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-01: Kenneth answered Q1-Q5 on #719 (two hostnames, backend-verified passkey, enrolment code from the mini PC, Web Push moved to #720, Cloudflare DNS). Plan drafted; plan audit pending."
