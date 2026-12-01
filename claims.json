@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p0-shared-state-8d08b581",
       "claimed_at": "2026-12-01T10:30:57Z",
-      "expires_at": "2026-12-01T13:30:57Z",
+      "expires_at": "2026-12-01T13:31:17Z",
       "note": "alert-config plan audit round 4 (Kenneth opened one more round)",
       "task": "MOBILE-P0-SHARED-STATE"
     }
