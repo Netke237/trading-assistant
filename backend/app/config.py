@@ -22,6 +22,28 @@ class Settings(BaseSettings):
     # e.g. "http://<lan-ip>:3001" to open the frontend from another PC on
     # the LAN. Empty (the default) keeps the API localhost-only for CORS.
     CORS_EXTRA_ORIGINS: str = ""
+    # Mobile access (MOBILE-P1A). The passkey router is mounted only when
+    # mobile_auth_enabled() holds: a 32+ character edge secret plus the
+    # WebAuthn relying-party id and origin. With none of them set the app is
+    # exactly the localhost app it has always been.
+    MOBILE_EDGE_SECRET: str = ""
+    WEBAUTHN_RP_ID: str = ""
+    WEBAUTHN_ORIGIN: str = ""
+    MOBILE_SESSION_DAYS: int = 14
+
+
+MIN_EDGE_SECRET_LENGTH = 32
+
+
+def mobile_auth_enabled(settings: "Settings") -> bool:
+    """True only when the edge secret is 32+ characters AND the WebAuthn
+    relying-party id and origin are all set (T2 adds the startup refusal for
+    the half-configured cases and the guard itself)."""
+    return (
+        len(settings.MOBILE_EDGE_SECRET) >= MIN_EDGE_SECRET_LENGTH
+        and bool(settings.WEBAUTHN_RP_ID.strip())
+        and bool(settings.WEBAUTHN_ORIGIN.strip())
+    )
 
 
 def cors_origins(settings: "Settings") -> list[str]:
