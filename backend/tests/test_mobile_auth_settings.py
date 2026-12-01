@@ -78,14 +78,13 @@ def test_nothing_set_mounts_nothing_and_changes_nothing():
     app = create_app()
     assert _mobile_paths(app) == []
     assert "mobile" not in json.dumps(app.openapi()).lower()
-    assert [m.cls.__name__ for m in app.user_middleware] == ["CORSMiddleware", "NonFiniteJsonGuard"]
+    # T2 adds the (inert, inactive-mode) MobileAuthGuard between the two.
+    assert [m.cls.__name__ for m in app.user_middleware] == ["CORSMiddleware", "MobileAuthGuard", "NonFiniteJsonGuard"]
     assert len(_inventory(app)) >= 100
 
 
 @pytest.mark.parametrize("env", [
     {"MOBILE_EDGE_SECRET": SECRET},
-    {"WEBAUTHN_RP_ID": "example.test", "WEBAUTHN_ORIGIN": "https://app.example.test"},
-    {"MOBILE_EDGE_SECRET": "short", "WEBAUTHN_RP_ID": "example.test", "WEBAUTHN_ORIGIN": "https://app.example.test"},
     {"MOBILE_EDGE_SECRET": SECRET, "WEBAUTHN_RP_ID": "example.test"},
 ])
 def test_partial_configuration_does_not_mount_the_router(monkeypatch, env):
@@ -94,6 +93,20 @@ def test_partial_configuration_does_not_mount_the_router(monkeypatch, env):
         monkeypatch.setenv(k, v)
     get_settings.cache_clear()
     assert _mobile_paths(create_app()) == []
+
+
+@pytest.mark.parametrize("env", [
+    {"WEBAUTHN_RP_ID": "example.test", "WEBAUTHN_ORIGIN": "https://app.example.test"},
+    {"MOBILE_EDGE_SECRET": "short", "WEBAUTHN_RP_ID": "example.test", "WEBAUTHN_ORIGIN": "https://app.example.test"},
+])
+def test_configuration_without_a_valid_secret_refuses_startup_since_t2(monkeypatch, env):
+    from app.config import MobileConfigError
+    from app.main import create_app
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    get_settings.cache_clear()
+    with pytest.raises(MobileConfigError):
+        create_app()
 
 
 def test_full_configuration_mounts_exactly_the_contract_and_nothing_else_changes(monkeypatch):

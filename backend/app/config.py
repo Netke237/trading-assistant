@@ -1,3 +1,5 @@
+import os
+from collections.abc import Mapping
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,20 +27,48 @@ class Settings(BaseSettings):
     # Mobile access (MOBILE-P1A). The passkey router is mounted only when
     # mobile_auth_enabled() holds: a 32+ character edge secret plus the
     # WebAuthn relying-party id and origin. With none of them set the app is
-    # exactly the localhost app it has always been.
+    # exactly the localhost app it has always been; with ANY of them set the
+    # MobileAuthGuard is active and a missing/short secret refuses startup.
     MOBILE_EDGE_SECRET: str = ""
     WEBAUTHN_RP_ID: str = ""
     WEBAUTHN_ORIGIN: str = ""
     MOBILE_SESSION_DAYS: int = 14
+    # The api.<domain> name Caddy serves; a request for it that lacks the edge
+    # secret is refused. Empty = no name rule.
+    MOBILE_API_HOST: str = ""
+    # Comma-separated CIDRs allowed to reach the backend directly (the LAN
+    # subnet). Loopback is always trusted; the VPN subnet must NOT be listed.
+    MOBILE_TRUSTED_NETS: str = ""
 
 
 MIN_EDGE_SECRET_LENGTH = 32
 
 
+MOBILE_ENV_PREFIXES = ("MOBILE_", "WEBAUTHN_")
+
+
+class MobileConfigError(RuntimeError):
+    """Mobile access is (partly) configured in a way that would be unsafe to run."""
+
+
+def mobile_settings_present(settings: "Settings", environ: Mapping[str, str] | None = None) -> bool:
+    """True when ANY environment variable starting MOBILE_ or WEBAUTHN_ exists
+    (even empty, any letter case), or a value for one of the declared mobile
+    settings reached `settings` some other way (a .env file). This, not
+    mobile_auth_enabled(), decides whether the MobileAuthGuard is active."""
+    source = os.environ if environ is None else environ
+    if any(str(name).upper().startswith(MOBILE_ENV_PREFIXES) for name in source):
+        return True
+    return any((
+        settings.MOBILE_EDGE_SECRET, settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGIN,
+        settings.MOBILE_API_HOST, settings.MOBILE_TRUSTED_NETS,
+    ))
+
+
 def mobile_auth_enabled(settings: "Settings") -> bool:
     """True only when the edge secret is 32+ characters AND the WebAuthn
-    relying-party id and origin are all set (T2 adds the startup refusal for
-    the half-configured cases and the guard itself)."""
+    relying-party id and origin are all set: the passkey router is mounted
+    then. (The guard itself is active whenever mobile_settings_present().)"""
     return (
         len(settings.MOBILE_EDGE_SECRET) >= MIN_EDGE_SECRET_LENGTH
         and bool(settings.WEBAUTHN_RP_ID.strip())

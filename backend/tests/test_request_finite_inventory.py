@@ -52,6 +52,7 @@ from pydantic_core import SchemaValidator
 
 import app.routers.stock_scan as stock_scan_mod
 from app.main import create_app
+from tests.route_inventory import iter_api_routes
 
 PLAN = "docs/superpowers/plans/2026-10-10-numeric-api-inputs-plan.md"
 
@@ -145,13 +146,9 @@ class Leaf:
     accepts: tuple[str, ...]  # float leaves only: the probes it accepted
 
 
-def _iter_api_routes(routes) -> Iterator[APIRoute]:
-    for r in routes:
-        original = getattr(r, "original_router", None)
-        if original is not None:
-            yield from _iter_api_routes(original.routes)
-        elif isinstance(r, APIRoute):
-            yield r
+# The walk lives in tests/route_inventory.py (shared with the mobile-auth guard
+# route-enumeration test); the old name stays importable from here.
+_iter_api_routes = iter_api_routes
 
 
 def _flat_params(dependant) -> dict[str, list]:
