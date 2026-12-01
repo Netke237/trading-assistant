@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/stocks-horizon-t3-7de8fc7a",
       "claimed_at": "2026-12-01T16:43:58Z",
-      "expires_at": "2026-12-01T19:43:58Z",
+      "expires_at": "2026-12-01T19:44:47Z",
       "note": "T3 record approval, docs PR",
       "task": "STOCKS-HORIZON-T3"
     }
