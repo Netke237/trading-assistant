@@ -11907,19 +11907,19 @@
       "branch": "board/mobile-p1a-access-backend-9da0dc81",
       "size": "L",
       "complexity": 3,
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/superpowers/plans/2026-12-01-mobile-p1a-access-backend-plan.md",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "backend/app/mobile_auth_guard.py",
         "pattern": "MobileAuthGuard",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-12-01: split out of #719 on Kenneth's instruction. Sections 1, 2, 8 of the combined plan; own plan stage and cap. Plan round 1 (fresh gate-auditor af512e7c48a4f22e0, scope: plan draft 1 at 9da0dc81-based tree vs the real code): 3 gate findings (F1 CLI could act on a different database than the backend so reset leaves sessions; F2 guard inactive while Caddy runs before .env, activation predicate too narrow; F3 app.routes enumeration vacuous on this FastAPI), all fixed in plan draft 2; round 2 pending on those fixes only.",
-        "plan_stage": {"rounds": 1, "clean": false}
+      "note": "2026-12-01: split out of #719 on Kenneth's instruction. Sections 1, 2, 8 of the combined plan; own plan stage and cap. Plan round 1 (fresh gate-auditor af512e7c48a4f22e0, scope: plan draft 1 at 9da0dc81-based tree vs the real code): 3 gate findings (F1 CLI could act on a different database than the backend so reset leaves sessions; F2 guard inactive while Caddy runs before .env, activation predicate too narrow; F3 app.routes enumeration vacuous on this FastAPI), all fixed in plan draft 2; round 2 (fresh gate-auditor a290fbf7a00d6ef80, git diff a3d0c9f0..027e8003 on the plan file): 0 gate findings, clean. Plan stage closed clean after 2 rounds.",
+        "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean"}
     },
     {
       "id": "MOBILE-P1-ACCESS-READONLY",
