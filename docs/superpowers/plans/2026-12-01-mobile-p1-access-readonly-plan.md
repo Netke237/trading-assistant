@@ -1,4 +1,4 @@
-# MOBILE-P1-ACCESS-READONLY — plan (draft 1)
+# MOBILE-P1-ACCESS-READONLY — plan (draft 2: plan audit round 1 fixes F1-F3)
 
 Board item #719 (it is the tracking issue). Scope and acceptance are in the item body. Kenneth's answers (comment 2026-12-01, "I agree with all the recommendations Q1 to Q5") fix these decisions:
 
@@ -30,13 +30,20 @@ Out: scan jobs from the phone (#720), any order placement (P3/P4), Analysis deep
 ## Design
 
 ### 1. Edge classification and the auth guard (backend)
-New pure-ASGI middleware `MobileAuthGuard` (`backend/app/mobile_auth_guard.py`), covering `http` and `websocket` scopes, **inactive unless `MOBILE_EDGE_SECRET` is set** (unset = behaviour byte-identical to today; there is a test).
+New pure-ASGI middleware `MobileAuthGuard` (`backend/app/mobile_auth_guard.py`), covering `http` and `websocket` scopes, **inactive only when no mobile setting is present at all** (then behaviour is byte-identical to today; there is a test); with any mobile setting present it is active and the startup rules below apply.
 
 A request is an **edge request** iff it carries header `X-Bamendjou-Edge` equal to `MOBILE_EDGE_SECRET` (constant-time compare). Caddy sets that header with `header_up` on every request it proxies, which replaces anything the client sent. Everything else is **direct**.
 
+**Fail closed (plan audit r1 F1).**
+- *Startup refusal.* If any mobile setting is present (`WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `MOBILE_TRUSTED_NETS`, `MOBILE_API_HOST`) and `MOBILE_EDGE_SECRET` is empty or shorter than 32 characters, `create_app()` raises and the backend does not start. The router `/api/mobile-auth` is mounted only when the secret is valid. So "Caddy and passkeys configured but the secret missing" can never run as an unauthenticated API.
+- *Proxy marks without the secret are refused.* A **direct** request that carries any of `X-Forwarded-For`, `X-Forwarded-Host`, `Forwarded`, `X-Real-IP`, or whose `Host` equals `MOBILE_API_HOST` (the `api.<domain>` name), is answered **403 even from a trusted source**. This covers a wrong or missing `header_up` secret in the Caddyfile, a second site block without it, or a Caddy upstream on the LAN address: such a request is refused, never treated as the desktop.
+- *Which IP.* The trusted-network test uses the ASGI `scope["client"]`. uvicorn's default `ProxyHeadersMiddleware` rewrites it from `X-Forwarded-For` for a loopback peer, but the rule above makes that rewrite irrelevant: any request that carried a forwarded header and lacks the edge secret is already refused, and a request without forwarded headers is never rewritten, so `scope["client"]` is then the raw TCP peer. The guide still tells Kenneth to start uvicorn with `--no-proxy-headers` and never to set `FORWARDED_ALLOW_IPS=*`; the guard does not depend on either.
+- Tests (each failing first): secret unset + mobile settings present -> startup error; secret shorter than 32 -> startup error; wrong secret value; edge header missing with `X-Forwarded-For` from a loopback peer and from a LAN-trusted peer -> 403; same with `Host: api.<domain>`; request with `X-Forwarded-For: 127.0.0.1` from an untrusted peer -> 403; no mobile setting at all -> behaviour identical to today.
+
 | Request | Rule |
 |---|---|
-| Direct, client IP in `MOBILE_TRUSTED_NETS` (CIDR list; default loopback only) | Passes as today (desktop, localhost). |
+| Direct, no forwarded header, `Host` not `MOBILE_API_HOST`, client IP in `MOBILE_TRUSTED_NETS` (CIDR list; default loopback only) | Passes as today (desktop, localhost). |
+| Direct, with a forwarded header or `Host` = `MOBILE_API_HOST` (secret missing or wrong) | **Refused 403**, whatever the source. |
 | Direct, any other source (e.g. a VPN client reaching the LAN address `:8000` straight, bypassing Caddy) | **Refused 403**, so the VPN cannot be used to skip the passkey. |
 | Edge, path in the open list: `GET /health`, `/api/mobile-auth/*` | Passes without a session (the auth ceremonies themselves). |
 | Edge, no or invalid/expired session cookie | **401** (websocket: close 4401 before accept). |
@@ -45,6 +52,8 @@ A request is an **edge request** iff it carries header `X-Bamendjou-Edge` equal 
 | Edge, valid session, GET on anything else, websockets `/ws/alerts` and the chart socket | Passes. |
 
 Rules are checked in this order. The deny and read-only lists are applied by **path prefix after normalisation** (decoded, no `//` or `..` tricks), and a test enumerates `app.routes` to prove that every route with a non-GET method and every route under the denied prefixes is refused for an edge request with a valid session. `MOBILE_TRUSTED_NETS` default is loopback only: when Kenneth turns the feature on he lists his LAN subnet(s) (the guide says so, and that the WireGuard subnet must **not** be in the list). A startup log line prints the effective policy (never the secret).
+
+The guard is added **between** `NonFiniteJsonGuard` and `CORSMiddleware` in `create_app()` (CORS stays outermost, so a 401/403 from the guard still carries the CORS headers and the phone page can read it).
 
 CORS: the app origin `https://app.<domain>` is added through the existing `CORS_EXTRA_ORIGINS`; no code change except that `allow_headers` already covers everything needed.
 
@@ -73,18 +82,20 @@ CORS: the app origin `https://app.<domain>` is added through the existing `CORS_
 
 ### 6. Screens (read-only)
 All screens read the existing stores, types and `lib/api.ts`; no new backend data endpoints.
-- **Home**: regime banner (`GET /api/regime`), portfolio P&L (from `portfolioStore` positions; the same P&L helper the desktop uses, never a new formula), active alerts (`GET /api/alerts`), backend health (`/health` and `GET /api/config/health`).
+
+**One rule for every number (plan audit r1 F3).** A value shown on a phone screen comes from `useMobileData(part)`, never straight from a store field. Its live value is the store state **only after a successful fetch in this page session**: `MobileHydration` does **not** call `persist.rehydrate()` on any store that holds quote- or P&L-derived numbers (notably `portfolioStore`, whose `positions` persist `currentPrice`/`pnlDollar`/`pnlPct` under `bamendjou-portfolio-v1`), and treats a store's `lastSyncFailedAt` newer than its last success, or no success yet, as "not live" (`source` falls to `snapshot`/`none`, with the banner). `syncFromBackend` keeping the old `positions` after a failed sync therefore never reaches the screen as live. Test: a sync succeeds, the next one fails -> the screens show the snapshot banner with the first sync's `asOf`, not live values; a persisted `bamendjou-portfolio-v1` payload in localStorage is never shown on `/m`.
+- **Home**: regime banner (`GET /api/regime`), portfolio P&L (positions fetched this session through `useMobileData`; the same P&L helper the desktop uses, never a new formula), active alerts (`GET /api/alerts`), backend health (`/health` and `GET /api/config/health`).
 - **Portfolio**: positions list (symbol, side, size, entry, last, P&L, stop), tap for a detail sheet and "Open chart". No edit, close or order control exists.
 - **Watch**: watchlist rows, watched contracts, alert rules (read-only), the last 50 alerts.
 - **More**: risk limits and alert delivery config (read-only, from their stores, shown only when the store is `ready`; `loading`/`unavailable` is shown as such, never a default), config health, data sources (`GET /api/data-sources`), the passkey list, **Lock now**.
 - **Chart** (`#/chart/<symbol>`): a phone chart with `lightweight-charts` over the existing candle endpoint, intervals 1D and 1H, no drawing tools, no alert creation.
 
 ### 7. Offline snapshot (frontend)
-`lib/mobile/snapshot.ts`: one object in IndexedDB (key `bamendjou:mobile-snapshot`, `version: 1`, colon form): positions, watchlist, watched contracts, the latest regime, the last scan summary, the last 50 alerts, `asOf` (ISO time the server answered). Written after every successful round of reads, **per part** so one failed endpoint does not blank the others. A hook `useMobileData(part)` returns `{ data, asOf, source: 'live' | 'snapshot' | 'none' }`; every screen shows a banner "Offline — data as of <local time>" whenever `source === 'snapshot'`. P&L and any value derived from live quotes are **not recomputed** from a snapshot: positions show their stored numbers with the as-of time. Unknown version or malformed object → treated as `none`, never partially rendered. The snapshot is cleared on Lock now and on a 401 caused by a reset.
+`lib/mobile/snapshot.ts`: one IndexedDB record (key `bamendjou:mobile-snapshot`, `version: 1`, colon form) shaped `{ version, parts: { positions, watchlist, contracts, regime, lastScan, alerts: { data, asOf } } }` (the alerts part holds the last 50). **`asOf` is stored per part**, set to the time of that part's **own** successful GET and to nothing else; a failed endpoint leaves that part's `data` **and** `asOf` untouched and the other parts are updated independently. There is no record-level time. A hook `useMobileData(part)` returns `{ data, asOf, source: 'live' | 'snapshot' | 'none' }` where `asOf` is that part's; `live` means "this page session has had a successful GET of this part and no later failure", otherwise `snapshot` (with that part's own `asOf`) or `none`. Every screen shows, per section, the banner "<part> as of <local time>" whenever `source === 'snapshot'`. Test: regime GET succeeds while positions and alerts GETs fail -> positions and alerts show their old `asOf`, never the regime's. P&L and any value derived from live quotes are **not recomputed** from a snapshot: positions show their stored numbers with the as-of time. Unknown version or malformed object → treated as `none`, never partially rendered. The snapshot is cleared on Lock now and on a 401 caused by a reset.
 "Orders blocked offline": the mobile tree has no order control at all (read-only phase). A static test fails the build if any module under `app/(mobile)` or `components/mobile` imports a broker, auto-trade, order-dialog or mutating-store module, and a network test mounts every screen and asserts that only GET requests (plus the `/api/mobile-auth/*` ceremonies) are made.
 
 ### 8. Setup guide (docs)
-`docs/mobile/SETUP.md` and `docs/mobile/Caddyfile.example`: what Kenneth does (domain on Cloudflare DNS, two A records to the mini PC's private IP, fixed LAN IP, Firewalla Purple WireGuard server, Firewalla DNS rebinding allowance or local DNS override for the two names, a Firewalla rule so VPN clients cannot reach ports 3001/8000 directly, Caddy with the Cloudflare DNS module as a Windows service, the `.env` values, Chrome install, Xiaomi: battery "No restrictions" and Autostart for Chrome), the exact variable list (`MOBILE_EDGE_SECRET`, `MOBILE_TRUSTED_NETS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `MOBILE_SESSION_DAYS`, `CORS_EXTRA_ORIGINS`, frontend `MOBILE_API_BASE_URL`), the first-enrolment walk-through, the reset command, and a smoke-test checklist. `CLAUDE.md` gets a short "Mobile" section naming the route, the guard and the variables.
+`docs/mobile/SETUP.md` and `docs/mobile/Caddyfile.example`: what Kenneth does (domain on Cloudflare DNS, two A records to the mini PC's private IP, fixed LAN IP, Firewalla Purple WireGuard server, Firewalla DNS rebinding allowance or local DNS override for the two names, a Firewalla rule so VPN clients cannot reach ports 3001/8000 directly, Caddy with the Cloudflare DNS module as a Windows service (upstream `127.0.0.1:8000`, never the LAN address; uvicorn with `--no-proxy-headers`), the `.env` values, Chrome install, Xiaomi: battery "No restrictions" and Autostart for Chrome), the exact variable list (`MOBILE_EDGE_SECRET` (32+ random characters, identical in `.env` and the Caddyfile `header_up`), `MOBILE_API_HOST`, `MOBILE_TRUSTED_NETS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `MOBILE_SESSION_DAYS`, `CORS_EXTRA_ORIGINS`, frontend `MOBILE_API_BASE_URL`), the first-enrolment walk-through, the reset command, and a smoke-test checklist. `CLAUDE.md` gets a short "Mobile" section naming the route, the guard and the variables.
 
 ## Tickets
 
