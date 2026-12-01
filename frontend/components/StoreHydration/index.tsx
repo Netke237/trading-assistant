@@ -40,10 +40,16 @@ export function StoreHydration() {
     // MOBILE-P0 T3b: the backend owns the risk limits. Read them now and again
     // whenever the window regains focus; until a 2xx lands the store is 'loading'.
     void useRiskStore.getState().hydrateRisk();
-    const onFocus = () => { void useRiskStore.getState().hydrateRisk(); };
+    // MOBILE-P0 T7: same for the alert delivery config (the server owns it).
+    // Rehydrate first so the cache is in memory when it is compared with the server.
+    useAlertStore.persist.rehydrate();
+    void useAlertStore.getState().hydrateDelivery();
+    const onFocus = () => {
+      void useRiskStore.getState().hydrateRisk();
+      void useAlertStore.getState().hydrateDelivery();
+    };
     window.addEventListener('focus', onFocus);
     usePortfolioStore.persist.rehydrate();
-    useAlertStore.persist.rehydrate();
     useScanParamsStore.persist.rehydrate();
 
     (async () => {

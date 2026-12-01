@@ -119,8 +119,11 @@ async def save_scheduled_scan_retention(body: ScheduledScanRunRetentionConfig) -
 @router.get('/alert-delivery')
 async def get_alert_delivery() -> dict:
     cfg = _load_yaml()
+    configured = 'alert_delivery' in cfg
     d = cfg.get('alert_delivery', _DEFAULT_DELIVERY)
     return {
+        'supportedTypes': list(_SUPPORTED_TYPES),
+        'configured': configured,
         'masterEnabled': bool(d.get('masterEnabled', True)),
         'enabledTypes': d.get('enabledTypes', _SUPPORTED_TYPES),
         'dedupWindowMinutes': int(d.get('dedupWindowMinutes', 15)),

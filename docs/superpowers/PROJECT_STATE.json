@@ -11901,15 +11901,15 @@
     },
     {
       "id": "MOBILE-P0-SHARED-STATE",
-      "name": "Move browser-only stores (risk, watchlist, watched contracts, search profiles; alert config pending Kenneth) to the backend (#723)",
+      "name": "Move browser-only stores (risk, watchlist, watched contracts, search profiles, alert delivery config) to the backend (#723)",
       "status": "built",
       "tracking_issue": 723,
-      "branch": "board/mobile-p0-shared-state-65062596",
+      "branch": "board/mobile-p0-shared-state-e815cc1c",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 85,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-11-29-mobile-p0-shared-state-plan.md",
-      "audit_rounds": 4,
+      "audit_rounds": 9,
       "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
@@ -11918,20 +11918,29 @@
         "pattern": "riskStatus",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-11-29 per-store check posted on #723. Plan audit: r1 3 findings (merge-by-key upload, no destructive clear, risk tri-state), r2 1 finding (Settings RiskForm save guard + portfolioStore toBackendPayload 100k default), r3 zero. Tickets #724-#730 built and closed. Code audit round 1 (fresh gate-auditor a195169d9cc08fb8d) on git diff origin/main..48745f31: 0 gate findings. NOT BUILT: the alert-config ticket (alertStore.config), which waits on Kenneth's answer on #723; item acceptance 'alert rules' is therefore open. Auto-trade prefs and scan params deliberately not planned.",
-      "plan_stage": {
-        "rounds": 3,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "fresh gate-auditors a2d93d22086b39ed2 (r1), a7dba7393b02c9a17 (r2), acb270f91e519ecb9 (r3)",
-        "reviewed": "plan @91939609; git show e267fd41; git show 314ec9e3"
-      },
+      "note": "2026-11-29 per-store check posted on #723. Plan audit: r1 3 findings (merge-by-key upload, no destructive clear, risk tri-state), r2 1 finding (Settings RiskForm save guard + portfolioStore toBackendPayload 100k default), r3 zero. Tickets #724-#730 built and closed. Code audit round 1 (fresh gate-auditor a195169d9cc08fb8d) on git diff origin/main..48745f31: 0 gate findings. 2026-12-01: alert-config ticket (Ticket 7, alertStore.config) plan audited in stages opened by Kenneth (plan rounds 4-6 not clean at cap; plan round 7 on the round-3 fix: fresh gate-auditor a4cac35884d9c3078, 0 gate findings, clean); built: Tickets #744 (backend GET supportedTypes + configured) and #745 (alertStore delivery config + Alerts page) closed; code round 2 (second code round of this phase, new code) fresh gate-auditor a3b731ff331853516 on git diff b798c7d9..7b886d0a: 0 gate findings. Round records for rounds 4-6 are on branch board/mobile-p0-alert-config-3d49ffd6. Auto-trade prefs and scan params deliberately not planned.",
+      "plan_stages": [
+        {
+          "rounds": 3,
+          "closed_by": "clean"
+        },
+        {
+          "rounds": 3,
+          "opened_by": "MOBILE-P0-ALERT-STAGE-2026-11-30",
+          "closed_by": "MOBILE-P0-ALERT-STAGE-2026-12-01"
+        },
+        {
+          "rounds": 1,
+          "opened_by": "MOBILE-P0-ALERT-STAGE-2026-12-01",
+          "closed_by": "clean"
+        }
+      ],
     "code_stage": {
-      "rounds": 1,
+      "rounds": 2,
       "clean": true,
       "closed_by": "clean",
-      "reviewer": "fresh gate-auditor a195169d9cc08fb8d (round 1)",
-      "reviewed": "git diff origin/main..48745f31 (origin/main af4dbd61)"
+      "reviewer": "fresh gate-auditors a195169d9cc08fb8d (round 1, merged PR #738 scope), a3b731ff331853516 (round 2, alert-config scope)",
+      "reviewed": "git diff origin/main..48745f31 (origin/main af4dbd61); git diff b798c7d9..7b886d0a"
     }
     },
     {
@@ -12286,6 +12295,8 @@
     }
   ],
   "decisions": [
+    {"id": "MOBILE-P0-ALERT-STAGE-2026-11-30", "q": "MOBILE-P0-SHARED-STATE alert-config (Ticket 7) plan stage: Kenneth answered the #723 questions in chat on 2026-11-30 (alertStore.config only; auto-trade prefs and scan params stay local). Open an additional plan stage for the alert-config section?", "a": "Kenneth authorized in chat on 2026-11-30. MOBILE-P0-SHARED-STATE opens a new plan stage covering plan rounds 4-6. Scope is the Ticket 7 alert-config section; plan rounds 1-3 stay recorded."},
+    {"id": "MOBILE-P0-ALERT-STAGE-2026-12-01", "q": "MOBILE-P0-SHARED-STATE alert-config plan stage hit the three-round cap (rounds 4-6) with the round-3 fix (R3-F1: intersect the server's enabledTypes with supportedTypes) unaudited. Allow one more plan round?", "a": "Kenneth authorized in chat on 2026-12-01 (\"One more round\"). MOBILE-P0-SHARED-STATE opens a new plan stage covering plan rounds 7-9. Scope is the R3-F1 fix and its interactions; plan rounds 1-6 stay recorded."},
     {
       "id": "BOARD-WORKER-2026-10-10",
       "q": "Kenneth wants to start cloud sessions (Claude or Codex) that go to a ticket board, pick work themselves, build and audit it, and inform him before merging, with several agents at once. How?",

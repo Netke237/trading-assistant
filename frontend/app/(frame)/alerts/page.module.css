@@ -241,6 +241,12 @@
   transition: transform 150ms, background 150ms;
 }
 
+.toggle:disabled,
+.input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .toggleOn {
   background: var(--accent);
 }
