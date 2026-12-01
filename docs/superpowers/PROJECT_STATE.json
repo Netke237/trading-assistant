@@ -11994,7 +11994,7 @@
         "decision C4-ROUND1-2026-10-05 Q1"
       ],
       "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter). This session: protocol only; tickets 08 and 09 wait for Kenneth's protocol approval.",
-      "note": "2026-12-01. Protocol plan stage clean after 2 rounds. Waiting for Kenneth to approve the protocol and answer D1-D10 (#117) before tickets 08/09. No code, no PR: the protocol is the deliverable of this session. Live weights unchanged. Live weights stay unchanged under every outcome."
+      "note": "2026-12-01. Protocol plan stage clean after 2 rounds (round 2: 0 gate findings, fresh auditor). Waiting for Kenneth to approve the protocol and answer D1-D10 (#117) before tickets 08/09. No code, no PR: the protocol is the deliverable of this session. Live weights unchanged. Live weights stay unchanged under every outcome."
     }
   ],
   "already_shipped": [
