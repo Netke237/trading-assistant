@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p1a-access-backend-9da0dc81",
       "claimed_at": "2026-12-01T18:37:53Z",
-      "expires_at": "2026-12-02T01:16:45Z",
+      "expires_at": "2026-12-02T01:17:01Z",
       "note": "P1a backend passkey+guard, split from #719",
       "task": "MOBILE-P1A-ACCESS-BACKEND"
     }
