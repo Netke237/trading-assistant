@@ -787,7 +787,7 @@ def test_run_holdout_happy_path_is_evaluated_from_the_holdout_file_only(full, he
 
 def test_run_holdout_is_single_shot(held):
     c = held["chain"]
-    with pytest.raises(record.RecordError, match="once"):
+    with pytest.raises(record.RecordError, match="already unsealed"):
         record.run_holdout(c.sig, c.freeze, c.selection, held["out"], resamples=RES, **KW)
     assert sorted(p.name for p in held["out"].iterdir()) == ["holdout_report.md", "holdout_result.json"]
 
@@ -803,7 +803,7 @@ def test_run_holdout_failure_still_consumes_the_output_directory(cheap, tmp_path
         record.run_holdout(c.sig, c.freeze, c.selection, out, resamples=RES, **KW)
     assert out.is_dir()
     monkeypatch.undo()
-    with pytest.raises(record.RecordError, match="once"):
+    with pytest.raises(record.RecordError, match="already unsealed"):
         record.run_holdout(c.sig, c.freeze, c.selection, out, resamples=RES, **KW)
 
 
@@ -842,6 +842,117 @@ def test_run_holdout_without_a_selection_evaluates_live_and_baselines(cheap, tmp
                for hz in res["holdout"]["cells"]["live"].values() for cell in hz.values())
     md = _read(tmp_path / "ho" / "holdout_report.md").decode()
     assert "no change" in md.lower() and "INCONCLUSIVE" in md
+
+
+# ---------------------------------------------------------------- one-time unseal marker (#751)
+
+def _short12(h: str) -> str:
+    return h[:12]
+
+
+def _marker(c: Chain) -> Path:
+    return c.sig / "holdout" / record.UNSEAL_MARKER
+
+
+def _no_holdout_access(monkeypatch, calls: list) -> None:
+    def spy(name):
+        def f(*a, **k):
+            calls.append(name)
+            raise AssertionError(f"{name} must not be reached")
+        return f
+    monkeypatch.setattr(record, "read_holdout", spy("read_holdout"))
+    monkeypatch.setattr(sg, "read_signal_file", spy("read_signal_file"))
+
+
+def test_run_holdout_writes_the_unseal_marker_before_the_holdout_is_read(cheap, tmp_path, monkeypatch):
+    c = make_chain(tmp_path, cheap)
+    out = tmp_path / "ho"
+    seen = {}
+
+    def spy(check_):
+        seen["marker"] = _marker(c).is_file()
+        raise RuntimeError("stop here")
+    monkeypatch.setattr(record, "read_holdout", spy)
+    with pytest.raises(RuntimeError, match="stop here"):
+        record.run_holdout(c.sig, c.freeze, c.selection, out, resamples=RES, command_line="holdout --x", **KW)
+    assert seen == {"marker": True}
+
+
+def test_unseal_marker_content(held):
+    c = held["chain"]
+    m = _json(_marker(c))
+    assert set(m) == {"unsealed_at", "freeze_sha256", "code_sha256", "out_dir", "command_line"}
+    assert m["freeze_sha256"] == sha256_bytes(_read(c.freeze))
+    assert m["code_sha256"] == CODE_SHA
+    assert m["out_dir"] == str(held["out"])
+    assert m["command_line"] == "holdout"
+    stamp = dt.datetime.fromisoformat(m["unsealed_at"])
+    assert stamp.tzinfo is not None and stamp.utcoffset() == dt.timedelta(0)
+    assert abs((dt.datetime.now(dt.timezone.utc) - stamp).total_seconds()) < 3600
+
+
+def test_second_holdout_run_into_a_different_out_dir_is_refused_without_reading(held, tmp_path, monkeypatch):
+    c = held["chain"]
+    calls: list = []
+    _no_holdout_access(monkeypatch, calls)
+    other = tmp_path / "ho_again"
+    with pytest.raises(record.FreezeRefused) as exc:
+        record.run_holdout(c.sig, c.freeze, c.selection, other, resamples=RES, **KW)
+    msg = str(exc.value)
+    assert "already unsealed" in msg and _json(_marker(c))["unsealed_at"] in msg
+    assert _short12(sha256_bytes(_read(c.freeze))) in msg and "not repeated" in msg and str(held["out"]) in msg
+    assert calls == [] and not other.exists()
+
+
+def test_check_freeze_refuses_when_the_marker_exists_before_any_hash_work(held, monkeypatch):
+    c = held["chain"]
+
+    def boom(*a, **k):
+        raise AssertionError("no read or hash work may happen")
+    for name in ("sha256_file", "load_signals_manifest", "_read_json_file", "_current_code"):
+        monkeypatch.setattr(record, name, boom)
+    with pytest.raises(record.FreezeRefused, match="already unsealed"):
+        record.check_freeze(c.freeze, c.sig, c.selection, **KW)
+
+
+def test_a_failed_first_holdout_run_still_leaves_the_marker_so_a_rerun_is_refused(cheap, tmp_path, monkeypatch):
+    c = make_chain(tmp_path, cheap)
+
+    def boom(*a, **k):
+        raise RuntimeError("bug found after the unseal")
+    monkeypatch.setattr(record.stages, "evaluate_holdout", boom)
+    with pytest.raises(RuntimeError, match="bug found"):
+        record.run_holdout(c.sig, c.freeze, c.selection, tmp_path / "ho1", resamples=RES, **KW)
+    monkeypatch.undo()
+    assert _marker(c).is_file()
+    calls: list = []
+    _no_holdout_access(monkeypatch, calls)
+    with pytest.raises(record.FreezeRefused, match="already unsealed"):
+        record.run_holdout(c.sig, c.freeze, c.selection, tmp_path / "ho2", resamples=RES, **KW)
+    assert calls == [] and not (tmp_path / "ho2").exists()
+
+
+def test_an_existing_out_dir_is_refused_before_the_marker_is_written(cheap, tmp_path):
+    c = make_chain(tmp_path, cheap)
+    out = tmp_path / "ho"
+    out.mkdir()
+    with pytest.raises(record.RecordError, match="exists"):
+        record.run_holdout(c.sig, c.freeze, c.selection, out, resamples=RES, **KW)
+    assert not _marker(c).exists()
+
+
+def test_a_refused_freeze_does_not_write_the_marker(cheap, tmp_path):
+    c = make_chain(tmp_path, cheap)
+    _mutated_freeze(c, lambda o: o.__setitem__("approved_by", None))
+    with pytest.raises(record.FreezeRefused):
+        record.run_holdout(c.sig, c.freeze, c.selection, tmp_path / "ho", resamples=RES, **KW)
+    assert not _marker(c).exists()
+
+
+def test_check_freeze_alone_never_writes_the_marker(full, tmp_path):
+    c = make_chain(tmp_path, full)
+    check(c)
+    assert not _marker(c).exists()
 
 
 def test_read_holdout_reverifies_the_file_hash(full, tmp_path):

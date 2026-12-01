@@ -462,5 +462,10 @@ def test_holdout_runs_once_with_a_hand_approved_freeze(drafted, built, reported,
     assert result["n_signals"] > 0
     # exactly once: the directory is consumed, a second look is refused and changes nothing
     before = {p.name: p.read_bytes() for p in out_dir.iterdir()}
-    assert_refused(run(*args), "exists")
+    assert_refused(run(*args), "already unsealed")
     assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before
+    # a different --out does not buy a second look: the marker in the signals directory refuses it
+    other = root / "holdout_out_again"
+    again = [str(other) if str(a) == str(out_dir) else a for a in args]
+    assert_refused(run(*again), "already unsealed")
+    assert not other.exists()

@@ -17,6 +17,7 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -36,6 +37,7 @@ PROTOCOL_DECISION_ID = "STOCKS-HORIZON-T3-PROTOCOL-2026-12-01"
 FREEZE_DECISION_ID = "STOCKS-HORIZON-T3-FREEZE"
 OPEN_SEGMENTS = ("TRAIN", "VALIDATION", "RECENT")
 HOLDOUT = "HOLDOUT"
+UNSEAL_MARKER = "UNSEALED.json"   # <signals_dir>/holdout/UNSEALED.json: the single look has been taken
 
 _REPO_ROOT = Path(__file__).resolve().parents[4]
 _PACKAGE_DIR = "backend/app/services/scorer_research"
@@ -478,9 +480,32 @@ def _approval(freeze: dict) -> tuple[str, str]:
     return who.strip(), day
 
 
+def _marker_path(signals_dir) -> Path:
+    return Path(signals_dir) / "holdout" / UNSEAL_MARKER
+
+
+def _unsealed_message(marker: Path) -> str:
+    when, fsha, prev = "an unknown time", None, "unknown"
+    try:
+        info = json.loads(marker.read_bytes().decode("utf-8"))
+        if isinstance(info, dict):
+            when = str(info.get("unsealed_at") or when)
+            fsha = info.get("freeze_sha256")
+            prev = str(info.get("out_dir") or prev)
+    except (OSError, ValueError):
+        pass   # an unreadable marker still refuses; only the detail is lost
+    return (f"this holdout was already unsealed on {when} for the freeze with sha {_short(fsha)}: the holdout is "
+            f"looked at once and the run is not repeated, whatever --out is used (previous output directory: "
+            f"{prev}; marker: {marker}). Do not delete the marker; report to the board agent.")
+
+
 def check_freeze(freeze_path, signals_dir, selection_path, *, code_hash: str | None = None,
                  require_all: bool = True) -> FreezeCheck:
-    """Refuse (``FreezeRefused``) unless the freeze is approved and every pin still matches."""
+    """Refuse (``FreezeRefused``) unless the freeze is approved and every pin still matches, and the
+    holdout has not been unsealed before (the marker is checked first, before any read or hash)."""
+    marker = _marker_path(signals_dir)
+    if marker.exists():
+        raise FreezeRefused(_unsealed_message(marker))
     try:
         return _check_freeze(freeze_path, signals_dir, selection_path, code_hash, require_all)
     except FreezeRefused:
@@ -552,17 +577,41 @@ def read_holdout(check: FreezeCheck) -> dict:
     return _load_verified(check.holdout_path, check.holdout_file_sha256)
 
 
+def _write_unseal_marker(signals_dir, check: FreezeCheck, out_dir, command_line) -> None:
+    """Create ``<signals_dir>/holdout/UNSEALED.json`` exclusively (``x``) and fsync it. Never removed."""
+    marker = _marker_path(signals_dir)
+    text = _dumps({
+        "unsealed_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "freeze_sha256": check.freeze_sha256,
+        "code_sha256": check.code_sha256,
+        "out_dir": str(out_dir),
+        "command_line": command_line,
+    })
+    try:
+        f = open(marker, "x", encoding="utf-8", newline="\n")
+    except FileExistsError as exc:
+        raise FreezeRefused(_unsealed_message(marker)) from exc
+    with f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def run_holdout(signals_dir, freeze_path, selection_path, out_dir, *, resamples: int = stats.RESAMPLES,
                 code_hash: str | None = None, command_line=None, require_all: bool = True) -> dict:
-    """The single holdout look. Refuses unless ``check_freeze`` passes; refuses an existing
-    ``out_dir``; creates ``out_dir`` BEFORE reading the holdout, so a failed run still consumes it."""
+    """The single holdout look. Refuses unless ``check_freeze`` passes (which also refuses once the
+    ``holdout/UNSEALED.json`` marker exists); refuses an existing ``out_dir``; then, BEFORE reading the
+    holdout, creates the marker exclusively and ``out_dir``, so a failed run still consumes the look
+    whatever ``--out`` a rerun uses."""
     check = check_freeze(freeze_path, signals_dir, selection_path, code_hash=code_hash, require_all=require_all)
+    out_arg = out_dir
     out_dir = Path(out_dir)
     if out_dir.exists():
         raise RecordError(
             f"holdout output directory exists: {out_dir}. The holdout is evaluated once; a failed run also "
             "leaves its directory behind, so the same holdout is never looked at twice. A bug found afterwards "
             "is reported and the run is not repeated on the same holdout.")
+    _write_unseal_marker(signals_dir, check, out_arg, command_line)
     out_dir.mkdir(parents=True, exist_ok=False)
     cols = read_holdout(check)
     manifest = check.manifest
