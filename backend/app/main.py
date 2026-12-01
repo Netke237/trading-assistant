@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 logger = logging.getLogger(__name__)
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import cors_origins, get_settings
+from app.config import cors_origins, get_settings, mobile_auth_enabled
 from app.request_guards import NonFiniteJsonGuard
 from app.routers.health import router as health_router
 
@@ -139,6 +139,19 @@ async def _migrate_continuous_scan_session_if_running(status: str | None) -> Non
         await _scan_module._upsert_session(db, req=last_request, result=last_result, status="stopped")
 
 
+async def _bootstrap_mobile_auth_tables(engine, settings) -> bool:
+    """MOBILE-P1A: create the three passkey/session/code tables on SQLite, and
+    only when mobile access is configured (an unconfigured database stays
+    byte-identical). PostgreSQL gets them from Alembic. Idempotent; returns
+    whether the tables were ensured."""
+    if engine.dialect.name != 'sqlite' or not mobile_auth_enabled(settings):
+        return False
+    from app.models.mobile_auth import MobileAuthBase
+    async with engine.begin() as conn:
+        await conn.run_sync(MobileAuthBase.metadata.create_all)
+    return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _portfolio_monitor_task, _regime_monitor_task, _chart_alert_scheduler_task
@@ -149,6 +162,7 @@ async def lifespan(app: FastAPI):
         from app.models.scan_report import ScanReportBase
         async with engine.begin() as conn:
             await conn.run_sync(ScanReportBase.metadata.create_all)
+    await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))
     if _web_concurrency > 1:
@@ -441,6 +455,12 @@ def create_app() -> FastAPI:
     app.include_router(journal_router)
     app.include_router(scan_reports_router)
     app.include_router(backtest_artifacts_router)
+
+    # MOBILE-P1A: phone passkey login, mounted only when fully configured.
+    # T2 adds the guard and the startup refusal for half-configured setups.
+    if mobile_auth_enabled(settings):
+        from app.routers.mobile_auth import router as mobile_auth_router
+        app.include_router(mobile_auth_router)
 
     return app
 
