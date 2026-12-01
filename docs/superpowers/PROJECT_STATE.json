@@ -5107,6 +5107,7 @@
         "closed_by": "TRADIER-GOVERNOR-NEW-PLAN-STAGE-2026-10-10"
       },
       "decisions": [
+    {"id": "STOCKS-HORIZON-T3-PROTOCOL-2026-12-01", "target": "STOCKS-HORIZON-T3", "decision": "Kenneth in chat 2026-12-01 (his words: 'yes, accept all recommendations on #117'): approves the scorer research protocol docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md (plan stage clean after 2 rounds) with the recommended option for D1-D10: D1a sealed 2010..2016 holdout; D2a stock scoring mode; D3a trailing 120-bar replay window; D4a Swing and Position only; D5a within-month IC with month clusters; D6a four rule weights only, step 0.10; D7a gross plus net at 0.2% per leg; D8a runs on the mini PC from the frozen export; D9 approved now (ticket 09 still needs the J1 report #115 and T2-4 adoption); D10a one weight vector per horizon for both directions. Ticket 08 may be built. The holdout stays sealed until Kenneth approves the freeze. Live weights stay unchanged."},
         "2026-10-10 Kenneth (chat): '#169 merge ... -> merge' -- pre-accepts the projected options-scan slowdown (TG-1). Merge still requires a clean code audit and green CI.",
         "2026-10-10 Kenneth (chat): 'ok Go ahead' on the round-1 status -- proceed to tickets and build once the plan audit is clean."
       ],
@@ -11902,7 +11903,7 @@
     {
       "id": "MOBILE-P1A-ACCESS-BACKEND",
       "name": "Passkey sessions, edge guard, enrolment CLI and setup guide (#753, split from #719)",
-      "status": "not_started",
+      "status": "built",
       "tracking_issue": 753,
       "branch": "board/mobile-p1a-access-backend-9da0dc81",
       "size": "L",
@@ -12008,6 +12009,62 @@
       "code_stage": {"rounds": 1, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor af31ec3110fba3300 (round 1)", "reviewed": "git diff 160f4561..d20e85f9 -- backend frontend"}
       },
       "note": "2026-11-30. Old plan stage: 3 rounds, NOT clean (3, 2, 2 gate findings), cap reached, recorded in the old plan file. New simplified plan stage (v2) opened by Kenneth's decision NOTIFY-DELIVERY-HEALTH-SIMPLIFY-2026-11-30; its rounds are counted separately, cap three. Unfinished and not ready to merge."
+    },
+    {
+      "id": "STOCKS-HORIZON-T3",
+      "name": "Scorer research: pre-registered protocol (ticket 07), then evidence and policy after Kenneth approves (#117)",
+      "status": "in_progress",
+      "tracking_issue": 117,
+      "branch": "board/stocks-horizon-t3-3f18e88d",
+      "size": "XL",
+      "complexity": 5,
+      "completion_pct": 15,
+      "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md",
+      "audit_rounds": 2,
+      "audit_clean": false,
+      "plan_audit_clean": true,
+      "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditors a9867f7c694569b0a (round 1, 5 findings, fixed), a92bc1fc2b3c6db54 (round 2, 0 findings)", "reviewed": "round 1: protocol at 0e29a3a3; round 2: git diff 0e29a3a3..d3f68adb"},
+      "verify": {
+        "kind": "present",
+        "path": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-policy.md",
+        "pattern": "Policy decision",
+        "note": "Expected absent until ticket 09 (the ranking-versus-filter policy) is written; presence only, not proof of behaviour, audit or merge. Ticket 08, the research script, is the separate target STOCKS-HORIZON-T3-BUILD."
+      },
+      "owner": "agent",
+      "depends_on": ["STOCKS-HORIZON-T2"],
+      "covers": [
+        "decision STOCKS-PARAMS-PER-HORIZON-2026-10-05",
+        "docs/adr/0001-stocks-parameters-per-horizon.md",
+        "decision C4-ROUND1-2026-10-05 Q1"
+      ],
+      "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter). This session: protocol only; tickets 08 and 09 wait for Kenneth's protocol approval.",
+      "note": "2026-12-01. Protocol plan stage clean after 2 rounds (round 2: 0 gate findings, fresh auditor). Protocol approved by Kenneth 2026-12-01 (decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01). Ticket 08 (research script, mini-PC run) is next; ticket 09 waits for the J1 report. The protocol is the deliverable of this docs PR. Live weights unchanged. Live weights stay unchanged under every outcome."
+    },
+    {
+      "id": "STOCKS-HORIZON-T3-BUILD",
+      "name": "Scorer research script and mini-PC run-book (ticket 08 of #117); the run, the freeze and ticket 09 are not part of this target",
+      "status": "built",
+      "tracking_issue": 117,
+      "branch": "board/stocks-horizon-t3-3f18e88d",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-research-script-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditors acf862561c5caa611 (round 1, 1 finding: the freeze was not tied to the code that produced the selection; fixed by plan section 2a), a12af910033b3a002 (round 2, 0 findings)", "reviewed": "round 1: the build plan as first committed; round 2: git diff 6c5787ba~1..6c5787ba"},
+      "code_stage": {"rounds": 1, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor a6f5a6e939b2b370a on git diff origin/main..2a29e6c9 (whole target): 0 gate findings; checked replay/look-ahead, outcome and cost signs, re-weighting parity, statistics, Stage B selection, holdout sealing (unseal marker, check order, TOCTOU), provenance chain, CLI and run-book; ran 259 research tests and state.py", "closure_evidence": "Record round 3 = code round 1. origin/main merged before the round (clean merge). Diff does not touch stock_scorer.py, scoring_rules.yaml, signal_confidence.py or routers."},
+      "verify": {
+        "kind": "present",
+        "path": "backend/scripts/scorer_research.py",
+        "pattern": "def main",
+        "note": "Expected absent until ticket 08 builds the research script; presence only, not proof of behaviour, audit or merge."
+      },
+      "owner": "agent",
+      "covers": ["STOCKS-HORIZON-T3 ticket 08", "decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01"],
+      "summary": "Implements the approved T3 protocol as backend/scripts/scorer_research.py plus a scorer_research package; tests on synthetic bars only; run-book for Kenneth's mini-PC run. Holdout stays sealed; live weights and scorer unchanged. Claim and branch stay under the board phase id STOCKS-HORIZON-T3.",
+      "note": "2026-12-01. Own audit target so the protocol plan stage of STOCKS-HORIZON-T3 (2 rounds, clean) keeps its record. Build plan audited clean in 2 rounds (round 1: 1 finding, fixed; round 2: 0). Built 2026-12-01: tickets #748-#751 closed, 340 research/export/tuning tests green on Python 3.11 after merging origin/main (clean merge); code audit not yet run, audit_clean false. The mini-PC run, the freeze approval and ticket 09 are not done."
     }
   ],
   "already_shipped": [
@@ -15328,19 +15385,6 @@
           "docs/adr/0001-stocks-parameters-per-horizon.md"
         ],
         "summary": "Run the T1 tuner on Kenneth's machine (bars only in local Postgres), then the report: per-cell adoption-bar results, cells passed vs expected by chance, survivorship-bias label."
-      },
-      {
-        "id": "STOCKS-HORIZON-T3",
-        "owner": "agent",
-        "depends_on": [
-          "STOCKS-HORIZON-T2"
-        ],
-        "covers": [
-          "decision STOCKS-PARAMS-PER-HORIZON-2026-10-05",
-          "docs/adr/0001-stocks-parameters-per-horizon.md",
-          "decision C4-ROUND1-2026-10-05 Q1"
-        ],
-        "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter)."
       },
       {
         "id": "STOCK-PRES-P5-PREBREAKOUT",
