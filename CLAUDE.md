@@ -281,6 +281,16 @@ parameters" tab or `customW`/`customParams` horizon-strip UI in Settings today.
 
 ---
 
+## Mobile access (backend)
+
+Opt-in, read-only phone access behind a passkey (MOBILE-P1A; the phone app is #719). Setup, order of steps and smoke tests: `docs/mobile/SETUP.md` (Caddy example: `docs/mobile/Caddyfile.example`).
+
+- **Guard**: `backend/app/mobile_auth_guard.py` (`MobileAuthGuard`, pure ASGI, added between `NonFiniteJsonGuard` and CORS in `create_app()`). A request through Caddy carries `X-Bamendjou-Edge` = `MOBILE_EDGE_SECRET`; edge requests need a passkey session, GET/HEAD/OPTIONS only, and `/settings/credentials`, `/broker`, `/auto-trade` are denied for any method. Direct requests pass only from loopback or `MOBILE_TRUSTED_NETS`; proxy headers without the secret are refused 403.
+- **Router / service**: `backend/app/routers/mobile_auth.py` (`/api/mobile-auth`, mounted only when the secret and `WEBAUTHN_*` are set), `backend/app/services/mobile_auth.py`. **CLI**: `cd backend && python -m app.cli.mobile_auth enrol|list|reset` (with a valid enrolment code, the only way to create or remove passkeys).
+- **Variables**: `MOBILE_EDGE_SECRET` (32+ chars), `MOBILE_API_HOST`, `MOBILE_TRUSTED_NETS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `MOBILE_SESSION_DAYS`, plus `CORS_EXTRA_ORIGINS`. **Any** `MOBILE_*` / `WEBAUTHN_*` variable, even empty, switches the guard on and the backend refuses to start without a valid secret; with `WEBAUTHN_*` missing the guard is active but login is unavailable (fail-closed). Write `.env` and check the startup policy line before starting Caddy.
+
+---
+
 ## Key patterns
 
 ### Status system

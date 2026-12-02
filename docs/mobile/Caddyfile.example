@@ -1,0 +1,46 @@
+# Caddyfile.example - Bamendjou mobile access (MOBILE-P1A), see docs/mobile/SETUP.md.
+#
+# Placeholders only. Replace example.com with your own domain. Never put a real
+# secret or token in this file: both values below are read from the environment
+# of the Caddy service ({env.NAME} is resolved when Caddy loads the config).
+#
+#   MOBILE_EDGE_SECRET     the SAME 32+ character value as MOBILE_EDGE_SECRET in
+#                          the backend .env (SETUP.md step 1)
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token limited to this one zone
+#                          (Zone:Zone:Read + Zone:DNS:Edit), used for DNS-01
+#
+# Needs a Caddy build that contains the Cloudflare DNS module
+# (github.com/caddy-dns/cloudflare); the stock Caddy download does not.
+#
+# Both names resolve to the mini PC's PRIVATE LAN IP. No port is forwarded on
+# the router; the certificates come from DNS-01, so nothing public is needed.
+#
+# Upstreams are always 127.0.0.1, never the LAN address: the backend only
+# accepts the edge secret from a request it can tell came through Caddy, and a
+# LAN-address upstream would send traffic around the loopback path the guide
+# assumes.
+
+# The Next.js app (no secret header: this site never reaches the backend).
+app.example.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		# Optional: check DNS-01 propagation against a public resolver
+		# instead of the router's DNS.
+		# resolvers 1.1.1.1
+	}
+	reverse_proxy 127.0.0.1:3001
+}
+
+# The backend API. header_up REPLACES any X-Bamendjou-Edge the client sent, so
+# only requests that really went through this block carry the secret.
+# If {env.MOBILE_EDGE_SECRET} is empty or wrong the backend refuses every
+# request from here with 403 (it never treats it as the desktop).
+api.example.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+		# resolvers 1.1.1.1
+	}
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Bamendjou-Edge {env.MOBILE_EDGE_SECRET}
+	}
+}

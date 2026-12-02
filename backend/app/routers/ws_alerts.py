@@ -22,6 +22,14 @@ async def ws_alerts(websocket: WebSocket) -> None:
     ever changes (e.g. the app becomes reachable beyond localhost), this
     endpoint needs real auth (token/session) before that deployment.
 
+    Mobile access (MOBILE-P1A) is that case: the phone reaches the backend
+    through the reverse proxy only with a passkey session (router
+    /api/mobile-auth). The session is enforced for websockets in front of
+    this handler by the MobileAuthGuard middleware (added with ticket T2), which
+    closes an edge websocket without a valid session with code 4401 before
+    accept; direct localhost traffic stays unauthenticated as today. This
+    handler itself still performs no check.
+
     On connect:
       1. Accept the connection.
       2. Register the client with alert_service.

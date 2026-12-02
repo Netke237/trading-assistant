@@ -16,7 +16,8 @@ from fastapi.responses import JSONResponse
 logger = logging.getLogger(__name__)
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import cors_origins, get_settings
+from app.config import cors_origins, get_settings, mobile_auth_enabled
+from app.mobile_auth_guard import MobileAuthGuard, build_policy, describe_policy, policy_logger
 from app.request_guards import NonFiniteJsonGuard
 from app.routers.health import router as health_router
 
@@ -139,6 +140,19 @@ async def _migrate_continuous_scan_session_if_running(status: str | None) -> Non
         await _scan_module._upsert_session(db, req=last_request, result=last_result, status="stopped")
 
 
+async def _bootstrap_mobile_auth_tables(engine, settings) -> bool:
+    """MOBILE-P1A: create the three passkey/session/code tables on SQLite, and
+    only when mobile access is configured (an unconfigured database stays
+    byte-identical). PostgreSQL gets them from Alembic. Idempotent; returns
+    whether the tables were ensured."""
+    if engine.dialect.name != 'sqlite' or not mobile_auth_enabled(settings):
+        return False
+    from app.models.mobile_auth import MobileAuthBase
+    async with engine.begin() as conn:
+        await conn.run_sync(MobileAuthBase.metadata.create_all)
+    return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _portfolio_monitor_task, _regime_monitor_task, _chart_alert_scheduler_task
@@ -149,6 +163,7 @@ async def lifespan(app: FastAPI):
         from app.models.scan_report import ScanReportBase
         async with engine.begin() as conn:
             await conn.run_sync(ScanReportBase.metadata.create_all)
+    await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))
     if _web_concurrency > 1:
@@ -373,8 +388,18 @@ async def request_validation_handler(request: Request, exc: RequestValidationErr
     )
 
 
+def _install_mobile_guard(app: FastAPI, policy) -> None:
+    """MOBILE-P1A T2: add the MobileAuthGuard. Called right after
+    NonFiniteJsonGuard and before CORSMiddleware so CORS stays outermost and a
+    401/403 from the guard still carries the CORS headers."""
+    app.add_middleware(MobileAuthGuard, policy=policy)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
+    # Raises MobileConfigError (the backend does not start) when any MOBILE_* /
+    # WEBAUTHN_* setting is present without a valid 32+ character edge secret.
+    mobile_policy = build_policy(settings)
 
     app = FastAPI(
         title="Trading Assistant API",
@@ -390,6 +415,8 @@ def create_app() -> FastAPI:
     # Starlette makes the last-added middleware outermost, so CORS wraps the
     # guard and its 422 carries the CORS headers.
     app.add_middleware(NonFiniteJsonGuard)
+
+    _install_mobile_guard(app, mobile_policy)
 
     app.add_middleware(
         CORSMiddleware,
@@ -441,6 +468,20 @@ def create_app() -> FastAPI:
     app.include_router(journal_router)
     app.include_router(scan_reports_router)
     app.include_router(backtest_artifacts_router)
+
+    # MOBILE-P1A: phone passkey login, mounted only when fully configured. With
+    # a valid secret but WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing the guard is
+    # still active (everything from outside is refused) and login is unavailable.
+    login_available = mobile_auth_enabled(settings)
+    if login_available:
+        from app.routers.mobile_auth import router as mobile_auth_router
+        app.include_router(mobile_auth_router)
+    policy_logger().info(describe_policy(
+        mobile_policy, session_days=settings.MOBILE_SESSION_DAYS, login_available=login_available))
+    if mobile_policy.active and not login_available:
+        policy_logger().warning(
+            "mobile access: WEBAUTHN_RP_ID and/or WEBAUTHN_ORIGIN are not set, so passkey login is "
+            "unavailable; every request from outside is refused until they are set.")
 
     return app
 
