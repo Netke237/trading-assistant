@@ -6,23 +6,17 @@
  */
 
 import { StatusBadge } from '@/components/atoms/StatusBadge';
-import { AlertRow } from '@/components/molecules/AlertRow';
+import { AlertList } from '@/components/mobile/AlertList';
 import { ConfigHealthSection } from '@/components/mobile/ConfigHealthSection';
 import { Field, MobileSection, Unavailable } from '@/components/mobile/MobileSection';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text, type DataTone } from '@/components/primitives';
-import { formatLocalTime } from '@/lib/mobile/formatTime';
 import { flagUnquoted } from '@/lib/mobile/positionQuote';
 import { useMobileData } from '@/lib/mobile/useMobileData';
 import { openTotals, unquotedNote } from '@/lib/portfolioTotals';
 import { toneForStatus } from '@/lib/status';
 
 const signTone = (n: number): DataTone | undefined => (n > 0 ? 'pass' : n < 0 ? 'reject' : undefined);
-
-function alertTime(timestamp: string): string {
-  const at = Date.parse(timestamp);
-  return Number.isFinite(at) ? formatLocalTime(at) : timestamp;
-}
 
 function RegimeSection() {
   const regime = useMobileData('regime');
@@ -77,21 +71,7 @@ function ActiveAlerts() {
   const { data } = alerts;
   return (
     <MobileSection title="Active alerts" part="alerts" result={alerts}>
-      {!data ? <Unavailable /> : data.length === 0 ? (
-        <Text size={13} tone="dim">No active alerts</Text>
-      ) : (
-        <div>
-          {[...data].sort((a, b) => (b.timestamp > a.timestamp ? 1 : -1)).map((a) => (
-            <AlertRow
-              key={a.id}
-              kind={a.kind}
-              symbol={a.symbol}
-              reason={a.reason}
-              timestamp={alertTime(a.timestamp)}
-            />
-          ))}
-        </div>
-      )}
+      {!data ? <Unavailable /> : <AlertList alerts={data} />}
     </MobileSection>
   );
 }

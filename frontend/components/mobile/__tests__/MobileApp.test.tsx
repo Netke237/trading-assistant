@@ -73,9 +73,11 @@ it('has no control that writes on any data screen, and makes only GET requests',
   const view = await open();
   for (const hash of DATA_SCREENS) {
     go(hash);
-    // "Lock now" on More ends the session; it changes no data.
+    // "Lock now" on More ends the session and 1D/1H on the chart pick what is
+    // shown; neither changes data.
     const controls = [...view.container.querySelectorAll(CONTROLS)].map((el) => el.textContent);
-    expect(controls).toEqual(hash === '#/more' ? ['Lock now'] : []);
+    const allowed: Record<string, string[]> = { '#/more': ['Lock now'], '#/chart/AAPL': ['1D', '1H'] };
+    expect(controls).toEqual(allowed[hash] ?? []);
   }
   expect(server.calls()[0]).toBe('GET session');
   expect(server.calls().filter((call) => !call.startsWith('GET '))).toEqual([]);
