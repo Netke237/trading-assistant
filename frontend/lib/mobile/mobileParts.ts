@@ -224,10 +224,7 @@ const alert: Check<MobileAlert> = (v) => {
   };
 };
 
-/**
- * As strict as lib/configHealth.ts `parseConfigHealth` on what decides "green".
- * Not imported: that module pulls in a desktop store.
- */
+/** As strict as lib/configHealth.ts `parseConfigHealth` on what decides "green". */
 const configHealth: Check<ConfigHealthReport> = (v) => {
   const r = object(v);
   const finding = (x: unknown) => {

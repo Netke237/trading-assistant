@@ -73,7 +73,9 @@ it('has no control that writes on any data screen, and makes only GET requests',
   const view = await open();
   for (const hash of DATA_SCREENS) {
     go(hash);
-    expect(view.container.querySelectorAll(CONTROLS)).toHaveLength(0);
+    // "Lock now" on More ends the session; it changes no data.
+    const controls = [...view.container.querySelectorAll(CONTROLS)].map((el) => el.textContent);
+    expect(controls).toEqual(hash === '#/more' ? ['Lock now'] : []);
   }
   expect(server.calls()[0]).toBe('GET session');
   expect(server.calls().filter((call) => !call.startsWith('GET '))).toEqual([]);
