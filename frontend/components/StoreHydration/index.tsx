@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import { isMobilePath } from '@/lib/mobile/isMobilePath';
 import { useChartStore } from '@/lib/chartStore';
 import { useChartAlertStore } from '@/lib/chartAlertStore';
 import { useScanStore, toLocalWallClock } from '@/lib/scanStore';
@@ -28,7 +30,11 @@ import { isValidUniverse } from '@/lib/universeResolution';
 // mislabeled as local, shifting the displayed time by the viewer's UTC offset.
 
 export function StoreHydration() {
+  // The phone app (/m) loads no desktop store: nothing is read, fetched or written there.
+  const mobile = isMobilePath(usePathname());
+
   useEffect(() => {
+    if (mobile) return;
     useChartStore.persist.rehydrate();
     useChartAlertStore.persist.rehydrate();
     useSettingsStore.persist.rehydrate();
@@ -156,7 +162,7 @@ export function StoreHydration() {
       }
     })();
     return () => window.removeEventListener('focus', onFocus);
-  }, []);
+  }, [mobile]);
 
   return null;
 }
