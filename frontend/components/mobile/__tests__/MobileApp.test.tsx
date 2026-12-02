@@ -69,13 +69,14 @@ it('marks the current tab and hides the tab bar on enrol', async () => {
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
 
-it('has no control that writes on any data screen, and asks only for the session', async () => {
+it('has no control that writes on any data screen, and makes only GET requests', async () => {
   const view = await open();
   for (const hash of DATA_SCREENS) {
     go(hash);
     expect(view.container.querySelectorAll(CONTROLS)).toHaveLength(0);
   }
-  expect(server.calls()).toEqual(['GET session']);
+  expect(server.calls()[0]).toBe('GET session');
+  expect(server.calls().filter((call) => !call.startsWith('GET '))).toEqual([]);
 });
 
 it('has only the Unlock button on the lock screen and only the form on enrol', async () => {

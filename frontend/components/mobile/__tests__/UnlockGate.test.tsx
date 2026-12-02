@@ -140,7 +140,8 @@ describe('the offline view on the next contact', () => {
     expect(heading()).toBe('Home');
     server.fetch.mockClear();
     await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
-    expect(server.fetch).not.toHaveBeenCalled();
+    // The data polls go on; the session is not asked again.
+    expect(server.calls()).not.toContain('GET session');
   });
 });
 

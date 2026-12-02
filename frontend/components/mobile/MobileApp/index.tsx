@@ -3,7 +3,8 @@
 /*
  * MobileApp — the phone app's hash router (MOBILE-P1b B2, #760).
  * A new screen needs a route in lib/mobile/router.ts and a case below.
- * Everything inside UnlockGate is mounted only while unlocked (B3, #761).
+ * Everything inside UnlockGate is mounted only while unlocked (B3, #761),
+ * the data included (MobileHydration, B4, #762).
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
@@ -16,6 +17,7 @@ import { WatchScreen } from '@/components/mobile/WatchScreen';
 import { MoreScreen } from '@/components/mobile/MoreScreen';
 import { ChartScreen } from '@/components/mobile/ChartScreen';
 import { EnrolScreen } from '@/components/mobile/EnrolScreen';
+import { MobileHydration } from '@/components/mobile/MobileHydration';
 import { UnlockGate } from '@/components/mobile/UnlockGate';
 import styles from './MobileApp.module.css';
 
@@ -51,6 +53,7 @@ export function MobileApp() {
 
   return (
     <UnlockGate enrol={enrolling ? <EnrolScreen /> : null}>
+      <MobileHydration />
       <div className={styles.app}>
         <main className={styles.main}>{renderScreen(shown)}</main>
         <TabBar current={shown.screen} />
