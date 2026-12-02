@@ -28,7 +28,7 @@ function load() {
   const listeners: Record<string, (event: unknown) => void> = {};
   const store = new Map<string, Map<string, Response>>();
   const href = (r: string | Req) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).href;
-  const served = new Map<string, () => Response>();
+  const served = new Map<string, () => Response | Promise<Response>>();
   served.set(`${ORIGIN}/m`, () => new Response(DOCUMENT));
   for (const asset of ASSETS) served.set(asset, () => new Response('asset'));
   const network = { offline: false };
@@ -82,8 +82,20 @@ function load() {
     return response;
   }
 
+  /** Like `request`, but hands back the answer before the worker's extra work ends. */
+  function start(url: string) {
+    let answer!: Promise<Response>;
+    const waits: Promise<unknown>[] = [];
+    listeners.fetch({
+      request: { url: new URL(url, ORIGIN).href, method: 'GET', mode: 'navigate' },
+      respondWith: (p: Promise<Response>) => { answer = p; },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    return { answer, done: () => Promise.all(waits) };
+  }
+
   const shell = () => [...store.entries()].find(([name]) => name.startsWith('bamendjou:m-shell:'))?.[1];
-  return { store, served, network, fetch, self, lifecycle, request, shell };
+  return { store, served, network, fetch, self, lifecycle, request, start, shell };
 }
 
 const navigate = { mode: 'navigate' };
@@ -217,5 +229,76 @@ describe('m-sw.js', () => {
     const sw = load();
     sw.network.offline = true;
     await expect(sw.request('/m', navigate)).rejects.toThrow('Failed to fetch');
+  });
+
+  describe('when the network does not answer (a dead VPN)', () => {
+    afterEach(() => jest.useRealTimers());
+
+    async function hanging() {
+      const sw = load();
+      await sw.lifecycle('install');
+      let arrive!: (response: Response) => void;
+      const late = new Promise<Response>((resolve) => { arrive = resolve; });
+      sw.served.set(`${ORIGIN}/m`, () => late);
+      return { sw, arrive };
+    }
+
+    /** What the promise has resolved to by now, if anything. */
+    function peek(answer: Promise<Response>) {
+      const seen: { response?: Response } = {};
+      void answer.then((response) => { seen.response = response; });
+      return seen;
+    }
+
+    it('serves the cached document after 5 s', async () => {
+      const { sw } = await hanging();
+      jest.useFakeTimers();
+      const seen = peek(sw.start('/m').answer);
+      await jest.advanceTimersByTimeAsync(4_999);
+      expect(seen.response).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(await seen.response?.text()).toBe(DOCUMENT);
+    });
+
+    it('still stores a late successful answer', async () => {
+      const { sw, arrive } = await hanging();
+      jest.useFakeTimers();
+      const { answer, done } = sw.start('/m');
+      await jest.advanceTimersByTimeAsync(5_000);
+      await answer;
+      const next = DOCUMENT.replace('api.example', 'api2.example');
+      arrive(new Response(next));
+      await done();
+      sw.network.offline = true;
+      sw.served.delete(`${ORIGIN}/m`);
+      expect(await (await sw.request('/m', navigate))!.text()).toBe(next);
+    });
+
+    it('does not store a late error', async () => {
+      const { sw, arrive } = await hanging();
+      jest.useFakeTimers();
+      const { answer, done } = sw.start('/m');
+      await jest.advanceTimersByTimeAsync(5_000);
+      await answer;
+      arrive(new Response('bad gateway', { status: 502 }));
+      await done();
+      sw.network.offline = true;
+      expect(await (await sw.request('/m', navigate))!.text()).toBe(DOCUMENT);
+    });
+
+    it('keeps waiting when nothing is cached', async () => {
+      const sw = load();
+      let arrive!: (response: Response) => void;
+      sw.served.set(`${ORIGIN}/m`, () => new Promise<Response>((resolve) => { arrive = resolve; }));
+      for (const asset of ASSETS) sw.served.set(asset, () => new Response('asset'));
+      jest.useFakeTimers();
+      const { answer, done } = sw.start('/m');
+      const seen = peek(answer);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(seen.response).toBeUndefined();
+      arrive(new Response(DOCUMENT));
+      expect(await (await answer).text()).toBe(DOCUMENT);
+      await done();
+    });
   });
 });

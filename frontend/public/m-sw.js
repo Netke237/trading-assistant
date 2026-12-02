@@ -10,6 +10,9 @@
 const CACHE_PREFIX = 'bamendjou:m-shell:';
 const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const DOCUMENT_URL = '/m';
+/* How long a cached document waits for the network: with the VPN down a request
+ * can hang for minutes, and the app (offline unlock included) with it. */
+const DOCUMENT_TIMEOUT_MS = 5000;
 const MATCH = { ignoreVary: true };
 
 /* The hashed files a document names. A quote must come right before the path,
@@ -47,21 +50,25 @@ async function cacheFirst(event, request) {
 }
 
 async function networkFirstDocument(event, request) {
+  const network = fetch(request);
+  // Registered before any wait, so a good answer is stored even when it comes
+  // after the cached document has been served.
+  event.waitUntil(network
+    .then((response) => (isDocument(response) ? storeShell(response.clone()) : undefined))
+    .catch(() => {}));
   const cache = await caches.open(CACHE_NAME);
-  let response;
+  const cached = await cache.match(DOCUMENT_URL, MATCH);
+  if (!cached) return network;
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(resolve, DOCUMENT_TIMEOUT_MS); });
   try {
-    response = await fetch(request);
-  } catch (error) {
-    const cached = await cache.match(DOCUMENT_URL, MATCH);
-    if (cached) return cached;
-    throw error;
+    const response = await Promise.race([network, timeout]);
+    return !response || response.status >= 500 ? cached : response;
+  } catch {
+    return cached;
+  } finally {
+    clearTimeout(timer);
   }
-  if (isDocument(response)) {
-    event.waitUntil(storeShell(response.clone()).catch(() => {}));
-  } else if (response.status >= 500) {
-    return (await cache.match(DOCUMENT_URL, MATCH)) || response;
-  }
-  return response;
 }
 
 self.addEventListener('install', (event) => {

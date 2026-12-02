@@ -1,14 +1,29 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { setApiBase } from '@/lib/apiBase';
+import { installAuthServer } from '../../../__mocks__/mobileAuthFakes';
+import { resetLockState } from '@/lib/mobile/lockState';
 import { MobileApp } from '../MobileApp';
 
-let original: jest.Mock;
+let server: ReturnType<typeof installAuthServer>;
 
 beforeEach(() => {
+  localStorage.clear();
   window.location.hash = '';
-  original = jest.fn(() => Promise.resolve());
-  window.fetch = original as unknown as typeof fetch;
+  setApiBase('https://api.example');
+  resetLockState();
+  server = installAuthServer();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setApiBase(null);
+});
+
+/** Renders and lets the session check finish. */
+async function open() {
+  const view = render(<MobileApp />);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  return view;
+}
 
 function go(hash: string) {
   act(() => {
@@ -18,40 +33,57 @@ function go(hash: string) {
 }
 
 const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+const CONTROLS = 'button, input, select, textarea, form';
+const DATA_SCREENS = ['#/home', '#/portfolio', '#/watch', '#/more', '#/chart/AAPL'];
 
-it('starts on the screen named by the hash', () => {
+it('starts on the screen named by the hash', async () => {
   window.location.hash = '#/watch';
-  render(<MobileApp />);
+  await open();
   expect(heading()).toBe('Watch');
 });
 
-it('follows the hash through every screen', () => {
-  render(<MobileApp />);
+it('follows the hash through every screen', async () => {
+  await open();
   expect(heading()).toBe('Home');
   for (const [hash, title] of [
     ['#/portfolio', 'Portfolio'], ['#/watch', 'Watch'], ['#/more', 'More'],
-    ['#/chart/AAPL', 'AAPL'], ['#/enrol', 'Register passkey'], ['#/home', 'Home'],
+    ['#/chart/AAPL', 'AAPL'], ['#/home', 'Home'],
   ]) {
     go(hash);
     expect(heading()).toBe(title);
   }
 });
 
-it('marks the current tab and hides the tab bar on enrol', () => {
-  render(<MobileApp />);
+it('marks the current tab and hides the tab bar on enrol', async () => {
+  await open();
   go('#/portfolio');
   expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
   expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '#/home');
-  go('#/enrol');
+  cleanup();
+  server.answers.session = 401;
+  resetLockState();
+  window.location.hash = '#/enrol';
+  await open();
+  expect(heading()).toBe('Register passkey');
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
 
-it('has no control that writes and makes no request', () => {
-  const view = render(<MobileApp />);
-  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/more', '#/chart/AAPL', '#/enrol']) {
+it('has no control that writes on any data screen, and asks only for the session', async () => {
+  const view = await open();
+  for (const hash of DATA_SCREENS) {
     go(hash);
-    expect(view.container.querySelectorAll('button, input, select, textarea, form')).toHaveLength(0);
+    expect(view.container.querySelectorAll(CONTROLS)).toHaveLength(0);
   }
-  expect(original).not.toHaveBeenCalled();
+  expect(server.calls()).toEqual(['GET session']);
+});
+
+it('has only the Unlock button on the lock screen and only the form on enrol', async () => {
+  server.answers.session = 401;
+  const view = await open();
+  const controls = () => [...view.container.querySelectorAll(CONTROLS)]
+    .map((el) => `${el.tagName.toLowerCase()}:${el.textContent || el.getAttribute('name') || ''}`);
+  expect(controls()).toEqual(['button:Unlock']);
+  go('#/enrol');
+  expect(controls().map((c) => c.split(':')[0])).toEqual(['form', 'input', 'input', 'button']);
 });
