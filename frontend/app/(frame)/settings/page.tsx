@@ -38,6 +38,7 @@ import {
   validateMaCrossoverLookbackDraft,
   validateBreakoutVolumeMultDraft,
 } from '@/lib/strategyScanValidation';
+import { getApiBase } from '@/lib/apiBase';
 
 type Section = 'theme' | 'scan' | 'brokers' | 'risk' | 'regime' | 'notifications' | 'strategy' | 'data' | 'tuning';
 
@@ -1831,7 +1832,7 @@ function RegimeForm({
 }
 
 function NotificationForm() {
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+  const BASE_URL = getApiBase();
 
   // ── History retention ────────────────────────────────────────────────────
   const [retentionYears, setRetentionYears] = useState(10);
