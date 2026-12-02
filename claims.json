@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/mobile-p1-access-readonly-5a9edca9",
-      "claimed_at": "2026-12-02T00:59:34Z",
-      "expires_at": "2026-12-02T04:13:31Z",
-      "note": "P1b phone app PWA, split from #719",
-      "task": "MOBILE-P1-ACCESS-READONLY"
-    }
-  ]
+  "claims": []
 }
