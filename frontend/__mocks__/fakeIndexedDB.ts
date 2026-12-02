@@ -23,6 +23,8 @@ export function installFakeIndexedDB() {
   const stores = new Map<string, Map<string, unknown>>();
   /** `open` and `put` fail while set. */
   const mode = { openFails: false, putThrows: false };
+  /** Database names opened and keys written, for the read-only checks (B7). */
+  const log = { opened: [] as string[], written: [] as string[] };
   let queue: Promise<void> = Promise.resolve();
 
   function transaction(name: string) {
@@ -44,6 +46,7 @@ export function installFakeIndexedDB() {
           put: (value: unknown, key: string) => {
             if (mode.putThrows) throw new Error('QuotaExceededError');
             const stored = copy(value);
+            log.written.push(key);
             return add(() => { data().set(key, stored); return key; });
           },
           delete: (key: string) => add(() => { data().delete(key); }),
@@ -75,7 +78,8 @@ export function installFakeIndexedDB() {
   };
 
   const factory = {
-    open: () => {
+    open: (databaseName: string) => {
+      log.opened.push(databaseName);
       const req = request();
       void tick().then(() => {
         if (mode.openFails) {
@@ -96,6 +100,7 @@ export function installFakeIndexedDB() {
   const only = () => [...stores.values()][0];
   return {
     mode,
+    log,
     /** The stored record under `key`, as it sits "on disk". */
     peek: (key: string) => copy(only()?.get(key)),
     /** Writes a record directly, creating the store the snapshot module uses. */
