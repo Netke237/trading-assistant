@@ -13,6 +13,7 @@ import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskS
 import { stripLegacyIvFields } from '@/lib/ivBasis';
 import { validationMessages } from '@/lib/pydanticError';
 import { premiumStopDropReason, premiumStopIsSubCent, type PremiumStopDropReason } from '@/lib/premiumStop';
+import { markPnl } from '@/lib/portfolioTotals';
 import { premiumStopPctFromDollars } from '@/lib/barrierRace';
 import { savedDifferences, type PreviewDifference, type TrackingPreview } from '@/lib/trackingReview';
 import type { ExitReason } from '@/lib/exitReason';
@@ -974,10 +975,7 @@ function withFillEconomics(row: PortfolioPosition, entry: number, qty: number): 
   if (row.quoteUnavailable || !(row.currentPrice > 0) || !(entry > 0)) {
     return { ...next, pnlDollar: 0, pnlPct: 0 };
   }
-  const mult = row.contract.endsWith('|STOCK') ? 1 : 100;
-  const pnlDollar = (row.currentPrice - entry) * mult * qty;
-  const pnlPct = ((row.currentPrice - entry) / entry) * 100;
-  return { ...next, pnlDollar, pnlPct };
+  return { ...next, ...markPnl(row.contract, row.direction, entry, row.currentPrice, qty) };
 }
 
 /** Keep fields a newer unsent edit already changed; the rejected fill's

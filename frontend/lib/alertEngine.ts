@@ -322,8 +322,8 @@ export function scanPortfolio(
     // STOP-SEMANTICS-2026-10-02: a SHORT stock (Bearish `|STOCK`) loses on a
     // rise, so its stop fires at `price >= entry * (1 + pct)`. Every other
     // position keeps the fall-side rule. A short's reason is price-only and
-    // identical to the backend's, because `pnlPct` is not direction-aware (a
-    // short that rose 12% reads +12%).
+    // identical to the backend's: its stop fires on a rise, so a "down
+    // N%" wording would be wrong.
     const resolvedPremiumStopPct = resolvePremiumStopPct(p.premiumStopPct, globalPremiumStopPct);
     const shortStock = isShortStockPosition(p.contract, p.direction);
     const premiumStopPrice = percentStopThresholdPrice(p.entryPrice, resolvedPremiumStopPct, shortStock);

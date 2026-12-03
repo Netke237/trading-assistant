@@ -266,6 +266,29 @@ describe('added-fill drawer', () => {
     expect(screen.queryByText(/Size reduced to 2/)).not.toBeInTheDocument();
   });
 
+  it('a weighted response on a losing short stock keeps the loss negative (#768)', async () => {
+    (global as unknown as { fetch: jest.Mock }).fetch = jest.fn()
+      .mockResolvedValue(jsonResponse({ qty: 5, entryPrice: 16 }));
+    // Short 2 @ 10, mark 18: (10 - 18) * 2 = -16.
+    act(() => {
+      usePortfolioStore.setState({ positions: [fillPosition({
+        contract: 'AAPL|STOCK', direction: 'Bearish', expiry: '', currentStockPrice: 18,
+        pnlDollar: -16, pnlPct: -80, stop: null, targets: [],
+      })] });
+    });
+    render(<StoreDrawer />);
+    typeQty('5');
+    fireEvent.change(screen.getByLabelText(/Added fill price/i), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: /Confirm added fill/i }));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+    const row = usePortfolioStore.getState().positions[0]!;
+    expect(row.entryPrice).toBe(16);
+    // (16 - 18) * 5 = -10, -12.5%
+    expect(row.pnlDollar).toBeCloseTo(-10, 6);
+    expect(row.pnlPct).toBeCloseTo(-12.5, 6);
+  });
+
   it('a stale-base rejection shows the server quantity and entry and keeps the saved stop', async () => {
     jest.useFakeTimers();
     let savedStop = 12;

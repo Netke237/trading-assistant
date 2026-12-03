@@ -167,12 +167,15 @@ async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPos
             schema.iv           = opt_float(quote.get("iv"))
             if schema.entryPrice:
                 mult = _contract_multiplier(schema.contract)
-                schema.pnlDollar = round(
-                    (schema.currentPrice - schema.entryPrice) * mult * schema.qty, 2
+                # A short stock gains on a fall. Swapped operands, not a
+                # negation, so a flat short reads 0.0 and never -0.0.
+                move = (
+                    schema.entryPrice - schema.currentPrice
+                    if is_short_stock_position(schema.contract, schema.direction)
+                    else schema.currentPrice - schema.entryPrice
                 )
-                schema.pnlPct = round(
-                    (schema.currentPrice - schema.entryPrice) / schema.entryPrice * 100, 2
-                )
+                schema.pnlDollar = round(move * mult * schema.qty, 2)
+                schema.pnlPct = round(move / schema.entryPrice * 100, 2)
 
         schema.currentStockPrice = (
             schema.currentPrice if schema.contract.endswith("|STOCK")
@@ -188,12 +191,22 @@ async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPos
                   len(unquoted), ", ".join(unquoted))
         _last_snapshot_skip = (today.isoformat(), list(dict.fromkeys(unquoted)))
         return schemas
-    open_value = sum(s.currentPrice * _contract_multiplier(s.contract) * s.qty for s in schemas)
+    open_value = sum(_snapshot_value(s) for s in schemas)
     open_pnl = sum(s.pnlDollar or 0.0 for s in schemas)
     await _upsert_equity_snapshot(db, open_value, open_pnl)
     # Cleared only once the write has returned: a write that raises leaves the record as it was.
     _last_snapshot_skip = None
     return schemas
+
+
+def _snapshot_value(row: PortfolioPositionSchema) -> float:
+    """What one quoted open row adds to the equity snapshot's `open_value`:
+    entry cost plus open P&L. For a long that is its market value. A short
+    stock's market value rises as it loses, so it is built from the two parts."""
+    mult = _contract_multiplier(row.contract)
+    if is_short_stock_position(row.contract, row.direction):
+        return row.entryPrice * mult * row.qty + row.pnlDollar
+    return row.currentPrice * mult * row.qty
 
 
 def _preview_response(preview: PositionPreview) -> PositionPreviewSchema:

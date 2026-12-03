@@ -29,6 +29,7 @@ import type { PortfolioPosition, AlertOverrides, PositionAlertType, TpMethod, Pi
 import styles from './page.module.css';
 import { resolvePremiumStopPct, hasOwnPremiumStopPct, percentStopFiringPrice, premiumStopIsSubCent, isShortStockPosition, formatPremiumStopPct, premiumStopPctLabel, PREMIUM_STOP_MIN_PCT, PREMIUM_STOP_MAX_PCT } from '@/lib/premiumStop';
 import { formatStockStopDistance, formatPremiumStopDistance } from '@/lib/stopDistance';
+import { markPnl } from '@/lib/portfolioTotals';
 import { TIME_STOP_DTE } from '@/lib/alertEngine';
 
 /** `position.contract` for an option position is a backend-generated,
@@ -647,14 +648,12 @@ export function EditDrawer({
               zeroClears={false}
               zeroMessage="Must be greater than 0 — to mark it worthless, close the position at $0 (Close button). Kept the previous value."
               onChange={(n) => {
-                const mult = position.contract.endsWith('|STOCK') ? 1 : 100;
-                const pnlDollar = (n - position.entryPrice) * mult * (position.contracts ?? 1);
-                const pnlPct    = ((n - position.entryPrice) / position.entryPrice) * 100;
+                const pnl = markPnl(position.contract, position.direction, position.entryPrice, n, position.contracts ?? 1);
                 // A typed price IS a mark: the row is no longer "no quote" until the
                 // next sync says otherwise (fromBackend rewrites the flag). Without
                 // this the override would be written while the field, the table and
                 // the totals all kept showing it as unknown.
-                onChange({ currentPrice: n, pnlDollar, pnlPct, quoteUnavailable: false });
+                onChange({ currentPrice: n, ...pnl, quoteUnavailable: false });
                 setPriceEditedSinceEstimate(true);
               }}
             />
