@@ -22,6 +22,35 @@ parameter: no `active:` write, no `backend/config/*` edit, no `adopt()` call. Ad
 | Wed 11-25 22:30 | The mini PC slept 10:48–18:38 (a Windows Sleep command via `winlogon.exe`, Kernel-Power 187; same as 11-19 08:32). The tuner was frozen and resumed; results are unaffected, but `mean_reversion_rsi` Bearish Annual's wall-clock `runtime_s` (33 774 s) includes 7.84 h of sleep (real ≈ 1.54 h). Kenneth: "Yes, correct it": `run-j1.ps1` subtracts that sleep for its estimate only (`$SleepHours`); cell files and reports keep the recorded figure. Stub test from the real state: without the fix `mean_reversion_bb` Bearish never starts (K 2.07, Swing call 30.2 h); with it, all 50 cells finish Sat 11-28 |
 | Thu 11-26 22:30 | 45/50: `mean_reversion_rsi` Bearish done 07:15; all 5 `mean_reversion_bb` Bearish cells left (Swing + Annual fits only a session that starts at 03:30). The mini PC slept again 08:21–22:00 (same `winlogon.exe` Sleep); no tuner call was running. Kenneth then set the policy `HKLM\SOFTWARE\Policies\Microsoft\Windows\Explorer` `ShowSleepOption = 0`, which hides Sleep from the power menus |
 | Thu 11-26 22:45 | **Decided, Kenneth ("agree with all"): `mean_reversion_multi` runs through the 02:00 ingestion**, with 3 workers and ingestion not paused. Its Swing cell alone is about 30 h at K 1.49, so no option avoids crossing 01:30. Pausing ingestion for about 5 days would leave the app's data stale, and 4 workers would still not fit a session and would leave no core free. `run-j1.ps1`: a call longer than a whole session starts only once no unfinished call that fits a session is left, then runs past the window end. Every other call keeps the window rule, and nothing starts between 01:30 and 03:30. Stub-tested from the real 45-cell state at speed ratios 1.3, 1.49 and 1.7: `mean_reversion_bb` Bearish finishes 11-28 exactly as with the previous wrapper, and multi finishes 12-03 to 12-04. A first version started multi before bb Bearish and delayed it to 12-03; that was fixed before commit. To install **after** the 50-cell publish; then check the first overlapped ingestion against a normal night, and stop with the STOP file if it struggled. No MEAS task is scheduled |
+| Sat 11-28 12:56 | 50/50 non-multi cells done (`mean_reversion_bb` Bearish group report written). The sessions of 11-29 to 12-03 each stopped before computing anything: the wrapper installed on the mini PC was still the 11-25 version |
+| Thu 12-03 | **Partial result published (50 of 60 cells)**, see below. Frozen-bar hashes re-checked (512 files, 0 differences); pinned worktree clean at `d15620d8` |
+
+## Published result: PARTIAL (50 of 60 cells)
+
+**`mean_reversion_multi` Bullish and Bearish (10 cells) are not in this publication.** Nothing here adopts a parameter.
+
+One directory per group, `<strategy>-<Direction>/`, holds the tuner's `tuning_report.md` and
+`tuning_summary.json`, byte for byte. [`outputs.sha256.csv`](outputs.sha256.csv) lists the SHA256 of those 20
+files and of the 50 cell files, which stay on the mini PC (`C:amendjou-tuninguns\<group>\data\cells`).
+
+| Bullish strategy | Cells that pass | Passing horizons |
+|---|---|---|
+| `pullback_ema` | 4 of 5 | Position, Quarterly, SemiAnnual, Annual |
+| `breakout_base` | 2 of 5 | SemiAnnual, Annual |
+| `ma_crossover` | 5 of 5 | all five |
+| `mean_reversion_rsi` | 2 of 5 | Quarterly, SemiAnnual |
+| `mean_reversion_bb` | 3 of 5 | Position, Quarterly, SemiAnnual |
+
+16 of 25 Bullish cells pass and 9 fail. All 25 Bearish cells are `blocked (P0B)`. The reports' chance estimate is
+0.0625 per strategy (0.31 over the 25 cells); it is an approximation, because cells share symbols and periods.
+Read the results with each report's survivorship / bull-market label.
+
+Recorded figure to read with care: `mean_reversion_rsi` Bearish Annual's `runtime_s` includes 7.84 h of sleep.
+
+**Known gap for the import (#736):** `backend/scripts/import_tuning_report.py` accepts 9 of the 10 summaries
+(dry run into a scratch file on 12-03). It refuses `mean_reversion_bb-Bearish` as a whole group, because its
+Annual cell has no trades and therefore `final_params: null` (`refused: cell 4 lacks 'final_params'`). The
+published file is the tuner's output and is not edited.
 
 ## Inputs (fixed for the whole run)
 
@@ -89,5 +118,6 @@ its `tuning_report.md`.
    the log open, so `Get-Content` on it fails until that cell ends. Between cells the log reads normally; the cell
    files are the reliable progress signal.
 3. Before any future MEAS day, disable `Bamendjou J1 tuning` the day before and enable it afterwards.
-4. When all 12 groups are done, copy each `runs\<strategy>-<Direction>\out\tuning_report.md` and
-   `tuning_summary.json` here, open the docs PR, comment on #115 and release the claim `KENNETH-J1-TUNING-RUN`.
+4. The 10 non-multi groups are published (above). When both `mean_reversion_multi` groups are done, copy their
+   `tuning_report.md` and `tuning_summary.json` into the same layout, append to `outputs.sha256.csv`, open the
+   second docs PR, comment on #115 and release the claim `KENNETH-J1-TUNING-RUN`.
