@@ -7,8 +7,30 @@ Date 2026-12-03. Base: `origin/main` at `2f285b9c`. One build unit, no sub-ticke
 `frontend/lib/portfolioHistory.ts` `aggregateWeeks` computes each closed row's cost basis as
 `h.entryPrice * 100 * h.qtyClosed`. A stock row (`contract` ends `|STOCK`) has multiplier 1, so its
 cost is 100 times too large. `PnlHeatmap` shows `totalDollar / totalCost * 100` as "% Ret".
-`totalDollar` is right already: the backend's `realized_pnl`
-(`backend/app/services/portfolio_performance.py`) uses multiplier 1 for `|STOCK`, 100 otherwise.
+For rows closed since commit `b8819f38` (2026-07-16) `totalDollar` is right: the backend's
+`realized_pnl` (`backend/app/services/portfolio_performance.py`) uses multiplier 1 for `|STOCK`,
+100 otherwise.
+
+## Rows closed before `b8819f38` (plan audit round 1, finding G1)
+
+Before that commit the close path stored `(exit - entry) * 100 * qty` for every contract, and no
+migration rewrote old rows. Such a stock row has a stored dollar 100 times too large, which today's
+×100 cost basis happens to cancel in the percent; the new rule would show its percent 100 times too
+large.
+
+Checked on 2026-12-03 with a read-only query of the database `DATABASE_URL` points at (Postgres):
+`closed_positions` holds 8 rows, all options (exit dates 2026-07-30 to 2026-11-11), and **no
+`|STOCK` row at all**. The SQLite fallback file `backend/dev.db` has no `closed_positions` table.
+No other stock-id shape is present. The current backend cannot create such a row. So no row of this
+kind exists and no legacy detection is added; a heuristic for rows that do not exist would be a new
+branch to get wrong. Query to repeat the check:
+
+```sql
+SELECT count(*) FROM closed_positions WHERE contract LIKE '%|STOCK';
+```
+
+If such rows ever surface (an old database restored), their stored dollars are wrong in every
+consumer and need a data repair, which is Kenneth's decision, not part of this change.
 
 Example: 10 shares bought at $100, closed +$100: shown 0.1%, correct 10%.
 
@@ -41,7 +63,8 @@ Not closed history, and out of scope: `EditDrawer` "contract cost" (guarded by `
 
 ## Persistence
 
-None. The weekly percent is computed on read; no schema, API or stored value changes.
+No write: the weekly percent is computed on read; no schema, API or stored value changes. Old
+stored rows: see the section above.
 
 ## Verification
 
