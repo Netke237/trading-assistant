@@ -12118,7 +12118,7 @@
       "verify": {
         "kind": "present",
         "path": "frontend/lib/portfolioHistory.ts",
-        "pattern": "export function aggregateWeeks",
+        "pattern": "endsWith\('\|STOCK'\)",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-03. Plan drafted; independent plan audit pending."
