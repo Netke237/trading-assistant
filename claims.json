@@ -7,6 +7,14 @@
       "expires_at": "2026-12-03T18:06:13Z",
       "note": "[claude] resume: B8, then code audit and PR",
       "task": "MOBILE-P1-ACCESS-READONLY"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/short-stock-open-pnl-49ce3c6d",
+      "claimed_at": "2026-12-03T15:06:45Z",
+      "expires_at": "2026-12-03T18:06:45Z",
+      "note": "[claude] #768 record the verified merge",
+      "task": "SHORT-STOCK-OPEN-PNL"
     }
   ]
 }
