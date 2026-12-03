@@ -33,8 +33,8 @@ function fmtDay(d: Date): string {
 }
 
 // ── Column header tooltips ──────────────────────────────────────────────────
-const TOOLTIP_PNL   = 'Realized P&L — sum of (exit − entry) × 100 × contracts for all trades closed in this week, in dollars.';
-const TOOLTIP_PCT   = 'Return on cost — weekly P&L as a percentage of the total entry premium paid (entry price × 100 × contracts) for trades closed that week.';
+const TOOLTIP_PNL   = 'Realized P&L — sum over all trades closed in this week, in dollars. Per trade: (exit − entry) × 100 × contracts for options, × shares for stocks (a short stock gains on a fall).';
+const TOOLTIP_PCT   = 'Return on cost — weekly P&L as a percentage of the total entry cost of the trades closed that week: entry price × 100 × contracts for options, entry price × shares for stocks.';
 const TOOLTIP_COUNT = 'Number of individual trade legs closed in this week.';
 
 // ── WeekColumn ──────────────────────────────────────────────────────────────
