@@ -11933,9 +11933,10 @@
       "complexity": 3,
       "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-01-mobile-p1b-pwa-screens-plan.md",
-      "audit_rounds": 7,
+      "audit_rounds": 8,
       "audit_clean": false,
       "plan_audit_clean": true,
+      "code_stage": {"rounds": 1, "clean": false, "reviewer": "fresh gate-auditor aa3abd1825e00f20c (round 1, whole target)", "reviewed": "git diff ee0f1277..42779bc4", "findings": ["F1 (existing on main, 0 introduced by this diff): backend/app/routers/portfolio.py get_portfolio gives a short stock's open P&L the wrong sign; the new phone Portfolio and Home screens show and total it. NOT FIXED in this branch: fixed separately in PR #769 (issue #768), open and waiting for Kenneth's answer there."], "outstanding": "F1 until PR #769 is on main and merged here; then code round 2 reviews that change and its interactions."},
       "plan_stages": [{"rounds": 3, "closed_by": "MOBILE-P1-NEW-PLAN-STAGE-2026-12-02"}, {"rounds": 3, "opened_by": "MOBILE-P1-NEW-PLAN-STAGE-2026-12-02", "closed_by": "MOBILE-P1-PLAN-STAGE-3-2026-12-02"}, {"rounds": 1, "opened_by": "MOBILE-P1-PLAN-STAGE-3-2026-12-02", "closed_by": "clean"}],
       "verify": {
         "kind": "present",
