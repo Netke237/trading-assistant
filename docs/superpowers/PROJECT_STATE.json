@@ -11931,7 +11931,7 @@
       "branch": "board/mobile-p1-access-readonly-49e86595",
       "size": "L",
       "complexity": 3,
-      "completion_pct": 50,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-01-mobile-p1b-pwa-screens-plan.md",
       "audit_rounds": 7,
       "audit_clean": false,
