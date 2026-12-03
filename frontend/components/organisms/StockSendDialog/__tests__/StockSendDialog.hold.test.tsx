@@ -15,6 +15,8 @@ import { api } from '@/lib/api';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import type { PositionCardData } from '@/types/stockDomain';
 import type { MethodPick } from '@/types/domain';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const pick = (): MethodPick => ({
   method: 'monte_carlo', rowStockPrice: 197.5, rowOptionPrice: 6.24,

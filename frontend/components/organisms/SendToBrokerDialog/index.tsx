@@ -25,7 +25,7 @@ import { contractKeyFor } from '@/lib/tradeCardOverride';
 import { quoteWarning } from '@/lib/quoteWarning';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, Data } from '@/components/primitives';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { previewPosition, usePortfolioStore } from '@/lib/portfolioStore';
 import {
   checkTradeRisk,
@@ -174,6 +174,8 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
     : null;
 
   const limits = useRiskStore((s) => s.limits);
+  // MOBILE-P0 T3b: no verdict, and no submit, without the backend's limits.
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
   const dailyRecommendations = useRiskStore((s) => s.dailyRecommendations);
   const positions = usePortfolioStore((s) => s.positions);
 
@@ -189,6 +191,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
 
   const riskChecks = useMemo(() => {
     const checks: Record<string, RiskCheckResult> = {};
+    if (!riskReady) return checks;
     for (const c of cards) {
       const r = rows[c.symbol] ?? { contracts: 1 };
       checks[c.symbol] = checkTradeRisk(
@@ -199,7 +202,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
       );
     }
     return checks;
-  }, [cards, rows, limits, positions, dailyRecommendations, overridesBySymbol, invalidationBySymbol, methodPickBySymbol]);
+  }, [riskReady, cards, rows, limits, positions, dailyRecommendations, overridesBySymbol, invalidationBySymbol, methodPickBySymbol]);
 
   const hasMissingInvalidation = useMemo(
     () => Object.values(riskChecks).some((rc) => rc.reasons.includes('missing_invalidation')),
@@ -221,8 +224,8 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
   );
 
   const allClean = useMemo(
-    () => Object.values(riskChecks).every((rc) => rc.approved),
-    [riskChecks],
+    () => riskReady && Object.values(riskChecks).every((rc) => rc.approved),
+    [riskReady, riskChecks],
   );
 
   const patch = (sym: string, p: Partial<RowState>) => {
@@ -231,6 +234,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
   };
 
   const submit = async () => {
+    if (!riskReady) return;
     if (hasMissingInvalidation) return;
     if (hasMissingMethodPick) return;
     if (hasWarnings && !overrideReady) {
@@ -409,6 +413,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
             hasMissingMethodPick={hasMissingMethodPick}
             hasWarnings={hasWarnings}
             allClean={allClean}
+            riskReady={riskReady}
             overrideReady={overrideReady}
             riskChecks={riskChecks}
           />
@@ -425,7 +430,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submit}
-              disabled={cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || !allReviewed || submitting}
+              disabled={!riskReady || cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || !allReviewed || submitting}
               title={confirmTitle}
             >
               {overrideReady && hasWarnings
@@ -559,6 +564,7 @@ function RiskSummary({
   hasMissingMethodPick,
   hasWarnings,
   allClean,
+  riskReady,
   overrideReady,
   riskChecks,
 }: {
@@ -566,9 +572,18 @@ function RiskSummary({
   hasMissingMethodPick: boolean;
   hasWarnings: boolean;
   allClean: boolean;
+  riskReady: boolean;
   overrideReady: boolean;
   riskChecks: Record<string, RiskCheckResult>;
 }) {
+  if (!riskReady) {
+    return (
+      <Text size={12} tone="caution">
+        {RISK_UNAVAILABLE_MESSAGE}
+      </Text>
+    );
+  }
+
   if (hasMissingInvalidation) {
     return (
       <Text size={12} tone="reject">

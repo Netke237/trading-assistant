@@ -9,6 +9,8 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, OptionContract } from '@/types/domain';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 
 /** #583 — a direct send opens the server review first; its final action saves

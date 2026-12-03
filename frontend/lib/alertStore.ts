@@ -1,12 +1,50 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ToastItem, AlertConfig, AlertType } from '@/types/domain';
+import { POSITION_ALERT_TYPES } from '@/types/domain';
+import { EPISODE_GAP_HOURS, REMINDER_PERIOD_HOURS } from '@/lib/alertEpisodes';
+import { legacyBackupKey } from '@/lib/legacyUpload';
+
+/** One alert EPISODE of a position alert condition (PORTFOLIO-ALERT-ACTION,
+ *  plan §5): `startedAt` is the episode's first trigger (ISO), `lastSeenAt` the
+ *  last time the condition was reported true (epoch ms, moves even while the
+ *  key is acknowledged), `lastSurfacedAt` the last first-fire or daily
+ *  reminder (epoch ms). Keyed by `alertKey`. */
+export interface AlertEpisodeRecord {
+  startedAt: string;
+  lastSeenAt: number;
+  lastSurfacedAt: number;
+}
+
+const EPISODE_GAP_MS = EPISODE_GAP_HOURS * 3_600_000;
+const REMINDER_PERIOD_MS = REMINDER_PERIOD_HOURS * 3_600_000;
+const EPISODE_TYPES = new Set<string>(POSITION_ALERT_TYPES);
 
 export interface AlertStoreState {
   toasts: ToastItem[];
   config: AlertConfig;
   firedAlerts: Record<string, number>;
-  suppressedAlerts: Record<string, true>;  // permanent suppress after acknowledge
+  suppressedAlerts: Record<string, true>;  // suppress after acknowledge (position types: until the next daily reminder / new episode)
+  episodes: Record<string, AlertEpisodeRecord>;  // position types only, keyed by alertKey
+
+  // MOBILE-P0 T7: server-owned delivery config. None of these is persisted (see partialize).
+  /** 'loading' until the first read settles; 'unavailable' after a failed read or an unfinished legacy upload. */
+  deliveryStatus: DeliveryStatus;
+  /** The last object read from (or confirmed by) the backend; the source of every write. */
+  serverDelivery: ServerDelivery | null;
+  /** The server's master switch; never hard-coded by the client. */
+  masterEnabled: boolean;
+  /** Message of the last failed save; cleared by the next successful save or read. */
+  deliveryError: string | null;
+  /** The read worked but the one-time upload of a legacy local config did not
+   *  (or could not be verified): the Alerts page offers retry / use-server. */
+  deliveryLegacyBlocked: boolean;
+  hydrateDelivery: () => Promise<void>;
+  /** Serialized write; resolves false without any request unless the store is ready. */
+  setDeliveryConfig: (patch: DeliveryPatchInput) => Promise<boolean>;
+  retryLegacyUpload: () => Promise<void>;
+  /** "Use server values": back up the local cache, then let the server win. */
+  adoptServerDelivery: () => Promise<void>;
 
   addToast: (item: Omit<ToastItem, 'id' | 'dismissed' | 'acknowledged' | 'firedAt'>) => void;
   dismissToast: (id: string) => void;
@@ -172,7 +210,17 @@ function playBeep(): void {
 // upgrades — see the ALERT_STORE_VERSION usage in `merge`) must pass this same
 // current value, never a hardcoded old one, or every hydration would re-run
 // the "was this version bump ever applied" check and always answer yes.
-const ALERT_STORE_VERSION = 3;
+// v4 (PORTFOLIO-ALERT-ACTION): adds the persisted `episodes` record.
+const ALERT_STORE_VERSION = 4;
+
+function isEpisodeRecord(value: unknown): value is AlertEpisodeRecord {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.startedAt === 'string'
+    && Number.isFinite(Date.parse(v.startedAt))
+    && typeof v.lastSeenAt === 'number' && Number.isFinite(v.lastSeenAt)
+    && typeof v.lastSurfacedAt === 'number' && Number.isFinite(v.lastSurfacedAt);
+}
 
 export function migrateAlerts(persistedState: unknown, _version: number): Partial<AlertStoreState> {
   const prev = (persistedState as Partial<AlertStoreState> | null) ?? {};
@@ -188,7 +236,9 @@ export function migrateAlerts(persistedState: unknown, _version: number): Partia
   // there's no way to tell "predates this feature" from "user turned it off"
   // from the list alone. A one-time migration avoids that fight: after this
   // runs, the type is present, and if the user unchecks it, it stays off.
-  if (_version < ALERT_STORE_VERSION && Array.isArray(config.enabledTypes) && !config.enabledTypes.includes('STRUCTURAL_STOP_BREACHED')) {
+  // Pinned to `< 3` (the version that introduced it), NOT the current
+  // version, so later bumps (v4: episodes) never re-run it.
+  if (_version < 3 && Array.isArray(config.enabledTypes) && !config.enabledTypes.includes('STRUCTURAL_STOP_BREACHED')) {
     config = { ...config, enabledTypes: [...config.enabledTypes, 'STRUCTURAL_STOP_BREACHED'] };
   }
   return {
@@ -209,8 +259,201 @@ export function migrateAlerts(persistedState: unknown, _version: number): Partia
     firedAlerts: isRecord(prev.firedAlerts)
       ? prev.firedAlerts as Record<string, number>
       : {},
+    // v4: tolerant per-entry check — a malformed entry is dropped (that key
+    // simply starts a fresh episode on its next fire), never the whole store.
+    episodes: isRecord(prev.episodes)
+      ? Object.fromEntries(Object.entries(prev.episodes).filter(([, v]) => isEpisodeRecord(v))) as Record<string, AlertEpisodeRecord>
+      : {},
   };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MOBILE-P0 T7 (#745): server-owned alert delivery config.
+//
+// The backend (`/settings/alert-delivery`, settings.yaml `alert_delivery`) owns
+// 8 fields: masterEnabled, enabledTypes (only the types the server lists in
+// `supportedTypes`), dedupWindowMinutes, reminderIntervalHours, retentionDays,
+// positionAlertRetentionDays, checkIntervalSeconds, positionSustainMinutes.
+// The persisted `config` keeps the same fields as a last-known CACHE (local
+// toast dedup, display) and is never the source of a write: every write is
+// built from `serverDelivery`, the last object the backend confirmed.
+// `soundEnabled`, `keepAlertsDays`, the device-local alert types, toasts,
+// firedAlerts, suppressedAlerts and episodes stay on this device.
+//
+// No new persisted field: `config`'s shape is unchanged, so the persist
+// version and key stay as they are.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type DeliveryStatus = 'loading' | 'ready' | 'unavailable';
+
+/** The server-owned fields except masterEnabled (which the client only ever echoes). */
+export interface DeliveryFields {
+  enabledTypes: string[];
+  dedupWindowMinutes: number;
+  reminderIntervalHours: number;
+  retentionDays: number;
+  positionAlertRetentionDays: number;
+  checkIntervalSeconds: number;
+  positionSustainMinutes: number;
+}
+
+export interface ServerDelivery extends DeliveryFields {
+  masterEnabled: boolean;
+  /** Types the server owns; everything else in `config.enabledTypes` is device-local. */
+  supportedTypes: string[];
+  /** False while settings.yaml has no `alert_delivery` block. */
+  configured: boolean;
+}
+
+export type DeliveryPatch = Partial<DeliveryFields>;
+/** A function patch runs when the write RUNS, against the latest confirmed value. */
+export type DeliveryPatchInput = DeliveryPatch | ((current: DeliveryFields) => DeliveryPatch);
+
+export const ALERT_STORAGE_KEY = 'bamendjou-alerts-v2';
+/** `bamendjou:legacy-backup:alert-delivery` — written once, never overwritten. */
+export const ALERT_DELIVERY_BACKUP_KEY = legacyBackupKey('alert-delivery');
+
+const DELIVERY_NUMBER_KEYS = [
+  'dedupWindowMinutes', 'reminderIntervalHours', 'retentionDays',
+  'positionAlertRetentionDays', 'checkIntervalSeconds', 'positionSustainMinutes',
+] as const;
+
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function pickFields(src: DeliveryFields | AlertConfig): DeliveryFields {
+  return {
+    enabledTypes: [...src.enabledTypes] as string[],
+    dedupWindowMinutes: src.dedupWindowMinutes,
+    reminderIntervalHours: src.reminderIntervalHours,
+    retentionDays: src.retentionDays,
+    positionAlertRetentionDays: src.positionAlertRetentionDays,
+    checkIntervalSeconds: src.checkIntervalSeconds,
+    positionSustainMinutes: src.positionSustainMinutes,
+  };
+}
+
+/** The backend's own clamps (notification_settings.save_alert_delivery). */
+function clampFields(f: DeliveryFields): DeliveryFields {
+  return {
+    ...f,
+    positionAlertRetentionDays: Math.max(1, f.positionAlertRetentionDays),
+    checkIntervalSeconds: Math.max(15, f.checkIntervalSeconds),
+    positionSustainMinutes: Math.max(0, f.positionSustainMinutes),
+  };
+}
+
+function restrictTo(types: readonly string[], supported: readonly string[]): string[] {
+  const allowed = new Set(supported);
+  return [...new Set(types.filter((t) => allowed.has(t)))];
+}
+
+/** Numbers by value, enabledTypes as a set restricted to the supported types. */
+function sameDelivery(a: DeliveryFields, b: DeliveryFields, supported: readonly string[]): boolean {
+  if (!DELIVERY_NUMBER_KEYS.every((k) => a[k] === b[k])) return false;
+  const sa = restrictTo(a.enabledTypes, supported);
+  const sb = new Set(restrictTo(b.enabledTypes, supported));
+  return sa.length === sb.size && sa.every((t) => sb.has(t));
+}
+
+function parseDeliveryFields(raw: unknown): DeliveryFields & { masterEnabled: boolean } {
+  if (!isPlainRecord(raw)) throw new Error('bad /settings/alert-delivery');
+  if (typeof raw.masterEnabled !== 'boolean') throw new Error('bad /settings/alert-delivery');
+  if (!Array.isArray(raw.enabledTypes) || !raw.enabledTypes.every((t) => typeof t === 'string')) {
+    throw new Error('bad /settings/alert-delivery');
+  }
+  const out = { masterEnabled: raw.masterEnabled, enabledTypes: raw.enabledTypes as string[] } as DeliveryFields & { masterEnabled: boolean };
+  for (const k of DELIVERY_NUMBER_KEYS) {
+    const v = raw[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error('bad /settings/alert-delivery');
+    out[k] = v;
+  }
+  return out;
+}
+
+function parseServerDelivery(raw: unknown): ServerDelivery {
+  const f = parseDeliveryFields(raw);
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.supportedTypes) || !r.supportedTypes.every((t) => typeof t === 'string')) {
+    throw new Error('bad /settings/alert-delivery');
+  }
+  if (typeof r.configured !== 'boolean') throw new Error('bad /settings/alert-delivery');
+  const supportedTypes = r.supportedTypes as string[];
+  // Every non-supported entry in a server reply is ignored (an old save from
+  // the Alerts page may have left device-local types there).
+  return { ...f, enabledTypes: restrictTo(f.enabledTypes, supportedTypes), supportedTypes, configured: r.configured };
+}
+
+/** The cache's 8 fields replaced by the server's; device-local types kept exactly as cached. */
+function mergeServerIntoConfig(config: AlertConfig, server: ServerDelivery): AlertConfig {
+  const local = (config.enabledTypes as string[]).filter((t) => !server.supportedTypes.includes(t));
+  return {
+    ...config,
+    ...pickFields({ ...server, enabledTypes: [] }),
+    enabledTypes: [...server.enabledTypes, ...local] as AlertType[],
+  };
+}
+
+function toDeliveryBody(masterEnabled: boolean, f: DeliveryFields, supported: readonly string[]) {
+  return {
+    masterEnabled,
+    enabledTypes: restrictTo(f.enabledTypes, supported),
+    dedupWindowMinutes: f.dedupWindowMinutes,
+    reminderIntervalHours: f.reminderIntervalHours,
+    retentionDays: f.retentionDays,
+    positionAlertRetentionDays: f.positionAlertRetentionDays,
+    checkIntervalSeconds: f.checkIntervalSeconds,
+    positionSustainMinutes: f.positionSustainMinutes,
+  };
+}
+
+async function deliveryRequest(method: 'GET' | 'POST', body?: unknown): Promise<unknown> {
+  const url = `${NOTIFY_BASE_URL()}/settings/alert-delivery`;
+  const res = method === 'GET'
+    ? await fetch(url)
+    : await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`API /settings/alert-delivery → ${res.status}`);
+  return res.json();
+}
+
+/** Write the backup once; an existing backup is never overwritten. */
+function backupOnce(text: string): void {
+  try {
+    if (localStorage.getItem(ALERT_DELIVERY_BACKUP_KEY) === null) localStorage.setItem(ALERT_DELIVERY_BACKUP_KEY, text);
+  } catch {
+    /* storage unavailable: there is no cache to lose */
+  }
+}
+
+/** The raw stored cache text when it cannot be understood, else null. */
+function malformedCacheRaw(): string | null {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(ALERT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  try {
+    const env: unknown = JSON.parse(raw);
+    if (!isPlainRecord(env)) return raw;
+    const state = env.state;
+    if (state !== undefined && !isPlainRecord(state)) return raw;
+    if (state !== undefined && (state as Record<string, unknown>).config !== undefined
+        && !isPlainRecord((state as Record<string, unknown>).config)) return raw;
+    return null;
+  } catch {
+    return raw;
+  }
+}
+
+// Writes are serialized on one chain. `pendingWrites` counts queued + running
+// writes; `writeEpoch` ticks when a write is requested, so a GET that began
+// before it is recognised as stale when it returns.
+let writeChain: Promise<unknown> = Promise.resolve();
+let pendingWrites = 0;
+let writeEpoch = 0;
+let hydrating: Promise<void> | null = null;
 
 export const useAlertStore = create<AlertStoreState>()(
   persist(
@@ -219,15 +462,177 @@ export const useAlertStore = create<AlertStoreState>()(
       config: DEFAULT_CONFIG,
       firedAlerts: {},
       suppressedAlerts: {},
+      episodes: {},
+
+      deliveryStatus: 'loading',
+      serverDelivery: null,
+      masterEnabled: true,
+      deliveryError: null,
+      deliveryLegacyBlocked: false,
+
+      hydrateDelivery: () => {
+        // A write is queued or running: its reply is newer than any read now.
+        if (pendingWrites > 0) return Promise.resolve();
+        if (hydrating) return hydrating;
+        const run = async (): Promise<void> => {
+          const epoch = writeEpoch;
+          const stale = () => pendingWrites > 0 || epoch !== writeEpoch;
+
+          // Read the cache BEFORE any set(): persist rewrites the stored text on every set.
+          const malformed = malformedCacheRaw();
+          if (malformed !== null) backupOnce(malformed);
+          const cache = malformed !== null ? pickFields(DEFAULT_CONFIG) : pickFields(get().config);
+
+          const apply = (server: ServerDelivery) => set((s) => ({
+            serverDelivery: server,
+            masterEnabled: server.masterEnabled,
+            deliveryStatus: 'ready',
+            deliveryLegacyBlocked: false,
+            deliveryError: null,
+            config: mergeServerIntoConfig(s.config, server),
+          }));
+
+          let server: ServerDelivery;
+          try {
+            server = parseServerDelivery(await deliveryRequest('GET'));
+          } catch {
+            if (!stale()) set({ deliveryStatus: 'unavailable', deliveryLegacyBlocked: false });
+            return;
+          }
+          if (stale()) return;
+
+          const supported = server.supportedTypes;
+          const clamped = clampFields(cache);
+
+          if (server.configured) {
+            // Backend wins; a differing cache is backed up first, once.
+            if (!sameDelivery(clamped, server, supported)) backupOnce(JSON.stringify(cache));
+            apply(server);
+            return;
+          }
+          if (sameDelivery(clamped, clampFields(pickFields(DEFAULT_CONFIG)), supported)) {
+            apply(server); // nothing to migrate
+            return;
+          }
+
+          // Legacy local config on an unconfigured server: upload once, re-read, verify.
+          let verified: ServerDelivery | null = null;
+          try {
+            await deliveryRequest('POST', toDeliveryBody(server.masterEnabled, clamped, supported));
+            const after = parseServerDelivery(await deliveryRequest('GET'));
+            if (after.configured && sameDelivery(clamped, after, after.supportedTypes)) verified = after;
+          } catch {
+            verified = null;
+          }
+          if (stale()) return;
+          if (verified) {
+            apply(verified);
+          } else {
+            // The cache stays untouched and nothing legacy is shown as live.
+            set({ serverDelivery: server, masterEnabled: server.masterEnabled, deliveryStatus: 'unavailable', deliveryLegacyBlocked: true });
+          }
+        };
+        hydrating = run().finally(() => { hydrating = null; });
+        return hydrating;
+      },
+
+      setDeliveryConfig: (patch) => {
+        if (get().deliveryStatus !== 'ready' || !get().serverDelivery) return Promise.resolve(false);
+        pendingWrites++;
+        writeEpoch++;
+        const run = async (): Promise<boolean> => {
+          try {
+            // Built from the latest confirmed value at the moment this write RUNS.
+            const base = get().serverDelivery;
+            if (!base) throw new Error('delivery settings not loaded');
+            const current = pickFields(base);
+            const next: DeliveryFields = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
+            const reply = parseDeliveryFields(
+              await deliveryRequest('POST', toDeliveryBody(base.masterEnabled, next, base.supportedTypes)),
+            );
+            const confirmed: ServerDelivery = {
+              ...base,
+              ...reply,
+              enabledTypes: restrictTo(reply.enabledTypes, base.supportedTypes),
+              configured: true,
+            };
+            set((s) => ({
+              serverDelivery: confirmed,
+              masterEnabled: confirmed.masterEnabled,
+              deliveryError: null,
+              config: mergeServerIntoConfig(s.config, confirmed),
+            }));
+            return true;
+          } catch (e) {
+            // The server value is kept; a later queued write still runs from it.
+            set({ deliveryError: e instanceof Error ? e.message : 'Could not save delivery settings' });
+            return false;
+          } finally {
+            pendingWrites--;
+          }
+        };
+        const result = writeChain.then(run);
+        writeChain = result;
+        return result;
+      },
+
+      retryLegacyUpload: () => get().hydrateDelivery(),
+
+      adoptServerDelivery: async () => {
+        const { deliveryLegacyBlocked, serverDelivery } = get();
+        if (!deliveryLegacyBlocked || !serverDelivery) return;
+        backupOnce(JSON.stringify(pickFields(get().config)));
+        set((s) => ({
+          masterEnabled: serverDelivery.masterEnabled,
+          deliveryStatus: 'ready',
+          deliveryLegacyBlocked: false,
+          deliveryError: null,
+          config: mergeServerIntoConfig(s.config, serverDelivery),
+        }));
+      },
 
       addToast: (item) => {
-        const { toasts, config, firedAlerts, suppressedAlerts } = get();
+        const { toasts, config, firedAlerts, episodes } = get();
+        let { suppressedAlerts } = get();
         const now = Date.now();
         const nowIso = new Date(now).toISOString();
 
         const compositeKey = alertKey(item);
 
-        // permanently suppressed after acknowledge
+        // ── Episodes (PORTFOLIO-ALERT-ACTION plan §5), position types only.
+        //    A condition is a NEW episode when it has no record or was last
+        //    seen more than EPISODE_GAP_HOURS ago; within an episode it
+        //    re-surfaces once per REMINDER_PERIOD_HOURS (daily reminder), even
+        //    after an acknowledgement. Scan lifecycle / regime types keep the
+        //    plain acknowledge-suppresses behaviour.
+        let episodeKind: 'new' | 'reminder' | 'same' | null = null;
+        let reminderFiredAt = nowIso;
+        if (EPISODE_TYPES.has(item.alertType)) {
+          const ep = episodes[compositeKey];
+          let nextEp: AlertEpisodeRecord;
+          if (!ep || now - ep.lastSeenAt > EPISODE_GAP_MS) {
+            episodeKind = 'new';
+            nextEp = { startedAt: nowIso, lastSeenAt: now, lastSurfacedAt: now };
+          } else if (now - ep.lastSurfacedAt >= REMINDER_PERIOD_MS) {
+            episodeKind = 'reminder';
+            reminderFiredAt = ep.startedAt;
+            nextEp = { ...ep, lastSeenAt: now, lastSurfacedAt: now };
+          } else {
+            episodeKind = 'same';
+            nextEp = { ...ep, lastSeenAt: now };
+          }
+          // lastSeenAt is written BEFORE the suppression check, so an
+          // acknowledged condition still keeps its episode alive.
+          set({ episodes: { ...episodes, [compositeKey]: nextEp } });
+          if ((episodeKind === 'new' || episodeKind === 'reminder') && suppressedAlerts[compositeKey]) {
+            suppressedAlerts = { ...suppressedAlerts };
+            delete suppressedAlerts[compositeKey];
+            set({ suppressedAlerts });
+          }
+        }
+
+        // suppressed after acknowledge (position types: until the next
+        // daily reminder or a new episode clears it above)
         if (suppressedAlerts[compositeKey]) return;
 
         // ── In-app: one row per active condition. A still-true condition that
@@ -237,6 +642,7 @@ export const useAlertStore = create<AlertStoreState>()(
           (t) => alertKey(t) === compositeKey && !t.acknowledged,
         );
         const isNewRow = existingIdx < 0;
+        const surfaces = episodeKind === 'new' || episodeKind === 'reminder';
 
         let nextToasts: ToastItem[];
         if (isNewRow) {
@@ -246,8 +652,21 @@ export const useAlertStore = create<AlertStoreState>()(
             id,
             dismissed: false,
             acknowledged: false,
-            firedAt: nowIso,
+            // A daily reminder's new row carries the episode's original
+            // trigger time (the existing in-place-refresh convention).
+            firedAt: episodeKind === 'reminder' ? reminderFiredAt : nowIso,
           }];
+        } else if (surfaces) {
+          // New episode: the row restarts at now. Daily reminder: the row
+          // keeps its firedAt and is brought back if it was dismissed.
+          nextToasts = [...toasts];
+          nextToasts[existingIdx] = {
+            ...nextToasts[existingIdx]!,
+            kind: item.kind,
+            reason: item.reason,
+            dismissed: false,
+            ...(episodeKind === 'new' ? { firedAt: nowIso } : {}),
+          };
         } else {
           // Still-true condition refreshing in place: keep the ORIGINAL firedAt
           // so the row (and the reminder notifications) reflect the first trigger.
@@ -260,10 +679,13 @@ export const useAlertStore = create<AlertStoreState>()(
         }
 
         // ── Notification: throttle re-POSTs to once per dedupWindowMinutes so we
-        //    don't hit the backend every 30s tick. The backend enforces the real
-        //    reminder gap (reminderIntervalHours), so a short throttle here is
-        //    enough — it just needs to re-POST soon after each reminder window
-        //    opens. dedupWindowMinutes (15m) ≪ reminderIntervalHours (4h).
+        //    don't hit the backend every 30s tick. Each POST is logged to the
+        //    backend's alert history (re-logged at most every
+        //    reminderIntervalHours); email/Telegram for position types follow
+        //    the backend's episode cadence (first fire + one reminder per
+        //    REMINDER_PERIOD_HOURS, alert_notifier / alert_episodes), so a short
+        //    throttle here is enough. This throttle is deliberately NOT tied to
+        //    the in-app episode logic above.
         const throttleMs = Math.max(config.dedupWindowMinutes, 1) * 60_000;
         const lastSent = firedAlerts[compositeKey];
         const shouldNotify = lastSent == null || now - lastSent >= throttleMs;
@@ -288,8 +710,9 @@ export const useAlertStore = create<AlertStoreState>()(
           });
         }
 
-        // Only chime on a genuinely new alert, not on silent in-place refreshes.
-        if (isNewRow && config.soundEnabled) {
+        // Only chime on a genuinely new alert (or a new episode / daily
+        // reminder), not on silent in-place refreshes.
+        if ((isNewRow || surfaces) && config.soundEnabled) {
           playBeep();
         }
       },
@@ -331,7 +754,7 @@ export const useAlertStore = create<AlertStoreState>()(
       },
 
       clearAll: () => {
-        set({ toasts: [], suppressedAlerts: {}, firedAlerts: {} });
+        set({ toasts: [], suppressedAlerts: {}, firedAlerts: {}, episodes: {} });
       },
 
       setConfig: (c) => {
@@ -354,6 +777,7 @@ export const useAlertStore = create<AlertStoreState>()(
         config: state.config,
         suppressedAlerts: state.suppressedAlerts,
         firedAlerts: state.firedAlerts,
+        episodes: state.episodes,
       }),
       merge: (persistedState, currentState) => {
         // merge() runs on every hydration, not just on a version bump — pass
@@ -369,6 +793,7 @@ export const useAlertStore = create<AlertStoreState>()(
           config: { ...DEFAULT_CONFIG, ...(ps.config ?? {}) },
           suppressedAlerts: ps.suppressedAlerts ?? {},
           firedAlerts: ps.firedAlerts ?? {},
+          episodes: ps.episodes ?? {},
         };
         // purge old alerts, then collapse any pre-existing duplicate pile-up
         const cutoff = Date.now() - merged.config.keepAlertsDays * 86_400_000;

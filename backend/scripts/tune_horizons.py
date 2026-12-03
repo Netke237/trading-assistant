@@ -544,11 +544,23 @@ def run(args) -> int:
         "cost_per_leg": cfg["cost_per_leg"], "stress_cost_per_leg": cfg["stress_cost_per_leg"],
         "runtime_s": time.perf_counter() - t_start, "projected_h": proj["total_h"],
         "not_applied": list(_report.NOT_APPLIED), "tuning": cfg,
+        # T2-A: code identity and universe lists the run used (provenance only; none feeds a cache key).
+        "signal_sources": signal_sources(), "gate_sources": _gate_sources(),
+        "SIGNAL_CACHE_VERSION": SIGNAL_CACHE_VERSION,
+        "uncommitted_tuner_changes": _code_identity()["uncommitted_tuner_changes"],
+        "data_hash": data_hash, "trade_symbols": trade, "fire_symbols": fire,
+        "bars_manifest_sha256": _manifest_sha256(args.bars_dir),
     }
     chance = _report.chance_count(verdicts, ci_level=cfg["adoption"]["ci_level"])
     _report.write_report(args.out, header, rows, chance)
     print(f"wrote {Path(args.out) / 'tuning_report.md'} and {Path(args.data) / 'cells'}")
     return 0
+
+
+def _manifest_sha256(bars_dir) -> str | None:
+    """sha256 of the export ``manifest.json`` in ``--bars-dir``; None when there is none."""
+    manifest = Path(bars_dir) / "manifest.json" if bars_dir else None
+    return hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest and manifest.exists() else None
 
 
 def _code_identity() -> dict:

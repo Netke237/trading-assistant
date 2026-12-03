@@ -54,6 +54,7 @@ describe('portfolioStore', () => {
     (global as unknown as { fetch: jest.Mock }).fetch = jest.fn()
       .mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
     useRiskStore.setState({
+      riskStatus: 'ready',
       limits: {
         maxSingleTradeExposurePct: 0.05, maxTotalExposurePct: 0.25,
         maxConcurrentPositions: 10, maxDailyRecommendations: 5, portfolioValue: 50000,
@@ -356,6 +357,33 @@ describe('portfolioStore', () => {
 
       expect(res.ok).toBe(true);
       expect(usePortfolioStore.getState().positions).toHaveLength(0);
+    });
+
+    it('sends exitReason in the close request body, null when omitted (PORTFOLIO-EXIT-RECORD)', async () => {
+      const bodies: Record<string, unknown>[] = [];
+      global.fetch = jest.fn((url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (url.includes('/close') && method === 'POST') {
+          bodies.push(JSON.parse(String(init?.body)));
+          return Promise.resolve(jsonResponse({ id: 'x' }, true, 201));
+        }
+        if (url.endsWith('/api/portfolio') && method === 'GET') {
+          return Promise.resolve(jsonResponse([], true, 200));
+        }
+        return Promise.resolve(jsonResponse({}, false, 500));
+      }) as unknown as typeof fetch;
+
+      act(() => { usePortfolioStore.setState({ positions: [makePosition({ recId: 'REC-R1', contracts: 1 })] }); });
+      await usePortfolioStore.getState().closePositionRemote(
+        'REC-R1', { qtyToClose: null, exitPrice: 5, exitDate: '2026-07-15', exitReason: 'premium_stop' },
+      );
+      act(() => { usePortfolioStore.setState({ positions: [makePosition({ recId: 'REC-R2', contracts: 1 })] }); });
+      await usePortfolioStore.getState().closePositionRemote(
+        'REC-R2', { qtyToClose: null, exitPrice: 5, exitDate: '2026-07-15' },
+      );
+
+      expect(bodies[0]).toMatchObject({ exitReason: 'premium_stop', exitPrice: 5, exitDate: '2026-07-15' });
+      expect(bodies[1]).toHaveProperty('exitReason', null);
     });
 
     it('drops a genuinely-gone position and reports why, without touching other positions', async () => {
@@ -2137,6 +2165,7 @@ describe('portfolioStore — backend payload portfolioValue', () => {
     act(() => {
       usePortfolioStore.setState({ positions: [] });
       useRiskStore.setState((s) => ({
+        riskStatus: 'ready',
         limits: { ...s.limits, portfolioValue: 73_000 },
       }));
     });

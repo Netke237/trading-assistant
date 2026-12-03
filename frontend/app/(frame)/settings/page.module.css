@@ -398,3 +398,10 @@
 .applyRow {
   padding: var(--space-2) 0 var(--space-1);
 }
+
+.plainFieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

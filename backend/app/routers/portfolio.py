@@ -35,14 +35,25 @@ from app.services.config_loader import load_exit_plan_cfg
 from app.services.picked_method import seed_tp_from_pick
 from app.services.position_writer import (
     PositionPreview, ReviewRequired, create_position, preview_position, _rescale_rung_shares,
+    _global_premium_stop_pct,
 )
-from app.services.premium_stop import is_short_stock_position, premium_stop_is_sub_cent
+from app.services.premium_stop import (
+    is_short_stock_position, percent_stop_threshold_price, premium_stop_is_sub_cent,
+    resolve_premium_stop_pct,
+)
 from app.models.audit_event import AuditEventModel
 
 router = APIRouter(prefix='/api', tags=['trading'])
 
 import logging as _logging
 _log = _logging.getLogger(__name__)
+
+# The latest GET /api/portfolio that skipped the equity snapshot write because of
+# unquoted rows: (server-local date, de-duplicated unquoted contract ids), or None
+# when the latest outcome was a write or a read with no open positions. Not
+# persisted (no table/column): it is process-local and resets on restart. The
+# backend runs one uvicorn worker, so this one value is the process truth.
+_last_snapshot_skip: tuple[str, list[str]] | None = None
 
 
 # A stock price is never <= 0, so a non-positive stop/structuralStop can only
@@ -85,6 +96,7 @@ def _maybe_send_close_to_broker(closed: ClosedPositionModel, send: bool) -> None
 
 @router.get('/portfolio', response_model=list[PortfolioPositionSchema])
 async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPositionSchema]:
+    global _last_snapshot_skip
     try:
         result = await db.execute(select(PortfolioPositionModel).order_by(PortfolioPositionModel.created_at))
     except (OperationalError, ProgrammingError) as exc:
@@ -99,6 +111,9 @@ async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPos
     schemas = [PortfolioPositionSchema.from_orm_model(p) for p in positions]
 
     if not schemas:
+        # Nothing open, so nothing can be unquoted: a stale skip must not outlive
+        # the positions that caused it.
+        _last_snapshot_skip = None
         return schemas
 
     # Enrich with live option quotes — all positions fetched concurrently. Also fetch a live
@@ -152,12 +167,15 @@ async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPos
             schema.iv           = opt_float(quote.get("iv"))
             if schema.entryPrice:
                 mult = _contract_multiplier(schema.contract)
-                schema.pnlDollar = round(
-                    (schema.currentPrice - schema.entryPrice) * mult * schema.qty, 2
+                # A short stock gains on a fall. Swapped operands, not a
+                # negation, so a flat short reads 0.0 and never -0.0.
+                move = (
+                    schema.entryPrice - schema.currentPrice
+                    if is_short_stock_position(schema.contract, schema.direction)
+                    else schema.currentPrice - schema.entryPrice
                 )
-                schema.pnlPct = round(
-                    (schema.currentPrice - schema.entryPrice) / schema.entryPrice * 100, 2
-                )
+                schema.pnlDollar = round(move * mult * schema.qty, 2)
+                schema.pnlPct = round(move / schema.entryPrice * 100, 2)
 
         schema.currentStockPrice = (
             schema.currentPrice if schema.contract.endswith("|STOCK")
@@ -171,11 +189,24 @@ async def get_portfolio(db: AsyncSession = Depends(get_db)) -> list[PortfolioPos
     if unquoted:
         _log.info("equity snapshot not written: no quote for %d position(s): %s",
                   len(unquoted), ", ".join(unquoted))
+        _last_snapshot_skip = (today.isoformat(), list(dict.fromkeys(unquoted)))
         return schemas
-    open_value = sum(s.currentPrice * _contract_multiplier(s.contract) * s.qty for s in schemas)
+    open_value = sum(_snapshot_value(s) for s in schemas)
     open_pnl = sum(s.pnlDollar or 0.0 for s in schemas)
     await _upsert_equity_snapshot(db, open_value, open_pnl)
+    # Cleared only once the write has returned: a write that raises leaves the record as it was.
+    _last_snapshot_skip = None
     return schemas
+
+
+def _snapshot_value(row: PortfolioPositionSchema) -> float:
+    """What one quoted open row adds to the equity snapshot's `open_value`:
+    entry cost plus open P&L. For a long that is its market value. A short
+    stock's market value rises as it loses, so it is built from the two parts."""
+    mult = _contract_multiplier(row.contract)
+    if is_short_stock_position(row.contract, row.direction):
+        return row.entryPrice * mult * row.qty + row.pnlDollar
+    return row.currentPrice * mult * row.qty
 
 
 def _preview_response(preview: PositionPreview) -> PositionPreviewSchema:
@@ -595,6 +626,23 @@ async def close_position(
     if is_short_stock_position(position.contract, position.direction):
         dollar, pct = -dollar, -pct
 
+    # PORTFOLIO-EXIT-RECORD: the stop in force at THIS close, read from the
+    # locked re-read `position` (never the pre-lock `preview`). The percent stop
+    # applies to every row, options and stocks. An inheriting position with no
+    # loadable global stores NULL: the 0.60 last-resort fallback is a guess and
+    # is never persisted.
+    global_stop_pct = _global_premium_stop_pct()
+    if position.premium_stop_pct is None and global_stop_pct is None:
+        stop_pct_at_close = None
+    else:
+        stop_pct_at_close = resolve_premium_stop_pct(position.premium_stop_pct, global_stop_pct)
+    stop_price_at_close = None
+    if stop_pct_at_close is not None and position.entry_price and position.entry_price > 0:
+        stop_price_at_close = percent_stop_threshold_price(
+            position.entry_price, stop_pct_at_close,
+            is_short_stock_position(position.contract, position.direction),
+        )
+
     closed = ClosedPositionModel(
         id=uuid.uuid4().hex,
         rec_id=position.rec_id,
@@ -609,6 +657,14 @@ async def close_position(
         realized_pnl_dollar=dollar,
         realized_pnl_pct=pct,
         source=getattr(position, "source", None),
+        exit_reason=body.exitReason,
+        stop_at_close=position.stop,
+        structural_stop_at_close=position.structural_stop,
+        premium_stop_pct_at_close=stop_pct_at_close,
+        premium_stop_price_at_close=stop_price_at_close,
+        # PORTFOLIO-ALERT-ACTION: when the target was first reached, from the
+        # locked re-read position (every partial close copies it too).
+        target_first_hit_at=position.target_first_hit_at,
     )
     db.add(closed)
     await db.flush()
@@ -688,6 +744,7 @@ async def get_performance(db: AsyncSession = Depends(get_db)) -> PerformanceResp
     )).scalars().all()
     equity_curve = [PerformancePoint(date=s.snapshot_date, value=s.total_value) for s in snaps]
     open_pnl_curve = [PerformancePoint(date=s.snapshot_date, value=s.open_pnl) for s in snaps]
+    skip = _last_snapshot_skip
 
     return PerformanceResponse(
         realizedToday=buckets["today"], realizedWeek=buckets["week"],
@@ -695,4 +752,8 @@ async def get_performance(db: AsyncSession = Depends(get_db)) -> PerformanceResp
         realizedCurve=[PerformancePoint(**p) for p in realized_curve],
         equityCurve=equity_curve,
         openPnlCurve=open_pnl_curve,
+        # snaps is ordered ascending by ISO date, so the last row is the newest.
+        lastSnapshotDate=snaps[-1].snapshot_date if snaps else None,
+        snapshotSkippedOn=skip[0] if skip else None,
+        snapshotSkippedContracts=list(skip[1]) if skip else [],
     )

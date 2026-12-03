@@ -186,6 +186,17 @@ export interface DataSourceInfo {
   detail: string | null;
 }
 
+/** One row of GET /api/search-profiles (MOBILE-P0 T6). `snapshot` is opaque JSON: the
+ *  client's whole profile minus id and name, returned exactly as stored. */
+export interface SearchProfileRow {
+  id: string;
+  name: string;
+  snapshot: Record<string, unknown>;
+  schema_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SymbolNote {
   symbol: string;
   body: string;
@@ -360,6 +371,12 @@ export interface MarketBackdrop {
   vix: number | null;
 }
 
+/** STOCKS-HORIZON-T2: GET /api/stocks/horizon-cells/{strategy}/{direction}/{horizon}. */
+export interface HorizonCellView {
+  cell_verdict: import('@/types/stockDomain').CellVerdict;
+  state_version: string;
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -381,6 +398,10 @@ export interface StockAnalysis {
    *  from before B6. */
   earnings_days?: number | null;
   earnings_veto?: boolean;
+  /** STOCKS-HORIZON-T2: as on PositionCardData. */
+  cell_verdict?: import('@/types/stockDomain').CellVerdict | null;
+  cell_grant?: string | null;
+  profile_overridden?: boolean;
   rules: RuleContribution[];
   gate_flags: GateFlag[];
   ema_trend: EmaTrend | null;
@@ -663,6 +684,13 @@ export const api = {
     post<{ contract_id: string }>('/api/watched-contracts',
       grading !== undefined ? { contract_id: contractId, grading } : { contract_id: contractId }),
   removeWatchedContract:  (contractId: string) => del(`/api/watched-contracts/${encodeURIComponent(contractId)}`),
+  getSearchProfiles: () => get<SearchProfileRow[]>('/api/search-profiles'),
+  /** An existing id is a no-op on the server (never overwritten). */
+  createSearchProfile: (body: { id: string; name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    post<SearchProfileRow>('/api/search-profiles', body),
+  replaceSearchProfile: (id: string, body: { name: string; snapshot: Record<string, unknown>; schema_version: number }) =>
+    put<SearchProfileRow>(`/api/search-profiles/${encodeURIComponent(id)}`, body),
+  deleteSearchProfile: (id: string) => del(`/api/search-profiles/${encodeURIComponent(id)}`),
   postScan: (
     universe: string[],
     direction: string,
@@ -722,7 +750,19 @@ export const api = {
     broker: string; symbol: string; action: 'BUY' | 'SELL'; effect: 'OPEN' | 'CLOSE';
     quantity: number; order_type: 'MKT' | 'LMT';
     limit_price: number | null; tif: 'DAY' | 'GTC';
+    /** STOCKS-HORIZON-T2: the server-minted cell grant of the candidate. Required by the backend on an
+     *  OPEN order (422 without it); a CLOSE order carries none. */
+    cell_grant?: string;
   }) => post<{ order_id: string; status: string; broker: string }>('/broker/stock-order', req),
+
+  /** STOCKS-HORIZON-T2: one cell's backend verdict plus the `state_version` the Adopt click must echo. */
+  getHorizonCell: (strategy: string, direction: string, horizon: string) =>
+    get<HorizonCellView>(`/api/stocks/horizon-cells/${encodeURIComponent(strategy)}/${encodeURIComponent(direction)}/${encodeURIComponent(horizon)}`),
+
+  /** STOCKS-HORIZON-T2: the explicit Adopt click. Only the Settings > Strategy tuning button calls this. */
+  adoptHorizonCell: (strategy: string, direction: string, horizon: string, body: { evidence_sha256: string; expected_state_version: string }) =>
+    post<HorizonCellView & { ok: boolean; already_adopted: boolean }>(
+      `/api/stocks/horizon-cells/${encodeURIComponent(strategy)}/${encodeURIComponent(direction)}/${encodeURIComponent(horizon)}/adopt`, body),
 
   postOptionOrder: (req: {
     broker: string; symbol: string; option_symbol: string;
@@ -1072,13 +1112,28 @@ export interface RiskSettings {
   targetT1Pct?: number;
   targetT2Pct?: number;
   targetT3Pct?: number;
+  /** ISO time the server last saw portfolioValue change; null until known. */
+  portfolioValueUpdatedAt?: string | null;
 }
 
 export async function getRiskSettings(): Promise<RiskSettings> {
   return get<RiskSettings>('/settings/risk');
 }
 
+const RISK_LIMIT_KEYS = [
+  'portfolioValue', 'maxSinglePositionPct', 'maxLossPerTradePct', 'maxTotalExposurePct',
+  'maxSingleStockPositionPct', 'maxTotalStockExposurePct', 'maxConcurrentPositions', 'maxDailyRecommendations',
+] as const;
+
+/** MOBILE-P0 T3b-2: refuses a body missing any limit -- a save must carry the
+ *  server's last-read limits plus the user's edits, never client defaults. */
 export async function saveRiskSettings(s: RiskSettings): Promise<void> {
+  for (const k of RISK_LIMIT_KEYS) {
+    const v = s[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      throw new Error(`Risk limits unavailable: refusing to save without ${k}`);
+    }
+  }
   await post<unknown>('/settings/risk', s);
 }
 
@@ -1098,6 +1153,58 @@ export async function saveHistoryRetention(s: HistoryRetention): Promise<void> {
 
 export async function clearAllHistory(): Promise<void> {
   await del('/api/portfolio/history');
+}
+
+/* ---------- Position alert episodes (PORTFOLIO-ALERT-ACTION, #672) ---------- */
+
+/** One episode of one `(recId, alertType)` key — backend `AlertEpisodeItem`. */
+export interface AlertEpisode {
+  recId: string;
+  symbol: string;
+  alertType: string;
+  /** ISO, UTC. When `startTruncated` this is only the earliest KNOWN fire. */
+  startedAt: string;
+  lastFiredAt: string;
+  fireCount: number;
+  /** True → an earlier fire may have been pruned: render "N+ days" /
+   *  "since before <date>", never an exact date or count. */
+  startTruncated: boolean;
+}
+
+/** `GET /api/alerts/episodes` — current episodes for open positions. */
+export interface AlertEpisodesResponse {
+  gapHours: number;
+  retentionDays: number;
+  generatedAt: string;
+  episodes: AlertEpisode[];
+}
+
+export interface AlertHistoryRow {
+  alertType: string;
+  source: string;
+  price: number | null;
+  referenceValue: number | null;
+  referenceKind: string | null;
+  note: string | null;
+  triggeredAt: string | null;
+}
+
+/** `GET /api/alerts/history/{rec_id}` — one open position's alert log. */
+export interface AlertHistoryResponse {
+  recId: string;
+  symbol: string;
+  rows: AlertHistoryRow[];
+  episodes: AlertEpisode[];
+}
+
+/** Throws on failure; callers handle it. */
+export async function fetchAlertEpisodes(): Promise<AlertEpisodesResponse> {
+  return get<AlertEpisodesResponse>('/api/alerts/episodes');
+}
+
+/** Throws on failure (404 when `recId` is not an open position). */
+export async function fetchAlertHistory(recId: string): Promise<AlertHistoryResponse> {
+  return get<AlertHistoryResponse>(`/api/alerts/history/${encodeURIComponent(recId)}`);
 }
 
 /* ---------- Ingestion schedule ---------- */

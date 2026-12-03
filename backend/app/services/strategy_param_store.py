@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import os
 import shutil
+import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime
@@ -18,6 +22,14 @@ CFG = Path(__file__).parent.parent.parent / "config" / "strategy_params.yaml"
 
 _CACHE: tuple[Path, dict, float] | None = None  # (cached_path, data, expires_at)
 _CACHE_TTL = 60.0  # seconds; invalidated immediately on adopt()
+
+# One lock for every write to strategy_params.yaml (legacy adopt() and adopt_cell()). Re-entrant so
+# the Adopt service can hold it across its precondition checks and the write itself.
+_WRITE_LOCK = threading.RLock()
+
+
+def write_lock() -> threading.RLock:
+    return _WRITE_LOCK
 
 
 def _load() -> dict:
@@ -175,6 +187,82 @@ def get_job_retention() -> dict:
     return dict(_load().get("job_retention", {"max_completed": 100}))
 
 
+def _read_disk() -> dict:
+    """The file as it is on disk right now (never the TTL cache): a read-modify-write must not
+    start from stale data."""
+    if not CFG.exists():
+        return {"strategies": {}}
+    return yaml.safe_load(CFG.read_text(encoding="utf-8")) or {"strategies": {}}
+
+
+def _fsync_dir(directory: Path) -> None:
+    """Best effort: a directory cannot be opened for fsync on Windows."""
+    try:
+        fd = os.open(str(directory), os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _write_config(data: dict) -> None:
+    """THE write path of strategy_params.yaml (caller holds ``_WRITE_LOCK``): archive the current
+    file, write a temp file in the same directory, fsync it, ``os.replace`` it over the config,
+    fsync the directory, then drop the read cache. Any failure leaves the old file byte-identical
+    and removes the temp file."""
+    global _CACHE
+    if CFG.exists():
+        # UUID suffix guarantees uniqueness even for rapid double-adopt calls.
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = CFG.with_suffix(f".bak.{timestamp}-{uuid.uuid4().hex[:8]}.yaml")
+        shutil.copy(CFG, backup_path)
+    payload = yaml.safe_dump(data, sort_keys=False).encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(dir=str(CFG.parent), prefix=CFG.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, CFG)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    _fsync_dir(CFG.parent)
+    # Invalidate cache AFTER the write succeeds - no window of stale reads.
+    _CACHE = None
+
+
+def _nested_active(strat: dict) -> dict:
+    """``active`` migrated from the legacy flat form to nested ``{bullish: {...}}``."""
+    active = strat.get("active", {}) or {}
+    if active and not ({"bullish", "bearish"} & set(active.keys())):
+        active = {"bullish": active}
+    return active
+
+
+def cell_state_version(doc: dict, strategy: str, direction: str, horizon: str) -> str:
+    """sha256 of the canonical JSON of ``{active block, adopted block}`` for one cell, from a parsed
+    config document. Sent back by the client as ``expected_state_version``."""
+    strat = (doc.get("strategies") or {}).get(strategy) or {}
+    key = direction.lower()
+    active = (_nested_active(strat).get(key) or {}).get(horizon)
+    adopted = (((strat.get("adopted") or {}).get(key)) or {}).get(horizon)
+    blob = json.dumps({"active": active, "adopted": adopted}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def current_cell_state_version(strategy: str, direction: str, horizon: str) -> str:
+    """``cell_state_version`` of the file as it is on disk now."""
+    return cell_state_version(_read_disk(), strategy, direction, horizon)
+
+
 def adopt(strategy: str, params: dict, direction: str = "Bullish",
           horizon: str | None = None) -> None:
     """Archive then write ``active[direction]`` = params (atomic, backup-first).
@@ -182,51 +270,72 @@ def adopt(strategy: str, params: dict, direction: str = "Bullish",
     ``horizon=None`` replaces the direction BASELINE and keeps every horizon
     profile sub-dict (STOCKS-HORIZON-T1 H4). With a tuned horizon it writes
     only ``active[direction][horizon]`` and leaves the baseline alone.
+    A baseline write whose params name a tuned horizon is refused: a horizon
+    cell block is written only by ``adopt_cell`` (STOCKS-HORIZON-T2).
 
     Migrates a legacy flat ``active: {...}`` to nested ``{bullish: {...}}``
     on the first direction-keyed write so the file stays forward-compatible.
 
-    Creates a backup of the YAML before overwriting.
-    Uses atomic write (tmp-then-replace) to prevent corruption on crash.
+    Creates a backup of the YAML before overwriting and writes through the one
+    shared atomic helper (``_write_config``).
     """
-    global _CACHE
     from app.services.horizon_profiles import TUNED_HORIZONS
     if horizon is not None and horizon not in TUNED_HORIZONS:
         raise ValueError(f"adopt: {horizon!r} is not a tuned horizon")
-    # Deep-copy so the in-memory cache is never mutated before the write succeeds.
-    data = copy.deepcopy(_load())
+    if horizon is None and any(h in params for h in TUNED_HORIZONS):
+        raise ValueError("adopt: baseline params must not contain a horizon cell block")
+    with _WRITE_LOCK:
+        data = _read_disk()
+        strat = data.setdefault("strategies", {}).setdefault(strategy, {})
+        active = _nested_active(strat)
+        current = active.get(direction.lower()) or {}
+        if horizon is None:
+            new_block = copy.deepcopy(params)
+            for h in TUNED_HORIZONS:
+                if h in current:
+                    new_block[h] = current[h]
+        else:
+            new_block = dict(current)
+            new_block[horizon] = copy.deepcopy(params)
+        active[direction.lower()] = new_block
+        strat["active"] = active
+        _write_config(data)
 
-    # Archive the current config before modification (if it exists)
-    if CFG.exists():
-        # UUID suffix guarantees uniqueness even for rapid double-adopt calls.
-        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup_path = CFG.with_suffix(f".bak.{timestamp}-{uuid.uuid4().hex[:8]}.yaml")
-        shutil.copy(CFG, backup_path)
 
-    # Update the active parameters for this strategy + direction
-    strat = data.setdefault("strategies", {}).setdefault(strategy, {})
-    active = strat.get("active", {})
-    # Migrate legacy flat active → nested bullish on first nested write
-    if active and not ({"bullish", "bearish"} & set(active.keys())):
-        active = {"bullish": active}
-    current = active.get(direction.lower()) or {}
-    if horizon is None:
-        new_block = copy.deepcopy(params)
-        for h in TUNED_HORIZONS:
-            if h in current:
-                new_block[h] = current[h]
-    else:
-        new_block = dict(current)
-        new_block[horizon] = copy.deepcopy(params)
-    active[direction.lower()] = new_block
-    strat["active"] = active
+def adopt_cell(strategy: str, direction: str, horizon: str, params: dict, provenance: dict,
+               *, expected_state_version: str | None = None) -> str:
+    """Write one validated cell: ``active.<dir>.<horizon>`` = ``params`` and the sibling
+    ``adopted.<dir>.<horizon>`` = ``provenance`` in the SAME atomic write (STOCKS-HORIZON-T2 2.2).
+    Provenance never enters the params dict. Bullish only. Re-reads the file under the lock; when
+    ``expected_state_version`` is given and no longer matches, raises ``StateVersionConflict``
+    and writes nothing. Returns the new state version."""
+    from app.services.horizon_profiles import TUNED_HORIZONS
+    if horizon not in TUNED_HORIZONS:
+        raise ValueError(f"adopt_cell: {horizon!r} is not a tuned horizon")
+    if direction.lower() != "bullish":
+        raise ValueError("adopt_cell: only Bullish cells are adoptable")
+    with _WRITE_LOCK:
+        data = _read_disk()
+        if expected_state_version is not None and \
+                cell_state_version(data, strategy, direction, horizon) != expected_state_version:
+            raise StateVersionConflict()
+        strat = data.setdefault("strategies", {}).setdefault(strategy, {})
+        active = _nested_active(strat)
+        block = dict(active.get("bullish") or {})
+        block[horizon] = copy.deepcopy(params)
+        active["bullish"] = block
+        strat["active"] = active
+        adopted = strat.get("adopted") or {}
+        bullish = dict(adopted.get("bullish") or {})
+        bullish[horizon] = copy.deepcopy(provenance)
+        adopted["bullish"] = bullish
+        strat["adopted"] = adopted
+        _write_config(data)
+        return cell_state_version(data, strategy, direction, horizon)
 
-    # Write back to YAML using atomic write (tmp-then-replace)
-    tmp = CFG.with_suffix(".yaml.tmp")
-    tmp.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    os.replace(tmp, CFG)
-    # Invalidate cache AFTER the write succeeds — no window of stale reads.
-    _CACHE = None
+
+class StateVersionConflict(Exception):
+    """The cell's active/adopted blocks changed since the caller read them."""
 
 
 def get_composite_trigger_defaults() -> dict:

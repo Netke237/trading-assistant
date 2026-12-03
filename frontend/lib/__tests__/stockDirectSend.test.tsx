@@ -9,6 +9,8 @@ import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import { buildPaperStockPosition } from '@/lib/paperTrade';
 import { DirectSendNotesPanel } from '@/components/organisms/DirectSendNotesPanel';
 import { api } from '@/lib/api';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * STOCK-SENDS (plan §A1, A3) — the one stock send: save first, order at the

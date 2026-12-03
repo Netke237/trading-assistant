@@ -1,0 +1,131 @@
+{
+ "constants": {
+  "app/scoring/stock_scorer.py": [
+   "DEFAULT_HOLD_MAX"
+  ],
+  "app/services/horizon_profiles.py": [
+   "HOLD_MAX_DAYS",
+   "TUNED_HORIZONS"
+  ],
+  "app/services/horizon_tuning/cache.py": [
+   "SIGNAL_CACHE_VERSION"
+  ]
+ },
+ "cut": {
+  "app.config": {
+   "reason": "process settings (env); not a verdict input",
+   "symbols": []
+  },
+  "app.data.edgar": {
+   "reason": "SEC network adapter; fundamentals_scorer imports only its snapshot dataclass",
+   "symbols": []
+  },
+  "app.database": {
+   "reason": "session factory only; the tuner reads bars from files or via historical_store",
+   "symbols": []
+  },
+  "app.models.ohlcv_daily": {
+   "reason": "ORM table of stored bars; the tuner reads bars through historical_store._read_bars",
+   "symbols": []
+  },
+  "app.models.scan_report": {
+   "reason": "ORM model of persisted scan reports",
+   "symbols": []
+  },
+  "app.models.scan_session": {
+   "reason": "ORM model of persisted scan sessions",
+   "symbols": []
+  },
+  "app.routers.stock_scan": {
+   "reason": "a router pulling in most of the app; the tuner uses only the benchmark alignment and the conviction-drop gate",
+   "symbols": [
+    "_RS_BENCHMARK_PROXY",
+    "_aligned_benchmark",
+    "_direction_conviction_drop"
+   ]
+  },
+  "app.services.config_health": {
+   "reason": "config-problem reporting registry; it never changes a computed value",
+   "symbols": []
+  },
+  "app.services.historical_store": {
+   "reason": "DB reader; the tuner uses only the bar read/adjust function",
+   "symbols": [
+    "_read_bars"
+   ]
+  },
+  "app.services.scan_report_lifecycle": {
+   "reason": "scan-report persistence (see scan_reports)",
+   "symbols": []
+  },
+  "app.services.scan_reports": {
+   "reason": "scan-report persistence; the tuner never reads or writes a report",
+   "symbols": []
+  }
+ },
+ "data_files": [
+  "app/data/sector_overrides.csv",
+  "config/risk_rules.yaml",
+  "config/scoring_rules.yaml",
+  "config/universe_exclusions.yaml"
+ ],
+ "excluded_data": {
+  "app/data/sp500.csv": "cron-updated constituent/liquidity list; the evidence is about the run's own frozen universe (recorded as provenance by the importer), not the live list",
+  "config/strategy_params.yaml": "hashed by section (canonical_yaml_section_hash): active/adopted are written by Adopt"
+ },
+ "files": [
+  "app/data/confidence_cache.py",
+  "app/data/sector_map.py",
+  "app/data/sector_names.py",
+  "app/data/universe_exclusions.py",
+  "app/data/universe_presets.py",
+  "app/scoring/entry_quality.py",
+  "app/scoring/fundamentals_scorer.py",
+  "app/scoring/signal_confidence.py",
+  "app/scoring/stock_scorer.py",
+  "app/services/config_loader.py",
+  "app/services/horizon_profiles.py",
+  "app/services/horizon_tuning/__init__.py",
+  "app/services/horizon_tuning/basket.py",
+  "app/services/horizon_tuning/cache.py",
+  "app/services/horizon_tuning/gates.py",
+  "app/services/horizon_tuning/report.py",
+  "app/services/horizon_tuning/signals.py",
+  "app/services/horizon_tuning/simulate.py",
+  "app/services/horizon_tuning/walk_forward_cell.py",
+  "app/services/regime_omm.py",
+  "app/services/setup_backtest.py",
+  "app/services/setup_entries.py",
+  "app/services/strategy_backtest.py",
+  "app/services/strategy_backtest_details.py",
+  "app/services/strategy_basket.py",
+  "app/services/strategy_engine.py",
+  "app/services/strategy_param_store.py",
+  "app/services/walk_forward.py",
+  "scripts/tune_horizons.py"
+ ],
+ "seeds": [
+  "app/services/horizon_tuning/__init__.py",
+  "app/services/horizon_tuning/basket.py",
+  "app/services/horizon_tuning/cache.py",
+  "app/services/horizon_tuning/gates.py",
+  "app/services/horizon_tuning/report.py",
+  "app/services/horizon_tuning/signals.py",
+  "app/services/horizon_tuning/simulate.py",
+  "app/services/horizon_tuning/walk_forward_cell.py",
+  "scripts/tune_horizons.py"
+ ],
+ "symbols": {
+  "app/routers/stock_scan.py": [
+   "_RS_BENCHMARK_PROXY",
+   "_aligned_benchmark",
+   "_bar_day",
+   "_direction_conviction_drop"
+  ],
+  "app/services/historical_store.py": [
+   "_read_bars"
+  ]
+ },
+ "version": 1,
+ "yaml_sections": "config/strategy_params.yaml"
+}

@@ -24,6 +24,7 @@ from app.models.ohlcv_daily import OhlcvBase
 from app.models.scheduled_scan_run import ScheduledScanRunBase
 from app.models.provider_usage import ProviderUsageBase
 from app.models.ingestion_run import IngestionRunBase
+from app.models.mobile_auth import MobileAuthBase
 
 # Load all ORM models so both metadata registries are populated before autogenerate.
 from app.models.audit_event import AuditEventModel  # noqa: F401
@@ -34,6 +35,7 @@ from app.models.alert import AlertRuleModel, AlertHistoryModel  # noqa: F401
 from app.models.drawing import DrawingModel  # noqa: F401
 from app.models.fundamentals import FundamentalsModel  # noqa: F401
 from app.models.position_alert import PositionAlertHistoryModel  # noqa: F401
+from app.models.search_profile import SearchProfileModel  # noqa: F401
 from app.models.daily_risk import DailyRiskBudget, DailyRiskAttempt, DailyRiskLoss  # noqa: F401
 
 settings = get_settings()
@@ -41,7 +43,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = [Base.metadata, DatabaseBase.metadata, ScanSessionBase.metadata, OhlcvBase.metadata, ScheduledScanRunBase.metadata, ScanReportBase.metadata, ProviderUsageBase.metadata, IngestionRunBase.metadata]
+target_metadata = [Base.metadata, DatabaseBase.metadata, ScanSessionBase.metadata, OhlcvBase.metadata, ScheduledScanRunBase.metadata, ScanReportBase.metadata, ProviderUsageBase.metadata, IngestionRunBase.metadata, MobileAuthBase.metadata]
 
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 

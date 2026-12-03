@@ -2,7 +2,7 @@
 
 /*
  * ContractStar — compact button that toggles an option contract in
- * useWatchedContractsStore and syncs to the backend.
+ * useWatchedContractsStore and writes through the backend.
  * Visually identical to WatchStar; different store.
  *
  * `grading` (WATCHLIST-SCAN-CONTRACT-RULES): the inputs Step 6 graded this row
@@ -26,7 +26,6 @@ export function ContractStar({ contractId, grading, size = 'md', className }: Co
   const isWatched    = useWatchedContractsStore((s) => s.isWatched);
   const add          = useWatchedContractsStore((s) => s.add);
   const remove       = useWatchedContractsStore((s) => s.remove);
-  const clearGrading = useWatchedContractsStore((s) => s.clearGrading);
   // Subscribe so toggles re-render.
   useWatchedContractsStore((s) => s.ids);
 
@@ -44,28 +43,9 @@ export function ContractStar({ contractId, grading, size = 'md', className }: Co
       ].filter(Boolean).join(' ')}
       onClick={(e) => {
         e.stopPropagation();
-        if (watched) {
-          // Captured before remove, so a failed DELETE restores the grading too.
-          const prev = useWatchedContractsStore.getState().grading[contractId];
-          remove(contractId);
-          api.removeWatchedContract(contractId).catch(() => { add(contractId, prev); });
-        } else {
-          add(contractId, grading);
-          api.addWatchedContract(contractId, grading).catch((err) => {
-            if (grading !== undefined && statusOf(err) === 422) {
-              // The server refused the grading: keep the star, honestly
-              // YAML-graded. Explicit null also clears any stale server grading.
-              console.warn('ContractStar: grading refused, starring without it', err);
-              // Unstarred while the first POST was in flight: a retry could
-              // land after that DELETE and bring the server row back.
-              if (!useWatchedContractsStore.getState().isWatched(contractId)) return;
-              clearGrading(contractId);
-              api.addWatchedContract(contractId, null).catch(() => { remove(contractId); });
-              return;
-            }
-            remove(contractId);
-          });
-        }
+        // The store writes the backend first and reverts only this id on failure.
+        if (watched) void remove(contractId);
+        else void add(contractId, grading);
       }}
       aria-label={watched ? 'Remove contract from watchlist' : 'Add contract to watchlist'}
       aria-pressed={watched}

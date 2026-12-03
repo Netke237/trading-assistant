@@ -3,6 +3,8 @@ import Page from '../page';
 import { api } from '@/lib/api';
 import { useScanStore } from '@/lib/scanStore';
 import { useUniverseStore } from '@/lib/universeStore';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 jest.mock('@/lib/api',()=>({api:{getLatestScanReport:jest.fn().mockImplementation((category:string)=>Promise.resolve({category,latest_attempt:null,previous_report:null})),postStockScan:jest.fn(),prebreakoutScan:jest.fn(),fibPullbackScan:jest.fn()}}));
 jest.mock('@/components/organisms/CompositeAlertDialog',()=>({CompositeAlertDialog:()=>null}));
 test('Pullback captures explicit category at dispatch even when sub-mode switches before completion',async()=>{

@@ -12,6 +12,8 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   confirmReview, decisionRegion, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — this suite is about the shared Contracts
 // map, not the method-pick gate, so every fixture stamps a satisfied pick

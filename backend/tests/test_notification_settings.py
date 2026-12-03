@@ -103,3 +103,39 @@ def test_alert_delivery_check_interval_seconds_defaults_to_60(client):
     r = client.get('/settings/alert-delivery')
     assert r.status_code == 200
     assert r.json()['checkIntervalSeconds'] == 60
+
+
+_EXPECTED_SUPPORTED_TYPES = [
+    'TP_HIT', 'STOP_REACHED', 'STRUCTURAL_STOP_BREACHED', 'PREMIUM_STOP',
+    'TIME_STOP', 'EVENT_RISK', 'REGIME_CHANGE',
+]
+
+
+def test_alert_delivery_get_absent_block_is_unconfigured_with_defaults(client):
+    """No alert_delivery block in settings.yaml -> configured:false, defaults, supportedTypes."""
+    r = client.get('/settings/alert-delivery')
+    assert r.status_code == 200
+    data = r.json()
+    assert data['configured'] is False
+    assert data['masterEnabled'] is True
+    assert data['dedupWindowMinutes'] == 15
+    assert data['checkIntervalSeconds'] == 60
+    assert data['supportedTypes'] == _EXPECTED_SUPPORTED_TYPES
+    assert len(data['supportedTypes']) == 7
+    assert data['supportedTypes'] == ns_module._SUPPORTED_TYPES
+
+
+def test_alert_delivery_get_after_post_is_configured(client):
+    resp = client.post('/settings/alert-delivery', json={
+        'masterEnabled': False,
+        'enabledTypes': ['STOP_REACHED'],
+        'dedupWindowMinutes': 20,
+        'reminderIntervalHours': 4,
+        'retentionDays': 30,
+    })
+    assert resp.status_code == 200
+    data = client.get('/settings/alert-delivery').json()
+    assert data['configured'] is True
+    assert data['masterEnabled'] is False
+    assert data['enabledTypes'] == ['STOP_REACHED']
+    assert data['supportedTypes'] == ns_module._SUPPORTED_TYPES

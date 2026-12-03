@@ -13,6 +13,8 @@ import type { TradeCardData, MethodPick } from '@/types/domain';
 import {
   BROKER_ORDER_REVIEW, decisionRegion, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
  * #583 (TC-REVIEW-08) — a direct send is reviewed against the server's

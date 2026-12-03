@@ -52,6 +52,7 @@ from pydantic_core import SchemaValidator
 
 import app.routers.stock_scan as stock_scan_mod
 from app.main import create_app
+from tests.route_inventory import iter_api_routes
 
 PLAN = "docs/superpowers/plans/2026-10-10-numeric-api-inputs-plan.md"
 
@@ -124,8 +125,14 @@ EXPECTED_UNTYPED: frozenset[tuple[str, str, str, str]] = frozenset({
     # Section 1 extension: exact per-strategy validation runs after the dict schema.
     ("POST /api/backtest-artifacts/fresh", "body", "any-dict",
      "request.<FreshBacktestRequest>.params"),
+    # MOBILE-P0 #729: the saved search profile's opaque client snapshot. Stored and
+    # returned verbatim, never read numerically by the backend; the JSON guard
+    # rejects non-finite literals (test_search_profiles.py).
+    ("POST /api/search-profiles", "body", "any-dict", "body.<ProfileCreate>.snapshot"),
+    ("PUT /api/search-profiles/{profile_id}", "body", "any-dict",
+     "body.<ProfileReplace>.snapshot"),
 })
-EXPECTED_UNTYPED_COUNT = 39  # 35 in section 1 + the #582 preview's 4
+EXPECTED_UNTYPED_COUNT = 41  # 35 in section 1 + the #582 preview's 4 + #729 search profiles' 2
 
 
 # ── the walk ──────────────────────────────────────────────────────────────────
@@ -139,13 +146,9 @@ class Leaf:
     accepts: tuple[str, ...]  # float leaves only: the probes it accepted
 
 
-def _iter_api_routes(routes) -> Iterator[APIRoute]:
-    for r in routes:
-        original = getattr(r, "original_router", None)
-        if original is not None:
-            yield from _iter_api_routes(original.routes)
-        elif isinstance(r, APIRoute):
-            yield r
+# The walk lives in tests/route_inventory.py (shared with the mobile-auth guard
+# route-enumeration test); the old name stays importable from here.
+_iter_api_routes = iter_api_routes
 
 
 def _flat_params(dependant) -> dict[str, list]:

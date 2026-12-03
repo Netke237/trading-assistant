@@ -2,6 +2,8 @@ import { buildStockScanRequestBody, type ResolvedStockScanContext } from '@/lib/
 import { resolveProfileToScanRequest } from '@/lib/scanScheduleResolve';
 import { SCAN_PARAM_DEFAULTS } from '@/lib/scanParamsStore';
 import type { SearchProfile } from '@/types/searchProfile';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 const baseContext: ResolvedStockScanContext = {
   universe: ['SP500'],
@@ -14,6 +16,7 @@ const baseContext: ResolvedStockScanContext = {
   scanOverrides: {},
   confidenceGate: {
     enabled: true,
+    stocksFilterEnabled: true, // T2 Q5: the Stocks confidence filter is opt-in; these cases exercise it on
     cautionBelow: 50,
     rejectBelow: 35,
     atrMult: {
@@ -150,6 +153,7 @@ describe('buildStockScanRequestBody — confidence threshold overrides (#383)', 
       scanSettings: {
         confidenceGate: {
           enabled: true,
+          stocksFilterEnabled: true, // T2 Q5: the Stocks confidence filter is opt-in; these cases exercise it on
           cautionBelow: 50,
           rejectBelow: 35,
           atrMult: {

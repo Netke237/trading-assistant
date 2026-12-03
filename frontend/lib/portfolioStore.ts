@@ -9,12 +9,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { PortfolioPosition, TargetLevel, Direction, ExitPlan, MaxLossOverride, AlertOverrides, TpMethod, PickedMethod, PickedStopBasis } from '@/types/domain';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { stripLegacyIvFields } from '@/lib/ivBasis';
 import { validationMessages } from '@/lib/pydanticError';
 import { premiumStopDropReason, premiumStopIsSubCent, type PremiumStopDropReason } from '@/lib/premiumStop';
+import { markPnl } from '@/lib/portfolioTotals';
 import { premiumStopPctFromDollars } from '@/lib/barrierRace';
 import { savedDifferences, type PreviewDifference, type TrackingPreview } from '@/lib/trackingReview';
+import type { ExitReason } from '@/lib/exitReason';
 
 type BackendPosition = {
   id: string;
@@ -235,6 +237,13 @@ interface PortfolioStoreState {
   premiumStopDropQueue: PremiumStopDropNotice[];
   /** Dismisses the notice on screen (the queue head); the next one shows. */
   clearPremiumStopDropped: () => void;
+  /** Epoch ms of the last GET /api/portfolio whose positions were applied.
+   *  Not persisted (partialize keeps only `positions`). Stamped in syncFromBackend only. */
+  lastSyncAt: number | null;
+  /** Epoch ms of the last failed sync (!res.ok / network / bad JSON). Not persisted. */
+  lastSyncFailedAt: number | null;
+  /** Epoch ms of the FIRST successful sync this page load; set once. Not persisted. */
+  firstSyncAt: number | null;
   clearSyncError: () => void;
   hydrate:        (positions: PortfolioPosition[]) => void;
   /** status: 'ok' saved; 'rejected' backend refused (dropped); 'pending' network
@@ -275,7 +284,7 @@ interface PortfolioStoreState {
   closePosition:  (contract: string) => void;
   closePositionRemote: (
     recId: string,
-    opts: { qtyToClose?: number | null; exitPrice?: number | null; exitDate?: string | null; sendToBroker?: boolean },
+    opts: { qtyToClose?: number | null; exitPrice?: number | null; exitDate?: string | null; sendToBroker?: boolean; exitReason?: ExitReason | null },
   ) => Promise<{ ok: boolean; detail?: string }>;
   /** Returns whether the pull actually reached the backend and updated state
    *  (false on network failure — callers that just mutated local state around
@@ -289,12 +298,15 @@ interface PortfolioStoreState {
 
 const _BASE_URL = () => process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 
+/** MOBILE-P0 T3b: null unless the backend's risk limits are loaded; there is no
+ *  default account value. Every caller below refuses to send instead. */
 /** The account value the backend risk check must measure exposure against —
  *  the user's configured value, identical to the Step-7 pre-check. Using the
  *  sum of deployed premiums here made a single option read as a huge fraction
  *  of the account and got otherwise-valid trades rejected (the ABT 422). */
-function accountValue(): number {
-  return useRiskStore.getState().limits.portfolioValue || 100_000;
+function accountValue(): number | null {
+  const limits = readyLimits(useRiskStore.getState());
+  return limits && limits.portfolioValue > 0 ? limits.portfolioValue : null;
 }
 
 // A stock price is never <= 0, so a non-positive stop/structuralStop can only
@@ -322,7 +334,7 @@ function floorStop(value: number | null | undefined): number | null {
   return value != null && value > 0 ? value : null;
 }
 
-function toBackendPayload(p: PortfolioPosition, portfolioValue = 100_000) {
+function toBackendPayload(p: PortfolioPosition, portfolioValue: number) {
   return {
     recId:          p.recId,
     symbol:         p.symbol,
@@ -530,12 +542,14 @@ export type PreviewOutcome =
  *  `rejected` with its detail. */
 export async function previewPosition(
   p: PortfolioPosition,
-  portfolioValue = accountValue(),
+  portfolioValueArg?: number,
   /** #583 — the order a direct send's save precedes, exactly as
    *  `persistPosition` sends it, so the preview resolves (and fingerprints)
    *  the body the confirmation will POST. Omitted for Track basket. */
   order?: DirectOrderTransport,
 ): Promise<PreviewOutcome> {
+  const portfolioValue = portfolioValueArg ?? accountValue();
+  if (portfolioValue == null) return { kind: 'rejected', detail: RISK_UNAVAILABLE_MESSAGE };
   try {
     const res = await fetch(`${_BASE_URL()}/api/portfolio/preview`, {
       method: 'POST',
@@ -612,7 +626,9 @@ async function savedRowByRecId(recId: string): Promise<BackendPosition | null | 
  *  untouched. */
 export const REVIEW_FINGERPRINT_HEADER = 'X-Review-Fingerprint';
 
-async function postPosition(p: PortfolioPosition, portfolioValue = accountValue(), reviewFingerprint?: string): Promise<SaveOutcome> {
+async function postPosition(p: PortfolioPosition, portfolioValueArg?: number | null, reviewFingerprint?: string): Promise<SaveOutcome> {
+  const portfolioValue = portfolioValueArg ?? accountValue();
+  if (portfolioValue == null) return { kind: 'rejected', detail: RISK_UNAVAILABLE_MESSAGE };
   try {
     const res = await fetch(`${_BASE_URL()}/api/portfolio`, {
       method: 'POST',
@@ -680,7 +696,7 @@ async function postPosition(p: PortfolioPosition, portfolioValue = accountValue(
  *  exactly as every other call site (without a `persistPosition` step) does. */
 export async function persistPosition(
   p: PortfolioPosition,
-  portfolioValue = accountValue(),
+  portfolioValueArg?: number,
   /** Audit round 1, F1 — the order this save precedes (Step 7's direct send).
    *  The server judges the D5 premium cap at the price that order can FILL at
    *  (`portfolio_risk.premium_cap_basis`: max(mid, limit) for LMT, the ask for
@@ -693,6 +709,8 @@ export async function persistPosition(
    *  the new preview. Omitted: the create exactly as before. */
   reviewFingerprint?: string,
 ): Promise<{ ok: boolean; offline?: boolean; detail?: string; adjustedQty?: number; premiumStopPct?: number | null; entryPrice?: number | null; entryStockPrice?: number | null; reviewRequired?: TrackingPreview }> {
+  const portfolioValue = portfolioValueArg ?? accountValue();
+  if (portfolioValue == null) return { ok: false, detail: RISK_UNAVAILABLE_MESSAGE };
   try {
     const payload = createPayload(p, portfolioValue, order);
     const res = await fetch(`${_BASE_URL()}/api/portfolio`, {
@@ -862,8 +880,13 @@ function toUpdatePayload(patch: Partial<PortfolioPosition>): Record<string, unkn
   if ('alertOverrides' in patch) body.alertOverrides = patch.alertOverrides;
   if ('targets' in patch) body.targets = patch.targets;
   if ('contracts' in patch) {
-    body.qty = patch.contracts;
-    body.portfolioValue = accountValue();
+    // A size without the account value would be judged against a number the
+    // user never set: not sent at all while the risk limits are unavailable.
+    const value = accountValue();
+    if (value != null) {
+      body.qty = patch.contracts;
+      body.portfolioValue = value;
+    }
   }
   return Object.keys(body).length > 0 ? body : null;
 }
@@ -953,10 +976,7 @@ function withFillEconomics(row: PortfolioPosition, entry: number, qty: number): 
   if (row.quoteUnavailable || !(row.currentPrice > 0) || !(entry > 0)) {
     return { ...next, pnlDollar: 0, pnlPct: 0 };
   }
-  const mult = row.contract.endsWith('|STOCK') ? 1 : 100;
-  const pnlDollar = (row.currentPrice - entry) * mult * qty;
-  const pnlPct = ((row.currentPrice - entry) / entry) * 100;
-  return { ...next, pnlDollar, pnlPct };
+  return { ...next, ...markPnl(row.contract, row.direction, entry, row.currentPrice, qty) };
 }
 
 /** Keep fields a newer unsent edit already changed; the rejected fill's
@@ -1135,11 +1155,13 @@ async function sendAddedFill(
 
     _rungEditSeq.set(recId, (_rungEditSeq.get(recId) ?? 0) + 1);
     const rungSeq = _rungEditSeq.get(recId) ?? 0;
+    const value = accountValue();
+    if (value == null) { outcome = { ok: false, detail: RISK_UNAVAILABLE_MESSAGE }; return; }
     const payload: Record<string, unknown> = {
       qty: totalQty,
       addedFillPrice: fillPrice,
       expectedQty,
-      portfolioValue: accountValue(),
+      portfolioValue: value,
       ...(Array.isArray(latest.targets) ? { targets: latest.targets } : {}),
     };
     const result = await patchPosition(recId, payload);
@@ -1339,6 +1361,9 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
       lastExposureBreach: null,
       lastPremiumStopDropped: null,
       premiumStopDropQueue: [],
+      lastSyncAt: null,
+      lastSyncFailedAt: null,
+      firstSyncAt: null,
       // ROUND 10 finding 14 -- these clear SEPARATELY. One action wiping both
       // meant dismissing the (informational) premium-stop notice also silently
       // dropped the (rejection) sync error the user may not have read yet.
@@ -1359,6 +1384,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
       addPosition: (async (p: PortfolioPosition, opts?: AddPositionOptions): Promise<AddPositionResult> => {
         const recId = (p as PortfolioPosition & { recId?: string }).recId || generateRecId();
         const value = accountValue();
+        if (value == null) return { ok: false, status: 'rejected' as const, detail: RISK_UNAVAILABLE_MESSAGE };
 
         // Capture — inside the optimistic set — which row to promote on success
         // and exactly how to undo the mutation on a hard rejection:
@@ -1610,6 +1636,9 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
             'contracts' in flooredPatch && !('targets' in flooredPatch) && Array.isArray(target.targets)
               ? { ...flooredPatch, targets: target.targets }
               : flooredPatch;
+          if ('contracts' in sendPatch && accountValue() == null) {
+            set({ lastSyncError: { symbol: target.symbol, contract: target.contract, detail: RISK_UNAVAILABLE_MESSAGE, at: Date.now() } });
+          }
           const payload = toUpdatePayload(sendPatch);
           if (payload) scheduleRemotePositionPatch(target.recId, target.symbol, target.contract, payload);
         }
@@ -1641,6 +1670,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
                 exitPrice: opts.exitPrice ?? null,
                 exitDate: opts.exitDate ?? null,
                 sendToBroker: opts.sendToBroker ?? false,
+                exitReason: opts.exitReason ?? null,
               }),
             });
           const local = usePortfolioStore.getState().positions.find((p) => p.recId === recId);
@@ -1745,7 +1775,10 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
           const fetchStartedAt = Date.now();
           try {
             const res = await fetch(`${_BASE_URL()}/api/portfolio`);
-            if (!res.ok) return false;
+            if (!res.ok) {
+              set({ lastSyncFailedAt: Date.now() });
+              return false;
+            }
             const remote: BackendPosition[] = await res.json();
             const localForPending = usePortfolioStore.getState().positions;
             const remotePositions = remote.map(fromBackend).map((rp) => {
@@ -1793,7 +1826,9 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
                 // promote it, on a hard rejection surface it, on network keep it.
                 // #582 — a reviewed row retries under its ORIGINAL confirmation
                 // fingerprint; a changed resolution can never be approved here.
-                const outcome = await postPosition(p, accountValue(), p.reviewFingerprint);
+                const retryValue = accountValue();
+                if (retryValue == null) { keep.push(p); continue; } // risk limits unavailable: stay pending
+                const outcome = await postPosition(p, retryValue, p.reviewFingerprint);
                 if (p.reviewFingerprint && outcome.kind === 'review_required') {
                   set({ lastSyncError: {
                     symbol: p.symbol, contract: p.contract, at: Date.now(),
@@ -1920,9 +1955,13 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
               const queue = s.premiumStopDropQueue.filter((n) => held.has(n.contract));
               return { positions, premiumStopDropQueue: queue, lastPremiumStopDropped: queue[0] ?? null };
             });
+            // Stamped only here: the GET succeeded and the positions were applied.
+            const doneAt = Date.now();
+            set((s) => ({ lastSyncAt: doneAt, firstSyncAt: s.firstSyncAt ?? doneAt }));
             return true;
           } catch {
             // network unavailable — keep localStorage state untouched
+            set({ lastSyncFailedAt: Date.now() });
             return false;
           }
         };
@@ -1947,6 +1986,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
         // Push all local positions to the backend (409 = already there, safe to ignore).
         const { positions } = usePortfolioStore.getState();
         const value = accountValue();
+        if (value == null) return; // risk limits unavailable: nothing is pushed
         // #582 — a pending REVIEWED row re-POSTs only under its own confirmation
         // fingerprint (cleared once synced), so this push can never save values
         // nobody reviewed; a 412 here leaves it for the reconcile to report.

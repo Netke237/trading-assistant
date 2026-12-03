@@ -26,6 +26,29 @@ export interface BacktestData {
   n_time_exits?: number | null;
   hold_max_days?: number | null;
 }
+/** STOCKS-HORIZON-T2: the evidence a cell verdict points at (backend `horizon_verdicts._ref`).
+ *  `chance_count` and `survivorship_label` are optional: today's backend does not carry them, and the
+ *  UI says so rather than inventing them. */
+export interface CellEvidenceRef {
+  report_path: string;
+  report_sha256: string;
+  code_commit: string;
+  evidence_sha256: string;
+  params_hash: string;
+  chance_count?: { bullish_cells_evaluated: number; bullish_cells_passed: number; expected_by_chance: number; formula?: string } | null;
+  survivorship_label?: string | null;
+}
+
+/** STOCKS-HORIZON-T2: the pooled verdict of a candidate's strategy x direction x tuned-horizon cell,
+ *  exactly the backend `CellVerdictOut`. Computed once by the backend; the frontend only renders it. */
+export interface CellVerdict {
+  state: 'ADOPTED' | 'UNVALIDATED' | 'BLOCKED_BEARISH';
+  reason?: string | null;
+  failed_criteria: string[];
+  evidence_ref?: CellEvidenceRef | null;
+  adopted_at?: string | null;
+}
+
 export interface PositionCardData extends BacktestArtifactReference {
   symbol: string; company: string; price: number; direction: string;
   strategy: StrategySignalData; backtest: BacktestData;
@@ -50,6 +73,12 @@ export interface PositionCardData extends BacktestArtifactReference {
    *  Absent on results persisted before P1; null if the backend could not
    *  validate it. */
   stock_explanation?: StockExplanation | null;
+  /** STOCKS-HORIZON-T2: the cell verdict decides PASS eligibility; `cell_grant` is minted for an
+   *  ADOPTED cell only and is what an OPEN stock order must present; `profile_overridden` = a horizon
+   *  profile value was overridden (caps PASS). Absent on a result saved before T2. */
+  cell_verdict?: CellVerdict | null;
+  cell_grant?: string | null;
+  profile_overridden?: boolean;
 }
 export interface StockPipeline {
   scanned:         number;

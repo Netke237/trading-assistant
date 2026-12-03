@@ -11,6 +11,8 @@ import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { useAnalysisStore, analysisRequestFor } from '@/lib/analysisStore';
 import { StoreHydration } from '@/components/StoreHydration';
 import { api } from '@/lib/api';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
@@ -69,7 +71,7 @@ function reset() {
     stockScanError: null,
   } as never);
   useSettingsStore.setState({
-    confidenceGate: { ...DEFAULT_CONFIDENCE_GATE, enabled: true, cautionBelow: 55, rejectBelow: 35 },
+    confidenceGate: { ...DEFAULT_CONFIDENCE_GATE, enabled: true, stocksFilterEnabled: true, cautionBelow: 55, rejectBelow: 35 },
   });
   useAnalysisStore.setState({ symbol: '', result: null, basis: null, loading: false, error: null });
 }

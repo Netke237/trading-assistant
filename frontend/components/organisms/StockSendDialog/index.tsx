@@ -11,6 +11,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { pickedFieldsFrom } from '@/lib/cardEdits';
 import { buildPaperStockPosition, stockCardSnapshotOf, invalidTargetRungs } from '@/lib/paperTrade';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
+import { cellOpenBlock } from '@/lib/cellVerdict';
 import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
 import { api } from '@/lib/api';
 import { sendStockSaveFirst } from '@/lib/stockDirectSend';
@@ -63,6 +64,10 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
   const hasMissingMethodPick = cards.some(c => !alreadyOwned(c) && !checkMethodPick(effective(c).pick));
   const hasBearishOpening = broker !== 'recommendation' && cards.some(c =>
     !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && isBearishUnvalidated(c.direction));
+  // STOCKS-HORIZON-T2: a card whose cell the backend says is not Adopted cannot open a position.
+  const hasCellBlock = broker !== 'recommendation' && cards.some(c =>
+    !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && !isBearishUnvalidated(c.direction) && cellOpenBlock(c) !== null);
+  const firstCellBlock = cards.map(c => cellOpenBlock(c)).find((m) => m !== null) ?? null;
   // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window
   // max(reject_days, hold), aged by the scan's age. Unknown never blocks; a
   // research save (auto-send off) is not an order and stays available.
@@ -108,7 +113,7 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
   }, [cards, rows, scan]);
 
   async function submit() {
-    if (submitting || hasBearishOpening || hasEarningsVeto) return;
+    if (submitting || hasBearishOpening || hasCellBlock || hasEarningsVeto) return;
     // Phase G piece 5, build step 4 (§7.2, S4) — belt-and-braces beside the
     // button's own `disabled`, on the same reading `hasMissingMethodPick`
     // was derived from. Same shape as SendToBrokerDialog.submit()'s
@@ -162,11 +167,13 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
       if (r.autoSend && broker !== 'recommendation') {
         const vetoed = earningsVetoed(c);
         const blocked = isBearishUnvalidated(c.direction) ? BEARISH_UNVALIDATED_MESSAGE
+          : cellOpenBlock(c) ? cellOpenBlock(c)
           : vetoed ? EARNINGS_VETO_MESSAGE : stockExecutionBlock();
         if (blocked) { errs[c.symbol] = blocked; continue; }
         try {
           const outcome = await sendStockSaveFirst({ pos, broker, orderType: 'LMT', limitPrice: execution.entry,
-            action: c.direction === 'Bullish' ? 'BUY' : 'SELL', addPosition, earningsVeto: vetoed });
+            action: c.direction === 'Bullish' ? 'BUY' : 'SELL', addPosition, earningsVeto: vetoed,
+            cellGrant: c.cell_grant ?? null, cellVerdict: c.cell_verdict ?? null });
           if (outcome.kind === 'refused' || outcome.kind === 'not-placed') errs[c.symbol] = outcome.message;
           else if (outcome.kind === 'unknown') warn[c.symbol] = outcome.message;
           else if (outcome.resizedFrom != null) warn[c.symbol] = `${outcome.message} Portfolio sized it to ${outcome.qty} shares; the order was sent for ${outcome.qty}.`;
@@ -354,6 +361,7 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
         )}
 
         {hasBearishOpening && <Text size={12} tone="reject">{BEARISH_UNVALIDATED_MESSAGE}</Text>}
+        {hasCellBlock && firstCellBlock && <Text size={12} tone="reject">{firstCellBlock}</Text>}
         {hasEarningsVeto && <Text size={12} tone="reject">{EARNINGS_VETO_MESSAGE}</Text>}
 
         <footer className={styles.footer}>
@@ -369,8 +377,8 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submit}
-              disabled={cards.length === 0 || submitting || cards.every(c => alreadyOwned(c)) || (hasQueued && !hasRetryableErrors) || (hasWarnings && !hasRetryableErrors && !hasQueued) || hasMissingMethodPick || hasBearishOpening || hasEarningsVeto}
-              title={hasBearishOpening ? BEARISH_UNVALIDATED_MESSAGE : hasEarningsVeto ? EARNINGS_VETO_MESSAGE : hasMissingMethodPick ? MISSING_METHOD_PICK_TITLE : undefined}
+              disabled={cards.length === 0 || submitting || cards.every(c => alreadyOwned(c)) || (hasQueued && !hasRetryableErrors) || (hasWarnings && !hasRetryableErrors && !hasQueued) || hasMissingMethodPick || hasBearishOpening || hasCellBlock || hasEarningsVeto}
+              title={hasBearishOpening ? BEARISH_UNVALIDATED_MESSAGE : hasCellBlock ? (firstCellBlock ?? undefined) : hasEarningsVeto ? EARNINGS_VETO_MESSAGE : hasMissingMethodPick ? MISSING_METHOD_PICK_TITLE : undefined}
             >
               <Text size={13}>
                 {submitting

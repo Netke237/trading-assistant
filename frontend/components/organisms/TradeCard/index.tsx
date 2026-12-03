@@ -21,7 +21,7 @@ import { LabeledStatusBadge } from '@/components/molecules/LabeledStatusBadge';
 import { stopJustification, targetCompareState, targetCompareLabel } from '@/lib/exitPlanLabels';
 import { capitalAtRisk, maxLossAtStop, resolveMaxLossLimitDollar, recommendedContractSize, formatRecommendedContractSizeRaw, stopPremiumRisk, formatStopPremiumRisk, formatStopLossHeadline, formatStopLossBadge, stopLossIsTotalOnPrintedFigures } from '@/lib/risk';
 import { resolveIv, formatIv } from '@/lib/ivBasis';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { api } from '@/lib/api';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useScanStore } from '@/lib/scanStore';
@@ -1777,14 +1777,16 @@ export function TradeCard({
   // already calls. entryPremium intentionally mirrors checkTradeRisk's basis
   // (cd.mid, a scan-time snapshot) for consistency, not a fresh quote — see
   // risk.ts's comment on that same tradeoff.
+  // MOBILE-P0 T3b: no budget, size or number unless the backend's limits are loaded.
   const limits = useRiskStore((s) => s.limits);
+  const riskReady = useRiskStore((s) => s.riskStatus === 'ready');
   const recommendedSize = useMemo(() => {
-    if (!exitPlan) return null;
+    if (!riskReady || !exitPlan) return null;
     const entryPremium = data.contractDetails?.mid ?? 0;
     const riskPerContract = maxLossAtStop(entryPremium, exitPlan.stop.contractPrice, 1);
     const riskBudget = resolveMaxLossLimitDollar(limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride);
     return recommendedContractSize(riskBudget, riskPerContract);
-  }, [exitPlan, data.contractDetails?.mid, limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride]);
+  }, [riskReady, exitPlan, data.contractDetails?.mid, limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride]);
 
   /** PIECE 3 — the stop the SCAN resolved, with its provenance.
    *
@@ -2000,8 +2002,8 @@ export function TradeCard({
   // Feature 5 — the $ figure the override editor displays as the "basis",
   // always shown (not silently used) whether or not an override is active.
   const maxLossLimitDollar = useMemo(
-    () => resolveMaxLossLimitDollar(limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride),
-    [limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride],
+    () => (riskReady ? resolveMaxLossLimitDollar(limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride) : null),
+    [riskReady, limits.portfolioValue, limits.maxLossPerTradePct, maxLossOverride],
   );
 
   // Direct-call pattern (see the prop's own doc comment for why this doesn't
@@ -3782,9 +3784,13 @@ export function TradeCard({
             </div>
             <div className={styles.entryColumn}>
               <Text size={12}>Max loss budget</Text>
-              <Data size={24} weight={500} className={styles.entryBudgetValue}>${Math.round(maxLossLimitDollar).toLocaleString('en-US')}</Data>
+              {maxLossLimitDollar === null ? (
+                <Text size={12} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+              ) : (
+                <Data size={24} weight={500} className={styles.entryBudgetValue}>${Math.round(maxLossLimitDollar).toLocaleString('en-US')}</Data>
+              )}
               <Text size={12} tone={maxLossOverride ? 'caution' : 'secondary'}>
-                {maxLossOverride
+                {maxLossLimitDollar === null ? 'Sizing disabled' : maxLossOverride
                   ? `Active override: ${maxLossOverride.mode === 'percent' ? `${(maxLossOverride.value * 100).toFixed(2)}%` : `$${maxLossOverride.value.toLocaleString('en-US')}`}`
                   : 'Account default'}
               </Text>
@@ -3795,12 +3801,16 @@ export function TradeCard({
             <summary>Risk-derived size &amp; budget override</summary>
             <section className={styles.budgetDetails} aria-label="Max loss budget">
               <Text size={12} tone="secondary">Execution fields are separate from calculated and simulated results. Premium stop is a loss amount per share; a simulated option stop is an exit-price threshold.</Text>
-              <MaxLossOverrideEditor
-                key={`${data.symbol}|${data.contract}`}
-                override={maxLossOverride}
-                limitDollar={maxLossLimitDollar}
-                onApply={applyMaxLossOverride}
-              />
+              {maxLossLimitDollar === null ? (
+                <Text size={12} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+              ) : (
+                <MaxLossOverrideEditor
+                  key={`${data.symbol}|${data.contract}`}
+                  override={maxLossOverride}
+                  limitDollar={maxLossLimitDollar}
+                  onApply={applyMaxLossOverride}
+                />
+              )}
               <div className={styles.budgetSummary}>
                 <KV label="Entered quantity" value={`${overlay.contracts} contract${overlay.contracts === 1 ? '' : 's'}`} mono />
                 <Text size={12} tone="secondary">Scan mid × entered contracts × 100; this snapshot exposure does not use the editable limit or live quote.</Text>

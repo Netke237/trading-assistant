@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.schemas.payload_depth import validate_payload_depth
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import (
@@ -528,6 +528,46 @@ class AlertItem(BaseModel):
     # selects the notifier's dedup key, so a short's rise-side fire never
     # inherits dedup state written under the old fall-side rule.
     stopSide: Optional[str] = None
+
+
+# ── Alert episodes / history (PORTFOLIO-ALERT-ACTION, #672) ─────────────────
+# Read-only views over position_alert_history; see services/alert_episodes.py.
+# Every timestamp is an ISO-8601 UTC string WITH offset ("+00:00").
+
+class AlertEpisodeItem(BaseModel):
+    recId: str
+    symbol: str
+    alertType: str
+    startedAt: str
+    lastFiredAt: str
+    fireCount: int
+    # True → startedAt is only the earliest KNOWN fire (an earlier one may have
+    # been pruned): show "since before <date>" / "N+ days", never an exact count.
+    startTruncated: bool
+
+
+class AlertEpisodesResponse(BaseModel):
+    gapHours: float
+    retentionDays: int
+    generatedAt: str
+    episodes: list[AlertEpisodeItem]
+
+
+class AlertHistoryRow(BaseModel):
+    alertType: str
+    source: str
+    price: Optional[float] = None
+    referenceValue: Optional[float] = None
+    referenceKind: Optional[str] = None
+    note: Optional[str] = None
+    triggeredAt: Optional[str] = None
+
+
+class AlertHistoryResponse(BaseModel):
+    recId: str
+    symbol: str
+    rows: list[AlertHistoryRow]
+    episodes: list[AlertEpisodeItem]
 
 
 # ── Events ───────────────────────────────────────────────────────────────────
@@ -1546,6 +1586,12 @@ class PositionPreviewSchema(BaseModel):
     differences: list[PositionPreviewDifference] = []
 
 
+CloseExitReason = Literal[
+    'stop', 'structural_stop', 'premium_stop', 'target',
+    'time_stop', 'expiry', 'manual', 'unknown',
+]
+
+
 class ClosePositionRequest(BaseModel):
     """Body for POST /api/portfolio/{rec_id}/close."""
     # allow_inf_nan=False (NUMERIC-API-INPUTS T2): exitPrice is persisted.
@@ -1555,6 +1601,18 @@ class ClosePositionRequest(BaseModel):
     exitDate: Optional[str] = None          # None -> today (YYYY-MM-DD)
     # Reserved for the future broker feature (see router stub) — inactive for now.
     sendToBroker: bool = False
+    # PORTFOLIO-EXIT-RECORD: why the trade was closed. Omitted / null -> stored
+    # NULL ("not recorded"); any other value -> 422.
+    exitReason: Optional[CloseExitReason] = None
+
+
+def _iso_utc_or_none(value: Optional[datetime]) -> Optional[str]:
+    """ISO 8601 with an explicit UTC offset; SQLite reads DateTime back naive (stored UTC)."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat()
 
 
 class ClosedPositionSchema(BaseModel):
@@ -1572,6 +1630,15 @@ class ClosedPositionSchema(BaseModel):
     realizedPnlDollar: float
     realizedPnlPct: float
     closedAt: str
+    # PORTFOLIO-EXIT-RECORD snapshot; None on rows closed before it existed.
+    exitReason: Optional[str] = None
+    stopAtClose: Optional[float] = None
+    structuralStopAtClose: Optional[float] = None
+    premiumStopPctAtClose: Optional[float] = None
+    premiumStopPriceAtClose: Optional[float] = None
+    # PORTFOLIO-ALERT-ACTION: when the target was first reached (ISO 8601 UTC
+    # with offset); None = never reached or not recorded.
+    targetFirstHitAt: Optional[str] = None
 
     @classmethod
     def from_orm_model(cls, obj) -> "ClosedPositionSchema":
@@ -1589,6 +1656,12 @@ class ClosedPositionSchema(BaseModel):
             realizedPnlDollar=obj.realized_pnl_dollar,
             realizedPnlPct=obj.realized_pnl_pct,
             closedAt=obj.closed_at.isoformat() if obj.closed_at else "",
+            exitReason=obj.exit_reason,
+            stopAtClose=obj.stop_at_close,
+            structuralStopAtClose=obj.structural_stop_at_close,
+            premiumStopPctAtClose=obj.premium_stop_pct_at_close,
+            premiumStopPriceAtClose=obj.premium_stop_price_at_close,
+            targetFirstHitAt=_iso_utc_or_none(getattr(obj, "target_first_hit_at", None)),
         )
 
 
@@ -1605,3 +1678,6 @@ class PerformanceResponse(BaseModel):
     realizedCurve: list[PerformancePoint] = []   # cumulative realized profit line
     equityCurve: list[PerformancePoint] = []      # total account value line (from snapshots)
     openPnlCurve: list[PerformancePoint] = []     # unrealized P&L of open positions (from snapshots)
+    lastSnapshotDate: Optional[str] = None        # snapshot_date (YYYY-MM-DD) of the newest equity_snapshots row; None = no row
+    snapshotSkippedOn: Optional[str] = None       # process-local: date the latest GET /api/portfolio skipped the snapshot for unquoted rows, while that is the latest outcome; None = no skip recorded by this process
+    snapshotSkippedContracts: list[str] = []      # process-local: de-duplicated unquoted contract ids of that skipping read, in response order; [] when snapshotSkippedOn is None

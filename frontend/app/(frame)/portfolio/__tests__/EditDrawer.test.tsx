@@ -6,9 +6,12 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useNotesStore } from '@/lib/notesStore';
 import { useSettingsStore } from '@/lib/settingsStore';
+import { useRiskStore } from '@/lib/riskStore';
 import { premiumStopThresholdPrice, resolvePremiumStopPct } from '@/lib/premiumStop';
 import { scanPortfolio } from '@/lib/alertEngine';
 import type { PortfolioPosition } from '@/types/domain';
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {
@@ -490,6 +493,23 @@ describe('MaxLossBanner', () => {
     targets: [],
     atr: 3.1,
   };
+
+  describe.each(['loading', 'unavailable'] as const)('MOBILE-P0 T3b-2: riskStatus %s', (status) => {
+    it('shows "Risk limits unavailable" and no limit, verdict, size or override control', () => {
+      useRiskStore.setState({ riskStatus: status });
+      const position = makeOptionPosition({
+        contract: 'AAPL|220|2026-09-16|C', entryPrice: 10, contracts: 20,
+        exitPlan: { ...baseExitPlan, stop: { ...baseExitPlan.stop, contractPrice: 1 } },
+      });
+      render(<EditDrawer position={position} onClose={noop} onChange={noop} onRemove={noop} />);
+      expect(screen.getByText('Risk limits unavailable')).toBeInTheDocument();
+      expect(screen.queryByText('$18,000')).not.toBeInTheDocument();
+      expect(screen.queryByText('REJECT')).not.toBeInTheDocument();
+      expect(screen.queryByText('PASS')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Risk-derived size/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Set override')).not.toBeInTheDocument();
+    });
+  });
 
   it('renders nothing when entryPrice is 0 (data-integrity guard), even with a computed exit plan', () => {
     const position = makeOptionPosition({ contract: 'AAPL|220|2026-09-16|C', entryPrice: 0, exitPlan: baseExitPlan });
@@ -1937,7 +1957,7 @@ describe('Current price on a position without a quote', () => {
     expect(price.value).toBe('');
     expect(price.placeholder).toBe('— (no quote)');
     expect(screen.getByText('Quote unavailable')).toBeInTheDocument();
-    expect(screen.queryByText(/Manual override/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Manual override — will refresh/)).not.toBeInTheDocument();
   });
 
   it('an empty commit writes nothing and stays empty, with no message', () => {
@@ -1968,7 +1988,7 @@ describe('Current price on a position without a quote', () => {
     render(<LiveDrawer initial={makeOptionPosition()} onPatch={jest.fn()} />);
     const price = screen.getByLabelText(/Current price/) as HTMLInputElement;
     expect(price.value).toBe('4.5');
-    expect(screen.getByText(/Manual override/)).toBeInTheDocument();
+    expect(screen.getByText(/Manual override — will refresh/)).toBeInTheDocument();
     expect(screen.queryByText('Quote unavailable')).not.toBeInTheDocument();
   });
 });
@@ -1978,6 +1998,28 @@ describe('Current price on a position without a quote', () => {
 // A stop above the bullish entry (110) is a trailing stop: the stock drawer
 // does not call it wrong-side, and the in-app alert does not fire.
 // Equality with the quote is breached for both main and structural stops.
+describe('manual Current price on a short stock (#768)', () => {
+  it('writes a loss when the typed price is above a short entry', () => {
+    const onChange = jest.fn();
+    render(
+      <EditDrawer
+        position={makeStockPosition({ direction: 'Bearish', entryPrice: 190, contracts: 10, stop: null, targets: [] })}
+        onClose={() => {}}
+        onRemove={() => {}}
+        onChange={onChange}
+      />,
+    );
+    const price = screen.getByLabelText(/Current price/) as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '209' } });
+    fireEvent.blur(price);
+
+    const patch = onChange.mock.calls.at(-1)![0];
+    expect(patch.currentPrice).toBe(209);
+    expect(patch.pnlDollar).toBeCloseTo(-190, 6);
+    expect(patch.pnlPct).toBeCloseTo(-10, 6);
+  });
+});
+
 describe('broker-path stop direction boundaries', () => {
   const noop = () => {};
 

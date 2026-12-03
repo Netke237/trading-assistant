@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useMemo, useState} from 'react';
 import {api, type AnalyzeStockRequest, type StockAnalysis} from '@/lib/api';
-import {useRiskStore} from '@/lib/riskStore';
+import {useRiskStore,RISK_UNAVAILABLE_MESSAGE} from '@/lib/riskStore';
 import type {PositionCardData, PreBreakoutResultRow, FibPullbackResultRow} from '@/types/stockDomain';
 import type {StockExplanation, FundamentalsOut} from '@/types/domain';
 import {FundamentalHealthCard} from '@/components/molecules/FundamentalHealthCard';
@@ -34,16 +34,18 @@ export function compatibleExplanation(e: StockExplanation | null | undefined, sy
 /** Request and result-array identities own every visible field, including between render and effect cleanup. */
 export function useSelectedStockContext(row: Row | null, mode: ScanMode, scope: object, snapshot?: ScanSnapshot): Context {
  const limits = useRiskStore(s=>s.limits);
+ const riskReady = useRiskStore(s=>s.riskStatus==='ready');
  const input = useMemo(()=>{
   const horizon = horizonFor(snapshot?.scope.horizon);
   if (!row) return {reason:'Select a candidate for stock context.', request:null};
   if (!horizon) return {reason:'Captured horizon unavailable — live stock context cannot use current controls as the scan scope.', request:null};
   if (snapshot?.scope.mode !== mode || (row.direction !== 'Bullish' && row.direction !== 'Bearish')) return {reason:'Selected scan scope incompatible.',request:null};
+  if (!riskReady) return {reason:RISK_UNAVAILABLE_MESSAGE,request:null};
   if (!Number.isFinite(limits.portfolioValue) || limits.portfolioValue <= 0 || !Number.isFinite(limits.maxLossPerTradePct) || limits.maxLossPerTradePct <= 0) return {reason:'Live context unavailable — positive account size and risk must be supplied.',request:null};
   const request:AnalyzeStockRequest={symbol:row.symbol,direction:row.direction,horizon,strategy:'pullback_ema',account_size:limits.portfolioValue,risk_pct:limits.maxLossPerTradePct};
   if (mode==='pullback' && snapshot.pullback) {request.pullback_ema_period=snapshot.pullback.emaPeriod;request.pullback_trend_ema=snapshot.pullback.trendEma;}
   return {request,reason:'Loading separately fetched stock context…'};
- },[row?.symbol,row?.direction,mode,scope,snapshot,limits.portfolioValue,limits.maxLossPerTradePct]);
+ },[riskReady,row?.symbol,row?.direction,mode,scope,snapshot,limits.portfolioValue,limits.maxLossPerTradePct]);
  const [state,setState]=useState<{identity: typeof input;live:Live|null;reason:string}|null>(null);
  useEffect(()=>{
   let active=true;

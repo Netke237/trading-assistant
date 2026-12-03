@@ -1,9 +1,12 @@
+import { useRiskStore } from '@/lib/riskStore';
 import { useStockOrderOwnershipStore } from '@/lib/stockExecutionSession';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { StockPositionCard } from '@/components/organisms/StockPositionCard';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { api } from '@/lib/api';
 import type { PositionCardData, StockExitPlan } from '@/types/stockDomain';
+
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 jest.mock('@/lib/api', () => ({
   api: {

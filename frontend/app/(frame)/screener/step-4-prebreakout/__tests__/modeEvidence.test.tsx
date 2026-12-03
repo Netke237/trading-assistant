@@ -4,6 +4,8 @@ import {scanSnapshot} from '../scanThresholds';
 import { api } from '@/lib/api';
 import { useScanStore } from '@/lib/scanStore';
 import { useUniverseStore } from '@/lib/universeStore';
+import { useRiskStore } from '@/lib/riskStore';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 jest.mock('@/lib/api',()=>({api:{getLatestScanReport:jest.fn(()=>Promise.resolve({category:'prebreakout',latest_attempt:null,previous_report:null})),prebreakoutScan:jest.fn(),fibPullbackScan:jest.fn(),postStockScan:jest.fn()}}));
 jest.mock('@/components/organisms/SavedScanReportInspector',()=>({SavedScanReportInspector:()=>null}));
 jest.mock('@/components/organisms/CompositeAlertDialog',()=>({CompositeAlertDialog:()=>null}));

@@ -6,8 +6,6 @@ import { useChartAlertStore } from '@/lib/chartAlertStore';
 import { useScanStore, toLocalWallClock } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useStructureStore } from '@/lib/structureStore';
-import { useWatchlistStore } from '@/lib/watchlistStore';
-import { useWatchedContractsStore } from '@/lib/watchedContractsStore';
 import { useThemeStore } from '@/lib/theme';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDrawingStore } from '@/lib/drawingStore';
@@ -15,7 +13,6 @@ import { useRiskStore } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useAlertStore } from '@/lib/alertStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
-import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { contextFromScanRequest, resultMatchesContext } from '@/lib/scanContextFromResult';
 import { api } from '@/lib/api';
 import { useUniverseStore } from '@/lib/universeStore';
@@ -36,16 +33,24 @@ export function StoreHydration() {
     useChartAlertStore.persist.rehydrate();
     useSettingsStore.persist.rehydrate();
     useStructureStore.persist.rehydrate();
-    useWatchlistStore.persist.rehydrate();
-    useWatchedContractsStore.persist.rehydrate();
     useThemeStore.persist.rehydrate();
     useAutoTradeStore.persist.rehydrate();
     useDrawingStore.persist.rehydrate();
     useRiskStore.persist.rehydrate();
-    usePortfolioStore.persist.rehydrate();
+    // MOBILE-P0 T3b: the backend owns the risk limits. Read them now and again
+    // whenever the window regains focus; until a 2xx lands the store is 'loading'.
+    void useRiskStore.getState().hydrateRisk();
+    // MOBILE-P0 T7: same for the alert delivery config (the server owns it).
+    // Rehydrate first so the cache is in memory when it is compared with the server.
     useAlertStore.persist.rehydrate();
+    void useAlertStore.getState().hydrateDelivery();
+    const onFocus = () => {
+      void useRiskStore.getState().hydrateRisk();
+      void useAlertStore.getState().hydrateDelivery();
+    };
+    window.addEventListener('focus', onFocus);
+    usePortfolioStore.persist.rehydrate();
     useScanParamsStore.persist.rehydrate();
-    useSearchProfilesStore.persist.rehydrate();
 
     (async () => {
       await useScanStore.persist.rehydrate();
@@ -150,6 +155,7 @@ export function StoreHydration() {
         // Same fallback behavior as above.
       }
     })();
+    return () => window.removeEventListener('focus', onFocus);
   }, []);
 
   return null;

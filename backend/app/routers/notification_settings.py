@@ -32,12 +32,12 @@ class GmailConfig(BaseModel):
     enabled: bool = False
     to: str = ''
     smtp_user: str = ''
-    smtp_password: Optional[str] = None  # accepted for backward compat but NOT persisted — credential lives in .env (BAMENDJOU_GMAIL_PASSWORD)
+    smtp_password: Optional[str] = None  # persisted to config/settings.yaml (gitignored) by save_notifications when non-empty (blank = keep existing); BAMENDJOU_GMAIL_PASSWORD in .env is only the fallback when settings.yaml has none
 
 
 class TelegramConfig(BaseModel):
     enabled: bool = False
-    bot_token: Optional[str] = None  # accepted for backward compat but NOT persisted — credential lives in .env (BAMENDJOU_TELEGRAM_BOT_TOKEN)
+    bot_token: Optional[str] = None  # persisted to config/settings.yaml (gitignored) by save_notifications when non-empty (blank = keep existing); BAMENDJOU_TELEGRAM_BOT_TOKEN in .env is only the fallback when settings.yaml has none
     chat_id: str = ''
 
 
@@ -119,8 +119,11 @@ async def save_scheduled_scan_retention(body: ScheduledScanRunRetentionConfig) -
 @router.get('/alert-delivery')
 async def get_alert_delivery() -> dict:
     cfg = _load_yaml()
+    configured = 'alert_delivery' in cfg
     d = cfg.get('alert_delivery', _DEFAULT_DELIVERY)
     return {
+        'supportedTypes': list(_SUPPORTED_TYPES),
+        'configured': configured,
         'masterEnabled': bool(d.get('masterEnabled', True)),
         'enabledTypes': d.get('enabledTypes', _SUPPORTED_TYPES),
         'dedupWindowMinutes': int(d.get('dedupWindowMinutes', 15)),

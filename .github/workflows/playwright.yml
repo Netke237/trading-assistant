@@ -1,8 +1,9 @@
 name: Playwright Tests
 
-# Documentation-only changes (plans, state records, tickets, notes) do not run
-# the suites: no test reads these paths, and each run costs ~20 Actions minutes
-# of the free tier. A push or PR that also touches any other file still runs.
+# Documentation-only pushes to main skip the suites (no test reads these paths).
+# Pull requests ALWAYS run them: main is protected by a ruleset that requires the
+# backend/frontend/test checks, and a required check that never runs would leave
+# a docs-only PR stuck at "Expected" and unmergeable.
 on:
   push:
     branches: [main, master]
@@ -13,11 +14,6 @@ on:
       - '.k-session/**'
   pull_request:
     branches: [main, master]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-      - '.scratch/**'
-      - '.k-session/**'
 
 jobs:
   test:

@@ -18,14 +18,15 @@ import { useSettingsStore, MARKOV_PRESETS, clampGateThresholds, type MarkovPrese
 import { Row, SectionIntro } from './SettingsRow';
 import { useSettingsSaveStatus, trackSave, settleAll, outstanding, retryLocalWrites, isSaving, setDraft as reportDraft, discardDraft, clearDiscarded } from '@/lib/settingsSaveStatus';
 import { IvThresholdsSection } from './IvThresholdsSection';
+import { HorizonCellAdopt } from '@/components/organisms/HorizonCellAdopt';
 import { TiingoBudget } from '@/components/molecules/TiingoBudget';
-import { useRiskStore } from '@/lib/riskStore';
+import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useThemeStore, type Density } from '@/lib/theme';
 import { useScanStore } from '@/lib/scanStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { resolveProfileToScanRequest, scheduleRiskIgnored } from '@/lib/scanScheduleResolve';
-import { api, getRiskSettings, saveRiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
+import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
 import type { RiskLimits } from '@/types/domain';
 import { PREMIUM_STOP_MAX_PCT, premiumStopMinWholeCentEntry, premiumStopPctLabel } from '@/lib/premiumStop';
 import type { SearchProfile } from '@/types/searchProfile';
@@ -393,6 +394,16 @@ function ScanForm() {
         <Toggle
           defaultOn={confidenceGate.enabled}
           onChange={(on) => setConfidenceGate({ ...confidenceGate, enabled: on })}
+        />
+      </Row>
+      <Row
+        label="Also filter Stocks scans"
+        hint="Stocks PASS comes from the Adopted cell verdict. When on, the thresholds below also cap a Stocks candidate by its own confidence. Options always use them. A symbol without enough history to measure confidence is capped at CAUTION whatever this says."
+        defaultValue="Off"
+      >
+        <Toggle
+          defaultOn={confidenceGate.stocksFilterEnabled === true}
+          onChange={(on) => setConfidenceGate({ ...confidenceGate, stocksFilterEnabled: on })}
         />
       </Row>
       <Row
@@ -1366,7 +1377,12 @@ function daysSince(iso: string | null): number | null {
 const PORTFOLIO_VALUE_STALE_DAYS = 30;
 
 function RiskForm() {
-  const { limits, setLimits, portfolioValueUpdatedAt } = useRiskStore();
+  const { limits, setLimits, portfolioValueUpdatedAt, riskStatus } = useRiskStore();
+  // MOBILE-P0 T3b-2: the server's LAST-READ risk object. Every save is built
+  // from it plus the user's edits -- never from store defaults. Null until this
+  // form's own GET succeeds (or after it fails).
+  const [serverRisk, setServerRisk] = useState<RiskSettings | null>(null);
+  const locked = riskStatus !== 'ready' || serverRisk === null;
   const { premiumStopPct, setPremiumStopPct, targetProfitPct, setTargetProfitPct } = useSettingsStore();
   const [localLimits, setLocalLimits] = useState<RiskLimits>(limits);
   const [localStopPct, setLocalStopPct] = useState(premiumStopPct);
@@ -1385,51 +1401,52 @@ function RiskForm() {
     setLocalTargetPct(targetProfitPct);
   }, [targetProfitPct]);
 
-  // Fetch risk settings from backend on mount and hydrate all fields
-  useEffect(() => {
-    getRiskSettings()
-      .then((s) => {
+  // One GET: it feeds this form's server-last-read object AND the global store
+  // (SendToBrokerDialog enforces against the store). A failed or partial read
+  // marks the store unavailable -- the form goes read-only, nothing is saved.
+  const loadRisk = useCallback(async (applyNonLimit: boolean): Promise<boolean> => {
+    try {
+      const s = await getRiskSettings();
+      if (!useRiskStore.getState().applyServerRisk(s)) {
+        setServerRisk(null);
+        return false;
+      }
+      setServerRisk(s);
+      if (applyNonLimit) {
         setPremiumStopPct(s.premiumStopPct);
         setLocalStopPct(s.premiumStopPct);
+        const cur = useSettingsStore.getState().targetProfitPct;
         const nextTargetPct = {
-          t1: s.targetT1Pct ?? targetProfitPct.t1,
-          t2: s.targetT2Pct ?? targetProfitPct.t2,
-          t3: s.targetT3Pct ?? targetProfitPct.t3,
+          t1: s.targetT1Pct ?? cur.t1,
+          t2: s.targetT2Pct ?? cur.t2,
+          t3: s.targetT3Pct ?? cur.t3,
         };
         setTargetProfitPct(nextTargetPct);
         setLocalTargetPct(nextTargetPct);
-        const next = {
-          ...useRiskStore.getState().limits,
-          ...(s.portfolioValue           !== undefined && { portfolioValue:             s.portfolioValue }),
-          ...(s.maxSinglePositionPct     !== undefined && { maxSingleTradeExposurePct:  s.maxSinglePositionPct }),
-          ...(s.maxLossPerTradePct       !== undefined && { maxLossPerTradePct:         s.maxLossPerTradePct }),
-          ...(s.maxTotalExposurePct      !== undefined && { maxTotalExposurePct:        s.maxTotalExposurePct }),
-          ...(s.maxSingleStockPositionPct !== undefined && { maxSingleStockPositionPct: s.maxSingleStockPositionPct }),
-          ...(s.maxTotalStockExposurePct !== undefined && { maxTotalStockExposurePct:   s.maxTotalStockExposurePct }),
-          ...(s.maxConcurrentPositions   !== undefined && { maxConcurrentPositions:     s.maxConcurrentPositions }),
-          ...(s.maxDailyRecommendations  !== undefined && { maxDailyRecommendations:    s.maxDailyRecommendations }),
-        };
-        setLocalLimits(next);
-        // Also push the fetched values into the global riskStore, not just the
-        // local displayed useState — SendToBrokerDialog enforces against the
-        // global store, not this component's local state. Without this, a
-        // value that changed on the backend since the last save (e.g. in
-        // another session/device) shows correctly on screen but the pre-flight
-        // trade-send gate keeps enforcing the stale persisted limit until the
-        // user happens to touch a slider.
-        useRiskStore.getState().setLimits(next, { isUserEdit: false });
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      }
+      setLocalLimits(useRiskStore.getState().limits);
+      return true;
+    } catch {
+      useRiskStore.getState().markRiskUnavailable();
+      setServerRisk(null);
+      return false;
+    }
   }, [setPremiumStopPct, setTargetProfitPct]);
 
+  useEffect(() => {
+    void loadRisk(true);
+  }, [loadRisk]);
+
   function updateLimit<K extends keyof RiskLimits>(key: K, value: RiskLimits[K]) {
+    if (locked) return;
     const next = { ...localLimits, [key]: value };
     setLocalLimits(next);
     setLimits(next);
   }
 
   async function handleSaveRisk() {
+    // Refused unless the limits came from the backend: never save defaults.
+    if (locked || serverRisk === null) return;
     setSaveResult('');
     // Profit targets must stay non-decreasing (T1 <= T2 <= T3) — the backend
     // rejects an out-of-order ladder with a 422, so clamp locally too rather
@@ -1445,7 +1462,10 @@ function RiskForm() {
     // 99% and the caution below clears after the save.
     const stopPct = Math.min(PREMIUM_STOP_MAX_PCT, localStopPct);
     try {
-      await trackSave('risk', 'Risk limits', () => saveRiskSettings({
+      // portfolioValueUpdatedAt is the server's own stamp, never sent back.
+      const { portfolioValueUpdatedAt: _serverStamp, ...serverFields } = serverRisk;
+      const payload: RiskSettings = {
+        ...serverFields, // the server's last-read object; only the user's edits differ
         premiumStopPct:          stopPct,
         portfolioValue:          localLimits.portfolioValue,
         maxSinglePositionPct:    localLimits.maxSingleTradeExposurePct,
@@ -1458,7 +1478,10 @@ function RiskForm() {
         targetT1Pct: orderedTargetPct.t1,
         targetT2Pct: orderedTargetPct.t2,
         targetT3Pct: orderedTargetPct.t3,
-      }));
+      };
+      await trackSave('risk', 'Risk limits', () => saveRiskSettings(payload));
+      // Re-read: the server stamps portfolioValueUpdatedAt and is the truth.
+      if (!(await loadRisk(false))) setServerRisk(payload);
       setPremiumStopPct(stopPct);
       setLocalStopPct(stopPct);
       setTargetProfitPct(orderedTargetPct);
@@ -1477,6 +1500,10 @@ function RiskForm() {
         title="Risk limits"
         blurb="Enforced by the app before order submission — the screener blocks trades that breach these thresholds. The backend also has independent defaults in risk_rules.yaml; those are not configurable here and will apply server-side once trade execution is connected."
       />
+      {locked && (
+        <Text size={12} tone="caution">{RISK_UNAVAILABLE_MESSAGE}</Text>
+      )}
+      <fieldset disabled={locked} className={styles.plainFieldset}>
       <Row
         label="Portfolio value"
         hint="Total account value used as the exposure denominator."
@@ -1697,6 +1724,10 @@ function RiskForm() {
           onBlur={handleSaveRisk}
         />
       </Row>
+      </fieldset>
+      <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSaveRisk} disabled={locked}>
+        Save risk limits
+      </button>
       {saveResult && <Text size={11} tone="secondary">{saveResult}</Text>}
     </>
   );
@@ -1922,7 +1953,13 @@ function NotificationForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      setTestResult(res.ok ? 'Test sent successfully' : `Failed: ${res.status}`);
+      if (res.ok) {
+        setTestResult('Test sent successfully');
+      } else {
+        const data = await res.json().catch(() => null);
+        const detail = data && typeof data.detail === 'string' ? data.detail : '';
+        setTestResult(detail ? `Failed: ${detail}` : `Failed: ${res.status}`);
+      }
     } catch (e: unknown) {
       setTestResult(`Error: ${e instanceof Error ? e.message : 'unknown'}`);
     } finally {
@@ -3021,6 +3058,8 @@ function StrategyTuningForm() {
 
   return (
     <div>
+      <HorizonCellAdopt />
+
       <ScheduleSection
         channel="schedule:tuning" saveLabel="Strategy tuning schedule"
         title="Automatic tuning schedule"
@@ -3079,19 +3118,19 @@ function StrategyTuningForm() {
           </span>
         )}
         {job && job.status === 'completed' && (
-          <span style={{ color: 'var(--pass)', fontSize: 13, alignSelf: 'center' }}>
+          <span style={{ color: 'var(--text-pass)', fontSize: 13, alignSelf: 'center' }}>
             Done — {proposals.length} proposals ready
           </span>
         )}
         {job && job.status === 'failed' && (
-          <span style={{ color: 'var(--reject)', fontSize: 13, alignSelf: 'center' }}>
+          <span style={{ color: 'var(--text-reject)', fontSize: 13, alignSelf: 'center' }}>
             Failed: {job.error}
           </span>
         )}
       </div>
 
       {error && (
-        <div style={{ color: 'var(--reject)', fontSize: 13, marginBottom: 16 }}>
+        <div style={{ color: 'var(--text-reject)', fontSize: 13, marginBottom: 16 }}>
           {error}
         </div>
       )}
@@ -3123,7 +3162,7 @@ interface ProposalCardProps {
 function ProposalCard({ strategy, proposal, adopted, onAdopt }: ProposalCardProps) {
   const [expanded, setExpanded] = React.useState(false);
   const deg = proposal.verdict.degradation_pct;
-  const degColor = deg > 0.6 ? 'var(--reject)' : deg > 0.3 ? 'var(--caution)' : 'var(--pass)';
+  const degColor = deg > 0.6 ? 'var(--text-reject)' : deg > 0.3 ? 'var(--text-caution)' : 'var(--text-pass)';
 
   return (
     <div style={{
@@ -3138,7 +3177,7 @@ function ProposalCard({ strategy, proposal, adopted, onAdopt }: ProposalCardProp
           </div>
           <div style={{
             fontSize: 12,
-            color: proposal.eligible ? 'var(--pass)' : 'var(--reject)',
+            color: proposal.eligible ? 'var(--text-pass)' : 'var(--text-reject)',
           }}>
             {proposal.eligible ? 'Eligible' : 'Not eligible'} · Consistency: {(proposal.consistency * 100).toFixed(0)}% positive folds
           </div>
@@ -3188,7 +3227,7 @@ function ProposalCard({ strategy, proposal, adopted, onAdopt }: ProposalCardProp
         </div>
         <div>
           <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 2 }}>OOS Sharpe</div>
-          <div style={{ fontSize: 13, fontWeight: 500, fontFamily: 'var(--font-mono)', color: proposal.oos_metrics.sharpe > 0.5 ? 'var(--pass)' : 'var(--text-secondary)' }}>
+          <div style={{ fontSize: 13, fontWeight: 500, fontFamily: 'var(--font-mono)', color: proposal.oos_metrics.sharpe > 0.5 ? 'var(--text-pass)' : 'var(--text-secondary)' }}>
             {proposal.oos_metrics.sharpe.toFixed(2)}
           </div>
         </div>

@@ -133,6 +133,10 @@ export interface ConfidenceGate {
   enabled:      boolean;
   cautionBelow: number;   // confidence < this -> cap at CAUTION
   rejectBelow:  number;   // confidence < this -> cap at REJECT
+  // STOCKS-HORIZON-T2 (decision Q5): the pooled cell verdict decides PASS for Stocks, so the per-symbol
+  // thresholds above are an OPTIONAL extra filter there, default OFF (Options is unchanged). Absent on a
+  // gate saved before version 25: read as off.
+  stocksFilterEnabled?: boolean;
   // Per-horizon backtest win/loss ATR barriers — a single symmetric multiple
   // can't represent backend/config/scoring_rules.yaml's calibrated per-horizon
   // ASYMMETRIC atr_mult_target/atr_mult_stop (e.g. swing targets ~3 ATR but
@@ -150,6 +154,7 @@ export const DEFAULT_CONFIDENCE_GATE: ConfidenceGate = {
   enabled: true,
   cautionBelow: 50,
   rejectBelow: 35,
+  stocksFilterEnabled: false,
   atrMult: { ...DEFAULT_ATR_MULT_BY_HORIZON },
 };
 
@@ -447,6 +452,11 @@ export function migrateSettings(
     }
     next.confidenceGate = gate as ConfidenceGate;
   }
+  if (version < 25) {
+    // STOCKS-HORIZON-T2 Q5: the Stocks confidence filter is new and starts OFF for everyone, including a
+    // user who had the (shared) gate enabled; their thresholds and the Options gate are kept as saved.
+    next.confidenceGate = { ...DEFAULT_CONFIDENCE_GATE, ...(next.confidenceGate ?? {}), stocksFilterEnabled: false };
+  }
   if (version < 24) {
     // PHASE-A-SPREAD-BASIS-2026-09-06 split the spread picker's single
     // sell-premium cut-off in two, because `ivRankThreshold` was being applied
@@ -510,7 +520,7 @@ function initializeLastCommittedSettings(): Record<string, unknown> {
     if (!raw) return getDefaultPersistedSettings();
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && parsed.state && typeof parsed.state === 'object') {
-      if (typeof parsed.version === 'number' && parsed.version < 24) {
+      if (typeof parsed.version === 'number' && parsed.version < 25) {
         return migrateSettings(parsed.state, parsed.version) as unknown as Record<string, unknown>;
       }
       return parsed.state as Record<string, unknown>;
@@ -544,7 +554,7 @@ export function syncSettingsFromStorage(raw?: string | null): void {
       return;
     }
     let migrated = parsed.state as Record<string, unknown>;
-    if (typeof parsed.version === 'number' && parsed.version < 24) {
+    if (typeof parsed.version === 'number' && parsed.version < 25) {
       migrated = migrateSettings(parsed.state, parsed.version) as unknown as Record<string, unknown>;
     }
     lastCommittedSettings = migrated;
@@ -578,7 +588,7 @@ export function createSettingsStateStorage(): StateStorage {
       try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && parsed.state && typeof parsed.state === 'object') {
-          if (typeof parsed.version === 'number' && parsed.version < 24) {
+          if (typeof parsed.version === 'number' && parsed.version < 25) {
             lastCommittedSettings = migrateSettings(parsed.state, parsed.version) as unknown as Record<string, unknown>;
           } else {
             lastCommittedSettings = parsed.state as Record<string, unknown>;
@@ -634,7 +644,7 @@ export function createSettingsStateStorage(): StateStorage {
         }
 
         let diskState = currentDisk.state;
-        if (typeof currentDisk.version === 'number' && currentDisk.version < 24) {
+        if (typeof currentDisk.version === 'number' && currentDisk.version < 25) {
           diskState = migrateSettings(currentDisk.state, currentDisk.version) as unknown as Record<string, unknown>;
         }
 
@@ -679,7 +689,7 @@ export function createSettingsStateStorage(): StateStorage {
 
         const serialized = JSON.stringify({
           state: mergedState,
-          version: incoming.version ?? 24,
+          version: incoming.version ?? 25,
         });
         reportingStorage.setItem(key, serialized);
         lastCommittedSettings = mergedState;
@@ -768,7 +778,7 @@ export const useSettingsStore = create<SettingsState>()(
       name: SETTINGS_STORAGE_KEY,
       storage: createJSONStorage(() => settingsStateStorage),
       skipHydration: true,
-      version: 24,
+      version: 25,
       partialize: (state) => ({
         broker:                  state.broker,
         alertDeduplicationHours: state.alertDeduplicationHours,

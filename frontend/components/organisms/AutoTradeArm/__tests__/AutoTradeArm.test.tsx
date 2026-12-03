@@ -10,6 +10,7 @@ import type { PortfolioPosition } from '@/types/domain';
 import { api } from '@/lib/api';
 import { MISSING_REGIME_GATE_SNAPSHOT_TITLE } from '@/lib/regimeGateOverrides';
 import type { TradeCardData, MethodPick } from '@/types/domain';
+beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — every render below must supply a pick, or
 // the new `pickMissing` gate disables Arm regardless of what each test is
@@ -1048,4 +1049,25 @@ it('B4 refuses Bearish arm with its own reason before other arm refusals', async
   fireEvent.click(button);
   await act(async () => {});
   expect(api.armAutoTrade).not.toHaveBeenCalled();
+});
+
+/* MOBILE-P0 T3b-2: no arm, no fire, no portfolio_value unless the backend's limits are loaded. */
+describe.each(['loading', 'unavailable'] as const)('AutoTradeArm while riskStatus is %s', (status) => {
+  beforeEach(() => {
+    act(() => {
+      useRiskStore.setState({ riskStatus: status });
+      useAutoTradeStore.setState({ autoMode: 'armed', armed: false, lastOrderId: null });
+    });
+    (api.armAutoTrade as jest.Mock).mockClear();
+  });
+  afterEach(() => { act(() => { useRiskStore.setState({ riskStatus: 'ready' }); }); });
+
+  it('says "Risk limits unavailable", disables Arm and posts nothing', () => {
+    render(<AutoTradeArm {...BOOKING} card={mockCard} broker="ibkr_paper" methodPick={pick()} />);
+    expect(screen.getByText('Risk limits unavailable')).toBeInTheDocument();
+    const arm = screen.getByText(/^Arm —/).closest('button')!;
+    expect(arm).toBeDisabled();
+    fireEvent.click(arm);
+    expect(api.armAutoTrade).not.toHaveBeenCalled();
+  });
 });

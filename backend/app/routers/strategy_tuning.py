@@ -192,5 +192,8 @@ async def update_tuning_schedule(body: TuningScheduleUpdate) -> dict:
 async def adopt(body: AdoptRequest) -> dict:
     if not body.params:
         raise HTTPException(status_code=422, detail="params must not be empty — aborting to avoid wiping active config")
-    store.adopt(body.strategy, body.params, direction=body.direction)
+    try:
+        store.adopt(body.strategy, body.params, direction=body.direction)
+    except ValueError as exc:   # e.g. params naming a horizon cell block: only the Adopt endpoint writes those
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     return {"ok": True, "active": store.get_active(body.strategy, body.direction)}

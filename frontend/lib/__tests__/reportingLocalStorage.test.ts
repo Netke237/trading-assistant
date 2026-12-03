@@ -6,15 +6,16 @@ import { useRiskStore } from '../riskStore';
 import { useScanParamsStore } from '../scanParamsStore';
 
 const stores = [
-  { name: 'settings', key: 'bamendjou-settings', label: 'Settings (this browser)', version: 24,
+  { name: 'settings', key: 'bamendjou-settings', label: 'Settings (this browser)', version: 25,
     write: (value: number) => useSettingsStore.getState().setMaxContractsPerChain(value),
     read: () => useSettingsStore.getState().maxContractsPerChain, old: 13, next: 27, later: 39 },
   { name: 'theme', key: 'bamendjou:theme', label: 'Appearance (this browser)', version: 1,
     write: (value: string) => useThemeStore.getState().setTheme(value as 'dark' | 'light'),
     read: () => useThemeStore.getState().theme, old: 'dark', next: 'light', later: 'dark' },
-  { name: 'risk', key: 'bamendjou-risk-v1', label: 'Risk limits (this browser)', version: 4,
-    write: (value: number) => useRiskStore.getState().setLimits({ ...useRiskStore.getState().limits, portfolioValue: value }, { isUserEdit: false }),
-    read: () => useRiskStore.getState().limits.portfolioValue, old: 123456, next: 234567, later: 345678 },
+  { name: 'risk', key: 'bamendjou-risk-v1', label: 'Risk limits (this browser)', version: 5,
+    // v5: limits are no longer persisted (the backend owns them); the daily counter is the persisted field.
+    write: (value: number) => useRiskStore.setState({ dailyRecommendations: value }),
+    read: () => useRiskStore.getState().dailyRecommendations, old: 123456, next: 234567, later: 345678 },
   { name: 'scan', key: 'bamendjou:scan-params', label: 'Strategy scan parameters (this browser)', version: 12,
     write: (value: number) => useScanParamsStore.getState().setParam('btMinTrades', value),
     read: () => useScanParamsStore.getState().btMinTrades, old: 11, next: 23, later: 37 },
@@ -86,7 +87,7 @@ test('Storage interface passes through reads, enumeration and removals; errors p
 const persistedKeys: Record<string, string[]> = {
   settings: ['broker', 'alertDeduplicationHours', 'markov', 'shortlistMaxCandidates', 'maxContractsPerChain', 'maxContractPrice', 'premiumStopPct', 'targetProfitPct', 'confidenceGate', 'fundamentalsGate', 'ibkrPaper', 'tradierPaper', 'tradierLive', 'alpacaPaper', 'tastytradePaper', 'spreads', 'scheduleConfig'],
   theme: ['theme', 'density'],
-  risk: ['limits', 'dailyRecommendations', 'lastResetDate', 'symbols', 'portfolioValueUpdatedAt'],
+  risk: ['dailyRecommendations', 'lastResetDate', 'symbols', 'portfolioValueUpdatedAt'],
   scan: ['pullbackTolerancePct', 'pullbackEmaPeriod', 'pullbackTrendEma', 'pullbackMaType', 'maCrossoverFast', 'maCrossoverSlow', 'maCrossoverLookback', 'breakoutVolumeMult', 'rsiPeriod', 'rsiOversold', 'rsiOverbought', 'rsiTrendSma', 'requireChoppyRegime', 'meanReversionVariants', 'meanReversionMinConfirm', 'vwapLookback', 'vwapDeviationPct', 'btMinTrades', 'btMinWinRate', 'eventFilter', 'stockShortlistMax'],
 };
 test.each(stores)('$name retains the original key, version and persisted field set', (fixture) => {
