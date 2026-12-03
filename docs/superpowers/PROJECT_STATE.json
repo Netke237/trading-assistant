@@ -12105,15 +12105,15 @@
     {
       "id": "HISTORY-WEEK-PCT-STOCK",
       "name": "Weekly % return of closed stock trades was 100 times too small (#770)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 770,
       "branch": "board/history-week-pct-stock-2558402a",
       "size": "XS",
       "complexity": 2,
-      "completion_pct": 20,
+      "completion_pct": 85,
       "plan": "docs/superpowers/plans/2026-12-03-history-week-pct-stock-plan.md",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 3,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
         "rounds": 2,
@@ -12121,13 +12121,21 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor a2f71e79d42099e9d (whole plan at c8853349): 1 gate finding (stock rows closed before b8819f38 hold dollars x100); round 2 fresh gate-auditor a5b170161a6a53cca (git diff c8853349..883ec5c3): 0 gate findings, confirmed no such row exists"
       },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor ad622125a4805e9fe (round 1, whole target)",
+        "reviewed": "git diff origin/main..a4d2595c (origin/main 2f285b9c)",
+        "closure_evidence": "0 gate findings; no fixes needed, none outstanding. Checked the multiplier against the backend close path, stock, option, short-stock and mixed weeks, every other consumer of closed history, both tooltips; ran the 14 history tests."
+      },
       "verify": {
         "kind": "present",
         "path": "frontend/lib/portfolioHistory.ts",
         "pattern": "[|]STOCK",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-12-03. Plan audit clean after 2 rounds (round 1 finding resolved by a read-only query: closed_positions holds no stock row). Build pending."
+      "note": "2026-12-03. SELF-MERGE PENDING, PR #772, audited head a4d2595c (later commits: state-only conflict merge of origin/main and this record). Plan clean after 2 rounds (round 1 finding resolved by a read-only query: closed_positions holds no stock row). Typecheck clean; full Jest 7170 passed, 26 failed in 10 untouched trade-card/screener suites under load, those 10 rerun alone 319/319; backend suite left to CI (no backend file changed)."
     }
   ],
   "already_shipped": [
