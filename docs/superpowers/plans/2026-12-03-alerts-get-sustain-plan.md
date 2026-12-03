@@ -13,92 +13,83 @@ With a sustain delay set, a read records a momentary touch the monitor ignores:
 - an `alert_fired` audit-log line;
 - the alert itself on the Dashboard "Latest Alert" rail (and the phone app of #719).
 
-## Decision: the GET applies the configured sustain. It keeps writing.
+## Decision
 
-Rejected: "the GET writes nothing, the monitor owns all writes". Evidence:
+**The GET applies the configured sustain delay, using the monitor's clocks, and never
+starts or resets a clock.** The monitor stays the only clock owner. The GET keeps
+recording what it returns.
 
-1. With `masterEnabled: false` the monitor returns before position checks
-   (`_run_once`), so it writes no history and runs no sustain clocks. A read-only GET
-   would then leave no backend audit trail (`position_alert_log.py` promises one
-   regardless of `masterEnabled`) and, with sustain > 0, no clock would ever start, so
-   the rail would never show a price or premium stop.
-2. `add837d6` deliberately made the GET commit these rows, with a regression test.
-3. The GET also clears the clock of a muted type; the monitor does that too, but not
-   while master is off.
+Rejected, with the reason:
 
-Dependants checked: Dashboard rail (`@contextRail/dashboard/page.tsx`, the only desktop
-consumer of the GET), the PWA `alerts` part (#719, same endpoint), premium stop (the GET
-is why it reaches the rail: unchanged, now after the delay), mute handling (`_muted` is
-independent of sustain: unchanged), sustain clocks (see 3 and 4 below),
-`/alerts/episodes` and `/alerts/history` (read-only).
+- *The GET writes nothing at all.* `add837d6` made the GET commit its history rows on
+  purpose (regression test), and with `masterEnabled: false` the monitor returns before
+  position checks, so no backend audit trail would be left
+  (`position_alert_log.py` promises one regardless of `masterEnabled`).
+- *The GET shares the clocks (starts and resets them).* Plan rounds 1 and 2: a clock a
+  read started, or kept alive, can later make the monitor notify on a single touch;
+  bounding clock age to stop that changes the monitor and can drop a breached stop from
+  the daily summary. A read must not be able to change what the monitor sends.
+
+Dependants checked: Dashboard rail (the only desktop consumer of the GET), the PWA
+`alerts` part (#719, same endpoint), premium stop (still reaches the rail, now after the
+delay), mute handling (below), sustain clocks (below), `/alerts/episodes` and
+`/alerts/history` (read-only).
 
 ## Changes
 
-1. `services/alert_generator.py`: `sustain_settings(delivery_cfg) -> (sustain_minutes,
-   max_gap_minutes)`. `sustain_minutes` is the monitor's expression
-   `int(delivery_cfg.get('positionSustainMinutes', 0))`;
-   `max_gap_minutes = max(sustain_minutes, 3 * check interval in minutes)`, the check
-   interval read as the monitor reads it (`max(15, checkIntervalSeconds)`, default 60).
-2. Monitor and `get_alerts` both call it and pass both values to `generate_alerts`. The
-   GET reads the block with `alert_episodes.load_delivery_config()` (same
-   `settings.yaml` block). A GET is then one more "check" of the same clock.
-3. **Bounded clocks** (plan audit round 1, F1/F2). Next to each pending-since entry
-   `alert_state[TYPE]`, store `alert_state['TYPE:seen']`, the last check that saw the
-   condition true. A check that finds the condition true restarts the clock when
-   `now - seen > max_gap_minutes`. So a clock left by an old read, a quote outage, a
-   restart or an earlier sustain setting cannot turn one later touch into a fire.
-   Recovery and muting drop both keys. A clock with no `:seen` entry (written before
-   this change) is trusted as today; only the monitor ever wrote those. JSON column, no
-   migration, no other reader.
-4. `PREMIUM_STOP`: no usable option quote (`None` or `<= 0`) leaves the clock untouched
-   (today it is popped), like the three price branches. Needed because the GET now
-   shares the clock: a failed quote on a read must not erase the monitor's clock. The
-   monitor changes the same way; change 3 bounds it (an outage longer than
-   `max_gap_minutes` restarts the clock). No effect at sustain 0.
-5. `generate_alerts`: the position query uses `populate_existing=True`. Both callers
-   load the same rows into the same session *before* a slow quote fetch, so without it
-   `alert_state` is computed from the pre-fetch copy and can overwrite a clock the other
-   writer set or cleared in the meantime. This narrows the window to the generation
-   loop; it is not a lock.
-6. **Master off.** Reads must not be the only checks: with bounded clocks, a desktop
-   that reads once per page load would never see a sustained stop. When
-   `masterEnabled` is false **and** sustain > 0, the monitor still samples the clocks:
-   `generate_alerts(..., record=False)` (no history row, no target stamp, no audit-log
-   line), commit, discard the alerts; nothing is dispatched or broadcast. With sustain
-   0 the early return is unchanged and no quote is fetched.
+1. `services/alert_generator.py`: `position_sustain_minutes(delivery_cfg) -> int`
+   (`int(delivery_cfg.get('positionSustainMinutes', 0))`, the monitor's expression),
+   used by the monitor and by `get_alerts`. The GET reads the block with
+   `alert_episodes.load_delivery_config()` (same `settings.yaml` block).
+2. `generate_alerts(..., advance_clocks=True)`. The GET passes `False`: with a delay set,
+   a price or premium condition fires only if it is true now **and** a stored clock for
+   it is at least the delay old. A missing, younger or unreadable clock does not fire.
+   Nothing is started, reset or removed by that evaluation. With delay 0 the flag has no
+   effect. Muting still drops the muted type's clock in both modes, as today.
+3. With `advance_clocks=False` the position query uses `populate_existing=True`:
+   `get_alerts` loads the rows before the slow quote fetch, and a clock the monitor
+   cleared during that fetch must not be read from the stale copy. The monitor's call is
+   unchanged.
+4. **Delivery off with a delay set.** Without this, nothing maintains clocks while
+   `masterEnabled` is false and the GET would never show a price or premium stop. In
+   that case only (`masterEnabled` false and delay > 0), before its early return the
+   monitor runs `generate_alerts(..., record=False)` and commits: clocks advance and
+   reset as with delivery on; no history row, no target stamp, no audit-log line; the
+   alerts are discarded, nothing is dispatched or broadcast. With delay 0 the early
+   return is unchanged and no quote is fetched. A failure is logged and swallowed.
 
-Not changed: schema, settings, `AlertItem`, frontend, history dedup, notification path.
-No stored data is rewritten.
+Not changed: schema, settings, `AlertItem`, frontend, history dedup, notification path,
+the monitor with delivery on. No stored data is rewritten.
 
 ## Behaviour after the change
 
-- sustain 0 (the default and the live setting): identical to today.
-- sustain > 0: the GET returns, records and stamps price/premium alerts only once the
-  condition has been seen true across checks spanning the delay. `TIME_STOP` is
-  unaffected.
-- sustain > 0, monitor too: a condition must be re-seen within `max_gap_minutes`, so
-  after a longer gap (outage, restart) the delay starts again.
-- sustain > 0, master off: the monitor fetches quotes for open positions each interval
-  to keep the clocks; reads show and record sustained alerts as before.
+- Delay 0 (the default and the live setting): identical to today.
+- Delay > 0: the GET returns, records and stamps price/premium alerts only for
+  conditions the monitor has been tracking for the delay. `TIME_STOP` is unaffected.
+  A read cannot change when or whether the monitor notifies.
+- Delay > 0, delivery off: the monitor fetches quotes for open positions each interval.
+- A GET and the monitor read quotes at different moments, so for a condition at the
+  threshold one may report it and the other not.
 
-## Out of scope (follow-up)
+## Out of scope (follow-ups)
 
-The browser engine (`frontend/lib/alertEngine.ts`) has no sustain delay and POSTs
-`/api/alerts/notify`, which records history, stamps the target and notifies. With the
-desktop open, a momentary touch can still be recorded through that path.
+- The browser engine (`frontend/lib/alertEngine.ts`) has no sustain delay and POSTs
+  `/api/alerts/notify`, which records history, stamps the target and notifies.
+- The monitor's stock-price clocks survive restarts and quote outages, so one later
+  touch can fire. Existing behaviour, unchanged here.
 
-## Tests (non-zero sustain, through the real endpoint with a temporary settings file)
+## Tests (non-zero delay, through the real endpoint with a temporary settings file)
 
-- first touch: no alert, no history row, no `target_first_hit_at`, clock started;
-- elapsed clock: alert, history row, stamp;
-- observed recovery clears the clock;
-- premium clock survives a missing and a zero option quote, then fires;
+- momentary touch, no clock: no alert, no history row, no stamp, `alert_state` unchanged;
+- young clock: nothing; elapsed clock: alert, history row, stamp, clock unchanged;
+- price recovered with an old clock: nothing, clock left for the monitor;
+- missing option quote leaves the premium clock;
+- muted type drops its clock; delay 0 fires at once;
 - a clock changed by another session after the rows were loaded is respected;
-- stale clock (a start long ago, long unseen): one touch restarts it, no fire; a gap
-  within the bound keeps it; a clock from a long quote outage does not fire;
-- master off with sustain > 0: the monitor writes clocks and nothing else; with
-  sustain 0 it fetches nothing;
 - monitor and GET pass the same configured value;
+- delivery off with delay > 0: the monitor writes clocks and nothing else, notifies
+  nothing, and a following GET reports the sustained alert; with delay 0 no quote is
+  fetched;
 - existing GET tests isolated from the developer's `settings.yaml`.
 
 Each change is mutation-checked.
