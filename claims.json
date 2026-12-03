@@ -15,6 +15,14 @@
       "expires_at": "2026-12-03T18:06:45Z",
       "note": "[claude] #768 record the verified merge",
       "task": "SHORT-STOCK-OPEN-PNL"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/history-week-pct-stock-2558402a",
+      "claimed_at": "2026-12-03T15:07:54Z",
+      "expires_at": "2026-12-03T18:07:54Z",
+      "note": "[claude] stock rows' cost basis in weekly % return (#770)",
+      "task": "HISTORY-WEEK-PCT-STOCK"
     }
   ]
 }
