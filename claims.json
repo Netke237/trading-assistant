@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p1-access-readonly-49e86595",
       "claimed_at": "2026-12-03T10:38:10Z",
-      "expires_at": "2026-12-03T19:09:03Z",
+      "expires_at": "2026-12-03T19:09:46Z",
       "note": "[claude] resume: B8, then code audit and PR",
       "task": "MOBILE-P1-ACCESS-READONLY"
     },
