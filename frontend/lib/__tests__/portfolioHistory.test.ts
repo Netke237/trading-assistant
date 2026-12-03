@@ -51,6 +51,37 @@ describe('aggregateWeeks', () => {
     expect(wk2.days[0]).toBeUndefined();// Monday, no trades
   });
 
+  it('uses multiplier 1 for the cost basis of stock rows', () => {
+    // 10 shares bought at $100, closed +$100: 10%, not 0.1%.
+    const history = [
+      trade({ contract: 'AAPL|STOCK', exitDate: '2026-01-06', entryPrice: 100, qtyClosed: 10, realizedPnlDollar: 100 }),
+    ];
+    const wk2 = aggregateWeeks(history, 2026).find((w) => w.isoWeek === 2)!;
+    expect(wk2.totalCostBasis).toBe(1000);
+    expect(wk2.pct).toBeCloseTo(10, 5);
+  });
+
+  it('gives a losing short stock a negative return on entry notional', () => {
+    const history = [
+      trade({ contract: 'AAPL|STOCK', direction: 'Bearish', exitDate: '2026-01-06', entryPrice: 100, exitPrice: 112,
+              qtyClosed: 10, realizedPnlDollar: -120, realizedPnlPct: -12 }),
+    ];
+    const wk2 = aggregateWeeks(history, 2026).find((w) => w.isoWeek === 2)!;
+    expect(wk2.totalCostBasis).toBe(1000);
+    expect(wk2.pct).toBeCloseTo(-12, 5);
+  });
+
+  it('applies each row its own multiplier in a mixed week', () => {
+    const history = [
+      trade({ contract: 'AAPL|STOCK', exitDate: '2026-01-06', entryPrice: 100, qtyClosed: 10, realizedPnlDollar: 100 }), // cost 1000
+      trade({ exitDate: '2026-01-06', entryPrice: 2, qtyClosed: 1, realizedPnlDollar: 100 }),                             // option, cost 200
+    ];
+    const wk2 = aggregateWeeks(history, 2026).find((w) => w.isoWeek === 2)!;
+    expect(wk2.totalDollar).toBe(200);
+    expect(wk2.totalCostBasis).toBe(1200);
+    expect(wk2.pct).toBeCloseTo((200 / 1200) * 100, 5);
+  });
+
   it('returns pct 0 for a week with no trades', () => {
     const wk1 = aggregateWeeks([], 2026).find((w) => w.isoWeek === 1)!;
     expect(wk1.totalDollar).toBe(0);
