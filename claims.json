@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/history-week-pct-stock-2558402a",
       "claimed_at": "2026-12-03T15:07:54Z",
-      "expires_at": "2026-12-03T18:57:14Z",
+      "expires_at": "2026-12-03T19:02:31Z",
       "note": "[claude] stock rows' cost basis in weekly % return (#770)",
       "task": "HISTORY-WEEK-PCT-STOCK"
     }
