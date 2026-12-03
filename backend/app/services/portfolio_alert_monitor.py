@@ -15,7 +15,12 @@ from app.models.portfolio import PortfolioPositionModel
 from app.routers.regime import compute_overall_regime
 from app.schemas import AlertItem
 from app.services.alert_episodes import EpisodeStart, current_episodes
-from app.services.alert_generator import POSITION_ALERT_TYPES, effective_enabled, generate_alerts
+from app.services.alert_generator import (
+    POSITION_ALERT_TYPES,
+    effective_enabled,
+    generate_alerts,
+    position_sustain_minutes,
+)
 from app.services.alert_service import alert_service
 from app.services.notifications.alert_notifier import (
     ACTION_TYPES,
@@ -101,6 +106,50 @@ async def _maybe_send_daily_summary(
     await notify_daily_summary(items, now, unquoted=sorted(unquoted.values()))
 
 
+async def _fetch_position_prices(positions: list) -> tuple[dict, dict]:
+    """(stock price by symbol, option price by contract) for these positions.
+    A missing quote is simply absent."""
+    import httpx
+
+    from app.data.market import fetch_contract_quote_async, fetch_quotes
+
+    symbols = list({p.symbol for p in positions})
+    quotes = await asyncio.to_thread(fetch_quotes, symbols)
+    current_prices = {sym: q['last'] for sym, q in quotes.items()}
+
+    # Live option prices — same source as the portfolio enrichment
+    # path — so PREMIUM_STOP works headless (browser closed) too.
+    option_prices: dict[str, float] = {}
+    contracts = [p.contract for p in positions if p.contract]
+    if contracts:
+        async with httpx.AsyncClient(timeout=10) as client:
+            results = await asyncio.gather(
+                *[fetch_contract_quote_async(client, c) for c in contracts],
+                return_exceptions=True,
+            )
+        for contract, quote in zip(contracts, results):
+            if isinstance(quote, dict) and quote.get('price') is not None:
+                option_prices[contract] = quote['price']
+    return current_prices, option_prices
+
+
+async def _keep_sustain_clocks(sustain_minutes: int) -> None:
+    """Delivery switched off with a sustain delay set: keep the clocks running,
+    because GET /api/alerts judges the delay on them and never starts one
+    itself. Records and dispatches nothing."""
+    try:
+        async with AsyncSessionLocal() as db:
+            positions = (await db.execute(select(PortfolioPositionModel))).scalars().all()
+            if not positions:
+                return
+            current_prices, option_prices = await _fetch_position_prices(positions)
+            await generate_alerts(
+                db, current_prices, option_prices or None, sustain_minutes, record=False)
+            await db.commit()
+    except Exception:
+        logger.error('Keeping sustain clocks failed', exc_info=True)
+
+
 async def _run_once() -> None:
     global _last_regime, _known_rec_ids
 
@@ -131,6 +180,13 @@ async def _run_once() -> None:
         logger.debug('position_alert_history prune failed', exc_info=True)
 
     if not delivery.get('masterEnabled', True):
+        try:
+            sustain_minutes = position_sustain_minutes(delivery)
+        except (TypeError, ValueError):
+            logger.error('Invalid positionSustainMinutes', exc_info=True)
+            return
+        if sustain_minutes > 0:
+            await _keep_sustain_clocks(sustain_minutes)
         return
 
     enabled_types: list[str] = delivery.get('enabledTypes', [
@@ -150,9 +206,6 @@ async def _run_once() -> None:
 
     # ── 1. Portfolio position alerts ─────────────────────────────────────────
     try:
-        import httpx
-
-        from app.data.market import fetch_contract_quote_async, fetch_quotes
         async with AsyncSessionLocal() as db:
             result = await db.execute(select(PortfolioPositionModel))
             positions = result.scalars().all()
@@ -160,28 +213,11 @@ async def _run_once() -> None:
             overrides_by_rec_id = {
                 p.rec_id: (p.alert_overrides or {}) for p in positions if p.rec_id
             }
-            symbols = list({p.symbol for p in positions})
-            if symbols:
-                quotes = await asyncio.to_thread(fetch_quotes, symbols)
-                current_prices = {sym: q['last'] for sym, q in quotes.items()}
-
-                # Live option prices — same source as the portfolio enrichment
-                # path — so PREMIUM_STOP works headless (browser closed) too.
-                option_prices: dict[str, float] = {}
-                contracts = [p.contract for p in positions if p.contract]
-                if contracts:
-                    async with httpx.AsyncClient(timeout=10) as client:
-                        results = await asyncio.gather(
-                            *[fetch_contract_quote_async(client, c) for c in contracts],
-                            return_exceptions=True,
-                        )
-                    for contract, quote in zip(contracts, results):
-                        if isinstance(quote, dict) and quote.get('price') is not None:
-                            option_prices[contract] = quote['price']
-
-                position_sustain_minutes = int(delivery.get('positionSustainMinutes', 0))
+            if positions:
+                current_prices, option_prices = await _fetch_position_prices(positions)
                 alerts.extend(await generate_alerts(
-                    db, current_prices, option_prices or None, position_sustain_minutes))
+                    db, current_prices, option_prices or None,
+                    position_sustain_minutes(delivery)))
                 await db.commit()
 
                 for p in positions:
