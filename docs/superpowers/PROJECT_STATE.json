@@ -12126,7 +12126,7 @@
         "pattern": "monkeypatch\\.setattr\\(scan\\.cell_grant, 'time'",
         "note": "Presence only; not proof of behaviour."
       },
-      "note": "2026-12-03. test_optional_failure_preserves_all_numeric_and_trading_fields compared two cards whose signed cell_grant carries whole-second issued_at/expires_at (CI run 47147334728 on PR #773, [save] case). Test-only: the grant module's clock is held still, the grant stays in the comparison. Not merged."
+      "note": "2026-12-03. test_optional_failure_preserves_all_numeric_and_trading_fields compared two cards whose signed cell_grant carries whole-second issued_at/expires_at (CI run 47147334728 on PR #773, [save] case). Test-only: the grant module's clock is held still, the grant stays in the comparison. No plan audit was run; Kenneth was told that this fails self-merge condition 2 and approved the merge in chat on 2026-12-04 ('Yes, merge it'). SELF-MERGE PENDING, PR #775, audited head 8f4c71b9a1092b210de2decaac7a4b99c17c8318. A pending attempt is not a merged result."
     }
   ],
   "already_shipped": [
