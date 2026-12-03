@@ -1998,6 +1998,28 @@ describe('Current price on a position without a quote', () => {
 // A stop above the bullish entry (110) is a trailing stop: the stock drawer
 // does not call it wrong-side, and the in-app alert does not fire.
 // Equality with the quote is breached for both main and structural stops.
+describe('manual Current price on a short stock (#768)', () => {
+  it('writes a loss when the typed price is above a short entry', () => {
+    const onChange = jest.fn();
+    render(
+      <EditDrawer
+        position={makeStockPosition({ direction: 'Bearish', entryPrice: 190, contracts: 10, stop: null, targets: [] })}
+        onClose={() => {}}
+        onRemove={() => {}}
+        onChange={onChange}
+      />,
+    );
+    const price = screen.getByLabelText(/Current price/) as HTMLInputElement;
+    fireEvent.change(price, { target: { value: '209' } });
+    fireEvent.blur(price);
+
+    const patch = onChange.mock.calls.at(-1)![0];
+    expect(patch.currentPrice).toBe(209);
+    expect(patch.pnlDollar).toBeCloseTo(-190, 6);
+    expect(patch.pnlPct).toBeCloseTo(-10, 6);
+  });
+});
+
 describe('broker-path stop direction boundaries', () => {
   const noop = () => {};
 

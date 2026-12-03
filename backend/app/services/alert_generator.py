@@ -378,7 +378,7 @@ async def generate_alerts(
                 kind="Critical",
                 symbol=symbol,
                 # A short's reason is price-only and identical in both engines
-                # (pnlPct is not direction-aware, so "down N%" would be wrong).
+                # (its stop fires on a rise, so "down N%" would be wrong).
                 reason=(
                     f"Stock stop — {symbol} at ${opt_price:.2f}" if short_stock
                     else f"Premium stop — {symbol} {'stock' if pos.contract.endswith('|STOCK') else 'option'} at ${opt_price:.2f}"

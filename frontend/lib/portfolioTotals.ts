@@ -18,6 +18,22 @@
  */
 
 import type { PortfolioPosition } from '@/types/domain';
+import { isShortStockPosition } from '@/lib/premiumStop';
+
+/** Open P&L of one position at `price`, the browser twin of GET /api/portfolio:
+ *  a short stock gains on a fall; everything else, a long put included, gains
+ *  on a rise. Swapped operands, not a negation, so a flat short is 0, never -0. */
+export function markPnl(
+  contract: string,
+  direction: string,
+  entry: number,
+  price: number,
+  qty: number,
+): { pnlDollar: number; pnlPct: number } {
+  const move = isShortStockPosition(contract, direction) ? entry - price : price - entry;
+  const mult = contract.endsWith('|STOCK') ? 1 : 100;
+  return { pnlDollar: move * mult * qty, pnlPct: (move / entry) * 100 };
+}
 
 export interface OpenTotals {
   /** Market value of the quoted positions (premium x 100 per option contract). */
