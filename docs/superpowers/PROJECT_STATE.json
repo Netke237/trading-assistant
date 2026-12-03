@@ -12101,6 +12101,42 @@
         "note": "Merged via PR #769 at 2f285b9c. Presence only; not proof of behaviour."
       },
       "note": "2026-12-03. Merged via PR #769 at 2f285b9c (from Kenneth's GitHub account, exact-head backend/frontend/test checks passed on 44b0a78b); the merged tree equals that head. Post-merge on main: typecheck clean, 69 backend portfolio tests and 546 frontend tests passed. Total value rule: decision SHORT-STOCK-TOTAL-VALUE-2026-12-03. Stored equity_snapshots rows written while a short stock was open stay wrong and are not rewritten."
+    },
+    {
+      "id": "ALERTS-GET-SUSTAIN",
+      "name": "GET /api/alerts ignored positionSustainMinutes and recorded momentary touches",
+      "status": "built",
+      "branch": "claude/lucid-fermi-c578f2",
+      "size": "S",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-03-alerts-get-sustain-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors: round 1 ac9f6db37f29438c6 (2 findings), round 2 ad7fdccb5ff051541 (1 finding), round 3 aa0c23bf02b3f62e5 (0 findings)",
+        "reviewed": "round 1: whole plan at eb7d63f4; round 2: git diff eb7d63f4 d605a820; round 3: git diff d605a820 cbf6f048",
+        "closure_evidence": "Round 1: clocks started by reads, or kept through a quote outage, could later fire on one touch. Round 2: the bounded-clock fix could drop a breached position from the daily summary. Final design: the GET reads the monitor's clocks and never starts or resets one. Round 3: 0 gate findings."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a44e970e922ae50cd (round 1, whole target): 0 gate findings",
+        "reviewed": "git diff origin/main...bfbc9599 (origin/main 3f2ed5d0)",
+        "closure_evidence": "0 gate findings; no fixes needed, none outstanding. Checked the monitor quote-fetch extraction, record=False coverage of every history/stamp/audit call, delay 0, read mode, delay parity and delivery-off sampling."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/alert_generator.py",
+        "pattern": "def position_sustain_minutes",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-04. Built, not merged. Live setting is positionSustainMinutes 0, so no behaviour change until a delay is set."
     }
   ],
   "already_shipped": [
@@ -14000,6 +14036,7 @@
     "DONE 2026-10-05: C4 re-scoped by decision STOCKS-PARAMS-PER-HORIZON-2026-10-05 (C4 round 2 default-value verdicts dropped; work continues as STOCKS-HORIZON-P0..T4). || PARTLY DONE 2026-10-05: C4 round 1 decided (decision C4-ROUND1-2026-10-05); C4 round 2 waits for strategy_matrix. || PARTLY DONE 2026-10-05 (decision PHASE-C-DEFERRED-GRILL-2026-10-05): refresh-adjustments run by Claude (538 checked / 42 stale / 42 refreshed / 0 failed); the four evidence reports are running from a main worktree. STILL OPEN: decide C4 from those reports. || WAS: TRADING-REVIEW-PHASE-C (2026-10-05): after merging its PR, run POST /api/historical-data/refresh-adjustments with {\"symbols\": []} once, then scripts/evidence/bar_basis_check.py, score_calibration.py, gate_persistence.py and strategy_matrix.py on the local DB, then decide C4 (live confidence de-overlap / min_samples / None policy, Step-7 R/R thresholds after TRADING-REVIEW-PHASE-C-RR, earnings veto window, bearish auto-arm, score re-weighting and gate redesign)."
   ],
   "open_questions": [
+    "LOGGED 2026-12-04 by ALERTS-GET-SUSTAIN, NOT FIXED: (a) the browser engine (frontend/lib/alertEngine.ts) applies no positionSustainMinutes and POSTs /api/alerts/notify, which records history, stamps target_first_hit_at and notifies on a momentary touch; (b) the monitor's stock-price sustain clocks survive restarts and quote outages, so one later touch can fire.",
     "ANSWERED 2026-10-02 -> decision STOP-SEMANTICS-2026-10-02 (a): DIRECTION-AWARE -- a short fires on a rise of X% above entry. Still open as BUILD work (task_backlog STOP-SEMANTICS). || LOGGED BY P2-PREMIUM-STOP-POSITION-EDITING plan rounds (2026-09-25), NOT FIXED by Kenneth's choice (decision P2-SHORT-STOCK-PCT-STOP-LOG-ONLY-2026-09-25): a SHORT stock position's per-position percent stop fires when the price FALLS (frontend/lib/alertEngine.ts stock branch compares direction-blind), which is a gain for a short, not a loss. P2 only relabels it truthfully. Needs Kenneth's call on the behaviour.",
     "ANSWERED 2026-10-02 -> decision STOP-SEMANTICS-2026-10-02 (b): REJECT AT SAVE -- a premium stop whose threshold entry x (1 - pct) is below $0.01 is refused when saved. Still open as BUILD work (task_backlog STOP-SEMANTICS). || LOGGED BY P2-PREMIUM-STOP-POSITION-EDITING plan rounds (2026-09-25), F2 NARROWED, NOT FIXED (decision P2-SUB-CENT-STOP-WARN-ONLY-2026-09-25): a premium stop whose threshold entry x (1 - pct) is below $0.01 fires only on a sub-penny quote. The 99% cap closes the 100% route only; P2 adds cautions in the drawer and Settings. Behaviour change is Kenneth's.",
     "UPDATED 2026-09-30 by WP0-HOUSEKEEPING: the branch list is re-verified against main 599b9da2 in docs/superpowers/housekeeping/2026-09-30-branch-cleanup.md (28 fully merged branches with a guarded delete loop, 8 superseded with a reason each, the keep list). Sessions still cannot delete remote branches (the git proxy cut off a delete attempt), so it remains Kenneth's to run. Part (b), the k-session pointer blocks, is unchanged. || FOR KENNETH, housekeeping (2026-09-25): (a) merged remote branches safe to delete -- claude/sweet-meitner-9q8hch (MANUAL-IBKR-CONFIRM-AS-ERROR + STATE-PROBE-MERGED-MAIN-ROUNDS, fully in main) and claude/jolly-thompson-0q7paq (fully in main); keep archive/vf056m-round3-7753b743. (b) keep or remove the k-session pointer blocks/files now on main (AGENTS.md, CLAUDE.md 'Session handoff' section, GEMINI.md, .github/copilot-instructions.md) -- inert without .k-session/.",
