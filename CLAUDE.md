@@ -281,13 +281,24 @@ parameters" tab or `customW`/`customParams` horizon-strip UI in Settings today.
 
 ---
 
-## Mobile access (backend)
+## Mobile access
 
-Opt-in, read-only phone access behind a passkey (MOBILE-P1A; the phone app is #719). Setup, order of steps and smoke tests: `docs/mobile/SETUP.md` (Caddy example: `docs/mobile/Caddyfile.example`).
+Opt-in, read-only phone access behind a passkey: backend (MOBILE-P1A) and phone app (MOBILE-P1b, a PWA on `/m`). Setup, order of steps, smoke tests and how the phone app behaves offline: `docs/mobile/SETUP.md` (Caddy example: `docs/mobile/Caddyfile.example`).
+
+### Backend
 
 - **Guard**: `backend/app/mobile_auth_guard.py` (`MobileAuthGuard`, pure ASGI, added between `NonFiniteJsonGuard` and CORS in `create_app()`). A request through Caddy carries `X-Bamendjou-Edge` = `MOBILE_EDGE_SECRET`; edge requests need a passkey session, GET/HEAD/OPTIONS only, and `/settings/credentials`, `/broker`, `/auto-trade` are denied for any method. Direct requests pass only from loopback or `MOBILE_TRUSTED_NETS`; proxy headers without the secret are refused 403.
-- **Router / service**: `backend/app/routers/mobile_auth.py` (`/api/mobile-auth`, mounted only when the secret and `WEBAUTHN_*` are set), `backend/app/services/mobile_auth.py`. **CLI**: `cd backend && python -m app.cli.mobile_auth enrol|list|reset` (with a valid enrolment code, the only way to create or remove passkeys).
+- **Router / service**: `backend/app/routers/mobile_auth.py` (`/api/mobile-auth`, mounted only when the secret and `WEBAUTHN_*` are set), `backend/app/services/mobile_auth.py`. **CLI**: `cd backend && python -m app.cli.mobile_auth enrol|list|reset` (passkeys are created only with an `enrol` code and removed only by `reset`).
 - **Variables**: `MOBILE_EDGE_SECRET` (32+ chars), `MOBILE_API_HOST`, `MOBILE_TRUSTED_NETS`, `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `MOBILE_SESSION_DAYS`, plus `CORS_EXTRA_ORIGINS`. **Any** `MOBILE_*` / `WEBAUTHN_*` variable, even empty, switches the guard on and the backend refuses to start without a valid secret; with `WEBAUTHN_*` missing the guard is active but login is unavailable (fail-closed). Write `.env` and check the startup policy line before starting Caddy.
+
+### Phone app (`frontend/`)
+
+- **Where**: one hash-routed page `app/(mobile)/m/` (`#/home`, `#/portfolio`, `#/watch`, `#/more`, `#/chart/<symbol>`, `#/enrol`), `components/mobile/`, `lib/mobile/`, `public/m-sw.js`, `public/m/` (manifest and icons; `scripts/make-mobile-icons.mjs`). The root layout's `MinWidthGate`, `StoreHydration` and `ThemeProvider` skip `/m` (`lib/mobile/isMobilePath.ts`).
+- **API address**: `MOBILE_API_BASE_URL`, set for the process that runs `next start`, read per request by the `/m` layout. Never put it in the repo-root `.env` or a system/user environment variable: the `MOBILE_` prefix switches the backend guard on. In frontend code call `getApiBase()` (`lib/apiBase.ts`) at use time; never keep it in a module constant.
+- **Production build only**: the service worker registers only under `next build` + `next start`, not `next dev` (`start-frontend.bat`). It keeps the app shell, never an API answer; bump `CACHE_NAME` in `m-sw.js` when its caching rules change.
+- **Read-only, own data layer**: no desktop store, `lib/api.ts` code (types only), `lib/syncStatus.ts` or order module under the mobile tree, and no request method outside `lib/mobile/passkey.ts` (`__tests__/mobileReadOnly.static.test.ts` and `.network.test.tsx` enforce it). Screen values come from `useMobileData(part)` (`lib/mobile/mobileData.ts`): `asOf` is the request's start, `live` means younger than 90 s with no later failure; print the time beside the numbers. The chart (`lib/mobile/chartData.ts`) is the one exception: fetched on demand, never stored.
+- **Stored on the phone**: IndexedDB `bamendjou:mobile`, one versioned record of six parts (positions, watchlist, watched contracts, regime, last scan, last 50 alerts). Cleared on Lock now and when the server rejects the passkey, **not** on a 401. A valid session opens the app without a passkey prompt; the offline unlock is a phone-only UI gate.
+- **Shell check**: `npx playwright test --config=playwright.mobile.config.ts` (makes a production build in `.next`, serves it on port 3417).
 
 ---
 
