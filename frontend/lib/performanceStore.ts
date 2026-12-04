@@ -1,6 +1,7 @@
 // frontend/lib/performanceStore.ts
 import { create } from 'zustand';
 import type { ExitReason } from './exitReason';
+import { getApiBase } from './apiBase';
 
 export interface ClosedPosition {
   id: string;
@@ -60,8 +61,6 @@ const EMPTY_PERF: Performance = {
 let _issuedSeq = 0;
 let _appliedSeq = 0;
 
-const BASE = () => process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-
 interface PerfState {
   history: ClosedPosition[];
   performance: Performance;
@@ -81,7 +80,7 @@ export const usePerformanceStore = create<PerfState>((set, get) => ({
   fetchedAt: null,
   fetchHistory: async () => {
     try {
-      const res = await fetch(`${BASE()}/api/portfolio/history`);
+      const res = await fetch(`${getApiBase()}/api/portfolio/history`);
       if (!res.ok) return;
       const raw = await res.json();
       const history: ClosedPosition[] = Array.isArray(raw)
@@ -97,7 +96,7 @@ export const usePerformanceStore = create<PerfState>((set, get) => ({
     const issuedAt = Date.now();
     const seq = ++_issuedSeq;
     try {
-      const res = await fetch(`${BASE()}/api/portfolio/performance`);
+      const res = await fetch(`${getApiBase()}/api/portfolio/performance`);
       if (!res.ok) return;
       const raw = await res.json();
       if (seq < _appliedSeq) return; // a later-issued request already applied
@@ -114,7 +113,7 @@ export const usePerformanceStore = create<PerfState>((set, get) => ({
   },
   removeHistory: async (id) => {
     try {
-      const res = await fetch(`${BASE()}/api/portfolio/history/${id}`, { method: 'DELETE' });
+      const res = await fetch(`${getApiBase()}/api/portfolio/history/${id}`, { method: 'DELETE' });
       // 404: already gone server-side, so dropping it locally is correct. Anything
       // else (500…) means it still counts server-side: keep the row on screen.
       if (res.ok || res.status === 204 || res.status === 404) {
@@ -128,7 +127,7 @@ export const usePerformanceStore = create<PerfState>((set, get) => ({
   },
   clearAllHistory: async () => {
     try {
-      const res = await fetch(`${BASE()}/api/portfolio/history`, { method: 'DELETE' });
+      const res = await fetch(`${getApiBase()}/api/portfolio/history`, { method: 'DELETE' });
       if (res.ok || res.status === 204) set({ history: [], performance: EMPTY_PERF });
     } catch { /* backend offline */ }
   },

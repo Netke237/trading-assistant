@@ -1,0 +1,207 @@
+/**
+ * @jest-environment node
+ *
+ * The phone app is read-only (MOBILE-P1b B7, #765). Starting from every module
+ * of the mobile tree, this follows every local import that survives
+ * compilation (`import type` is erased) and refuses:
+ *
+ * - a desktop store (`portfolioStore` and the rest), the persisted theme store,
+ *   lib/syncStatus.ts, lib/legacyUpload.ts, lib/api.ts (the phone reuses its
+ *   types only), a broker, auto-trade or order-dialog module;
+ * - a package that is not on the short list below (so no `zustand` store under
+ *   any other name);
+ * - a request method, or another way to send data, anywhere but in
+ *   lib/mobile/passkey.ts, whose one request goes to /api/mobile-auth/.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as ts from 'typescript';
+
+const ROOT = path.resolve(__dirname, '..');
+const TREE = ['app/(mobile)', 'components/mobile', 'lib/mobile'];
+const PACKAGES = ['react', 'react/jsx-runtime', 'lightweight-charts'];
+const PASSKEY = 'lib/mobile/passkey.ts';
+
+/** The stores the plan names; any other `*Store` module is refused as well. */
+const NAMED_STORES = [
+  'lib/portfolioStore.ts', 'lib/watchlistStore.ts', 'lib/watchedContractsStore.ts',
+  'lib/riskStore.ts', 'lib/alertStore.ts', 'lib/searchProfilesStore.ts',
+];
+
+const FORBIDDEN: ReadonlyArray<[string, RegExp]> = [
+  ['desktop store', /Store(\/index)?\.tsx?$/],
+  ['persisted theme store', /^lib\/theme\.ts$/],
+  ['desktop sync', /^lib\/(syncStatus|legacyUpload)\.ts$/],
+  ['desktop API client (types only)', /^lib\/api\.ts$/],
+  ['desktop hydration', /^components\/(.*\/)?(StoreHydration|InitStores|ThemeProvider)\//],
+  ['broker, auto-trade or order module',
+    /broker|auto-?trade|directorder|directsend|senddialog|armbooking|papertrade|stockexecution|stockscan|dialog/i],
+];
+
+const forbidden = (file: string): string | null =>
+  FORBIDDEN.find(([, pattern]) => pattern.test(file))?.[0] ?? null;
+
+const relative = (file: string) => path.relative(ROOT, file).split(path.sep).join('/');
+
+function sourcesUnder(directory: string): string[] {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sourcesUnder(full);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+/** The module as it runs: type-only imports are gone. */
+function compiled(file: string): ts.SourceFile {
+  const { outputText } = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    fileName: file,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      isolatedModules: true,
+    },
+  });
+  return ts.createSourceFile('compiled.js', outputText, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+}
+
+function visit(node: ts.Node, each: (node: ts.Node) => void): void {
+  each(node);
+  ts.forEachChild(node, (child) => visit(child, each));
+}
+
+/** Every module specifier the compiled code loads. */
+function importsOf(file: string): string[] {
+  const found: string[] = [];
+  visit(compiled(file), (node) => {
+    let specifier: ts.Node | undefined;
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      specifier = node.moduleSpecifier;
+    } else if (ts.isCallExpression(node)
+      && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText() === 'require')) {
+      specifier = node.arguments[0];
+      // A computed module name cannot be checked, so it is not allowed.
+      if (!specifier || !ts.isStringLiteralLike(specifier)) specifier = ts.factory.createStringLiteral('<computed>');
+    }
+    if (specifier) found.push((specifier as ts.StringLiteral).text);
+  });
+  return found;
+}
+
+function resolveLocal(from: string, specifier: string): string | null {
+  const base = specifier.startsWith('@/')
+    ? path.join(ROOT, specifier.slice(2))
+    : path.resolve(path.dirname(from), specifier);
+  return [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')]
+    .find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile()) ?? null;
+}
+
+interface Closure {
+  /** Every module reached, with the chain of imports that reached it. */
+  modules: Map<string, string>;
+  packages: string[];
+  unresolved: string[];
+}
+
+function follow(seeds: string[]): Closure {
+  const modules = new Map<string, string>(seeds.map((file) => [file, relative(file)]));
+  const packages: string[] = [];
+  const unresolved: string[] = [];
+  // A Map iterates over what is added while it is being iterated.
+  for (const [file, chain] of modules) {
+    for (const specifier of importsOf(file)) {
+      if (!specifier.startsWith('@/') && !specifier.startsWith('.')) {
+        if (!PACKAGES.includes(specifier)) packages.push(`${specifier}  (${chain})`);
+        continue;
+      }
+      const target = resolveLocal(file, specifier);
+      if (!target) unresolved.push(`${specifier}  (${chain})`);
+      else if (/\.tsx?$/.test(target) && !modules.has(target)) {
+        modules.set(target, `${chain} -> ${relative(target)}`);
+      }
+    }
+  }
+  return { modules, packages, unresolved };
+}
+
+/** Code that could send something other than a plain GET. */
+function writePrimitives(file: string): string[] {
+  const found: string[] = [];
+  visit(compiled(file), (node) => {
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node))
+      && node.name.getText().replace(/['"]/g, '') === 'method') {
+      found.push(node.getText());
+    }
+    if (ts.isIdentifier(node)
+      && ['sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'Request'].includes(node.text)) {
+      found.push(node.text);
+    }
+  });
+  return found;
+}
+
+const seedsByDirectory = TREE.map((directory) => sourcesUnder(path.join(ROOT, directory)));
+const closure = follow(seedsByDirectory.flat());
+const reached = [...closure.modules.keys()].map(relative);
+
+describe('the check itself', () => {
+  it('finds the mobile tree, and follows it out of the tree', () => {
+    seedsByDirectory.forEach((files) => expect(files.length).toBeGreaterThan(0));
+    expect(reached).toEqual(expect.arrayContaining([
+      'app/(mobile)/m/page.tsx', 'components/mobile/MobileApp/index.tsx', PASSKEY,
+      // Outside the tree, so reached only by following imports.
+      'lib/portfolioTotals.ts', 'lib/configHealth.ts', 'lib/apiBase.ts', 'lib/barrierRace.ts',
+    ]));
+  });
+
+  it('refuses each store the plan names, and those files exist', () => {
+    for (const file of NAMED_STORES) {
+      expect(fs.existsSync(path.join(ROOT, file))).toBe(true);
+      expect(forbidden(file)).toBe('desktop store');
+    }
+  });
+
+  it('treats a type-only import as no import', () => {
+    // mobileParts takes types from the desktop API client and nothing else.
+    const parts = path.join(ROOT, 'lib/mobile/mobileParts.ts');
+    expect(fs.readFileSync(parts, 'utf8')).toMatch(/import type [^;]* from '@\/lib\/api'/);
+    expect(importsOf(parts)).not.toContain('@/lib/api');
+  });
+
+  it('can resolve every import it meets', () => {
+    expect(closure.unresolved).toEqual([]);
+  });
+});
+
+describe('the phone app is read-only', () => {
+  it('loads no desktop store, sync, broker, auto-trade or order module, even through a helper', () => {
+    const found = [...closure.modules]
+      .map(([file, chain]) => [forbidden(relative(file)), chain] as const)
+      .filter(([why]) => why !== null)
+      .map(([why, chain]) => `${why}: ${chain}`);
+    expect(found).toEqual([]);
+  });
+
+  it('loads no other package', () => {
+    expect(closure.packages).toEqual([]);
+  });
+
+  it('sets a request method nowhere but in the passkey ceremonies', () => {
+    const found = [...closure.modules.keys()]
+      .filter((file) => relative(file) !== PASSKEY)
+      .flatMap((file) => writePrimitives(file).map((what) => `${relative(file)}: ${what}`));
+    expect(found).toEqual([]);
+  });
+
+  it('sends the passkey requests to /api/mobile-auth/ only', () => {
+    const file = path.join(ROOT, PASSKEY);
+    const targets: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && /(^|\.)fetch$/.test(node.expression.getText())) {
+        targets.push(node.arguments[0].getText());
+      }
+    });
+    expect(targets).toEqual(['`${getApiBase()}/api/mobile-auth/${path}`']);
+    expect(writePrimitives(file)).toEqual(["method: 'POST'"]);
+  });
+});

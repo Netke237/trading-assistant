@@ -13,12 +13,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { messageOf } from '@/lib/eventThresholdsStore';
 import {
-  parseConfigHealth, tierOf, fingerprintOf, unknownReason, FETCH_TIMEOUT_MS,
+  parseConfigHealth, tierOf, fingerprintOf, unknownReason, sawPidReturn, FETCH_TIMEOUT_MS, PID_WINDOW,
   type ConfigHealthReport, type HealthStatus, type HealthTier, type HealthView,
 } from '@/lib/configHealth';
 
-/** Successful polls remembered for the multi-worker rule (5 minutes at 30 s). */
-export const PID_WINDOW = 10;
+export { PID_WINDOW, sawPidReturn };
 
 export interface ConfigHealthState {
   status: HealthStatus;
@@ -37,17 +36,6 @@ export interface ConfigHealthState {
   tick: () => void;
   poll: () => Promise<void>;
   setCollapsed: (collapsed: boolean, fingerprint: string) => void;
-}
-
-/** True when some pid comes back after a different one (A, B, A). A restart
- *  gives A, A, B, B: the old pid never returns. */
-export function sawPidReturn(pids: readonly number[]): boolean {
-  const seen = new Set<number>();
-  for (let i = 0; i < pids.length; i++) {
-    if (i > 0 && pids[i] !== pids[i - 1] && seen.has(pids[i])) return true;
-    seen.add(pids[i]);
-  }
-  return false;
 }
 
 let seq = 0;

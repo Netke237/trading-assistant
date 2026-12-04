@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Title, Text } from '@/components/primitives';
+import { isMobilePath } from '@/lib/mobile/isMobilePath';
 import styles from './MinWidthGate.module.css';
 
 const MIN_WIDTH = 1280;
@@ -23,19 +24,22 @@ export function MinWidthGate({ children }: { children: React.ReactNode }) {
     || pathname === '/screener/step-7-position-card'
     ? TRADE_CARD_MIN_WIDTH : MIN_WIDTH;
   const [tooNarrow, setTooNarrow] = useState(false);
+  // The phone app (/m) is not subject to the desktop minimum.
+  const mobile = isMobilePath(pathname);
 
   useEffect(() => {
+    if (mobile) return;
     const mq = window.matchMedia(`(max-width: ${minWidth - 1}px)`);
     const sync = () => setTooNarrow(mq.matches);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
-  }, [minWidth]);
+  }, [minWidth, mobile]);
 
   return (
     <>
       {children}
-      {tooNarrow && (
+      {tooNarrow && !mobile && (
         <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Desktop required">
           <div className={styles.card}>
             <Title as="h2" size={20}>Desktop required</Title>
