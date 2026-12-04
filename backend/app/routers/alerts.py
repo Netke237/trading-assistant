@@ -22,10 +22,12 @@ from app.schemas import (
 from app.services import alert_episodes
 from app.services.alert_generator import (
     POSITION_ALERT_TYPES,
+    SUSTAINED_ALERT_TYPES,
     effective_enabled,
     generate_alerts,
     position_sustain_minutes,
     stamp_target_first_hit,
+    sustain_elapsed,
 )
 from app.services.notifications.alert_notifier import notify_alert
 from app.services.position_alert_log import log_position_alert
@@ -228,6 +230,12 @@ async def post_alert_notify(
     Persistence (log_position_alert) is independent of notify_alert's
     masterEnabled/enabledTypes dispatch gating, so a muted alert type still
     gets an audit row even when it isn't emailed/Telegrammed.
+
+    ALERT-NOTIFY-SUSTAIN: with positionSustainMinutes set, a sustain-gated type
+    is accepted only once the monitor's clock for it is that old. Otherwise
+    nothing is written or sent (reason 'not_sustained'; the browser asks again).
+    A position-level mute drops that clock, so it is not accepted either. The
+    clock is only read here.
     """
     position = (await db.execute(
         select(PortfolioPositionModel).where(
@@ -236,6 +244,12 @@ async def post_alert_notify(
     )).scalar_one_or_none()
     if position is None:
         return {'sent': False, 'reason': 'position_not_found'}
+
+    sustain_minutes = position_sustain_minutes(alert_episodes.load_delivery_config())
+    if sustain_minutes and req.alertType in SUSTAINED_ALERT_TYPES and not sustain_elapsed(
+            (position.alert_state or {}).get(req.alertType),
+            datetime.now(timezone.utc), sustain_minutes):
+        return {'sent': False, 'reason': 'not_sustained'}
 
     # Only tag a reference_kind when there's an actual reference_value to go
     # with it — e.g. the frontend engine has no dollar price/threshold in

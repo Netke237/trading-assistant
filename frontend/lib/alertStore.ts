@@ -123,12 +123,18 @@ const NOTIFIABLE_TYPES = new Set<string>([
 const NOTIFY_BASE_URL = () =>
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 
+// Keys whose last report the backend refused as not yet sustained. In memory
+// only: it keeps an acknowledged alert being reported until it is accepted.
+const awaitingSustain = new Set<string>();
+
 // Fire-and-forget: tell the backend to deliver this alert. The backend enforces
 // masterEnabled/enabledTypes and dedups (shared with the headless monitor), so
-// the browser just reports every NEW alert it shows. It also ALWAYS persists a
-// position_alert_history row (source="frontend") for this fire, independent
-// of masterEnabled/enabledTypes — that's what backs "why did this alert fire"
-// even when notifications for the type are muted.
+// the browser just reports every NEW alert it shows. It persists a
+// position_alert_history row (source="frontend") for an accepted fire,
+// independent of masterEnabled/enabledTypes — that's what backs "why did this
+// alert fire" even when notifications for the type are muted. With a sustain
+// delay set it refuses a condition the monitor has not tracked that long
+// (reason "not_sustained"): onReply receives true for that, false otherwise.
 function notifyBackend(item: {
   symbol: string;
   alertType: string;
@@ -141,7 +147,7 @@ function notifyBackend(item: {
   contract?: string;
   note?: string;
   stopSide?: ToastItem['stopSide'];
-}): void {
+}, onReply: (notSustained: boolean) => void): void {
   if (typeof window === 'undefined') return;
   if (!NOTIFIABLE_TYPES.has(item.alertType)) return;
   try {
@@ -163,6 +169,10 @@ function notifyBackend(item: {
         // fire came from a post-STOP-SEMANTICS engine (routers/alerts.py).
         stopSide: item.stopSide,
       }),
+    }).then(async (res) => {
+      if (!res.ok) return;
+      const body = (await res.json()) as { reason?: string } | null;
+      onReply(body?.reason === 'not_sustained');
     }).catch(() => {
       /* backend offline — in-app alert still shows */
     });
@@ -631,9 +641,53 @@ export const useAlertStore = create<AlertStoreState>()(
           }
         }
 
+        // ── Notification: throttle re-POSTs to once per dedupWindowMinutes so we
+        //    don't hit the backend every 30s tick. Each accepted POST is logged
+        //    to the backend's alert history (re-logged at most every
+        //    reminderIntervalHours); email/Telegram for position types follow
+        //    the backend's episode cadence (first fire + one reminder per
+        //    REMINDER_PERIOD_HOURS, alert_notifier / alert_episodes), so a short
+        //    throttle here is enough. This throttle is deliberately NOT tied to
+        //    the in-app episode logic above. A "not_sustained" refusal gives the
+        //    stamp back, so the next scan asks again.
+        const report = () => {
+          const throttleMs = Math.max(config.dedupWindowMinutes, 1) * 60_000;
+          const lastSent = firedAlerts[compositeKey];
+          if (lastSent != null && now - lastSent < throttleMs) return;
+          set((s) => ({ firedAlerts: { ...s.firedAlerts, [compositeKey]: now } }));
+          notifyBackend({
+            symbol: item.symbol,
+            alertType: item.alertType,
+            reason: item.reason,
+            recId: item.recId,
+            firedAt: nowIso,
+            price: item.price,
+            referenceValue: item.referenceValue,
+            direction: item.direction,
+            contract: item.contract,
+            note: item.note,
+            stopSide: item.stopSide,
+          }, (notSustained) => {
+            if (!notSustained) {
+              awaitingSustain.delete(compositeKey);
+              return;
+            }
+            awaitingSustain.add(compositeKey);
+            set((s) => {
+              if (s.firedAlerts[compositeKey] !== now) return {};  // a newer report owns it
+              const next = { ...s.firedAlerts };
+              delete next[compositeKey];
+              return { firedAlerts: next };
+            });
+          });
+        };
+
         // suppressed after acknowledge (position types: until the next
         // daily reminder or a new episode clears it above)
-        if (suppressedAlerts[compositeKey]) return;
+        if (suppressedAlerts[compositeKey]) {
+          if (awaitingSustain.has(compositeKey)) report();
+          return;
+        }
 
         // ── In-app: one row per active condition. A still-true condition that
         //    keeps re-checking updates its existing (un-acknowledged) row in
@@ -678,37 +732,8 @@ export const useAlertStore = create<AlertStoreState>()(
           };
         }
 
-        // ── Notification: throttle re-POSTs to once per dedupWindowMinutes so we
-        //    don't hit the backend every 30s tick. Each POST is logged to the
-        //    backend's alert history (re-logged at most every
-        //    reminderIntervalHours); email/Telegram for position types follow
-        //    the backend's episode cadence (first fire + one reminder per
-        //    REMINDER_PERIOD_HOURS, alert_notifier / alert_episodes), so a short
-        //    throttle here is enough. This throttle is deliberately NOT tied to
-        //    the in-app episode logic above.
-        const throttleMs = Math.max(config.dedupWindowMinutes, 1) * 60_000;
-        const lastSent = firedAlerts[compositeKey];
-        const shouldNotify = lastSent == null || now - lastSent >= throttleMs;
-        const nextFired = { ...firedAlerts };
-        if (shouldNotify) nextFired[compositeKey] = now;
-
-        set({ toasts: nextToasts, firedAlerts: nextFired });
-
-        if (shouldNotify) {
-          notifyBackend({
-            symbol: item.symbol,
-            alertType: item.alertType,
-            reason: item.reason,
-            recId: item.recId,
-            firedAt: nowIso,
-            price: item.price,
-            referenceValue: item.referenceValue,
-            direction: item.direction,
-            contract: item.contract,
-            note: item.note,
-            stopSide: item.stopSide,
-          });
-        }
+        set({ toasts: nextToasts });
+        report();
 
         // Only chime on a genuinely new alert (or a new episode / daily
         // reminder), not on silent in-place refreshes.
