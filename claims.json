@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "claude/exciting-elgamal-70811b",
-      "claimed_at": "2026-12-04T07:18:06Z",
-      "expires_at": "2026-12-04T10:49:51Z",
-      "note": "importer refuses cell with final_params null (blocks #736 group mean_reversion_bb Bearish)",
-      "task": "T2-IMPORT-NULL-FINAL-PARAMS"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/alert-notify-sustain",
       "claimed_at": "2026-12-04T07:19:40Z",
       "expires_at": "2026-12-04T10:19:40Z",
