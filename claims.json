@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "claude/alert-notify-sustain",
-      "claimed_at": "2026-12-04T07:19:40Z",
-      "expires_at": "2026-12-04T10:19:40Z",
-      "note": "POST /api/alerts/notify honours positionSustainMinutes (stacked on PR #777)",
-      "task": "ALERT-NOTIFY-SUSTAIN"
-    }
-  ]
+  "claims": []
 }
