@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "claude/exciting-elgamal-70811b",
       "claimed_at": "2026-12-04T07:18:06Z",
-      "expires_at": "2026-12-04T10:19:23Z",
+      "expires_at": "2026-12-04T10:40:08Z",
       "note": "importer refuses cell with final_params null (blocks #736 group mean_reversion_bb Bearish)",
       "task": "T2-IMPORT-NULL-FINAL-PARAMS"
     },
