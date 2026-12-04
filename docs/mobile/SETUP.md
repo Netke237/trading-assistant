@@ -1,10 +1,10 @@
-# Mobile access - setup guide (backend half, MOBILE-P1A)
+# Mobile access - setup guide
 
 This guide puts the backend behind a passkey so a phone on your own VPN can
-read it from outside the mini PC, read-only. It covers the backend, Caddy, DNS
-and the Firewalla. The phone app itself (the screens, Chrome install, the
-Xiaomi battery settings, registering the passkey on the phone) is the next
-piece of work, #719; those sections are marked below.
+read it from outside the mini PC, read-only. Steps 1-6 cover the mini PC side
+(backend, Caddy, DNS, Firewalla, enrolment codes). Steps 7-10 cover the phone
+app (the `/m` page of the frontend, installed from Chrome), followed by what it
+shows, how it behaves offline and what it cannot do.
 
 Everything here is opt-in. With none of the variables below set, the desktop
 works exactly as it always has (one exception: see "What the backend does").
@@ -76,7 +76,7 @@ the log line is verified.
    ```
 
    Keep the value; it goes into `.env` now and into the Caddy service
-   environment in step 6. Never commit it.
+   environment in step 4. Never commit it.
 
 2. Add these to the repo-root `.env` (the file the backend already loads; the
    keys are also listed, commented, in `.env.example`):
@@ -193,7 +193,9 @@ Only when the line says `active` and `passkey login mounted` continue.
 
    The first start obtains the certificates through Cloudflare (a minute or so).
 5. Make sure the Next.js app answers on `127.0.0.1:3001` (the live-frontend
-   launcher already serves it there) and the backend on `127.0.0.1:8000`.
+   launcher already serves it there) and the backend on `127.0.0.1:8000`. The
+   phone app also needs that frontend to be a production build with one extra
+   variable: step 7.
 
 ## Step 5 - smoke tests (before any phone is involved)
 
@@ -223,12 +225,16 @@ curl.exe -i http://127.0.0.1:8000/health -H "Host: api.<domain>"             # [
 
 From the phone over the VPN (or any VPN client): `http://<lan-ip>:8000/health`
 and `http://<lan-ip>:3001` must **not** answer (the Firewalla rule, or 403 from
-the backend). `https://app.<domain>` must load the app shell.
+the backend). `https://app.<domain>/m` must load the phone app: its "Locked"
+screen once step 7 is done, "Phone API address not configured" before that.
+(The root address `https://app.<domain>` is the desktop app; on a phone it only
+says "Desktop required".)
 
-Once a login has worked (needs the phone app, #719), copy the session cookie
+Once a login has worked (after step 10), copy the session cookie
 `bamendjou_session` from the browser's developer tools (Application > Cookies,
 `api.<domain>`; it is HttpOnly so a script cannot read it, the tools can) and
-check:
+check. Developer tools need a desktop browser (for example the one holding the
+spare passkey) or Chrome's USB debugging of the phone.
 
 ```powershell
 $c = "bamendjou_session=<cookie value>"
@@ -240,8 +246,12 @@ curl.exe -i https://api.<domain>/broker/ -H "Cookie: $c"                        
 
 ## Step 6 - first enrolment with the CLI
 
-Passkeys are created and removed only with an enrolment code from the console
-of the mini PC. There is no network path around it.
+A passkey is created only with an enrolment code from the console of the mini
+PC, and passkeys are removed only with the console's `reset`. There is no
+network path around that.
+
+The code is typed into the phone app and lives 10 minutes, so do steps 7-9
+first and run `enrol` when the phone is in your hand (step 10).
 
 ```powershell
 cd backend
@@ -260,9 +270,8 @@ python -m app.cli.mobile_auth list     # after enrolling: label, created, last u
   configured on this database yet: start the backend once (SQLite) or run
   `alembic upgrade head` (PostgreSQL). The CLI creates no tables.
 - One code enrols one passkey. Enrol **two** (the phone and a spare): run
-  `enrol` once for each, and use each code in the app's registration screen.
-  Registration itself happens in the phone app (added with the phone app,
-  #719). Failed codes and failed logins are rate limited to 5 per minute.
+  `enrol` once for each, and use each code in the app's registration screen
+  (step 10). Failed codes and failed logins are rate limited to 5 per minute.
 
 ### Reset (lost phone, or start over)
 
@@ -279,6 +288,264 @@ exits non-zero (check `$LASTEXITCODE`). Every phone that was logged in is
 refused (401) on its next request, because the guard checks the session on each
 request; no restart is needed. After a reset, enrol again with `enrol`.
 
+**A reset does not erase anything on a phone by itself.** The data saved for
+offline use is deleted only when the phone, online, tries to unlock and the
+server rejects its passkey (see "Offline behaviour"). A lost phone that never
+does that keeps its saved data, readable by anyone who passes the phone's own
+fingerprint or screen-lock prompt. For a lost phone, run `reset` **and** erase
+the phone remotely if you can.
+
+## Step 7 - serve the phone app (frontend)
+
+The phone app is the `/m` page of the same Next.js frontend as the desktop. It
+needs two things.
+
+### A production build
+
+The service worker, which is what lets the app open without a connection, is
+registered **only in a production build** (`next build`, then `next start`).
+Under `next dev` the page loads but nothing is kept for offline use.
+`start-frontend.bat` in this repository runs `npm run dev`, so it is **not
+enough** for the phone. A launcher of your own that runs `next build` and
+`next start` is fine; keep using it.
+
+By hand, after stopping whatever serves port 3001 (set the variable of the next
+section first):
+
+```powershell
+cd <repo>\frontend
+npm.cmd ci
+npm.cmd run build
+npm.cmd start -- --port 3001
+```
+
+Never build in a folder while a server is serving from it.
+
+### `MOBILE_API_BASE_URL`
+
+The address the phone uses for the API: `https://api.<domain>`. The code accepts
+any absolute `http://` or `https://` address (a trailing slash is dropped), but
+the app is an HTTPS page and the session cookie is HTTPS only, so use the
+`https://` name. The desktop does not use this variable; its
+`NEXT_PUBLIC_API_URL` stays as it is.
+
+Set it in the environment of the process that runs `next start`. Either set it
+in the window before starting:
+
+```powershell
+$env:MOBILE_API_BASE_URL = 'https://api.<domain>'
+npm.cmd start -- --port 3001
+```
+
+or put the line `MOBILE_API_BASE_URL=https://api.<domain>` in
+`frontend\.env.production.local` (gitignored; Next.js reads it from the folder
+it runs in). If your launcher serves from another copy of the repository, the
+line belongs in that copy, and has to still be there after the launcher updates
+it. Do not use `frontend\.env.local`: that file is tracked by git.
+
+**Never put it in the repo-root `.env` or in a Windows system or user
+environment variable.** Its name starts with `MOBILE_`, so a backend that sees
+it counts it as a mobile access setting: the guard switches on, and without a
+valid `MOBILE_EDGE_SECRET` the backend refuses to start.
+
+The `/m` page reads the value on each request, not at build time, so changing it
+needs no rebuild. Restart `next start` so the process picks it up, then open the
+phone app once with a connection: the phone keeps a copy of the page, address
+included.
+
+- Missing, or not an `http(s)://` address: the app shows only **"Phone API
+  address not configured"** and "Set MOBILE_API_BASE_URL for the frontend,
+  restart it, then reload."
+- Well formed but wrong: the app shows its lock screen with "Cannot reach the
+  server."
+
+The backend side is already done in step 1: `CORS_EXTRA_ORIGINS` and
+`WEBAUTHN_ORIGIN` must both name `https://app.<domain>`.
+
+## Step 8 - install the app on the phone (Chrome)
+
+1. Turn on the WireGuard VPN (or be on your home Wi-Fi).
+2. In **Chrome**, open `https://app.<domain>/m` (with the `/m`). There must be no
+   certificate warning.
+3. Open Chrome's menu (three dots) and choose **Install app** or **Add to Home
+   screen**, then **Install**. The wording depends on the Chrome version.
+4. Open **Bamendjou** from the home screen. It runs without the address bar.
+5. Open it at least once with a connection and let it load: that is when the
+   phone keeps the app for offline use. After a new frontend build, the new
+   version is kept the next time the app is opened with a connection.
+
+The app follows the phone's light or dark setting.
+
+## Step 9 - Xiaomi / HyperOS settings
+
+The menu names below depend on the HyperOS version and were not checked on a
+device. For **Chrome**, for **Bamendjou** (if it is listed as an app of its own)
+and for the **WireGuard** app:
+
+1. Settings > Apps > Manage apps > the app > **Battery saver** > **No
+   restrictions**.
+2. Turn **Autostart** on (same page, or the Security app's Autostart list).
+
+They are meant to stop HyperOS from closing the VPN or the app. They do **not**
+make alerts arrive: the phone app has no push notifications and does no work in
+the background.
+
+Do not let a cleaner app clear Chrome's site data. That removes the saved
+offline data, the saved app and the app's note of which passkey to use offline.
+
+## Step 10 - register the passkey on the phone, then the spare
+
+The phone needs a screen lock with fingerprint (or PIN): the passkey always asks
+for it.
+
+1. VPN on, open the app. On the **Locked** screen tap **Register this phone**.
+   (The link is there only while the app is locked and the server answers.)
+2. On the mini PC run `python -m app.cli.mobile_auth enrol` (step 6).
+3. Within 10 minutes, type the **6-digit code** and a **name for this passkey**
+   (for example `Xiaomi 13T Pro`), tap **Register** and confirm with your
+   fingerprint.
+4. "Passkey registered." Tap **Back to unlock**, then **Unlock**, and confirm
+   again. Registering does not log you in by itself. The app reloads, open.
+
+| Message | Meaning |
+|---|---|
+| That code did not work | Wrong, expired or used code (or the server could not verify the registration). Run `enrol` again. |
+| Too many tries, wait a minute | The rate limit (5 failures per minute). |
+| Origin or access refused - check the setup guide | `WEBAUTHN_ORIGIN` does not match the address you opened, or the request did not pass the guard. |
+| Cannot reach the server - check the VPN | No answer from `api.<domain>`. |
+| This phone already has a passkey for this app | This device (or its passkey manager) already holds a registered passkey. |
+| The passkey prompt was cancelled or timed out | Try again. |
+
+**The spare.** Run `enrol` again for a new code, open
+`https://app.<domain>/m` on the other device and register there the same way.
+The spare has to be kept somewhere that does **not already hold the first
+passkey**: the server tells the device which passkeys exist, so the same phone,
+or another device that already has the first one through password-manager sync,
+is refused. Then check on the mini PC that `python -m app.cli.mobile_auth list`
+shows two.
+
+## Using the phone app
+
+### Opening and locking
+
+- While your login session is valid (`MOBILE_SESSION_DAYS`, default 14, counted
+  from the unlock) the app **opens without asking for a fingerprint**, and it
+  does not lock itself when you switch to another app. Your phone's screen lock
+  is what protects it.
+- A fingerprint is asked after **Lock now**, when the session has expired or was
+  removed, and for the offline unlock.
+- **More > Lock now** locks the app, deletes the saved offline data and ends the
+  session on the server. If the server cannot be reached at that moment, the app
+  stays locked and ends the session at the next contact.
+
+### What it shows
+
+| Screen | Content |
+|---|---|
+| Home | Regime; portfolio totals (deployed, open P&L, return, number of positions, and a note counting positions without a quote); active alerts; whether the backend answers; the config-health verdict. |
+| Portfolio | Open positions: symbol, contract, side, size, entry, last, P&L, stop. Tap one for the structural level, the entry date and **Open chart**. A position without a quote reads "no quote" instead of a price and P&L. |
+| Watch | Watchlist; watched contracts with the grading stored when they were starred (no quotes); the last 50 alerts. |
+| More | Risk limits, alert delivery, config health with its findings, data sources, passkeys, **Lock now**. |
+| Chart | Reached from a position's **Open chart**. Daily (1D) or hourly (1H, last 60 days, times in UTC) candles, with the last candle's time and the request time. No drawing tools, no alerts. |
+
+A watchlist row shows price, score and status only when they match the last
+scan, labelled "from the scan of ..."; a symbol the scan did not contain shows
+its price alone, labelled "price at ..."; otherwise it shows dashes. A warning
+appears when the last scan is more than 24 hours old.
+
+**It is read-only.** There is no control to add, edit, close or order anything,
+to start a scan or to change a setting, and the backend refuses writes from
+outside in any case (see "What the backend does").
+
+## Offline behaviour
+
+"Offline" means the app gets no answer it can read from the API (VPN down, no
+network, a timeout). A 401 is an answer, so it never opens the offline view.
+
+### Opening without a connection
+
+1. The saved copy of the app opens. This and the check of the server can take
+   several seconds each when requests hang rather than fail.
+2. The lock screen says "Cannot reach the server." with **Unlock offline** and
+   **Try again**. Offline unlock is there only if a passkey has been registered
+   or used for an unlock in this browser.
+3. **Unlock offline** shows the phone's own fingerprint prompt, and the banner
+   "Offline — unlocked on this phone only" stays on.
+
+The offline unlock is a **gate on the phone only**: no server checks it, and the
+app does not encrypt the saved data. The phone's own lock protects it.
+
+While unlocked offline the app looks for the server every 30 seconds, and when
+you return to it or the phone comes online. With a valid session it carries on
+normally; with none it goes back to the lock screen.
+
+An app that is already open when the connection drops stays open; its sections
+fall back to their last values with an "as of" banner.
+
+### What is stored on the phone
+
+- **Saved for offline use** (in the browser's IndexedDB): positions, watchlist,
+  watched contracts, regime, last scan and the last 50 alerts, each with its own
+  time.
+- **Not saved**: backend health, config health, data sources, risk limits, alert
+  delivery, the passkey list and chart candles. After an offline start these read
+  "Unavailable" (config health: "Config unknown"), and the chart says "The chart
+  needs a connection".
+- Also kept: the app's own files (for opening offline), which passkey to ask for
+  offline, whether you pressed Lock now, and the session cookie.
+
+### "As of" times
+
+- Every section with data shows **"Synced hh:mm"**: the time the request for that
+  data **started** (with the date if it was not today). Each part has its own.
+- A section counts as live only if its data was fetched since the app was opened,
+  no later request for it has failed, and that request started less than 90
+  seconds ago. Otherwise a banner reads **"<part> as of <time>"**.
+- While the app is visible each part is fetched every 30 seconds, and at once
+  when you return to it or the phone comes online. A request gives up after 20
+  seconds. The screen rechecks the 90-second limit every 15 seconds.
+- Risk limits, alert delivery and data sources are shown only while live.
+- P&L is never recalculated on the phone: you see the server's numbers as of the
+  time shown.
+
+### When the saved data is deleted
+
+| What happens | Saved data |
+|---|---|
+| **Lock now** | Deleted. |
+| The server rejects the passkey at an unlock (after a `reset`) | Deleted, and the app forgets that passkey for the offline unlock. The message is "This passkey was not accepted. If the passkeys were reset, register this phone again." |
+| The session expired, or any other 401 | **Kept.** The app locks; unlock again with your fingerprint. |
+| A `reset` on the mini PC, and the phone has not tried to unlock since | **Kept** (see "Reset" in step 6). |
+
+The app treats every refusal of a signed login as a rejected passkey, so a login
+that fails for another reason on the server's side (for example the backend
+restarting in the middle of it) also deletes the saved data; the next successful
+unlock fills it again.
+
+After a reset, tap **Unlock** once (this clears the phone), then register again
+as in step 10. Remove the old passkey in the phone's passkey manager if it is
+still listed.
+
+## Limits
+
+- **No push notifications.** The app sends nothing to your lock screen and does
+  nothing while closed. Telegram stays your guaranteed alert channel (set up on
+  the desktop in Settings > Notifications).
+- **Alert delivery** on the phone means only "the channel is switched on and a
+  recipient is saved". The Gmail password and the Telegram bot token are not
+  checked, and "configured" does not prove a message arrives.
+- **A backend that is down behind a running Caddy may look different from a dead
+  VPN, or the same.** With the VPN down nothing answers. With the backend down,
+  Caddy still answers (502): if the browser lets the app read that answer, the
+  lock screen shows "The server answered with an error (502)" and offers no
+  offline unlock; if it does not (an error answer without CORS headers), it looks
+  like "Cannot reach the server". Neither was tried against a real Caddy. To tell
+  them apart, open `https://api.<domain>/health` in Chrome: an answer means VPN
+  and backend work, a 502 means the backend is down, no page means the phone
+  cannot reach the mini PC.
+- **The chart needs a connection.**
+- **Offline unlock is not a server check** (see "Offline behaviour").
+
 ## Known caveats
 
 - **One shared rate-limit bucket.** The login and code rate limiter (5 failures
@@ -287,20 +554,10 @@ request; no restart is needed. After a reset, enrol again with `enrol`.
   bad attempts from anywhere briefly lock the login for everyone. Acceptable
   for one user; it is not a per-client limit.
 - The websocket (`/ws/alerts`, the chart socket) needs the session cookie like
-  any other edge request; without it the socket is closed (4401).
-- `app.<domain>` is only the app shell. All data comes from `api.<domain>`, which
-  is where the passkey is enforced.
-
-## Phone app sections - added with the phone app (#719)
-
-These are intentionally empty until #719 lands:
-
-- Frontend variable `MOBILE_API_BASE_URL` (the runtime API address for the phone
-  screens). *Added with the phone app (#719).*
-- Installing the app in Chrome on the phone. *Added with the phone app (#719).*
-- Xiaomi battery and Autostart settings. *Added with the phone app (#719).*
-- Registering the passkey on the phone with the enrolment code. *Added with the
-  phone app (#719).*
+  any other edge request; without it the socket is closed (4401). The phone app
+  opens no websocket.
+- `app.<domain>` serves only the frontend. All data comes from `api.<domain>`,
+  which is where the passkey is enforced.
 
 ## Needs Kenneth
 
@@ -327,6 +584,29 @@ infrastructure.
       starts at boot, certificates issued, `Caddyfile` upstreams `127.0.0.1`.
 - [ ] Run the smoke tests of step 5 and confirm every expected result,
       including that the VPN cannot reach `<lan-ip>:3001` or `:8000`.
-- [ ] Enrol two passkeys (phone and spare) with `enrol`; after the phone app
-      exists (#719), run the logged-in checks (read 200, write 403, `/broker`
-      403) and test `reset` once.
+- [ ] Serve the frontend as a production build on 3001 with
+      `MOBILE_API_BASE_URL` set (step 7).
+- [ ] Enrol two passkeys (phone and spare) with `enrol` (step 10); run the
+      logged-in checks of step 5 (read 200, write 403, `/broker` 403).
+
+### Checks on the real phone
+
+None of these has been done: they need your domain, VPN, Caddy and phone.
+
+- [ ] The app installs from Chrome on Android over the VPN, with a valid
+      certificate and no warning, and opens from the home screen.
+- [ ] HyperOS: "No restrictions" and Autostart set; after the screen has been off
+      for a while, the VPN and the app still work.
+- [ ] The passkey registers and unlocks with the fingerprint; the spare is
+      registered and `list` shows two.
+- [ ] Home, Portfolio, Watch, More and a chart show the same figures as the
+      desktop, and there is nothing to edit or order.
+- [ ] VPN off, app closed and reopened: **Unlock offline** works with the
+      fingerprint, the saved sections show "as of" times, nothing unsaved is
+      shown as current, and the chart says it needs a connection.
+- [ ] VPN on again: the "as of" banners disappear and the offline banner goes.
+- [ ] **Lock now**, then offline unlock: no saved data is shown.
+- [ ] Backend stopped while Caddy runs: note what the lock screen shows.
+- [ ] `reset` once: the phone locks, **Unlock** is refused and the saved data is
+      gone; enrol both passkeys again.
+- [ ] Alerts without push: a real alert reaches the phone through Telegram.

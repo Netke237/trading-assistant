@@ -1,0 +1,24 @@
+.intervals {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.interval {
+  flex: 1;
+  min-height: 44px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.interval[aria-pressed="true"] {
+  background: var(--bg-surface-2);
+}
+
+.chart {
+  width: 100%;
+  min-width: 0;
+  height: 55dvh;
+  min-height: 280px;
+}

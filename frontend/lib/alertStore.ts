@@ -4,6 +4,7 @@ import type { ToastItem, AlertConfig, AlertType } from '@/types/domain';
 import { POSITION_ALERT_TYPES } from '@/types/domain';
 import { EPISODE_GAP_HOURS, REMINDER_PERIOD_HOURS } from '@/lib/alertEpisodes';
 import { legacyBackupKey } from '@/lib/legacyUpload';
+import { getApiBase } from '@/lib/apiBase';
 
 /** One alert EPISODE of a position alert condition (PORTFOLIO-ALERT-ACTION,
  *  plan §5): `startedAt` is the episode's first trigger (ISO), `lastSeenAt` the
@@ -120,9 +121,6 @@ const NOTIFIABLE_TYPES = new Set<string>([
   'TP_HIT', 'STOP_REACHED', 'STRUCTURAL_STOP_BREACHED', 'PREMIUM_STOP', 'TIME_STOP', 'EVENT_RISK', 'REGIME_CHANGE',
 ]);
 
-const NOTIFY_BASE_URL = () =>
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-
 // Keys whose last report the backend refused as not yet sustained. In memory
 // only: it keeps an acknowledged alert being reported until it is accepted.
 const awaitingSustain = new Set<string>();
@@ -151,7 +149,7 @@ function notifyBackend(item: {
   if (typeof window === 'undefined') return;
   if (!NOTIFIABLE_TYPES.has(item.alertType)) return;
   try {
-    void fetch(`${NOTIFY_BASE_URL()}/api/alerts/notify`, {
+    void fetch(`${getApiBase()}/api/alerts/notify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -418,7 +416,7 @@ function toDeliveryBody(masterEnabled: boolean, f: DeliveryFields, supported: re
 }
 
 async function deliveryRequest(method: 'GET' | 'POST', body?: unknown): Promise<unknown> {
-  const url = `${NOTIFY_BASE_URL()}/settings/alert-delivery`;
+  const url = `${getApiBase()}/settings/alert-delivery`;
   const res = method === 'GET'
     ? await fetch(url)
     : await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
