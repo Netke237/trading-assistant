@@ -34,7 +34,8 @@ export interface CellEvidenceRef {
   report_sha256: string;
   code_commit: string;
   evidence_sha256: string;
-  params_hash: string;
+  /** null when the run found no final parameters for the cell (such a cell never passes the bar). */
+  params_hash: string | null;
   chance_count?: { bullish_cells_evaluated: number; bullish_cells_passed: number; expected_by_chance: number; formula?: string } | null;
   survivorship_label?: string | null;
 }
