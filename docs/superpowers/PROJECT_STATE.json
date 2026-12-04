@@ -12103,6 +12103,32 @@
         "note": "Merged via PR #769 at 2f285b9c. Presence only; not proof of behaviour."
       },
       "note": "2026-12-03. Merged via PR #769 at 2f285b9c (from Kenneth's GitHub account, exact-head backend/frontend/test checks passed on 44b0a78b); the merged tree equals that head. Post-merge on main: typecheck clean, 69 backend portfolio tests and 546 frontend tests passed. Total value rule: decision SHORT-STOCK-TOTAL-VALUE-2026-12-03. Stored equity_snapshots rows written while a short stock was open stay wrong and are not rewritten."
+    },
+    {
+      "id": "SCAN-ARTIFACT-GRANT-CLOCK-FLAKE",
+      "name": "Time-dependent backend test: cell_grant timestamps in the scan-artifact parity compare",
+      "status": "built",
+      "branch": "claude/suspicious-chebyshev-814a0b",
+      "size": "XS",
+      "complexity": 1,
+      "completion_pct": 90,
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a9788d0dd11d51e42 (round 1, whole target)",
+        "reviewed": "git diff 3f2ed5d0..8f4c71b9",
+        "closure_evidence": "0 gate findings; no fixes, none outstanding. Auditor ran the file (17 passed), the 3 fault variants with over 1 s forced before each scan (passed), and the same with the freeze removed (failed)."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/tests/test_stock_scan_artifacts.py",
+        "pattern": "monkeypatch\\.setattr\\(scan\\.cell_grant, 'time'",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-03. test_optional_failure_preserves_all_numeric_and_trading_fields compared two cards whose signed cell_grant carries whole-second issued_at/expires_at (CI run 47147334728 on PR #773, [save] case). Test-only: the grant module's clock is held still, the grant stays in the comparison. No plan audit was run; Kenneth was told that this fails self-merge condition 2 and approved the merge in chat on 2026-12-04 ('Yes, merge it'). SELF-MERGE PENDING, PR #775, audited head 8f4c71b9a1092b210de2decaac7a4b99c17c8318. A pending attempt is not a merged result."
     }
   ],
   "already_shipped": [

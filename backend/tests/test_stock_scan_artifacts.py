@@ -69,6 +69,7 @@ def test_report_projection_preserves_only_valid_artifact_reference():
 
 import asyncio
 from contextlib import ExitStack
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 import pytest
 
@@ -131,7 +132,11 @@ async def test_optional_failure_preserves_all_numeric_and_trading_fields(linked_
     async def save(db, *, detail, identity):
         return {'artifact_id': str(uuid4())}
     monkeypatch.setattr('app.services.backtest_artifacts.save_artifact', save)
+    # cell_grant signs issued_at/expires_at in whole seconds: hold only its clock still, so the
+    # two cards compare equal in full even when the scans straddle a second boundary.
+    monkeypatch.setattr(scan.cell_grant, 'time', SimpleNamespace(time=lambda: 1_700_000_000.0))
     baseline = await linked_scan()
+    assert baseline.cell_grant
     def fail(*a, **kw):
         raise RuntimeError('injected optional evidence failure')
     if fault == 'save':
