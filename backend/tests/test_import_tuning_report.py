@@ -176,6 +176,41 @@ def test_refuses_when_the_lock_or_generator_is_unusable(env):
     assert "lock" in attempt(repo, write_run(tmp, commit))
 
 
+# ── cells the run found no final parameters for ──────────────────────────────
+
+def null_row(**kw) -> dict:
+    """A published row with no fold winner: ``final_params: null`` (the J1 run has one such cell)."""
+    return {**row(passes=False, failed=["min_oos_trades"], **kw), "final_params": None}
+
+
+@pytest.mark.parametrize("direction,label", [("Bearish", "blocked (P0B)"), ("Bullish", "fails")])
+def test_a_cell_with_no_final_params_is_imported_as_two_nulls(env, direction, label):
+    repo, commit, tmp = env
+    rows = [row(), null_row(direction=direction, horizon="Annual")]
+    out = import_run(repo, write_run(tmp, commit, rows))
+    c = cells_of(out)[("pullback_ema", direction, "Annual")]
+    assert "final_params" in c and c["final_params"] is None
+    assert "final_params_hash" in c and c["final_params_hash"] is None
+    assert (c["passes_bar"], c["verdict_label"], c["failed_criteria"]) == (False, label, ["min_oos_trades"])
+    v = hv.cell_verdict("pullback_ema", direction, "Annual", root=repo / "backend", verdicts_path=out)
+    assert v.state == (hv.BLOCKED_BEARISH if direction == "Bearish" else hv.UNVALIDATED)
+    # the other cell of the same group is imported as before
+    assert cells_of(out)[("pullback_ema", "Bullish", "Swing")]["final_params_hash"] == hv.final_params_hash({"x": 1})
+
+
+def test_refuses_a_passing_cell_with_no_final_params(env):
+    repo, commit, tmp = env
+    rows = [{**row(), "final_params": None}]
+    assert "cannot pass the bar" in attempt(repo, write_run(tmp, commit, rows))
+
+
+@pytest.mark.parametrize("bad", [[], "none", 0, False])
+def test_refuses_final_params_that_is_neither_a_dict_nor_null(env, bad):
+    repo, commit, tmp = env
+    rows = [{**null_row(), "final_params": bad}]
+    assert "final_params" in attempt(repo, write_run(tmp, commit, rows))
+
+
 # ── recorded binding (T2-A headers) ──────────────────────────────────────────
 
 def recorded_run(tmp, commit, **overrides):

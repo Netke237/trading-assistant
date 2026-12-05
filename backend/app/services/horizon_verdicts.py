@@ -6,7 +6,9 @@ published tuning evidence per cell; nothing in it is ever recomputed here.
 
 This module is the one place that defines
 
-* ``final_params_hash``: sha256 of the canonical JSON of a row's ``final_params``;
+* ``final_params_hash``: sha256 of the canonical JSON of a row's ``final_params``
+  (``null``, with ``final_params: null``, for a cell the run found none for; such
+  a cell can never pass the bar);
 * ``verdict_hash``: sha256 of LF-normalised UTF-8 text (a CRLF checkout hashes
   the same);
 * ``symbol_source``: the source of one top-level symbol, CRLF/LF independent
@@ -252,7 +254,7 @@ def load_lock(root: Path) -> dict | None:
 # ── the verdict file ─────────────────────────────────────────────────────────
 
 _CELL_KEYS = {"strategy": str, "direction": str, "horizon": str, "passes_bar": bool,
-              "failed_criteria": list, "verdict_label": str, "final_params_hash": str, "evidence": dict}
+              "failed_criteria": list, "verdict_label": str, "evidence": dict}
 _EVIDENCE_KEYS = {"report_path": str, "report_sha256": str, "manifest_sha256": str, "code_commit": str,
                   "evaluated_at": str, "binding": str, "members": dict}
 
@@ -273,6 +275,8 @@ def validate_cell(cell: Any) -> str | None:
     for key, typ in _CELL_KEYS.items():
         if not isinstance(cell.get(key), typ):
             return f"cell field {key!r} missing or not {typ.__name__}"
+    if "final_params_hash" not in cell or not isinstance(cell["final_params_hash"], (str, type(None))):
+        return "cell field 'final_params_hash' missing or not str or null"
     ev = cell["evidence"]
     for key, typ in _EVIDENCE_KEYS.items():
         if not isinstance(ev.get(key), typ):
@@ -281,8 +285,14 @@ def validate_cell(cell: Any) -> str | None:
         return "evidence.binding must be pinned_commit or recorded"
     if not all(isinstance(k, str) and isinstance(v, str) for k, v in ev["members"].items()):
         return "evidence.members must map member id -> sha256"
-    if "final_params" in cell and (not isinstance(cell["final_params"], dict)
-                                   or final_params_hash(cell["final_params"]) != cell["final_params_hash"]):
+    if cell["final_params_hash"] is None:
+        # no final parameters: both values explicitly null, and never a pass
+        if "final_params" not in cell or cell["final_params"] is not None:
+            return "a null final_params_hash needs a null final_params"
+        if cell["passes_bar"] or cell["verdict_label"] == "passes":
+            return "a cell without final_params cannot pass the bar"
+    elif "final_params" in cell and (not isinstance(cell["final_params"], dict)
+                                     or final_params_hash(cell["final_params"]) != cell["final_params_hash"]):
         return "final_params does not match final_params_hash"
     if cell["horizon"] not in TUNED_HORIZONS or cell["direction"] not in ("Bullish", "Bearish"):
         return "unknown horizon or direction"
