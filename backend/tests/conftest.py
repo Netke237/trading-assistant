@@ -11,6 +11,25 @@ Fixes:
 """
 from __future__ import annotations
 
+import os
+
+# ── .env isolation pin (MUST run before any app import) ───────────────────────
+# app/main.py, app/cli/mobile_auth.py and migrations/env.py call load_dotenv(),
+# which searches the PARENT folders too: from a git worktree under
+# .claude/worktrees/ it reaches the main checkout's .env. Its values then enter
+# os.environ in the middle of a test run, after conftest has already built and
+# cached Settings, so a .env naming MOBILE_* / WEBAUTHN_* made the mobile guard
+# see the names but an empty secret and refuse to start (MobileConfigError).
+# The suite must read no developer .env at all, as in CI, which has none.
+#   * PYTHON_DOTENV_DISABLED makes every load_dotenv() a no-op, here and in the
+#     child processes that inherit this environment. Assigned, not setdefault:
+#     an inherited "0" must not re-enable it. A test that wants load_dotenv() in
+#     a child (test_mobile_auth_cli.py) removes the variable from that child.
+#   * Settings(env_file=".env") reads ./.env by itself, without python-dotenv;
+#     it is switched off below, before app.database first builds Settings. That
+#     covers this process only, not child processes.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
 # ── Test DB safety pin (MUST run before any app import) ───────────────────────
 # Several tests import the real app.main:app without overriding get_db, so they
 # use the module-level engine built from DATABASE_URL (app/database.py builds it
@@ -38,7 +57,6 @@ from __future__ import annotations
 # precedence over .env in pydantic-settings; setdefault lets an explicit test
 # DATABASE_URL still win if someone sets one.
 import atexit
-import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -122,6 +140,10 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+
+from app.config import Settings
+
+Settings.model_config["env_file"] = None   # second half of the .env isolation pin
 
 from app.database import get_db
 from app.models.scan_session import ScanSessionBase

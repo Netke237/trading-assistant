@@ -11903,7 +11903,7 @@
     {
       "id": "MOBILE-P1A-ACCESS-BACKEND",
       "name": "Passkey sessions, edge guard, enrolment CLI and setup guide (#753, split from #719)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 753,
       "branch": "board/mobile-p1a-access-backend-9da0dc81",
       "size": "L",
@@ -11917,7 +11917,7 @@
         "kind": "present",
         "path": "backend/app/mobile_auth_guard.py",
         "pattern": "MobileAuthGuard",
-        "note": "SELF-MERGE PENDING, PR #757, audited head e3ca9d52 (code round 1 clean, 0 gate findings; later commits are state-only). Presence only; not proof of behaviour, audit or merge."
+        "note": "MERGED via PR #757 at ee0f12770aa972dfe4d220c92731d9681117f6c8 (agent self-merge under AGENT-SELF-MERGE-2026-10-11): audited head e3ca9d52 (code round 1 clean, 0 gate findings), merged head bb9b7391 differs by state-only commits; exact-head CI backend/frontend/test green. Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-01: split out of #719 on Kenneth's instruction. Sections 1, 2, 8 of the combined plan; own plan stage and cap. Plan round 1 (fresh gate-auditor af512e7c48a4f22e0, scope: plan draft 1 at 9da0dc81-based tree vs the real code): 3 gate findings (F1 CLI could act on a different database than the backend so reset leaves sessions; F2 guard inactive while Caddy runs before .env, activation predicate too narrow; F3 app.routes enumeration vacuous on this FastAPI), all fixed in plan draft 2; round 2 (fresh gate-auditor a290fbf7a00d6ef80, git diff a3d0c9f0..027e8003 on the plan file): 0 gate findings, clean. Plan stage closed clean after 2 rounds.",
         "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean"},
@@ -12183,6 +12183,32 @@
         "note": "Presence only; not proof of behaviour."
       },
       "note": "2026-12-05. Hook only. No plan stage (one-file fix). The hook now runs each interpreter candidate, says claims and state were not checked when none works, builds the remote venv only with Python 3.11 and enables UTF-8 mode. Not changed: state.py run by hand on Windows can still hit the cp1252 decode of git output."
+    },
+    {
+      "id": "TEST-DOTENV-ISOLATION",
+      "name": "Backend pytest reads no developer .env",
+      "status": "built",
+      "branch": "claude/adoring-northcutt-b849ef",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1: fresh gate-auditor a4be46965caf4b3a6 (whole target); round 2: fresh gate-auditor adf43afc2260c08d5 (round 1's fix only)",
+        "reviewed": "round 1: git diff 83f55761..5bd9af92; round 2: git diff 5bd9af92..c64ad6f1",
+        "closure_evidence": "Round 1: 1 finding (the new test copied backend/config by denylist, so an untracked settings.yaml backup with live credentials would land in the pytest temp folder). Fixed in c64ad6f1: only git-tracked config files are copied. Round 2: 0 gate findings; none outstanding."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/tests/conftest.py",
+        "pattern": "os\\.environ\\[\"PYTHON_DOTENV_DISABLED\"\\] = \"1\"",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-05. Test-only. load_dotenv() searches parent folders, so the main checkout's .env (MOBILE_* / WEBAUTHN_* names) reached pytest after conftest had cached Settings: MobileConfigError, from worktrees and from the main checkout (same parent search and import order; resolution checked, suite not run there). Runtime loading and mobile_auth_guard.py unchanged. Residual: a child process of a test still reads ./.env through Settings(env_file) if backend/.env exists. No plan audit was run. Local Windows full suite (backend venv, python-dotenv 1.2.2) at 5bd9af92: 11610 passed, 14 skipped, 10 failed, 1 error; the same 10 and 1 fail on base 83f55761, and test_concurrently_live_writers_get_distinct_sidecars is flaky on both."
     },
     {
       "id": "ALERTS-GET-SUSTAIN",
