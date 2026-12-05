@@ -11903,7 +11903,7 @@
     {
       "id": "MOBILE-P1A-ACCESS-BACKEND",
       "name": "Passkey sessions, edge guard, enrolment CLI and setup guide (#753, split from #719)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 753,
       "branch": "board/mobile-p1a-access-backend-9da0dc81",
       "size": "L",
@@ -11917,7 +11917,7 @@
         "kind": "present",
         "path": "backend/app/mobile_auth_guard.py",
         "pattern": "MobileAuthGuard",
-        "note": "SELF-MERGE PENDING, PR #757, audited head e3ca9d52 (code round 1 clean, 0 gate findings; later commits are state-only). Presence only; not proof of behaviour, audit or merge."
+        "note": "MERGED via PR #757 at ee0f12770aa972dfe4d220c92731d9681117f6c8 (agent self-merge under AGENT-SELF-MERGE-2026-10-11): audited head e3ca9d52 (code round 1 clean, 0 gate findings), merged head bb9b7391 differs by state-only commits; exact-head CI backend/frontend/test green. Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-01: split out of #719 on Kenneth's instruction. Sections 1, 2, 8 of the combined plan; own plan stage and cap. Plan round 1 (fresh gate-auditor af512e7c48a4f22e0, scope: plan draft 1 at 9da0dc81-based tree vs the real code): 3 gate findings (F1 CLI could act on a different database than the backend so reset leaves sessions; F2 guard inactive while Caddy runs before .env, activation predicate too narrow; F3 app.routes enumeration vacuous on this FastAPI), all fixed in plan draft 2; round 2 (fresh gate-auditor a290fbf7a00d6ef80, git diff a3d0c9f0..027e8003 on the plan file): 0 gate findings, clean. Plan stage closed clean after 2 rounds.",
         "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean"},
