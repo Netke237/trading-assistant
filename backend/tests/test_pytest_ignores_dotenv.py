@@ -54,11 +54,15 @@ def test_no_dotenv_in_a_child_process():
 
 def _checkout(root: Path) -> Path:
     backend = root / "checkout" / "backend"
-    skip = shutil.ignore_patterns("__pycache__", "*.pyc", "*.db", "local_credentials*", "settings.yaml", ".env")
-    for name in ("app", "config"):
-        shutil.copytree(_BACKEND / name, backend / name, ignore=skip)
+    shutil.copytree(_BACKEND / "app", backend / "app",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.db", ".env"))
+    # config/ holds the developer's secrets beside the shipped files (settings.yaml,
+    # its backups, local_credentials.yaml): copy what git tracks and nothing else.
+    tracked = subprocess.run(["git", "ls-files", "-z", "config"], cwd=_BACKEND,
+                             capture_output=True, text=True, check=True).stdout.split("\0")
+    (backend / "config").mkdir()
     (backend / "tests").mkdir()
-    for name in ("tests/__init__.py", "tests/conftest.py", "pytest.ini"):
+    for name in [*filter(None, tracked), "tests/__init__.py", "tests/conftest.py", "pytest.ini"]:
         shutil.copy(_BACKEND / name, backend / name)
     (backend / "tests" / "test_probe.py").write_text(_PROBE, encoding="utf-8")
     return backend
