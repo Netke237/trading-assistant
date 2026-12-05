@@ -15,6 +15,14 @@
       "expires_at": "2026-12-05T13:26:20Z",
       "note": "record PR #773 and #775 as shipped in PROJECT_STATE.json",
       "task": "STATE-RECORD-773-775"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/exciting-elgamal-70811b",
+      "claimed_at": "2026-12-05T10:28:27Z",
+      "expires_at": "2026-12-05T13:28:27Z",
+      "note": "record PR 778 as shipped in PROJECT_STATE",
+      "task": "T2-IMPORT-NULL-FINAL-PARAMS"
     }
   ]
 }
