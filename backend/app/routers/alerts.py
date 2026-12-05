@@ -24,6 +24,7 @@ from app.services.alert_generator import (
     POSITION_ALERT_TYPES,
     effective_enabled,
     generate_alerts,
+    position_sustain_minutes,
     stamp_target_first_hit,
 )
 from app.services.notifications.alert_notifier import notify_alert
@@ -66,7 +67,14 @@ async def get_alerts(db: AsyncSession = Depends(get_db)) -> list[AlertItem]:
             if isinstance(quote, dict) and quote.get('price') is not None:
                 option_prices[contract] = quote['price']
 
-    alerts = await generate_alerts(db, current_prices, option_prices or None)
+    # ALERTS-GET-SUSTAIN: the same delay the monitor applies, judged on the
+    # monitor's clocks. advance_clocks=False keeps a read from starting or
+    # resetting one, so it cannot change when or whether the monitor notifies.
+    alerts = await generate_alerts(
+        db, current_prices, option_prices or None,
+        position_sustain_minutes(alert_episodes.load_delivery_config()),
+        advance_clocks=False,
+    )
     # generate_alerts() writes position_alert_history rows (log_position_alert)
     # and updates PortfolioPositionModel.alert_state, neither of which self-
     # commits any more (see log_position_alert's docstring) — get_db() only

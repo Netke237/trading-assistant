@@ -39,6 +39,14 @@ async def setup_db():
         await conn.run_sync(Base.metadata.drop_all)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_sustain_setting(tmp_path, monkeypatch):
+    """GET /api/alerts reads positionSustainMinutes from settings.yaml; never
+    the developer's real file."""
+    from app.services import alert_episodes
+    monkeypatch.setattr(alert_episodes, "_SETTINGS_PATH", tmp_path / "no-settings.yaml")
+
+
 @pytest_asyncio.fixture
 async def db_session():
     async with TestSessionLocal() as session:
