@@ -13,16 +13,42 @@ set -uo pipefail
 
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}" || exit 0
 
+# Being on PATH does not prove an interpreter works: on Windows `python3` is the
+# Microsoft Store stub, which prints "Python was not found" and exits 49. So each
+# candidate is RUN. first_python <python-expression> <candidate>... prints the
+# first candidate that runs and satisfies the expression, else returns 1.
+first_python() {
+  local check=$1 candidate
+  shift
+  for candidate in "$@"; do
+    if "$candidate" -c "import sys; sys.exit(not ($check))" >/dev/null 2>&1; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Piped output on Windows defaults to cp1252, where one "→" in a claim or a state
+# entry raises UnicodeEncodeError, which would read below as drift.
+export PYTHONIOENCODING=utf-8
+
 # Dependency install is remote-only: on Kenneth's own machine these already
 # exist and a reinstall would be pure latency.
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   if [ ! -x backend/.venv/bin/python ]; then
-    echo "[session-start] creating backend venv…"
-    python3 -m venv backend/.venv >/dev/null 2>&1
-    backend/.venv/bin/pip install -q --disable-pip-version-check \
-      -r backend/requirements.txt >/dev/null 2>&1 \
-      && echo "[session-start] backend deps installed" \
-      || echo "[session-start] WARNING: backend pip install failed — run it by hand"
+    # Python 3.11 is pinned (.python-version, CLAUDE.md "Backend runtime"), so
+    # no other version may build the backend venv.
+    if venv_python=$(first_python 'sys.version_info[:2] == (3, 11)' python3 python3.11 python); then
+      echo "[session-start] creating backend venv…"
+      "$venv_python" -m venv backend/.venv >/dev/null 2>&1
+      backend/.venv/bin/pip install -q --disable-pip-version-check \
+        -r backend/requirements.txt >/dev/null 2>&1 \
+        && echo "[session-start] backend deps installed" \
+        || echo "[session-start] WARNING: backend pip install failed — run it by hand"
+    else
+      echo "[session-start] WARNING: no working Python 3.11 found — backend venv not created"
+    fi
   fi
   if [ ! -d frontend/node_modules ]; then
     echo "[session-start] installing frontend deps…"
@@ -32,16 +58,24 @@ if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   fi
 fi
 
+# The repo scripts are stdlib only, so any working Python 3 will do. Without one,
+# say that they did not run: that is not the same as drift.
+if ! python_cmd=$(first_python 'sys.version_info[0] == 3' python3 python); then
+  echo "[session-start] WARNING: no working Python 3 found (tried python3, python)."
+  echo "[session-start]    Task claims and project state were NOT checked."
+  exit 0
+fi
+
 # Who is working on what right now. Printed BEFORE the (long) state table so
 # it lands in the visible preview. Never fails the hook.
 if [ -f scripts/claim.py ]; then
-  python3 scripts/claim.py list --quiet
+  "$python_cmd" scripts/claim.py list --quiet
 fi
 
 # Always print the state, local or remote. Non-zero exit means a declared
 # status disagrees with the code — surfaced, never swallowed.
 if [ -f scripts/state.py ]; then
-  python3 scripts/state.py || {
+  "$python_cmd" scripts/state.py || {
     echo ""
     echo "[session-start] ^^ STATE DRIFT. Reconcile docs/superpowers/PROJECT_STATE.json"
     echo "[session-start]    with the code before trusting any status claim in it."
