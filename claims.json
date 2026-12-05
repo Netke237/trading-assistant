@@ -10,14 +10,6 @@
     },
     {
       "agent": "claude",
-      "branch": "claude/exciting-elgamal-70811b",
-      "claimed_at": "2026-12-05T10:28:27Z",
-      "expires_at": "2026-12-05T13:28:27Z",
-      "note": "record PR 778 as shipped in PROJECT_STATE",
-      "task": "T2-IMPORT-NULL-FINAL-PARAMS"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/alert-notify-sustain",
       "claimed_at": "2026-12-05T10:29:16Z",
       "expires_at": "2026-12-05T13:29:16Z",
