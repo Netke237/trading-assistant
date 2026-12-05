@@ -125,3 +125,140 @@ it('does not remove the stamp of a newer report', async () => {
   await flush();
   expect(stamp('R6')).toBe(later);
 });
+
+describe('ALERT-TOAST-SUSTAIN: with a delay set, the pop-up waits for the server', () => {
+  const LABEL = ' (not confirmed by the server)';
+  const HOUR = 3_600_000;
+  const rows = () => useAlertStore.getState().toasts;
+  const episode = (recId: string) => useAlertStore.getState().episodes[`${recId}-STOP_REACHED`];
+  let beeps: jest.Mock;
+  const originalAudio = window.AudioContext;
+
+  beforeAll(() => {
+    beeps = jest.fn();
+    window.AudioContext = jest.fn(() => ({
+      state: 'running', currentTime: 0, destination: {},
+      createOscillator: () => ({ connect: jest.fn(), frequency: {}, start: beeps, stop: jest.fn() }),
+    })) as unknown as typeof AudioContext;
+  });
+  afterAll(() => { window.AudioContext = originalAudio; });
+
+  beforeEach(() => {
+    beeps.mockClear();
+    useAlertStore.setState({ config: { ...DEFAULT_CONFIG, positionSustainMinutes: 10, soundEnabled: true } });
+  });
+
+  async function priced(recId: string, at: number, price: string) {
+    jest.setSystemTime(at);
+    useAlertStore.getState().addToast({ ...stop(recId), reason: price });
+    await flush();
+  }
+
+  it('shows and sounds nothing while refused, then once on acceptance', async () => {
+    replies(REFUSED);
+    await scan('H1', T0);
+    await scan('H1', T0 + SCAN);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(rows()).toHaveLength(0);
+    expect(episode('H1')).toBeUndefined();
+    expect(beeps).not.toHaveBeenCalled();
+
+    replies(ACCEPTED);
+    await scan('H1', T0 + 2 * SCAN);
+    await scan('H1', T0 + 3 * SCAN);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.reason).toBe('Stop breached');
+    expect(beeps).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('treats a deduped sent:false without a reason as accepted', async () => {
+    replies({ sent: false });
+    await scan('H2', T0);
+    expect(rows()[0]!.reason).toBe('Stop breached');
+  });
+
+  it.each([
+    ['network error', () => fetchMock.mockRejectedValue(new Error('offline'))],
+    ['error status', () => replies({}, false)],
+    ['position_not_found', () => replies({ sent: false, reason: 'position_not_found' })],
+    ['unreadable body', () => replies(null)],
+  ])('shows a labelled pop-up on %s and keeps the label on refresh', async (name, arrange) => {
+    arrange();
+    const id = `H3-${name}`;
+    await scan(id, T0);
+    await scan(id, T0 + SCAN);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.reason).toBe(`Stop breached${LABEL}`);
+    expect(beeps).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).reason).toBe('Stop breached');
+  });
+
+  it('shows a labelled pop-up when the server does not answer in 10 s, once', async () => {
+    let answer!: (v: unknown) => void;
+    fetchMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await scan('H4', T0);
+    await scan('H4', T0 + SCAN);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // one in flight
+    expect(rows()).toHaveLength(0);
+    jest.advanceTimersByTime(10_000);
+    expect(rows()[0]!.reason).toBe(`Stop breached${LABEL}`);
+    answer({ ok: true, json: async () => ACCEPTED });
+    await flush();
+    expect(rows()).toHaveLength(1);
+    expect(beeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds the daily reminder but still refreshes the price on the open row', async () => {
+    replies(ACCEPTED);
+    await priced('H5', T0, 'price 99');
+    replies(REFUSED);
+    const due = T0 + 25 * HOUR;
+    await priced('H5', due, 'price 85');
+    expect(rows()[0]!.reason).toBe('price 85');
+    expect(episode('H5')!.lastSeenAt).toBe(due);
+    expect(episode('H5')!.lastSurfacedAt).toBe(T0);
+    expect(beeps).toHaveBeenCalledTimes(1);
+
+    replies(ACCEPTED);
+    await priced('H5', due + SCAN, 'price 84');
+    expect(beeps).toHaveBeenCalledTimes(2);
+    expect(rows()[0]!.firedAt).toBe(new Date(T0).toISOString());
+  });
+
+  it('keeps the first trigger time when refusals outlast the episode gap', async () => {
+    replies(ACCEPTED);
+    await scan('H6', T0);
+    replies(REFUSED);
+    for (let h = 25; h <= 121; h += 24) await scan('H6', T0 + h * HOUR);
+    replies(ACCEPTED);
+    await scan('H6', T0 + 122 * HOUR);
+    expect(rows()[0]!.firedAt).toBe(new Date(T0).toISOString());
+  });
+
+  it('keeps an acknowledged alert silent until its reminder is accepted', async () => {
+    replies(ACCEPTED);
+    await scan('H7', T0);
+    ack();
+    await scan('H7', T0 + HOUR);
+    expect(rows()).toHaveLength(1);
+    replies(REFUSED);
+    await scan('H7', T0 + 25 * HOUR);
+    expect(rows()).toHaveLength(1);
+    expect(useAlertStore.getState().suppressedAlerts['H7-STOP_REACHED']).toBe(true);
+    replies(ACCEPTED);
+    await scan('H7', T0 + 25 * HOUR + SCAN);
+    expect(rows()).toHaveLength(2);
+    expect(beeps).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not hold a type without a sustain clock, or any type at delay 0', async () => {
+    replies(REFUSED);
+    useAlertStore.getState().addToast({ ...stop('H8'), alertType: 'TIME_STOP' });
+    expect(rows()).toHaveLength(1);
+    useAlertStore.setState({ config: DEFAULT_CONFIG });
+    useAlertStore.getState().addToast(stop('H9'));
+    expect(rows()).toHaveLength(2);
+    await flush();
+  });
+});

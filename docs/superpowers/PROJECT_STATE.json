@@ -12229,6 +12229,42 @@
         "note": "Presence only; not proof of behaviour."
       },
       "note": "2026-12-04. Built, not merged. Stacked on PR #777 (merge that first). Live setting is positionSustainMinutes 0, so no behaviour change until a delay is set. Pre-merge-of-main full Jest: 7174 passed, 25 load timeouts in 13 suites that passed 345/345 on rerun."
+    },
+    {
+      "id": "ALERT-TOAST-SUSTAIN",
+      "name": "Desktop pop-up and sound waited for nothing: now held to positionSustainMinutes",
+      "status": "built",
+      "branch": "claude/alert-toast-sustain-070a74",
+      "size": "S",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-05-alert-toast-sustain-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors: a4a348602898202e2 (2 findings), a84db22f6052d03fe (0 findings)",
+        "reviewed": "round 1: whole plan, uncommitted; round 2: the two fixes",
+        "closure_evidence": "Found: position_not_found counted as acceptance; a held reminder froze price and episode. Both fixed. Second pass: 0."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a82e021c073a9ee73 (whole target): 0 gate findings",
+        "reviewed": "git diff 786bbf85..152bf2c0",
+        "closure_evidence": "0 gate findings; none outstanding. Full Jest 447 suites / 7674 tests passed, typecheck clean."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/alertStore.ts",
+        "pattern": "not confirmed by the server",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-05. Built, not merged. Approved by Kenneth in chat. Stacked on PR #779 (which needs PR #777 first). Not checked in a running app."
     }
   ],
   "already_shipped": [
