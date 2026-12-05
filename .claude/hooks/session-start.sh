@@ -29,9 +29,11 @@ first_python() {
   return 1
 }
 
-# Piped output on Windows defaults to cp1252, where one "→" in a claim or a state
-# entry raises UnicodeEncodeError, which would read below as drift.
-export PYTHONIOENCODING=utf-8
+# Windows Python defaults to cp1252 for piped output and for text read from git.
+# One "→" or "←" in a claim, state entry or commit subject can then crash a
+# script, which would read below as drift. UTF-8 mode covers both directions;
+# PYTHONIOENCODING also overrides any stream encoding already in the environment.
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
 # Dependency install is remote-only: on Kenneth's own machine these already
 # exist and a reinstall would be pure latency.
