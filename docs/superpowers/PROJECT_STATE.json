@@ -12183,6 +12183,32 @@
         "note": "Presence only; not proof of behaviour."
       },
       "note": "2026-12-05. Hook only. No plan stage (one-file fix). The hook now runs each interpreter candidate, says claims and state were not checked when none works, builds the remote venv only with Python 3.11 and enables UTF-8 mode. Not changed: state.py run by hand on Windows can still hit the cp1252 decode of git output."
+    },
+    {
+      "id": "TEST-DOTENV-ISOLATION",
+      "name": "Backend pytest reads no developer .env",
+      "status": "built",
+      "branch": "claude/adoring-northcutt-b849ef",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1: fresh gate-auditor a4be46965caf4b3a6 (whole target); round 2: fresh gate-auditor adf43afc2260c08d5 (round 1's fix only)",
+        "reviewed": "round 1: git diff 83f55761..5bd9af92; round 2: git diff 5bd9af92..c64ad6f1",
+        "closure_evidence": "Round 1: 1 finding (the new test copied backend/config by denylist, so an untracked settings.yaml backup with live credentials would land in the pytest temp folder). Fixed in c64ad6f1: only git-tracked config files are copied. Round 2: 0 gate findings; none outstanding."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/tests/conftest.py",
+        "pattern": "os\\.environ\\[\"PYTHON_DOTENV_DISABLED\"\\] = \"1\"",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-05. Test-only. load_dotenv() searches parent folders, so the main checkout's .env (MOBILE_* / WEBAUTHN_* names) reached pytest after conftest had cached Settings: MobileConfigError, from worktrees and from the main checkout (same parent search and import order; resolution checked, suite not run there). Runtime loading and mobile_auth_guard.py unchanged. Residual: a child process of a test still reads ./.env through Settings(env_file) if backend/.env exists. No plan audit was run. Local Windows full suite (backend venv, python-dotenv 1.2.2) at 5bd9af92: 11610 passed, 14 skipped, 10 failed, 1 error; the same 10 and 1 fail on base 83f55761, and test_concurrently_live_writers_get_distinct_sidecars is flaky on both."
     }
   ],
   "already_shipped": [
