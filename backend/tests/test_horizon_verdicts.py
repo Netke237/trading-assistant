@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from app.services import cell_adopt
 from app.services import horizon_verdicts as hv
 from tests.verdict_fixtures import (BACKEND, FINAL_PARAMS, git, import_run, make_repo, row, write_lock,
                                     write_run)
@@ -164,6 +165,68 @@ def test_unreadable_params_file_never_adopts(world):
     (world / hv.PARAMS_RELPATH).write_text("tuning: [unclosed\n")
     v = verdict(world)
     assert v.state == hv.UNVALIDATED          # the YAML section member cannot be hashed either: stale
+
+
+# ── cells with no final parameters ───────────────────────────────────────────
+
+def rewrite_cell(root, **changes):
+    """Rewrite the stored Swing cell; a value of ``...`` removes the key."""
+    path = root / hv.VERDICTS_RELPATH
+    doc = yaml.safe_load(path.read_text())
+    cell = next(c for c in doc["cells"] if (c["strategy"], c["direction"], c["horizon"]) == CELL)
+    for key, value in changes.items():
+        if value is ...:
+            cell.pop(key)
+        else:
+            cell[key] = value
+    path.write_text(yaml.safe_dump(doc))
+
+
+NO_PARAMS = {"final_params": None, "final_params_hash": None, "passes_bar": False, "verdict_label": "fails",
+             "failed_criteria": ["min_oos_trades"]}
+
+
+def test_a_cell_with_no_final_params_loads_and_fails_the_bar(world):
+    rewrite_cell(world, **NO_PARAMS)
+    v = verdict(world)
+    assert (v.state, v.reason, v.passes_bar) == (hv.UNVALIDATED, hv.FAILS_BAR, False)
+    assert v.evidence_ref["params_hash"] is None and v.evidence_ref["evidence_sha256"]
+
+
+def test_a_cell_with_no_final_params_is_never_adopted(world, monkeypatch):
+    """Not even by a matching adopted block with no active params, and Adopt refuses it."""
+    rewrite_cell(world, **NO_PARAMS)
+    cell = hv.load_cells(world / hv.VERDICTS_RELPATH)[CELL]
+    p = world / hv.PARAMS_RELPATH
+    doc = yaml.safe_load(p.read_text())
+    s = doc["strategies"]["pullback_ema"]
+    s.pop("active")
+    s["adopted"] = {"bullish": {"Swing": {"evidence_sha256": hv.evidence_sha256(cell), "params_hash": None}}}
+    p.write_text(yaml.safe_dump(doc))
+    assert verdict(world).state == hv.UNVALIDATED
+    monkeypatch.setattr(cell_adopt, "ROOT", world)
+    with pytest.raises(cell_adopt.AdoptError) as exc:
+        cell_adopt.adopt(*CELL, evidence_sha256=hv.evidence_sha256(cell), expected_state_version="x")
+    assert (exc.value.status, exc.value.code) == (409, "fails_bar")
+
+
+@pytest.mark.parametrize("changes", [
+    {**NO_PARAMS, "passes_bar": True},
+    {**NO_PARAMS, "verdict_label": "passes"},
+    {**NO_PARAMS, "final_params": ...},
+    {**NO_PARAMS, "final_params_hash": ...},
+    {**NO_PARAMS, "final_params": {"x": 1}},
+    {**NO_PARAMS, "final_params_hash": hv.final_params_hash(None)},
+    {"final_params": None},
+    {"final_params_hash": None},
+    {"final_params_hash": 7},
+], ids=["passes_bar", "passes_label", "no_params_key", "no_hash_key", "params_without_hash", "hash_of_null",
+        "null_params_with_hash", "null_hash_with_params", "hash_not_a_string"])
+def test_inconsistent_no_params_cells_fail_the_whole_file_closed(world, changes):
+    rewrite_cell(world, **changes)
+    for cell in [CELL, ("pullback_ema", "Bullish", "Position")]:
+        v = verdict(world, cell)
+        assert (v.state, v.reason) == (hv.UNVALIDATED, hv.NO_EVIDENCE)
 
 
 # ── fail closed ──────────────────────────────────────────────────────────────
