@@ -7,6 +7,14 @@
       "expires_at": "2026-12-05T13:25:13Z",
       "note": "resolve main conflict and state drift on PR 777",
       "task": "ALERTS-GET-SUSTAIN"
+    },
+    {
+      "agent": "claude",
+      "branch": "docs/state-shipped-773-775",
+      "claimed_at": "2026-12-05T10:26:20Z",
+      "expires_at": "2026-12-05T13:26:20Z",
+      "note": "record PR #773 and #775 as shipped in PROJECT_STATE.json",
+      "task": "STATE-RECORD-773-775"
     }
   ]
 }
