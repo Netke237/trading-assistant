@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "claude/alert-toast-sustain-070a74",
+      "claimed_at": "2026-12-05T21:59:09Z",
+      "expires_at": "2026-12-06T00:59:09Z",
+      "note": "desktop pop-up/sound wait for the position sustain delay (stacked on PR 779)",
+      "task": "ALERT-TOAST-SUSTAIN"
+    }
+  ]
 }
