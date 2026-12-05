@@ -8,6 +8,7 @@ import type { StockScanResult, StockFirstPassageEstimate, StockExitPlan, PreBrea
 import type { OptionsPipeline, ScanResult, ScanSessionStatus } from '@/lib/scanStore';
 import type { Candle } from '@/types/chart';
 import { validationMessages } from '@/lib/pydanticError';
+import { getApiBase, onApiBaseChange } from '@/lib/apiBase';
 import type { AlertRule, AlertHistory } from '@/types/alerts';
 import type { JournalEntry, JournalEntryInput, JournalEntryFilters } from '@/types/journal';
 import type { OptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
@@ -91,9 +92,10 @@ export interface ScanScheduleRun {
  *  to TELL the user the backend could not be reached (lib/stockScan.ts) must
  *  name the address it actually tried — the old hardcoded "port 8000" hint
  *  was a lie in any deployment that sets NEXT_PUBLIC_API_URL. */
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-
-const BASE_URL = API_BASE_URL;
+export let API_BASE_URL = getApiBase();
+// A live binding: importers see a runtime override (lib/apiBase.ts). Calls in
+// this module ask getApiBase() directly.
+onApiBaseChange(() => { API_BASE_URL = getApiBase(); });
 
 async function apiError(path: string, res: Response): Promise<never> {
   const text = await res.text().catch(() => '');
@@ -122,14 +124,14 @@ async function apiError(path: string, res: Response): Promise<never> {
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, { signal });
+  const res = await fetch(`${getApiBase()}${path}`, { signal });
   if (!res.ok) return apiError(path, res);
   return res.json() as Promise<T>;
 }
 
 async function post<T>(path: string, body: unknown, signal?: AbortSignal, onReport?: (metadata: ScanReportMetadata) => void): Promise<T> {
   const category: ScanReportCategory | null = path === '/api/scan' ? 'options' : path === '/api/stock-scan' ? ((body as {category?: 'stocks' | 'pullback'}).category ?? 'stocks') : path === '/api/scan/prebreakout' ? 'prebreakout' : path === '/api/scan/fib-pullback' ? 'fib' : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -154,7 +156,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal, onRepo
 }
 
 async function put<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -164,7 +166,7 @@ async function put<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function patch<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -174,7 +176,7 @@ async function patch<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function del(path: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}${path}`, { method: 'DELETE' });
+  const res = await fetch(`${getApiBase()}${path}`, { method: 'DELETE' });
   if (!res.ok) return apiError(path, res);
 }
 
@@ -436,19 +438,19 @@ export class BacktestArtifactError extends Error {
 
 export const api = {
   getFreshBacktestConfiguration: (signal?: AbortSignal): Promise<FreshBacktestConfiguration> =>
-    fetch(`${BASE_URL}/api/backtest-artifacts/fresh/configuration`, {signal}).then(async res => {
+    fetch(`${getApiBase()}/api/backtest-artifacts/fresh/configuration`, {signal}).then(async res => {
       if (!res.ok) throw new Error('Fresh configuration unavailable');
       return res.json();
     }),
   runFreshBacktest: async (body: FreshBacktestRequest, signal?: AbortSignal): Promise<FreshBacktestResponse> => {
-    const res = await fetch(`${BASE_URL}/api/backtest-artifacts/fresh`, {
+    const res = await fetch(`${getApiBase()}/api/backtest-artifacts/fresh`, {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body), signal,
     });
     if (!res.ok) throw new Error(res.status === 422 ? 'Configuration incomplete or invalid' : 'Fresh run failed');
     return res.json();
   },
   getOriginalBacktest: async (artifactId: string, symbol: string, signal?: AbortSignal): Promise<BacktestArtifact> => {
-    const res = await fetch(`${BASE_URL}/api/backtest-artifacts/${encodeURIComponent(artifactId)}?symbol=${encodeURIComponent(symbol)}`, {signal});
+    const res = await fetch(`${getApiBase()}/api/backtest-artifacts/${encodeURIComponent(artifactId)}?symbol=${encodeURIComponent(symbol)}`, {signal});
     if (!res.ok) {
       const reason = res.status === 404 ? 'missing' : res.status === 410 ? 'expired' : res.status === 422 ? 'invalid_input' : res.status === 503 ? 'storage_unavailable' : 'failed';
       throw new BacktestArtifactError(reason, res.status);
@@ -1425,7 +1427,7 @@ export async function getTuningJobCount(): Promise<TuningJobCount> {
 }
 
 export async function clearTuningJobs(): Promise<{ cleared: number }> {
-  const res = await fetch(`${BASE_URL}/api/strategy-tuning/jobs`, { method: 'DELETE' });
+  const res = await fetch(`${getApiBase()}/api/strategy-tuning/jobs`, { method: 'DELETE' });
   if (!res.ok) throw new Error(`API /api/strategy-tuning/jobs → ${res.status}`);
   return res.json() as Promise<{ cleared: number }>;
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { AlertRule, AlertHistory, Condition } from '@/types/alerts';
+import { getApiBase } from '@/lib/apiBase';
 
 export const HISTORY_LIMIT = 200;
 
@@ -22,7 +23,6 @@ export function conditionsEqual(a: Condition[], b: Condition[]): boolean {
   };
   return JSON.stringify(stripDeep(a)) === JSON.stringify(stripDeep(b));
 }
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 
 export interface ChartToast {
   id: string;
@@ -241,7 +241,7 @@ export function __resetChartAlertSyncGenForTests(): void {
 
 async function pushRuleToAPI(rule: AlertRule): Promise<PostOutcome> {
   try {
-    const res = await fetch(`${BASE_URL}/alerts/rules`, {
+    const res = await fetch(`${getApiBase()}/alerts/rules`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // `id`: send the client id so the server preserves it.
@@ -268,7 +268,7 @@ async function patchRuleToAPI(id: string, body: { enabled?: boolean; last_trigge
   // A 404 (the rule is local-only) needs nothing more: the next syncRules
   // re-POSTs the rule with its current fields.
   try {
-    await fetch(`${BASE_URL}/alerts/rules/${encodeURIComponent(id)}`, {
+    await fetch(`${getApiBase()}/alerts/rules/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -279,7 +279,7 @@ async function patchRuleToAPI(id: string, body: { enabled?: boolean; last_trigge
 async function putRuleToAPI(rule: AlertRule): Promise<void> {
   const body = ruleBodyForApi(rule);
   try {
-    await fetch(`${BASE_URL}/alerts/rules/${encodeURIComponent(rule.id)}`, {
+    await fetch(`${getApiBase()}/alerts/rules/${encodeURIComponent(rule.id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -288,16 +288,16 @@ async function putRuleToAPI(rule: AlertRule): Promise<void> {
 }
 
 async function deleteRuleFromAPI(id: string): Promise<void> {
-  try { await fetch(`${BASE_URL}/alerts/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch {}
+  try { await fetch(`${getApiBase()}/alerts/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch {}
 }
 
 async function deleteHistoryFromAPI(id: string): Promise<void> {
-  try { await fetch(`${BASE_URL}/alerts/history/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch {}
+  try { await fetch(`${getApiBase()}/alerts/history/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch {}
 }
 
 async function pushHistoryToAPI(entry: AlertHistory): Promise<void> {
   try {
-    await fetch(`${BASE_URL}/alerts/history`, {
+    await fetch(`${getApiBase()}/alerts/history`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -445,7 +445,7 @@ export const useChartAlertStore = create<ChartAlertState>()(
         const okAtStart = new Map(okGen);
         try {
           const serverRules = await withDeadline(SYNC_FETCH_TIMEOUT_MS, async (signal) => {
-            const res = await fetch(`${BASE_URL}/alerts/rules`, { signal });
+            const res = await fetch(`${getApiBase()}/alerts/rules`, { signal });
             if (!res.ok) return null;
             return (await res.json()) as AlertRule[];
           });

@@ -8,7 +8,7 @@
 // a second worker. So the parser refuses, never repairs (DOCC-3's precedent),
 // and `tierOf` is the only place a tier is decided -- the banner and the chip
 // both reach it through `useConfigHealthView()` in lib/configHealthStore.ts.
-import { isPlainObject } from '@/lib/eventThresholdsStore';
+import { isPlainObject } from '@/lib/isPlainObject';
 
 export interface ConfigHealthError { file: string; path: string; message: string; blocks: string }
 export interface ConfigHealthLine  { file: string; path: string; message: string }
@@ -136,6 +136,20 @@ export function unknownReason(view: HealthView): string | null {
     return e.length > MAX_REASON_CHARS ? `${e.slice(0, MAX_REASON_CHARS)}…` : e;
   }
   return `last check is older than ${MAX_REPORT_AGE_MS / 1000} s`;
+}
+
+/** Successful polls remembered for the multi-worker rule (5 minutes at 30 s). */
+export const PID_WINDOW = 10;
+
+/** True when some pid comes back after a different one (A, B, A). A restart
+ *  gives A, A, B, B: the old pid never returns. */
+export function sawPidReturn(pids: readonly number[]): boolean {
+  const seen = new Set<number>();
+  for (let i = 0; i < pids.length; i++) {
+    if (i > 0 && pids[i] !== pids[i - 1] && seen.has(pids[i])) return true;
+    seen.add(pids[i]);
+  }
+  return false;
 }
 
 /** The only tier decision. First match wins (plan §2.1). */

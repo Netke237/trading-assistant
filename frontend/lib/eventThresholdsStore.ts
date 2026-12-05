@@ -15,6 +15,9 @@
 // failure — can never overwrite a newer one.
 import { create } from 'zustand';
 import { api } from '@/lib/api';
+import { isPlainObject } from '@/lib/isPlainObject';
+
+export { isPlainObject };
 
 export type ThresholdHorizon = 'Intraday' | 'Swing' | 'Position';
 export const THRESHOLD_HORIZONS: readonly ThresholdHorizon[] = ['Intraday', 'Swing', 'Position'];
@@ -36,10 +39,6 @@ export interface EventThresholdsState {
 export function messageOf(e: unknown): string {
   if (e instanceof Error) return e.message;
   return String(e);
-}
-
-export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /** Throws Error naming the path, e.g. "Swing.caution_days: expected a number". */

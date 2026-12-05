@@ -17,6 +17,7 @@ import { markPnl } from '@/lib/portfolioTotals';
 import { premiumStopPctFromDollars } from '@/lib/barrierRace';
 import { savedDifferences, type PreviewDifference, type TrackingPreview } from '@/lib/trackingReview';
 import type { ExitReason } from '@/lib/exitReason';
+import { getApiBase } from '@/lib/apiBase';
 
 type BackendPosition = {
   id: string;
@@ -296,8 +297,6 @@ interface PortfolioStoreState {
   syncToBackend:  () => Promise<void>;
 }
 
-const _BASE_URL = () => process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-
 /** MOBILE-P0 T3b: null unless the backend's risk limits are loaded; there is no
  *  default account value. Every caller below refuses to send instead. */
 /** The account value the backend risk check must measure exposure against —
@@ -551,7 +550,7 @@ export async function previewPosition(
   const portfolioValue = portfolioValueArg ?? accountValue();
   if (portfolioValue == null) return { kind: 'rejected', detail: RISK_UNAVAILABLE_MESSAGE };
   try {
-    const res = await fetch(`${_BASE_URL()}/api/portfolio/preview`, {
+    const res = await fetch(`${getApiBase()}/api/portfolio/preview`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(createPayload(p, portfolioValue, order)),
@@ -609,7 +608,7 @@ export function adoptSavedRow(local: PortfolioPosition, saved: BackendPosition):
  *  alone. */
 async function savedRowByRecId(recId: string): Promise<BackendPosition | null | 'network'> {
   try {
-    const res = await fetch(`${_BASE_URL()}/api/portfolio`);
+    const res = await fetch(`${getApiBase()}/api/portfolio`);
     if (!res.ok) return 'network';
     const rows = await res.json();
     if (!Array.isArray(rows)) return 'network';
@@ -630,7 +629,7 @@ async function postPosition(p: PortfolioPosition, portfolioValueArg?: number | n
   const portfolioValue = portfolioValueArg ?? accountValue();
   if (portfolioValue == null) return { kind: 'rejected', detail: RISK_UNAVAILABLE_MESSAGE };
   try {
-    const res = await fetch(`${_BASE_URL()}/api/portfolio`, {
+    const res = await fetch(`${getApiBase()}/api/portfolio`, {
       method: 'POST',
       headers: reviewFingerprint != null
         ? { 'Content-Type': 'application/json', [REVIEW_FINGERPRINT_HEADER]: reviewFingerprint }
@@ -713,7 +712,7 @@ export async function persistPosition(
   if (portfolioValue == null) return { ok: false, detail: RISK_UNAVAILABLE_MESSAGE };
   try {
     const payload = createPayload(p, portfolioValue, order);
-    const res = await fetch(`${_BASE_URL()}/api/portfolio`, {
+    const res = await fetch(`${getApiBase()}/api/portfolio`, {
       method: 'POST',
       headers: reviewFingerprint != null
         ? { 'Content-Type': 'application/json', [REVIEW_FINGERPRINT_HEADER]: reviewFingerprint }
@@ -851,7 +850,7 @@ export function applyPersistedPosition(
 
 async function deletePosition(recId: string): Promise<void> {
   try {
-    await fetch(`${_BASE_URL()}/api/portfolio/${recId}`, { method: 'DELETE' });
+    await fetch(`${getApiBase()}/api/portfolio/${recId}`, { method: 'DELETE' });
   } catch { /* network unavailable */ }
 }
 
@@ -904,7 +903,7 @@ async function patchPosition(
   exposureBreach?: string;
 }> {
   try {
-    const res = await fetch(`${_BASE_URL()}/api/portfolio/${recId}`, {
+    const res = await fetch(`${getApiBase()}/api/portfolio/${recId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -1662,7 +1661,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
         const run = async (): Promise<{ ok: boolean; detail?: string }> => {
           cancelPendingPositionPatch(recId);
           const doClose = async (id: string): Promise<Response> =>
-            fetch(`${_BASE_URL()}/api/portfolio/${id}/close`, {
+            fetch(`${getApiBase()}/api/portfolio/${id}/close`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -1680,7 +1679,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
           // position WITHOUT guessing from a persist failure code.
           const fetchRemote = async (): Promise<BackendPosition[] | null> => {
             try {
-              const r = await fetch(`${_BASE_URL()}/api/portfolio`);
+              const r = await fetch(`${getApiBase()}/api/portfolio`);
               if (!r.ok) return null;
               return (await r.json()) as BackendPosition[];
             } catch {
@@ -1774,7 +1773,7 @@ export const usePortfolioStore = create<PortfolioStoreState>()(
         const run = async (): Promise<boolean> => {
           const fetchStartedAt = Date.now();
           try {
-            const res = await fetch(`${_BASE_URL()}/api/portfolio`);
+            const res = await fetch(`${getApiBase()}/api/portfolio`);
             if (!res.ok) {
               set({ lastSyncFailedAt: Date.now() });
               return false;

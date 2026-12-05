@@ -1,6 +1,7 @@
 import type { Candle } from './indicators';
 import type { StructureSignal } from '@/types/structure';
 import type { AlertHistory } from '@/types/alerts';
+import { getWsBase } from './apiBase';
 
 export type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'error';
 
@@ -14,10 +15,6 @@ export type WSMessage =
 
 export type MessageHandler = (msg: WSMessage) => void;
 
-const _apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
-const _wsBase = _apiUrl.replace(/^http/, 'ws');
-const BASE_URL = typeof window !== 'undefined' ? _wsBase : 'ws://localhost:8000';
-
 export class ChartWSClient {
   private ws: WebSocket | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -29,7 +26,7 @@ export class ChartWSClient {
   constructor(
     public readonly symbol: string,
     public readonly interval: string = '15min',
-    private readonly baseUrl: string = BASE_URL,
+    private readonly baseUrl: string = getWsBase(),
   ) {}
 
   connect(): void {

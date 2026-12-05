@@ -10,21 +10,26 @@
  */
 
 import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import { isMobilePath } from '@/lib/mobile/isMobilePath';
 import { useThemeStore, THEME_STORAGE_KEY, syncThemeFromStorage } from '@/lib/theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useThemeStore((s) => s.theme);
   const density = useThemeStore((s) => s.density);
+  // On the phone app (/m) MobileThemeSync owns the attributes.
+  const mobile = isMobilePath(usePathname());
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    if (!mobile) document.documentElement.dataset.theme = theme;
+  }, [theme, mobile]);
 
   useEffect(() => {
-    document.documentElement.dataset.density = density.toLowerCase();
-  }, [density]);
+    if (!mobile) document.documentElement.dataset.density = density.toLowerCase();
+  }, [density, mobile]);
 
   useEffect(() => {
+    if (mobile) return;
     const handleStorage = (event: StorageEvent) => {
       if (event.key === THEME_STORAGE_KEY || event.key === null) {
         syncThemeFromStorage(event.newValue);
@@ -32,7 +37,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+  }, [mobile]);
 
   return <>{children}</>;
 }
