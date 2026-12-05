@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "claude/stoic-bell-d299b1",
-      "claimed_at": "2026-12-05T12:43:17Z",
-      "expires_at": "2026-12-05T15:55:02Z",
-      "note": "session-start.sh: pick a Python that runs (Windows Store stub)",
-      "task": "SESSION-START-HOOK-PYTHON"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/adoring-northcutt-b849ef",
       "claimed_at": "2026-12-05T12:49:21Z",
       "expires_at": "2026-12-05T15:49:21Z",
