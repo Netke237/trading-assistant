@@ -1,0 +1,3505 @@
+{
+ "header": {
+  "git_commit": "d15620d8bcf47d130d6341667441ad6ad22e7c15",
+  "data_range": [
+   "2009-11-20",
+   "2026-11-13"
+  ],
+  "sample_size": 110,
+  "sample_symbols": [
+   "AAPL",
+   "ABBV",
+   "ABT",
+   "AMD",
+   "AMT",
+   "AMZN",
+   "BA",
+   "BAC",
+   "BKNG",
+   "BRK.B",
+   "C",
+   "CAT",
+   "CCI",
+   "CCL",
+   "CEG",
+   "CF",
+   "CHTR",
+   "CMCSA",
+   "COP",
+   "COST",
+   "CSCO",
+   "CVX",
+   "DD",
+   "DDOG",
+   "DOW",
+   "DUK",
+   "DVN",
+   "ECL",
+   "EQIX",
+   "ETN",
+   "EXC",
+   "FCX",
+   "FE",
+   "GE",
+   "GILD",
+   "GOOG",
+   "GOOGL",
+   "GS",
+   "HAL",
+   "HD",
+   "IBM",
+   "INTC",
+   "IP",
+   "JD",
+   "JNJ",
+   "JPM",
+   "KMI",
+   "KO",
+   "KR",
+   "KVUE",
+   "LIN",
+   "LMT",
+   "LOW",
+   "MA",
+   "MDLZ",
+   "MDT",
+   "META",
+   "MMM",
+   "MOS",
+   "MRK",
+   "MSFT",
+   "NEE",
+   "NEM",
+   "NFLX",
+   "NRG",
+   "NUE",
+   "NVDA",
+   "O",
+   "OXY",
+   "PCG",
+   "PEP",
+   "PFE",
+   "PG",
+   "PLD",
+   "PM",
+   "PSX",
+   "PYPL",
+   "RIVN",
+   "SBAC",
+   "SBUX",
+   "SLB",
+   "SO",
+   "SPG",
+   "SYY",
+   "T",
+   "TGT",
+   "TMO",
+   "TMUS",
+   "TSLA",
+   "TXN",
+   "UAL",
+   "UBER",
+   "UNH",
+   "UNP",
+   "UPS",
+   "USB",
+   "V",
+   "VLO",
+   "VRTX",
+   "VTR",
+   "VZ",
+   "WBD",
+   "WEC",
+   "WELL",
+   "WFC",
+   "WMT",
+   "WY",
+   "XEL",
+   "XOM",
+   "ZM"
+  ],
+  "sample_unsectored": [
+   "AAL",
+   "BWA",
+   "BLDR",
+   "CZR",
+   "CE",
+   "CTVA",
+   "EMN",
+   "ETSY",
+   "LW",
+   "LNC",
+   "LKQ",
+   "MKTX",
+   "MHK",
+   "MOH",
+   "TAP",
+   "PAYC",
+   "POOL",
+   "QRVO",
+   "VFC",
+   "VWO",
+   "WHR",
+   "WEX",
+   "WU",
+   "VIAV",
+   "SAIC",
+   "LEA",
+   "MGA",
+   "ALV",
+   "GT",
+   "VC",
+   "OVV",
+   "H",
+   "ICLR",
+   "PRGO",
+   "RS"
+  ],
+  "per_sector": 10,
+  "trade_universe_size": 497,
+  "fire_rate_universe_size": 511,
+  "cost_per_leg": 0.0005,
+  "stress_cost_per_leg": 0.002,
+  "runtime_s": 28.924557200050913,
+  "projected_h": 0.0,
+  "not_applied": [
+   "regime gate",
+   "regime filter",
+   "fundamentals",
+   "IV",
+   "earnings dates",
+   "confidence replay",
+   "min_stock_score",
+   "per-symbol backtest gate",
+   "pullback_ema current_price: live scans pass the live quote, the tuner uses the close"
+  ],
+  "tuning": {
+   "cost_per_leg": 0.0005,
+   "stress_cost_per_leg": 0.002,
+   "held_out_months": 12,
+   "exit_buffer_days": 14,
+   "windows": {
+    "Swing": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Position": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Quarterly": {
+     "train_months": 12,
+     "test_months": 4
+    },
+    "SemiAnnual": {
+     "train_months": 16,
+     "test_months": 8
+    },
+    "Annual": {
+     "train_months": 24,
+     "test_months": 12
+    }
+   },
+   "fire_rate_floor_per_day": {
+    "Swing": 2.0,
+    "Position": 1.0,
+    "Quarterly": 0.6,
+    "SemiAnnual": 0.4,
+    "Annual": 0.2
+   },
+   "adoption": {
+    "ci_level": 0.95,
+    "min_oos_trades": 100,
+    "min_symbols": 20,
+    "bootstrap_resamples": 2000,
+    "seed": 7
+   },
+   "min_train_trades": 30,
+   "min_folds_not_thin": 4,
+   "basket": {
+    "per_sector": 10
+   },
+   "gates": {
+    "min_price": null,
+    "max_price": null
+   }
+  }
+ },
+ "chance_count": {
+  "bullish_cells_evaluated": 5,
+  "bullish_cells_passed": 2,
+  "expected_by_chance": 0.06250000000000006,
+  "formula": "expected by chance ~= n_bullish_cells_evaluated x 0.025 x 0.5 = 5 x 0.025 x 0.5 = 0.0625 (one-sided CI miss under no edge x an independent held-out coin flip; an approximation: cells share symbols and periods, so they are not independent)"
+ },
+ "cells": [
+  {
+   "strategy": "mean_reversion_rsi",
+   "direction": "Bullish",
+   "horizon": "Swing",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "rsi_period": 2,
+    "rsi_oversold": 35,
+    "trend_sma": 50,
+    "exit_sma_period": 20
+   },
+   "sample_oos_trades": 1884,
+   "sample_oos_symbols": 109,
+   "sample_oos_exp_cost": 0.062260080228906306,
+   "sample_oos_ci_cost": [
+    -0.08636520922801326,
+    0.2140398448834188
+   ],
+   "sample_oos_exp_stress": -0.23798343164737515,
+   "sample_oos_ci_stress": [
+    -0.38638567164537985,
+    -0.08643145053161386
+   ],
+   "oos_trades": 8771,
+   "oos_symbols": 494,
+   "oos_exp_cost": 0.1089128478561088,
+   "oos_ci_cost": [
+    0.040640882995105126,
+    0.17822493703235184
+   ],
+   "oos_exp_stress": -0.19140067817869266,
+   "oos_ci_stress": [
+    -0.25957018386281644,
+    -0.122192609146286
+   ],
+   "sample_heldout_exp_cost": 0.04196966195001072,
+   "sample_heldout_exp_stress": -0.25824339907342586,
+   "heldout_trades": 776,
+   "heldout_exp_cost": -0.04338445527213798,
+   "heldout_exp_stress": -0.34346942107212947,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-10-15"
+   ],
+   "fire_rate_scaled": 4.379718154186239,
+   "fire_rate_full_wf": 4.681127383255043,
+   "fire_rate_full_heldout": 4.650793650793651,
+   "folds": 53,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 108,
+    "invalid": 0,
+    "ineligible": 4674,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 5
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 5
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 5
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "rsi_period": 2,
+      "rsi_oversold": 35,
+      "trend_sma": 50,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 5
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 5
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 24784.99184349994
+  },
+  {
+   "strategy": "mean_reversion_rsi",
+   "direction": "Bullish",
+   "horizon": "Position",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "rsi_period": 14,
+    "rsi_oversold": 40,
+    "trend_sma": 200,
+    "exit_sma_period": 50
+   },
+   "sample_oos_trades": 1291,
+   "sample_oos_symbols": 109,
+   "sample_oos_exp_cost": -0.011526029051811517,
+   "sample_oos_ci_cost": [
+    -0.22028261603278446,
+    0.21228895989164354
+   ],
+   "sample_oos_exp_stress": -0.31165880639690624,
+   "sample_oos_ci_stress": [
+    -0.5201021018516446,
+    -0.08817970788208081
+   ],
+   "oos_trades": 5686,
+   "oos_symbols": 492,
+   "oos_exp_cost": -0.008495561425647669,
+   "oos_ci_cost": [
+    -0.11290434303843262,
+    0.09983114166375137
+   ],
+   "oos_exp_stress": -0.30863288674616995,
+   "oos_ci_stress": [
+    -0.41288497684077613,
+    -0.20046875499707462
+   ],
+   "sample_heldout_exp_cost": 0.9195485265918771,
+   "sample_heldout_exp_stress": 0.6180184387580722,
+   "heldout_trades": 377,
+   "heldout_exp_cost": -0.06741833310909913,
+   "heldout_exp_stress": -0.36746723005790993,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-09-15"
+   ],
+   "fire_rate_scaled": 3.330284609008013,
+   "fire_rate_full_wf": 3.6159159988947223,
+   "fire_rate_full_heldout": 3.5555555555555554,
+   "folds": 53,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 72,
+    "invalid": 0,
+    "ineligible": 2538,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 30,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "rsi_period": 7,
+      "rsi_oversold": 25,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 10
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 13715.049658700009
+  },
+  {
+   "strategy": "mean_reversion_rsi",
+   "direction": "Bullish",
+   "horizon": "Quarterly",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "rsi_period": 14,
+    "rsi_oversold": 40,
+    "trend_sma": 200,
+    "exit_sma_period": 50
+   },
+   "sample_oos_trades": 1178,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": 0.20657694117100642,
+   "sample_oos_ci_cost": [
+    -0.0748051281489939,
+    0.5067710392813097
+   ],
+   "sample_oos_exp_stress": -0.09388315428847965,
+   "sample_oos_ci_stress": [
+    -0.37484293936237706,
+    0.2058604274164554
+   ],
+   "oos_trades": 5212,
+   "oos_symbols": 494,
+   "oos_exp_cost": 0.2014938730377252,
+   "oos_ci_cost": [
+    0.07532329442117656,
+    0.3248566600451772
+   ],
+   "oos_exp_stress": -0.0989585940053535,
+   "oos_ci_stress": [
+    -0.22493982207870516,
+    0.024219056253213432
+   ],
+   "sample_heldout_exp_cost": 1.173231347835519,
+   "sample_heldout_exp_stress": 0.8713205454125543,
+   "heldout_trades": 328,
+   "heldout_exp_cost": 0.14583029966803626,
+   "heldout_exp_stress": -0.15453863024642306,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-08-31"
+   ],
+   "fire_rate_scaled": 3.330284609008013,
+   "fire_rate_full_wf": 3.6159159988947223,
+   "fire_rate_full_heldout": 3.5555555555555554,
+   "folds": 40,
+   "thin": false,
+   "verdict": "passes",
+   "passes_bar": true,
+   "failed_criteria": [],
+   "counts": {
+    "tried": 24,
+    "invalid": 0,
+    "ineligible": 768,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2011-10-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-02-24"
+     ],
+     "test": [
+      "2013-02-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2013-10-24"
+     ],
+     "test": [
+      "2013-10-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-02-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2013-10-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-02-24"
+     ],
+     "test": [
+      "2015-02-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2015-10-24"
+     ],
+     "test": [
+      "2015-10-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-02-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-10-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-02-24"
+     ],
+     "test": [
+      "2017-02-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2017-10-24"
+     ],
+     "test": [
+      "2017-10-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-02-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2017-10-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-02-24"
+     ],
+     "test": [
+      "2019-02-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2019-10-24"
+     ],
+     "test": [
+      "2019-10-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-02-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-10-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-02-24"
+     ],
+     "test": [
+      "2021-02-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2021-10-24"
+     ],
+     "test": [
+      "2021-10-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 100,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2021-02-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2021-10-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-02-24"
+     ],
+     "test": [
+      "2023-02-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2023-10-24"
+     ],
+     "test": [
+      "2023-10-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2023-02-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2023-10-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2024-02-24",
+      "2025-02-24"
+     ],
+     "test": [
+      "2025-02-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 20
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 1850.588325800025
+  },
+  {
+   "strategy": "mean_reversion_rsi",
+   "direction": "Bullish",
+   "horizon": "SemiAnnual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "rsi_period": 14,
+    "rsi_oversold": 40,
+    "trend_sma": 200,
+    "exit_sma_period": 50
+   },
+   "sample_oos_trades": 1136,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": 0.15850043089603355,
+   "sample_oos_ci_cost": [
+    -0.10854952510562715,
+    0.44033098889528904
+   ],
+   "sample_oos_exp_stress": -0.14188751372262023,
+   "sample_oos_ci_stress": [
+    -0.4085366944026172,
+    0.13952008696097876
+   ],
+   "oos_trades": 5088,
+   "oos_symbols": 494,
+   "oos_exp_cost": 0.18232241223311627,
+   "oos_ci_cost": [
+    0.05877204244247767,
+    0.3022127299054186
+   ],
+   "oos_exp_stress": -0.11810128323296636,
+   "oos_ci_stress": [
+    -0.24146623475978715,
+    0.0016091090001078526
+   ],
+   "sample_heldout_exp_cost": 1.166935849127904,
+   "sample_heldout_exp_stress": 0.8650344946769867,
+   "heldout_trades": 284,
+   "heldout_exp_cost": 0.3846983266753595,
+   "heldout_exp_stress": 0.08397091547974839,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-07-17"
+   ],
+   "fire_rate_scaled": 3.330284609008013,
+   "fire_rate_full_wf": 3.6159159988947223,
+   "fire_rate_full_heldout": 3.5555555555555554,
+   "folds": 19,
+   "thin": false,
+   "verdict": "passes",
+   "passes_bar": true,
+   "failed_criteria": [],
+   "counts": {
+    "tried": 18,
+    "invalid": 0,
+    "ineligible": 269,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 50
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 3551.6501438000705
+  },
+  {
+   "strategy": "mean_reversion_rsi",
+   "direction": "Bullish",
+   "horizon": "Annual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "rsi_period": 14,
+    "rsi_oversold": 35,
+    "trend_sma": 200,
+    "exit_sma_period": 100
+   },
+   "sample_oos_trades": 589,
+   "sample_oos_symbols": 106,
+   "sample_oos_exp_cost": 0.4235329263870834,
+   "sample_oos_ci_cost": [
+    0.13585804050308262,
+    0.7310311979465332
+   ],
+   "sample_oos_exp_stress": 0.1227472341513847,
+   "sample_oos_ci_stress": [
+    -0.16449592353969344,
+    0.4297840275644221
+   ],
+   "oos_trades": 2745,
+   "oos_symbols": 477,
+   "oos_exp_cost": 0.4356136859611108,
+   "oos_ci_cost": [
+    0.2821506302326331,
+    0.5924605212618312
+   ],
+   "oos_exp_stress": 0.13480986352094998,
+   "oos_ci_stress": [
+    -0.01842288246906675,
+    0.291421310874745
+   ],
+   "sample_heldout_exp_cost": 0.35798835782125404,
+   "sample_heldout_exp_stress": 0.057301031621422215,
+   "heldout_trades": 72,
+   "heldout_exp_cost": -1.0243359074482505,
+   "heldout_exp_stress": -1.3229487099883475,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-04-13"
+   ],
+   "fire_rate_scaled": 0.8512296214423873,
+   "fire_rate_full_wf": 0.9414202818458137,
+   "fire_rate_full_heldout": 0.9166666666666666,
+   "folds": 12,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 18,
+    "invalid": 0,
+    "ineligible": 146,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 150
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 150
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 150
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 150
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 35,
+      "trend_sma": 200,
+      "exit_sma_period": 150
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "rsi_period": 14,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "rsi_period": 21,
+      "rsi_oversold": 40,
+      "trend_sma": 200,
+      "exit_sma_period": 100
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 3473.984840299934
+  }
+ ]
+}

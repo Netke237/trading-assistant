@@ -1,0 +1,3504 @@
+{
+ "header": {
+  "git_commit": "d15620d8bcf47d130d6341667441ad6ad22e7c15",
+  "data_range": [
+   "2009-11-20",
+   "2026-11-13"
+  ],
+  "sample_size": 110,
+  "sample_symbols": [
+   "AAPL",
+   "ABBV",
+   "ABT",
+   "AMD",
+   "AMT",
+   "AMZN",
+   "BA",
+   "BAC",
+   "BKNG",
+   "BRK.B",
+   "C",
+   "CAT",
+   "CCI",
+   "CCL",
+   "CEG",
+   "CF",
+   "CHTR",
+   "CMCSA",
+   "COP",
+   "COST",
+   "CSCO",
+   "CVX",
+   "DD",
+   "DDOG",
+   "DOW",
+   "DUK",
+   "DVN",
+   "ECL",
+   "EQIX",
+   "ETN",
+   "EXC",
+   "FCX",
+   "FE",
+   "GE",
+   "GILD",
+   "GOOG",
+   "GOOGL",
+   "GS",
+   "HAL",
+   "HD",
+   "IBM",
+   "INTC",
+   "IP",
+   "JD",
+   "JNJ",
+   "JPM",
+   "KMI",
+   "KO",
+   "KR",
+   "KVUE",
+   "LIN",
+   "LMT",
+   "LOW",
+   "MA",
+   "MDLZ",
+   "MDT",
+   "META",
+   "MMM",
+   "MOS",
+   "MRK",
+   "MSFT",
+   "NEE",
+   "NEM",
+   "NFLX",
+   "NRG",
+   "NUE",
+   "NVDA",
+   "O",
+   "OXY",
+   "PCG",
+   "PEP",
+   "PFE",
+   "PG",
+   "PLD",
+   "PM",
+   "PSX",
+   "PYPL",
+   "RIVN",
+   "SBAC",
+   "SBUX",
+   "SLB",
+   "SO",
+   "SPG",
+   "SYY",
+   "T",
+   "TGT",
+   "TMO",
+   "TMUS",
+   "TSLA",
+   "TXN",
+   "UAL",
+   "UBER",
+   "UNH",
+   "UNP",
+   "UPS",
+   "USB",
+   "V",
+   "VLO",
+   "VRTX",
+   "VTR",
+   "VZ",
+   "WBD",
+   "WEC",
+   "WELL",
+   "WFC",
+   "WMT",
+   "WY",
+   "XEL",
+   "XOM",
+   "ZM"
+  ],
+  "sample_unsectored": [
+   "AAL",
+   "BWA",
+   "BLDR",
+   "CZR",
+   "CE",
+   "CTVA",
+   "EMN",
+   "ETSY",
+   "LW",
+   "LNC",
+   "LKQ",
+   "MKTX",
+   "MHK",
+   "MOH",
+   "TAP",
+   "PAYC",
+   "POOL",
+   "QRVO",
+   "VFC",
+   "VWO",
+   "WHR",
+   "WEX",
+   "WU",
+   "VIAV",
+   "SAIC",
+   "LEA",
+   "MGA",
+   "ALV",
+   "GT",
+   "VC",
+   "OVV",
+   "H",
+   "ICLR",
+   "PRGO",
+   "RS"
+  ],
+  "per_sector": 10,
+  "trade_universe_size": 497,
+  "fire_rate_universe_size": 511,
+  "cost_per_leg": 0.0005,
+  "stress_cost_per_leg": 0.002,
+  "runtime_s": 25.67873939999845,
+  "projected_h": 0.0,
+  "not_applied": [
+   "regime gate",
+   "regime filter",
+   "fundamentals",
+   "IV",
+   "earnings dates",
+   "confidence replay",
+   "min_stock_score",
+   "per-symbol backtest gate",
+   "pullback_ema current_price: live scans pass the live quote, the tuner uses the close"
+  ],
+  "tuning": {
+   "cost_per_leg": 0.0005,
+   "stress_cost_per_leg": 0.002,
+   "held_out_months": 12,
+   "exit_buffer_days": 14,
+   "windows": {
+    "Swing": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Position": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Quarterly": {
+     "train_months": 12,
+     "test_months": 4
+    },
+    "SemiAnnual": {
+     "train_months": 16,
+     "test_months": 8
+    },
+    "Annual": {
+     "train_months": 24,
+     "test_months": 12
+    }
+   },
+   "fire_rate_floor_per_day": {
+    "Swing": 2.0,
+    "Position": 1.0,
+    "Quarterly": 0.6,
+    "SemiAnnual": 0.4,
+    "Annual": 0.2
+   },
+   "adoption": {
+    "ci_level": 0.95,
+    "min_oos_trades": 100,
+    "min_symbols": 20,
+    "bootstrap_resamples": 2000,
+    "seed": 7
+   },
+   "min_train_trades": 30,
+   "min_folds_not_thin": 4,
+   "basket": {
+    "per_sector": 10
+   },
+   "gates": {
+    "min_price": null,
+    "max_price": null
+   }
+  }
+ },
+ "chance_count": {
+  "bullish_cells_evaluated": 5,
+  "bullish_cells_passed": 2,
+  "expected_by_chance": 0.06250000000000006,
+  "formula": "expected by chance ~= n_bullish_cells_evaluated x 0.025 x 0.5 = 5 x 0.025 x 0.5 = 0.0625 (one-sided CI miss under no edge x an independent held-out coin flip; an approximation: cells share symbols and periods, so they are not independent)"
+ },
+ "cells": [
+  {
+   "strategy": "breakout_base",
+   "direction": "Bullish",
+   "horizon": "Swing",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "base_lookback": 20,
+    "atr_tight_max": 3.5,
+    "volume_mult": 1.1,
+    "measured_move_mult": 1.0
+   },
+   "sample_oos_trades": 2384,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": 0.13565412048033815,
+   "sample_oos_ci_cost": [
+    -0.0029567670392990353,
+    0.2798942542646871
+   ],
+   "sample_oos_exp_stress": -0.1646995375293871,
+   "sample_oos_ci_stress": [
+    -0.30310240470757427,
+    -0.020675872179932313
+   ],
+   "oos_trades": 10848,
+   "oos_symbols": 496,
+   "oos_exp_cost": -0.012240227152339187,
+   "oos_ci_cost": [
+    -0.07802480490570513,
+    0.0490679033107975
+   ],
+   "oos_exp_stress": -0.31237193266436625,
+   "oos_ci_stress": [
+    -0.3780577841879877,
+    -0.2511558104010246
+   ],
+   "sample_heldout_exp_cost": 0.5971194261610722,
+   "sample_heldout_exp_stress": 0.29607322392071067,
+   "heldout_trades": 488,
+   "heldout_exp_cost": 0.45592153209318215,
+   "heldout_exp_stress": 0.15508723264531815,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-10-15"
+   ],
+   "fire_rate_scaled": 2.8931749101961866,
+   "fire_rate_full_wf": 2.981486598507875,
+   "fire_rate_full_heldout": 2.9761904761904763,
+   "folds": 53,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower"
+   ],
+   "counts": {
+    "tried": 108,
+    "invalid": 0,
+    "ineligible": 1020,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.5
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.5
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.5
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 0.5
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.5
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "base_lookback": 10,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 1606.4571476000128
+  },
+  {
+   "strategy": "breakout_base",
+   "direction": "Bullish",
+   "horizon": "Position",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "base_lookback": 30,
+    "atr_tight_max": 4.0,
+    "volume_mult": 1.1,
+    "measured_move_mult": 1.5
+   },
+   "sample_oos_trades": 1282,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": 0.6115087257013774,
+   "sample_oos_ci_cost": [
+    0.33434490091098085,
+    0.9237624870695123
+   ],
+   "sample_oos_exp_stress": 0.31044092871433265,
+   "sample_oos_ci_stress": [
+    0.03369305763797802,
+    0.6222260751329394
+   ],
+   "oos_trades": 5814,
+   "oos_symbols": 495,
+   "oos_exp_cost": 0.2384186457499873,
+   "oos_ci_cost": [
+    0.12172068327379282,
+    0.35537742291227237
+   ],
+   "oos_exp_stress": -0.062089236159592075,
+   "oos_ci_stress": [
+    -0.1786120641248172,
+    0.0546940150739848
+   ],
+   "sample_heldout_exp_cost": 1.4093782529466423,
+   "sample_heldout_exp_stress": 1.107113052967234,
+   "heldout_trades": 276,
+   "heldout_exp_cost": -0.017709169063134057,
+   "heldout_exp_stress": -0.31783266705853686,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-09-15"
+   ],
+   "fire_rate_scaled": 1.576706272450953,
+   "fire_rate_full_wf": 1.640784747167726,
+   "fire_rate_full_heldout": 1.8531746031746033,
+   "folds": 53,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 108,
+    "invalid": 0,
+    "ineligible": 1680,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "base_lookback": 15,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 0.75
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 0.75
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 4804.210707399994
+  },
+  {
+   "strategy": "breakout_base",
+   "direction": "Bullish",
+   "horizon": "Quarterly",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "base_lookback": 30,
+    "atr_tight_max": 4.0,
+    "volume_mult": 1.3,
+    "measured_move_mult": 2.0
+   },
+   "sample_oos_trades": 939,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": 0.8370480095057076,
+   "sample_oos_ci_cost": [
+    0.3810681675156108,
+    1.3531736660095657
+   ],
+   "sample_oos_exp_stress": 0.5356417343538726,
+   "sample_oos_ci_stress": [
+    0.08034620428272103,
+    1.0509928150850893
+   ],
+   "oos_trades": 4303,
+   "oos_symbols": 495,
+   "oos_exp_cost": 0.2682394888875466,
+   "oos_ci_cost": [
+    0.09496919895109997,
+    0.4406635453415634
+   ],
+   "oos_exp_stress": -0.03231314666356059,
+   "oos_ci_stress": [
+    -0.2053234011473759,
+    0.13985214432304183
+   ],
+   "sample_heldout_exp_cost": 1.1546775550047013,
+   "sample_heldout_exp_stress": 0.8527945971932888,
+   "heldout_trades": 189,
+   "heldout_exp_cost": -0.0401837103689175,
+   "heldout_exp_stress": -0.3402734796880244,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-08-31"
+   ],
+   "fire_rate_scaled": 1.096242055816524,
+   "fire_rate_full_wf": 1.1715943630837249,
+   "fire_rate_full_heldout": 1.2738095238095237,
+   "folds": 40,
+   "thin": false,
+   "verdict": "fails",
+   "passes_bar": false,
+   "failed_criteria": [
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 108,
+    "invalid": 0,
+    "ineligible": 1375,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2011-10-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-02-24"
+     ],
+     "test": [
+      "2013-02-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2013-10-24"
+     ],
+     "test": [
+      "2013-10-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-02-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-10-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-02-24"
+     ],
+     "test": [
+      "2015-02-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2015-10-24"
+     ],
+     "test": [
+      "2015-10-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2015-02-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2015-10-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-02-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-02-24"
+     ],
+     "test": [
+      "2017-02-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2017-10-24"
+     ],
+     "test": [
+      "2017-10-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-02-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-10-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-02-24"
+     ],
+     "test": [
+      "2019-02-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2019-10-24"
+     ],
+     "test": [
+      "2019-10-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 3.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.0
+     }
+    },
+    {
+     "train": [
+      "2019-02-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2019-10-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-02-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-02-24"
+     ],
+     "test": [
+      "2021-02-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2021-10-24"
+     ],
+     "test": [
+      "2021-10-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2021-02-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2021-10-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-02-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-02-24"
+     ],
+     "test": [
+      "2023-02-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2023-10-24"
+     ],
+     "test": [
+      "2023-10-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-02-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "base_lookback": 20,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-10-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2024-02-24",
+      "2025-02-24"
+     ],
+     "test": [
+      "2025-02-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.5,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 4936.198659699992
+  },
+  {
+   "strategy": "breakout_base",
+   "direction": "Bullish",
+   "horizon": "SemiAnnual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "base_lookback": 30,
+    "atr_tight_max": 4.0,
+    "volume_mult": 1.3,
+    "measured_move_mult": 3.0
+   },
+   "sample_oos_trades": 834,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": 1.0755132498618245,
+   "sample_oos_ci_cost": [
+    0.521239634287906,
+    1.6449725703750495
+   ],
+   "sample_oos_exp_stress": 0.7737490979110567,
+   "sample_oos_ci_stress": [
+    0.22030730867366724,
+    1.342353802135367
+   ],
+   "oos_trades": 3868,
+   "oos_symbols": 491,
+   "oos_exp_cost": 0.5711804663122518,
+   "oos_ci_cost": [
+    0.35226163641019476,
+    0.7867825745378169
+   ],
+   "oos_exp_stress": 0.2701731919756121,
+   "oos_ci_stress": [
+    0.05158290458966914,
+    0.4854517352563695
+   ],
+   "sample_heldout_exp_cost": 1.1329017301987974,
+   "sample_heldout_exp_stress": 0.8310514524646315,
+   "heldout_trades": 156,
+   "heldout_exp_cost": 0.30839828204421166,
+   "heldout_exp_stress": 0.007785378169208099,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-07-17"
+   ],
+   "fire_rate_scaled": 1.096242055816524,
+   "fire_rate_full_wf": 1.1715943630837249,
+   "fire_rate_full_heldout": 1.2738095238095237,
+   "folds": 19,
+   "thin": false,
+   "verdict": "passes",
+   "passes_bar": true,
+   "failed_criteria": [],
+   "counts": {
+    "tried": 54,
+    "invalid": 0,
+    "ineligible": 456,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.5,
+      "volume_mult": 1.1,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "base_lookback": 30,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 3.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 2357.0159580999753
+  },
+  {
+   "strategy": "breakout_base",
+   "direction": "Bullish",
+   "horizon": "Annual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "base_lookback": 40,
+    "atr_tight_max": 5.0,
+    "volume_mult": 1.3,
+    "measured_move_mult": 4.0
+   },
+   "sample_oos_trades": 572,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": 0.7225480247747653,
+   "sample_oos_ci_cost": [
+    -0.009205407077495061,
+    1.425871618008277
+   ],
+   "sample_oos_exp_stress": 0.4213135855179741,
+   "sample_oos_ci_stress": [
+    -0.3093416670968883,
+    1.1235816656050637
+   ],
+   "oos_trades": 2599,
+   "oos_symbols": 487,
+   "oos_exp_cost": 0.3478375161621935,
+   "oos_ci_cost": [
+    0.013783947031470942,
+    0.6829374379997368
+   ],
+   "oos_exp_stress": 0.04716542384178854,
+   "oos_ci_stress": [
+    -0.28638681426972695,
+    0.3817624443459104
+   ],
+   "sample_heldout_exp_cost": 1.3376066369057418,
+   "sample_heldout_exp_stress": 1.0354491482060333,
+   "heldout_trades": 148,
+   "heldout_exp_cost": 1.283924834339801,
+   "heldout_exp_stress": 0.9818479086254347,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-04-13"
+   ],
+   "fire_rate_scaled": 1.3760431058303402,
+   "fire_rate_full_wf": 1.551257253384913,
+   "fire_rate_full_heldout": 1.757936507936508,
+   "folds": 12,
+   "thin": false,
+   "verdict": "passes",
+   "passes_bar": true,
+   "failed_criteria": [],
+   "counts": {
+    "tried": 54,
+    "invalid": 0,
+    "ineligible": 366,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 4.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 6.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "base_lookback": 60,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "base_lookback": 40,
+      "atr_tight_max": 5.0,
+      "volume_mult": 1.3,
+      "measured_move_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "base_lookback": 60,
+      "atr_tight_max": 6.0,
+      "volume_mult": 1.1,
+      "measured_move_mult": 2.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 2559.99692090007
+  }
+ ]
+}
