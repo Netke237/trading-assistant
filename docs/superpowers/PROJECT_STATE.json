@@ -12159,6 +12159,32 @@
       "note": "2026-12-05. Merged via PR #778 at 8655a114 on Kenneth's instruction in chat ('Yes, merge it'); exact-head backend/frontend/test checks passed on 350928d1 and the merged tree equals that head. Post-merge on main: 174 verdict/import/grant/adopt tests passed (Python 3.11). The real import (#736) was not run. || 2026-12-04. No separate plan stage: one decision (T2-NULL-FINAL-PARAMS-2026-12-04) on top of the clean T2 plan, recorded as its section 13. Dry run of all 10 published summaries (PR #774 branch at 3aac6659) into a temp file: 50 cells, 16 pass the bar, 1 null. The real import (#736) was not run. FOR #736: against main, all 25 Bullish cells read stale_evidence (strategy_param_store.py changed by 31ad7768, tune_horizons.py by b20b0744, both after d15620d8)."
     },
     {
+      "id": "SESSION-START-HOOK-PYTHON",
+      "name": "SessionStart hook reported false state drift on Windows (python3 is the Store stub)",
+      "status": "built",
+      "branch": "claude/stoic-bell-d299b1",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a5228009ac3e5f22f (round 1, whole target); fresh gate-auditor aaa0a1e82b9b5db54 (round 2, fix only)",
+        "reviewed": "round 1: git diff 8300c8c6..4134f1c8; round 2: git diff 4134f1c8..0b03a671 (both only .claude/hooks/session-start.sh)",
+        "closure_evidence": "Round 1: 1 gate finding (state.py decodes git log with cp1252, so a commit subject with e.g. a left arrow crashed it and printed false drift); fixed in 0b03a671 with PYTHONUTF8=1, reproduced before the fix. Round 2: 0 gate findings; none outstanding. Recorded check of 28 assertions passed on this Windows PC with fake interpreters for the Linux and remote venv cases; not run on a real Linux or cloud machine."
+      },
+      "verify": {
+        "kind": "present",
+        "path": ".claude/hooks/session-start.sh",
+        "pattern": "first_python\\(\\) \\{",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-05. Hook only. No plan stage (one-file fix). The hook now runs each interpreter candidate, says claims and state were not checked when none works, builds the remote venv only with Python 3.11 and enables UTF-8 mode. Not changed: state.py run by hand on Windows can still hit the cp1252 decode of git output."
+    },
+    {
       "id": "TEST-DOTENV-ISOLATION",
       "name": "Backend pytest reads no developer .env",
       "status": "built",
