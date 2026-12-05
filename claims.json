@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "claude/adoring-northcutt-b849ef",
-      "claimed_at": "2026-12-05T12:49:21Z",
-      "expires_at": "2026-12-05T15:49:21Z",
-      "note": "backend pytest must not load the developer's .env (conftest)",
-      "task": "TEST-DOTENV-ISOLATION"
-    }
-  ]
+  "claims": []
 }
