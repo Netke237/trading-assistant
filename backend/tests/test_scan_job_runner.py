@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.database as dbmod
 from app.database import get_db
+from app.models.push_subscription import PushBase, PushSubscription
 from app.models.scan_job import ScanJob, ScanJobBase
 from app.schemas import ScanResult
 from app.services import scan_job_runner as runner
@@ -44,6 +45,7 @@ async def env(tmp_path, monkeypatch):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(ScanJobBase.metadata.create_all)
+        await conn.run_sync(PushBase.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(dbmod, "AsyncSessionLocal", factory)
     monkeypatch.setattr(sss, "_SCHEDULED_SCAN_SEMAPHORE", asyncio.Semaphore(1))
@@ -354,6 +356,93 @@ async def test_exception_text_appears_nowhere(env, monkeypatch):
     assert len(env.sent) == 1
     assert SECRET_TOKEN not in " ".join(env.sent[0])
     assert env.sent[0][1].startswith("Scan failed: ")
+
+
+def _enable_push(env, monkeypatch, *, send=None):
+    from app.services import push
+    pushed = []
+
+    def fake_send(info, payload, vapid):
+        pushed.append(payload)
+        return 201
+
+    monkeypatch.setattr(push, "vapid_config", lambda: ("pub", "priv", "mailto:x@example.test"))
+    monkeypatch.setattr(push, "_http_send", send or fake_send)
+    monkeypatch.setattr(push, "_resolve", lambda host: ["34.120.1.1"])
+    return pushed
+
+
+async def _add_subscription(env):
+    async with env.factory() as db:
+        db.add(PushSubscription(id="c" * 32, endpoint="https://fcm.googleapis.com/fcm/send/x",
+                                p256dh="p", auth="a"))
+        await db.commit()
+
+
+async def test_push_payload_for_a_failed_job_never_carries_exception_text(env, monkeypatch):
+    pushed = _enable_push(env, monkeypatch)
+    await _add_subscription(env)
+    _fake_core(monkeypatch, exc=RuntimeError(f"auth failed with {SECRET_TOKEN}"))
+    eid = env.add_entry()
+    jid = (await env.client.post("/api/scan-jobs", json={"entry_id": eid})).json()["id"]
+    await _wait_status(env.factory, jid, {"failed"})
+    await asyncio.sleep(0.1)
+    assert len(pushed) == 1
+    assert SECRET_TOKEN not in pushed[0]
+    data = json.loads(pushed[0])
+    assert data["body"] == env.sent[0][1] and data["title"] == env.sent[0][0]      # same fixed text as Telegram
+    assert data["url"] == f"#/scan/{jid}"
+    assert set(data) == {"title", "body", "url"}
+
+
+async def test_push_payload_for_a_succeeded_job_has_counts_and_label_only(env, monkeypatch):
+    pushed = _enable_push(env, monkeypatch)
+    await _add_subscription(env)
+    _fake_core(monkeypatch)
+    eid = env.add_entry()
+    jid = (await env.client.post("/api/scan-jobs", json={"entry_id": eid})).json()["id"]
+    await _wait_status(env.factory, jid, {"succeeded"})
+    await asyncio.sleep(0.1)
+    assert json.loads(pushed[0])["body"] == "Scan done: 0 candidates, Bullish Swing"
+
+
+async def test_push_failure_never_changes_job_status_and_telegram_still_sent(env, monkeypatch):
+    def broken(info, payload, vapid):
+        raise RuntimeError("push service down")
+
+    _enable_push(env, monkeypatch, send=broken)
+    await _add_subscription(env)
+    _fake_core(monkeypatch)
+    eid = env.add_entry()
+    jid = (await env.client.post("/api/scan-jobs", json={"entry_id": eid})).json()["id"]
+    await _wait_status(env.factory, jid, {"succeeded"})
+    await asyncio.sleep(0.1)
+    async with env.factory() as db:
+        assert (await store.get_job(db, jid))["status"] == "succeeded"
+    assert len(env.sent) == 1
+
+
+async def test_push_crash_in_the_sender_itself_is_swallowed(env, monkeypatch):
+    from app.services import push
+
+    async def crash(*a, **k):
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(push, "send_to_all", crash)
+    _fake_core(monkeypatch)
+    eid = env.add_entry()
+    jid = (await env.client.post("/api/scan-jobs", json={"entry_id": eid})).json()["id"]
+    job = await _wait_status(env.factory, jid, {"succeeded", "failed"})
+    await asyncio.sleep(0.05)
+    assert job["status"] == "succeeded" and len(env.sent) == 1
+
+
+async def test_cancelled_job_sends_no_push(env, monkeypatch):
+    pushed = _enable_push(env, monkeypatch)
+    await _add_subscription(env)
+    from app.services import push
+    await runner._notify({"id": "x", "status": "cancelled", "candidate_count": 0, "summary": None, "profile_name": "p"})
+    assert pushed == [] and env.sent == []
 
 
 async def test_legacy_cap_units_uses_its_fixed_code_and_message(env, monkeypatch):

@@ -142,6 +142,13 @@ async def _notify(job: dict) -> None:
         await notify_enabled_channels(subject, plain, html_body)
     except Exception:
         logger.error("scan_job: notification failed for job %s", job["id"], exc_info=True)
+    # Web Push: the same fixed text, counts and labels only. Its own try/except: a push
+    # failure never changes the job status and never hides the Telegram notice.
+    try:
+        from app.services import push
+        await push.send_to_all(subject, plain, job["id"])
+    except Exception:
+        logger.error("scan_job: push failed for job %s", job["id"], exc_info=True)
 
 
 async def cancel(job_id: str) -> dict:

@@ -48,9 +48,11 @@ class _DatabaseUrl:
         get_settings.cache_clear()
 
 
-def test_revision_is_the_single_head_and_follows_mobile_auth():
+def test_revision_follows_mobile_auth_and_is_reachable_from_the_single_head():
+    # T5 chained push_subscriptions on top, so this revision is no longer the head itself
     script = ScriptDirectory.from_config(_alembic_config())
-    assert script.get_heads() == [_REVISION]
+    assert len(script.get_heads()) == 1
+    assert _REVISION in {r.revision for r in script.walk_revisions()}
     assert script.get_revision(_REVISION).down_revision == _PREV_HEAD
 
 
