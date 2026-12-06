@@ -13,6 +13,7 @@ import html
 import json
 from app.services.scan_report_lifecycle import run_reported_scan, persisted_result
 import logging
+from typing import Any
 from datetime import datetime, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -138,6 +139,40 @@ class _LegacyCapUnitsError(ValueError):
     """Stored cap amounts need explicit profile confirmation before replay."""
 
 
+def build_request_from_entry(entry: dict) -> Any:
+    """Turn a stored schedule entry into the validated scan request.
+
+    The one place an entry becomes a request: used by the scheduler and the
+    phone job runner. Options: refuses stored cap amounts without the units
+    confirmation (``_LegacyCapUnitsError``) and drops the stocks-only
+    ``min_stock_score`` override. Stocks: validated as stored. Any other
+    mode raises ``ValueError``. The entry is not mutated."""
+    mode = entry.get("mode")
+    if mode == "options":
+        from app.schemas import ScanRequest
+        req = ScanRequest.model_validate(entry["resolved_request"])
+        if req.cap_filter_units_version != 1 and any(
+            cap is not None and cap != 0
+            for cap in (req.min_cap_usd, req.max_cap_usd)
+        ):
+            raise _LegacyCapUnitsError(
+                "Re-save the Search Profile and confirm market-cap filter units "
+                "before running this schedule."
+            )
+        # Step 3's min_stock_score is stocks-only, but entries saved
+        # before the options resolver stripped it (open question #57)
+        # still carry it, and contract_validator would apply it as
+        # the contract hard-reject floor. Entries are replayed as
+        # stored, so drop it here rather than in contract_validator,
+        # whose direct callers set it on purpose.
+        req.overrides.pop("min_stock_score", None)
+        return req
+    if mode == "stocks":
+        from app.schemas.stock_scan import StockScanRequest
+        return StockScanRequest.model_validate(entry["resolved_request"])
+    raise ValueError(f"unknown schedule entry mode {mode!r}")
+
+
 async def _run_scheduled_entry(entry_id: str) -> None:
     """The single dispatch path both the 'fixed_time' and 'loop' patterns
     converge on. Never calls run_scan()/run_stock_scan() — always the
@@ -164,24 +199,9 @@ async def _run_scheduled_entry(entry_id: str) -> None:
             try:
                 previous_row = await get_latest_successful_run(db, entry_id)
                 if mode == "options":
-                    from app.schemas import ScanRequest, ScanResult
+                    from app.schemas import ScanResult
                     from app.routers.scan import _execute_scan_core
-                    req = ScanRequest.model_validate(entry["resolved_request"])
-                    if req.cap_filter_units_version != 1 and any(
-                        cap is not None and cap != 0
-                        for cap in (req.min_cap_usd, req.max_cap_usd)
-                    ):
-                        raise _LegacyCapUnitsError(
-                            "Re-save the Search Profile and confirm market-cap filter units "
-                            "before running this schedule."
-                        )
-                    # Step 3's min_stock_score is stocks-only, but entries saved
-                    # before the options resolver stripped it (open question #57)
-                    # still carry it, and contract_validator would apply it as
-                    # the contract hard-reject floor. Entries are replayed as
-                    # stored, so drop it here rather than in contract_validator,
-                    # whose direct callers set it on purpose.
-                    req.overrides.pop("min_stock_score", None)
+                    req = build_request_from_entry(entry)
                     previous_result = (
                         ScanResult.model_validate_json(previous_row.result_json)
                         if previous_row and previous_row.result_json else None
@@ -194,10 +214,9 @@ async def _run_scheduled_entry(entry_id: str) -> None:
                         candidate_count, len(result.rejected), result.noLiveQuoteNames,
                     )
                 elif mode == "stocks":
-                    from app.schemas.stock_scan import StockScanRequest
                     from app.schemas.stock_scan import StockScanResult
                     from app.routers.stock_scan import _execute_stock_scan_core
-                    req = StockScanRequest.model_validate(entry["resolved_request"])
+                    req = build_request_from_entry(entry)
                     previous_result = (
                         StockScanResult.model_validate_json(previous_row.result_json)
                         if previous_row and previous_row.result_json else None
