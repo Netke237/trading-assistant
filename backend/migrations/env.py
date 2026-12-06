@@ -25,6 +25,7 @@ from app.models.scheduled_scan_run import ScheduledScanRunBase
 from app.models.provider_usage import ProviderUsageBase
 from app.models.ingestion_run import IngestionRunBase
 from app.models.mobile_auth import MobileAuthBase
+from app.models.scan_job import ScanJobBase
 
 # Load all ORM models so both metadata registries are populated before autogenerate.
 from app.models.audit_event import AuditEventModel  # noqa: F401
@@ -43,7 +44,7 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = [Base.metadata, DatabaseBase.metadata, ScanSessionBase.metadata, OhlcvBase.metadata, ScheduledScanRunBase.metadata, ScanReportBase.metadata, ProviderUsageBase.metadata, IngestionRunBase.metadata, MobileAuthBase.metadata]
+target_metadata = [Base.metadata, DatabaseBase.metadata, ScanSessionBase.metadata, OhlcvBase.metadata, ScheduledScanRunBase.metadata, ScanReportBase.metadata, ProviderUsageBase.metadata, IngestionRunBase.metadata, MobileAuthBase.metadata, ScanJobBase.metadata]
 
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 

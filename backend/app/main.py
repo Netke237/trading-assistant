@@ -161,8 +161,10 @@ async def lifespan(app: FastAPI):
     from app.database import engine
     if engine.dialect.name == 'sqlite':
         from app.models.scan_report import ScanReportBase
+        from app.models.scan_job import ScanJobBase
         async with engine.begin() as conn:
             await conn.run_sync(ScanReportBase.metadata.create_all)
+            await conn.run_sync(ScanJobBase.metadata.create_all)
     await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))
