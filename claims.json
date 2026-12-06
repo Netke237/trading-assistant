@@ -2,10 +2,10 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "plan/mobile-p2-scan-jobs-130800",
-      "claimed_at": "2026-12-06T12:08:40Z",
-      "expires_at": "2026-12-06T15:08:40Z",
-      "note": "plan for phone scan jobs (#720)",
+      "branch": "board/mobile-p2-scan-jobs-e031e5bc",
+      "claimed_at": "2026-12-06T20:34:38Z",
+      "expires_at": "2026-12-06T23:34:38Z",
+      "note": "board item #720 plan audited, cutting tickets",
       "task": "MOBILE-P2-SCAN-JOBS"
     }
   ]
