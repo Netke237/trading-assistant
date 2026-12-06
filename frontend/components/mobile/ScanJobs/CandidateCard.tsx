@@ -1,0 +1,49 @@
+import { Data, Text, type DataTone } from '@/components/primitives';
+import type { ScanCandidate } from '@/lib/mobile/scanJobs';
+import styles from './ScanJobs.module.css';
+
+const DASH = '—';
+
+/** A stored number, as it is stored. */
+const show = (value: number | string | null | undefined): string => (value === null || value === undefined ? DASH : `${value}`);
+
+const TONE: Record<string, DataTone> = { PASS: 'pass', CAUTION: 'caution', REJECT: 'reject' };
+
+function Field({ label, value, tone }: { label: string; value: string; tone?: DataTone }) {
+  return (
+    <div className={styles.field}>
+      <Text size={13} tone="secondary">{label}</Text>
+      <Data size={13} weight={500} tone={tone} className={styles.value}>{value}</Data>
+    </div>
+  );
+}
+
+function eventText(card: ScanCandidate): string {
+  if (card.event_days === null && card.event_label === null) return DASH;
+  return [card.event_label, card.event_days === null ? null : `${card.event_days} d`].filter(Boolean).join(' in ');
+}
+
+/**
+ * One scan candidate. It prints the fields the server stored and works nothing
+ * out; a field the scan did not store is a dash. The status is always shown.
+ */
+export function CandidateCard({ card }: { card: ScanCandidate }) {
+  const status = card.status ?? DASH;
+  const tone = TONE[status];
+  const box = tone ? `${styles.status} ${styles[`status${status}` as 'statusPASS']}` : styles.status;
+  return (
+    <article className={styles.card} aria-label={card.symbol}>
+      <div className={styles.head}>
+        <Data size={14} weight={500}>{card.symbol}</Data>
+        <span className={box}><Data size={13} weight={500} tone={tone ?? 'dim'}>{status}</Data></span>
+      </div>
+      <Field label="Price" value={card.price === null ? DASH : card.price.toFixed(2)} />
+      <Field label="Score" value={show(card.score)} />
+      <Field label="Regime fit" value={show(card.regime_alignment)} />
+      <Field label="IV rank" value={show(card.iv_rank)} />
+      <Field label="Event" value={eventText(card)} />
+      {card.event_veto === true && <Text size={12} tone="reject">Event veto</Text>}
+      <Field label="Reward/risk" value={show(card.reward_risk)} />
+    </article>
+  );
+}
