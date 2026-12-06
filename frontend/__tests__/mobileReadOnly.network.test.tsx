@@ -4,7 +4,8 @@
  * pressed, and what left the app is checked:
  *
  * - requests: GET, plus the allowed writes (the /api/mobile-auth ceremonies,
- *   and the scan Start and Cancel, MOBILE-P2-SCAN-JOBS T6), and nothing else;
+ *   and the scan Start and Cancel, MOBILE-P2-SCAN-JOBS T6, and the notification subscribe POST and
+ *   DELETE, T7), and nothing else;
  * - browser storage: only the phone's own `bamendjou:mobile*` entries.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -30,10 +31,13 @@ const SCAN = '/api/scan-jobs';
 const SCAN_PATHS = [`${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`];
 /** The two scan writes: Start, and Cancel of a live job. Nothing else may be posted. */
 const SCAN_WRITES = [`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`];
-/** Every write the phone may make; `expectOnlyReading` takes the subset a test allows. */
-const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES];
 /** The labels of the controls that write: pressed only by the dedicated scan test. */
 const SCAN_WRITE_CONTROLS = ['Start Swing options', 'Start Stock pullbacks', 'Cancel Swing options', 'Cancel'];
+const PUSH = '/api/push';
+/** The two push writes: subscribe and unsubscribe, both to the one path. */
+const PUSH_WRITES = [`POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`];
+/** Every write the phone may make; `expectOnlyReading` takes the subset a test allows. */
+const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES, ...PUSH_WRITES];
 const CHART_PATHS = ['/api/candles/AAPL', '/chart/history?symbol=AAPL&interval=1h&days=60'];
 
 /** Persisted keys of the desktop stores: /m must leave every one as it is. */
@@ -54,6 +58,8 @@ const BODIES: Record<string, unknown> = {
   [SCAN_PATHS[1]]: scanJobs(),
   [SCAN_PATHS[2]]: scanDetail(),
   [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
+  [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
+  [`${PUSH}/subscribe`]: { ok: true },
   [`${AUTH}session`]: { ok: true, credentialCount: 1 },
   [`${AUTH}register/begin`]: fixture.registration.options,
   [`${AUTH}register/finish`]: { ok: true },
@@ -349,4 +355,51 @@ it('the scan screens write exactly Start (the entry id) and Cancel (that job), a
   expect(requested('POST')).toEqual([SCAN, `${SCAN}/${JOB_ID}/cancel`]);
   expectOnlyReading(ALLOWED_WRITES);
   expectOnlyPhoneStorage();
+});
+
+it('notifications: one permission prompt, one subscribe POST, one unsubscribe DELETE, to /api/push/subscribe only', async () => {
+  const subscription = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+    toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'P', auth: 'A' } }),
+    unsubscribe: jest.fn(async () => true),
+  };
+  let current: typeof subscription | null = null;
+  const requestPermission = jest.fn(async () => 'granted');
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      ready: Promise.resolve({
+        pushManager: { getSubscription: async () => current, subscribe: async () => { current = subscription; return subscription; } },
+      }),
+    },
+  });
+  Object.defineProperty(window, 'PushManager', { configurable: true, value: function PushManager() {} });
+  Object.defineProperty(window, 'Notification', {
+    configurable: true, value: Object.defineProperty({ requestPermission }, 'permission', { get: () => 'default' }),
+  });
+  try {
+    await open('#/more');
+    expect(controls().map(label)).toContain('Turn on notifications');
+    requests = [];
+    bodies = [];
+
+    await press('Turn on notifications');
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    await press('Turn off notifications');
+    expect(requests).toEqual([
+      `GET ${API}${PUSH}/public-key`, `POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`,
+    ]);
+    expect(requests.filter((r) => !r.startsWith('GET ')).every((r) => PUSH_WRITES.includes(r))).toBe(true);
+    const sent = bodies.filter((b) => !b.request.startsWith('GET ')).map((b) => JSON.parse(String(b.body)));
+    expect(sent).toEqual([
+      { endpoint: subscription.endpoint, keys: { p256dh: 'P', auth: 'A' } },
+      { endpoint: subscription.endpoint },
+    ]);
+    expectOnlyReading(ALLOWED_WRITES);
+    expectOnlyPhoneStorage();
+  } finally {
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    delete (window as unknown as Record<string, unknown>).PushManager;
+    delete (window as unknown as Record<string, unknown>).Notification;
+  }
 });
