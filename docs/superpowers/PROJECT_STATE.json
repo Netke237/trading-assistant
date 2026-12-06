@@ -12245,6 +12245,26 @@
         "note": "Presence only; not proof of behaviour."
       },
       "note": "2026-12-04. Built, not merged. Live setting is positionSustainMinutes 0, so no behaviour change until a delay is set."
+    },
+    {
+      "id": "MOBILE-P2-SCAN-JOBS",
+      "name": "Phone: start a saved scan from the phone, background job, Telegram and Web Push notice, review results (#720)",
+      "status": "built",
+      "tracking_issue": 720,
+      "branch": "board/mobile-p2-scan-jobs-e031e5bc",
+      "size": "L",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-06-mobile-p2-scan-jobs-plan.md",
+      "audit_rounds": 0,
+      "audit_clean": false,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/mobile/pushSubscribe.ts",
+        "pattern": "export async function enablePush",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-06. Built on the branch, not merged, code audit not yet run. Tickets T1-T8 (#786-#793). Built: scan_jobs and push_subscriptions tables (additive Alembic migrations); services/scan_job_runner.py (one scan at a time with scheduled runs, partial unique index on live entries, interrupted recovery at startup, retention 14 days / 30 jobs, fixed error codes only); routers/scan_jobs.py (/api/scan-jobs: entries, list with lastByEntry, detail with compact candidates, start, cancel); build_request_from_entry shared with the scheduler; MobileAuthGuard allows exactly four phone writes (POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST and DELETE /api/push/subscribe) on the raw path after the deny list; services/push.py + routers/push.py (Web Push via pywebpush, PUSH_VAPID_PUBLIC_KEY/PRIVATE_KEY/SUBJECT, unset = disabled/503, fixed push-host allowlist, no redirects, 10 subscriptions max); phone Scan tab (#/scan, #/scan/<id>), lib/mobile/scanJobs.ts and pushSubscribe.ts as the 2nd/3rd writer modules, More notification switch, push/notificationclick handlers, service-worker cache v2; docs/mobile/SETUP.md and CLAUDE.md updated. Decisions D1-D7 in the plan: a saved scan is a scan-schedule entry on the PC; a phone job becomes the desktop's latest attempt for its category (accepted); Pre-Breakout and order placement are not in this phase; jobs and results are not stored offline. Not done, Kenneth's: Xiaomi 13T Pro layout, Telegram delivery, real push delivery over Caddy HTTPS, permission prompt, notification click opening the result."
     }
   ],
   "already_shipped": [

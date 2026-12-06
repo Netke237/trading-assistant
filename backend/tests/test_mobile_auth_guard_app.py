@@ -45,10 +45,9 @@ VPN_PEER = ("10.8.0.2", 40000)
 READ = {"GET", "HEAD", "OPTIONS"}
 DENIED = ("/settings/credentials", "/broker", "/auto-trade")
 # MOBILE-P2-SCAN-JOBS T4: the ONE pinned exemption list, route templates with `{id}` for any path parameter.
-# These are the only non-read routes an edge session may reach. The two /api/push/subscribe routes are
-# registered by T5; until then they are 404 through the app, so the walk only sees (and exempts) the routes
-# that are registered, and `test_the_four_phone_writes_pass_the_guard_*` pins all four pairs against the app
-# whether or not the push routes exist yet.
+# These are the only non-read routes an edge session may reach. All four are registered (the two
+# /api/push/subscribe routes by T5), and `test_the_four_phone_writes_pass_the_guard_*` pins all four pairs
+# against the app.
 PHONE_WRITES = frozenset({
     ("POST", "/api/scan-jobs"),
     ("POST", "/api/scan-jobs/{id}/cancel"),
