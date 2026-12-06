@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone order workflow - preview</title>
+<style>
+:root{--base:#131722;--sf:#1E2335;--sf2:#252B43;--bd:#2A2E42;--t:#D1D4DC;--t2:#A3A6B4;--dim:#8B8FA1;--pass:#26A69A;--cau:#F59F00;--rej:#FF6B68;--acc:#5885FF;--btn:#2962FF}
+*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--t);font:14px/1.5 system-ui,sans-serif;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:16px 0 8px}
+.wrap{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button{font:inherit;color:var(--t);background:var(--sf2);border:1px solid var(--bd);border-radius:6px;padding:8px 12px;cursor:pointer}
+button.on{border-color:var(--acc);color:var(--acc)}button.main{background:var(--btn);border-color:var(--btn);color:#fff;width:100%;padding:12px;margin-top:8px}
+button:disabled{opacity:.5;cursor:default}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.grid button{padding:8px 2px;font-size:12px;line-height:1.3}#D h2{margin:0}#D .box{margin:5px 0;padding:8px 10px}#D button.link{padding:0}.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}.nav{display:flex;justify-content:space-between;width:100%;text-align:left;margin:6px 0}.t{display:block;width:100%;text-align:left;margin-top:6px}
+button.link{background:none;border:0;color:var(--acc);padding:6px 0}
+.phone{width:var(--w,407px);max-width:100%;height:var(--h,904px);flex-shrink:0;display:flex;flex-direction:column;border:1px solid var(--bd);border-radius:28px;overflow:hidden;background:var(--base)}
+.screen{display:none;padding:10px 12px;flex:1;min-height:0;overflow-y:auto}.screen.on{display:block}
+.box{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:8px 0}
+.row{display:flex;justify-content:space-between;gap:8px}.d{color:var(--dim);font-size:12px}.m{font-family:ui-monospace,monospace}
+.pass{color:var(--pass)}.cau{color:var(--cau)}.rej{color:var(--rej)}
+.tag{display:inline-block;font-size:10px;border:1px solid;border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:middle}
+.N{color:var(--acc)}.X{color:var(--dim)}
+body.notags .tag{display:none}
+.tabs{display:flex;border-top:1px solid var(--bd)}.tabs>span{flex:1;text-align:center;padding:10px 0;font-size:12px;color:var(--t2)}.tabs>span.on{color:var(--acc)}
+.side{flex:1;min-width:300px;max-width:560px}li{margin-bottom:4px}
+details{margin:8px 0}summary{cursor:pointer;color:var(--t2)}
+.screen.on{display:flex;flex-direction:column}.screen>*{flex-shrink:0}.screen>.main{margin-top:auto}.tabs{flex-shrink:0}
+@media (max-width:600px){body{padding:0}.wrap{gap:0}.phone{width:100%;height:100dvh;border:0;border-radius:0}.side{min-width:0;padding:12px}#sizes,h1,body>.d{display:none}.steps{padding:6px;margin:0}}
+.phone{container-type:size}.chart{display:none}
+@container (min-height:820px){.chart{display:block}.nav.chartrow{display:none}}
+.screen>button.link:first-child{align-self:flex-start}
+@container (max-height:660px){#D .box{margin:3px 0;padding:5px 10px}#D .d{line-height:1.3}}
+</style></head><body>
+<h1>Phone order workflow - preview</h1>
+<div class="d">Design preview, 2026-12-06. <b class="cau">All symbols, prices and counts are made-up examples.</b> Nothing here is built or connected.</div>
+<div class="steps" id="nav">
+<button data-s="A">A. Scans</button><button data-s="B">B. Results</button><button data-s="C">C. Card</button><button data-s="M">C2. Exit method</button><button data-s="X">C3. Contract</button><button data-s="T">C4. Details</button><button data-s="D">D. Review</button><button data-s="E">E. Sent</button><button data-s="S">Release 2: stock card</button>
+<button id="tags">Hide tags</button>
+</div>
+<div class="steps" id="sizes"><span class="d">Screen size:</span>
+<button data-size="407,904" class="on">Xiaomi 13T Pro (approx.)</button><button data-size="360,640">Small 360x640</button><button data-size="375,667">375x667</button><button data-size="430,932">Large 430x932</button></div>
+<div class="wrap">
+<div class="phone">
+
+<section class="screen" id="A">
+<h2>Saved scans <span class="tag N">NEW screen</span></h2>
+<div class="box"><b>Bullish Swing - NDX 100</b> <span class="tag X">EXISTING profile</span>
+<div class="d">Last run <span class="tag N">NEW</span> today 09:42, 18 min ago - finished</div>
+<div class="m">12 candidates: <span class="pass">5 pass</span> / <span class="cau">4 caution</span> / <span class="rej">3 reject</span></div>
+<div class="d">Regime at that run: <span class="pass">PASS</span></div>
+<button data-s="B">Open results</button> <button>Run again</button></div>
+<div class="box"><b>Bullish Position - S&amp;P 500</b>
+<div class="d">Running since 09:58 - you will be notified</div><button disabled>Running...</button></div>
+<div class="box"><b>Bullish Swing - Dow 30</b>
+<div class="d">Last run yesterday 15:30 - <span class="rej">failed</span>: market data unavailable (example)</div><button>Run again</button></div>
+<div class="d">Profiles are created and edited on the PC. Telegram and phone notification when a run finishes or fails. <span class="tag N">NEW</span></div>
+</section>
+
+<section class="screen" id="B">
+<button class="link" data-s="A">&lsaquo; Scans</button>
+<h2>Results, best first</h2>
+<div class="d">Bullish Swing - NDX 100 - as of 09:42 - regime <span class="pass">PASS</span></div>
+<div class="box" data-s="C"><div class="row"><b>AAPL 200C 01/15</b><span class="pass">PASS 82</span></div><div class="row m"><span>limit $6.40</span><span>qty 2</span><span>max loss $1,280</span></div><div class="d">stock stop $188.50</div></div>
+<div class="box"><div class="row"><b>MSFT 450C 01/15</b><span class="cau">CAUTION 71</span></div><div class="row m"><span>limit $11.20</span><span>qty 1</span><span>max loss $1,120</span></div><div class="d">stock stop $428.00 - earnings window</div></div>
+<div class="box"><div class="row"><b>XYZ 50C 01/15</b><span class="rej">REJECT 38</span></div><div class="d">Event too close</div></div>
+<div class="d">Only the first row opens in this preview.</div>
+</section>
+
+<section class="screen" id="C">
+<div class="row"><button class="link" data-s="B">&lsaquo; Results</button><span class="pass">PASS 82</span></div>
+<div class="row"><b><span data-f="title">AAPL 200C 01/15 - 40 DTE</span></b><button class="link" data-s="X">Change</button></div>
+<div class="d m"><span data-f="greeks">Delta 0.55 - IV rank 34 - spread $0.10</span></div>
+<div class="box m two"><div><span class="d">Limit</span><br><span data-f="limit">$6.40</span></div><div><span class="d">Stock stop</span><br>$188.50</div><div><span class="d">Quantity</span><br><span data-f="qty">2</span></div><div><span class="d">Max loss</span><br><span data-f="loss">$1,280</span></div></div>
+<div class="box"><span class="pass">Events OK</span> &nbsp; <span class="cau">IV rank near caution</span></div>
+<button class="box nav" data-s="M"><span id="summary"></span><span>&rsaquo;</span></button>
+<div class="box chart"><div class="d">AAPL stock price <span class="tag N">NEW here</span></div><svg id="chart" viewBox="0 0 360 160" width="100%" role="img" aria-label="Example price chart with stop and target"></svg><div class="d" id="chartnote"></div></div>
+<button class="box nav chartrow"><span>Chart</span><span>&rsaquo;</span></button>
+<button class="box nav" data-s="T"><span>Details <span class="tag X">MOVED, nothing removed</span></span><span>&rsaquo;</span></button>
+<button class="main" data-s="D" id="place" disabled>Choose an exit method first</button>
+<button class="link" id="track" disabled>Track only (no order)</button>
+</section>
+
+<section class="screen" id="M">
+<button class="link" data-s="C">&lsaquo; AAPL card</button>
+<div><b>Exit method</b> <span class="tag X">EXISTING, new screen</span></div>
+<div class="grid" id="methods"></div>
+<div id="mbody"></div>
+<button class="main" data-s="C" id="use" disabled>Choose a method</button>
+</section>
+
+<section class="screen" id="X">
+<button class="link" data-s="C">&lsaquo; AAPL card</button>
+<div><b>Change contract</b> <span class="tag X">EXISTING alternatives, new screen</span></div>
+<div class="d">Choosing another recalculates size and max loss, and clears your exit method.</div>
+<div id="contracts"></div>
+</section>
+
+<section class="screen" id="T">
+<button class="link" data-s="C">&lsaquo; AAPL card</button>
+<div><b>Details</b> <span class="tag X">MOVED</span></div>
+<button class="box nav" data-page="score"><span>Score evidence</span><span>&rsaquo;</span></button>
+<button class="box nav" data-page="compare"><span>Method comparison</span><span>&rsaquo;</span></button>
+<button class="box nav" data-s="X"><span>Alternative contracts</span><span>&rsaquo;</span></button>
+<button class="box nav" data-page="market"><span>Market order</span><span>&rsaquo;</span></button>
+<button class="box nav" data-page="auto"><span>Auto-trade</span><span>&rsaquo;</span></button>
+<button class="box nav" data-page="basket"><span>Basket</span><span>&rsaquo;</span></button>
+</section>
+
+<section class="screen" id="P">
+<button class="link" data-s="T">&lsaquo; Details</button>
+<div id="page"></div>
+</section>
+
+<section class="screen" id="D">
+<button class="link" data-s="C">&lsaquo; Card</button>
+<h2>Review paper order <span class="tag N">NEW on phone</span></h2>
+<div class="box"><b>Re-checked just now</b> <span class="tag N">NEW</span><div class="d">Option price <span data-f="was">$6.35</span> &rarr; <span data-f="limit">$6.40</span> since the scan. Event dates unchanged.</div></div>
+<div class="box m"><div class="row"><span>Broker</span><span>Tradier paper</span></div><div class="row"><span>Buy to open</span><span><span data-f="name">AAPL 200C 01/15</span></span></div><div class="row"><span>Order</span><span>LIMIT <span data-f="limit">$6.40</span></span></div><div class="row"><span>Quantity</span><span><button>-</button> <span data-f="qty">2</span></span></div><div class="row"><span>Stock stop</span><span>$188.50</span></div><div class="row"><span>Max loss</span><span><span data-f="loss">$1,280</span></span></div></div>
+<div class="box" id="chosen"></div>
+<div class="box cau">No stop-loss order is sent to the broker. The stop is an alert only. <span class="tag X">EXISTING rule</span></div>
+<div class="d">Size comes from your risk settings; you can lower it, never raise it. Results from an earlier trading day cannot be ordered: run the scan again.</div>
+<button class="main" data-s="E">Confirm with fingerprint</button>
+</section>
+
+<section class="screen" id="E">
+<h2>Order sent <span class="tag N">NEW on phone</span></h2>
+<div class="box"><div class="row"><b>AAPL <span data-f="strike">200C</span> x <span data-f="qty">2</span></b><span class="cau">Working</span></div><div class="d">Limit <span data-f="limit">$6.40</span> - Tradier paper - not filled yet</div><div class="d">Recorded in Portfolio <span class="tag X">EXISTING</span></div></div>
+<button>Cancel order <span class="tag N">NEW - not built anywhere</span></button>
+<button class="main" data-s="A">Done</button>
+<div class="box d">If the broker does not answer, this screen says "Order status unknown - check your broker before sending again" and offers no resend.</div>
+</section>
+
+<section class="screen" id="S">
+<h2>Stock card (release 2)</h2>
+<div class="row"><b>NVDA</b><span class="cau">UNPROVEN 76</span></div>
+<div class="box cau">This setup has not passed validation. Paper order only, with one extra confirmation. <span class="tag N">NEW - changes the 10-05 rule</span></div>
+<div class="box m"><div class="row"><span>Limit</span><span>$140.00</span></div><div class="row"><span>Stop</span><span>$133.00</span></div><div class="row"><span>Shares</span><span>20</span></div><div class="row"><span>Loss at stop</span><span>$140</span></div></div>
+<div class="d">Risk limits and the earnings block still apply. Bearish orders and auto-trade stay blocked.</div>
+<button class="main">Place paper order (unproven)</button>
+<button class="link">Track only (no order)</button>
+</section>
+
+<div class="tabs"><span>Home</span><span class="on">Scan <span class="tag N">NEW</span></span><span>Portfolio</span><span>Watch</span><span>More</span></div>
+</div>
+
+<div class="side">
+<h2>Agreed</h2>
+<ul>
+<li>Phone first; the desktop stays as it is.</li>
+<li>Five screens, same shape for stocks and options. Options ship first.</li>
+<li>Paper orders and Portfolio tracking.</li>
+<li>Saved profiles only on the phone, with last-run information.</li>
+<li>Best contract preselected, changeable on the card.</li>
+<li>Limit by default; size from risk settings.</li>
+<li>Tradier paper is the preselected broker.</li>
+<li>Old results are re-checked; earlier trading day is view only.</li>
+<li>Telegram and phone notification; scheduled runs later.</li>
+<li>First release ends at order status, Portfolio row and cancel. Closing and stop changes come next.</li>
+<li>Unproven bullish stock setups may be sent on paper (release 2).</li>
+<li>Everything else folds under Details; nothing is deleted.</li>
+<li><b>Proposed, awaiting your view:</b> the card fits one phone screen; exit method (four choices) opens on its own screen; one must be chosen before ordering. Tall screens show a small price chart on the card.</li>
+</ul>
+<h2>Still open</h2>
+<ul>
+<li>The method block for stocks (release 2 card) is not drawn yet.</li>
+<li>The inside layout of each Details page (placeholders for now).</li>
+<li>Whether auto-trade should ever be available from the phone.</li>
+<li>Cancel order: no broker cancel code exists in the backend today.</li>
+</ul>
+<h2>Tags</h2>
+<div class="d"><span class="tag N">NEW</span> has to be built &nbsp; <span class="tag X">EXISTING</span> exists in the app today (mostly desktop)</div>
+</div>
+</div>
+<script>
+function show(s){document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id===s));document.querySelectorAll('#nav [data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===s))}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-s]');if(t)show(t.dataset.s)});
+document.getElementById('tags').onclick=e=>{e.target.textContent=document.body.classList.toggle('notags')?'Show tags':'Hide tags'};
+const M={
+ladder:{name:'Ladder',src:'Needs no run: the card’s own T1 / T2 / T3.',rows:[['T1','$202.00 stock','$9.10 option est.'],['T2','$208.00 stock','$13.20 option est.'],['T3','$215.00 stock','$17.90 option est.']]},
+arith:{name:'Arithmetic',src:'Targets at a multiple of the risk to the stop.',calc:'Compute arithmetic plan',rows:[['2:1','$211.00 stock','$15.40 option - hit 31% - ~19 days'],['3:1','$218.50 stock','$21.20 option - hit 17% - ~27 days']]},
+mc:{name:'Monte Carlo',src:'Simulated paths; chance of hitting each premium target before expiry.',calc:'Run Monte Carlo estimate',rows:[['T25%','$8.00 option','$199.40 stock - hit 52% - ~9 days'],['T50%','$9.60 option','$202.30 stock - hit 38% - ~15 days'],['T100%','$12.80 option','$207.90 stock - hit 19% - ~24 days']],foot:'Stop at $188.50 hit: 34% (example)'},
+race:{name:'Barrier race',src:'Which comes first on each simulated path. Uses the Monte Carlo run.',calc:'Run Monte Carlo estimate',rows:[['T25%','$8.00 option','target 50% / stock stop 28% / premium stop 9% / neither 13%'],['T50%','$9.60 option','target 36% / stock stop 32% / premium stop 12% / neither 20%'],['T100%','$12.80 option','target 17% / stock stop 36% / premium stop 15% / neither 32%']]}
+};
+function drawChart(r){
+ const Y=p=>150-(p-184)/38*140,line=(p,c,t)=>`<line x1="0" x2="360" y1="${Y(p)}" y2="${Y(p)}" stroke="${c}" stroke-dasharray="4 4"/><text x="358" y="${Y(p)-4}" text-anchor="end" font-size="11" fill="${c}">${t} $${p.toFixed(2)}</text>`;
+ const px=[190,192,191,189.5,191,193,192.5,194,193,195,197,196],found=r&&(r[1]+' '+r[2]).match(/\$([\d.]+) stock/);
+ let s=`<polyline fill="none" stroke="#D1D4DC" stroke-width="1.5" points="${px.map((p,i)=>i*18+','+Y(p)).join(' ')}"/>`+line(196,'#8B8FA1','Now')+line(188.5,'#FF6B68','Stop');
+ if(found)s+=line(+found[1],'#26A69A','Target '+r[0]);
+ document.getElementById('chart').innerHTML=s;
+ document.getElementById('chartnote').textContent=!r?'Target appears after you choose a method and target row.':found?'':'This method gives an option price only, so no target line.';
+}
+const K=[
+{strike:'200C',tag:'Best score',why:'Balance of cost and delta.',delta:'0.55',spread:'0.10',limit:'$6.40',was:'$6.35',qty:2,loss:'$1,280'},
+{strike:'195C',tag:'Higher delta',why:'Moves more with the stock, costs more, so fewer contracts.',delta:'0.67',spread:'0.15',limit:'$9.10',was:'$9.00',qty:1,loss:'$910'},
+{strike:'205C',tag:'Cheaper',why:'More contracts, needs a bigger move.',delta:'0.42',spread:'0.12',limit:'$4.20',was:'$4.15',qty:3,loss:'$1,260'}];
+let sel=0;
+const adj=r=>sel?r.map(x=>x.replace(/\$[\d.]+ option( est\.)?/,'option recalculated')):r;
+function drawContracts(){
+ const c=K[sel],v={title:`AAPL ${c.strike} 01/15 - 40 DTE`,name:`AAPL ${c.strike} 01/15`,strike:c.strike,greeks:`Delta ${c.delta} - IV rank 34 - spread $${c.spread}`,limit:c.limit,was:c.was,qty:c.qty,loss:c.loss};
+ document.querySelectorAll('[data-f]').forEach(e=>e.textContent=v[e.dataset.f]);
+ document.getElementById('contracts').innerHTML=K.map((k,i)=>`<button class="box t ${i===sel?'on':''}" data-k="${i}"><div class="row"><b>${k.strike} 01/15</b><span>${i===sel?'chosen':k.tag}</span></div><div class="m">${k.limit} x ${k.qty} - max loss ${k.loss} - delta ${k.delta}</div><div class="d">${k.why}</div></button>`).join('');
+}
+const PAGES={
+score:['Score evidence','EXISTING','Stock score and contract score with the points each factor gave, as on the PC card.'],
+compare:['Method comparison','EXISTING','One method per screen with its own source and freshness. The methods can disagree. Choosing happens on the Exit method screen.'],
+market:['Market order','EXISTING, moved','No price limit: the fill can differ from the last quote. Same risk checks, exit method and fingerprint as a limit order.'],
+auto:['Auto-trade','NOT DECIDED','The backend refuses auto-trade requests from a phone today. Allowing it needs its own decision.'],
+basket:['Basket','EXISTING','Pin this trade to a basket for tracking. The basket places no broker order.']};
+document.addEventListener('click',e=>{const k=e.target.closest('[data-k]'),p=e.target.closest('[data-page]');
+ if(k){if(+k.dataset.k!==sel){sel=+k.dataset.k;view=null;row=null;ran={arith:false,mc:false}}draw();show('C')}
+ if(p){const [t,g,x]=PAGES[p.dataset.page];document.getElementById('page').innerHTML=`<div><b>${t}</b> <span class="tag X">${g}</span></div><div class="box">${x}</div><div class="d">Content layout is a placeholder.</div>`;show('P')}});
+let view=null,row=null,basis='Stock stop',ran={arith:false,mc:false};
+const ready=k=>k==='ladder'||(k==='arith'?ran.arith:ran.mc);
+function draw(){
+ document.getElementById('methods').innerHTML=Object.keys(M).map(k=>`<button class="${view===k?'on':''}" data-m="${k}">${M[k].name}<div class="d">${ready(k)?'ready':'to run'}</div></button>`).join('');
+ const b=document.getElementById('mbody'),m=M[view];
+ if(!m)b.innerHTML='<div class="d">No method chosen.</div>';
+ else if(!ready(view))b.innerHTML=`<div class="d">${m.src}</div><button class="t" data-calc="${view}">${m.calc}</button>`;
+ else b.innerHTML=`<div class="d">${m.src}</div>`+(sel?'<div class="d cau">Option prices recalculate for the new contract; other figures are placeholders.</div>':'')+m.rows.map(adj).map((r,i)=>`<button class="t ${row===i?'on':''}" data-row="${i}"><b>${r[0]}</b> <span class="m">${r[1]}</span><div class="d">${r[2]}</div></button>`).join('')+(m.foot?`<div class="d">${m.foot}</div>`:'')+`<div class="d">Judged on</div>`+['Stock stop','Premium stop'].map(x=>`<button class="${basis===x?'on':''}" data-basis="${x}">${x}</button> `).join('')+'<span class="d">record only</span>';
+ const ok=m&&ready(view),p=document.getElementById('place');
+ drawChart(ok&&row!==null?m.rows[row]:null);
+ drawContracts();
+ document.getElementById('track').disabled=!ok;
+ const u=document.getElementById('use');u.disabled=!ok;u.textContent=ok?'Use this method':'Choose a method';
+ document.getElementById('summary').innerHTML=ok?`Exit: <b>${m.name}</b>${row===null?'':' - '+m.rows[row][0]+' '+adj(m.rows[row])[1]}`:'Exit method: <span class="cau">not chosen</span>';p.disabled=!ok;p.textContent=ok?'Place paper order':'Choose an exit method first';
+ document.getElementById('chosen').innerHTML=ok?`<b>Exit method: ${m.name}</b>`+m.rows.map(adj).map((r,i)=>`<div class="${row===i?'':'d'}">${r[0]} - ${r[1]}${row===i?' (chosen target)':''}</div>`).join('')+`<div class="d">Judged on: ${basis}</div>`:'<span class="rej">Method pick required - go back to the card.</span>';
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-m],[data-calc],[data-row],[data-basis]');if(!t)return;const d=t.dataset;
+ if(d.m){view=d.m;row=null}else if(d.calc){ran[d.calc==='arith'?'arith':'mc']=true}else if(d.row){row=+d.row}else basis=d.basis;draw()});
+draw();
+document.getElementById('sizes').addEventListener('click',e=>{const t=e.target.closest('[data-size]');if(!t)return;const [w,h]=t.dataset.size.split(','),p=document.querySelector('.phone');p.style.setProperty('--w',w+'px');p.style.setProperty('--h',h+'px');document.querySelectorAll('#sizes button').forEach(b=>b.classList.toggle('on',b===t))});
+show('A');
+</script>
+</body></html>
