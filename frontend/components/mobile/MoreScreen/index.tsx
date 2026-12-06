@@ -139,7 +139,7 @@ function Notifications() {
       {state === null ? null : state === 'unsupported' ? (
         <Text size={13} tone="dim">Notifications are not supported on this phone.</Text>
       ) : state === 'blocked' ? (
-        <Text size={13} tone="dim">Notifications are blocked. Allow them for this app in the phone's settings.</Text>
+        <Text size={13} tone="dim">Notifications are blocked. Allow them for this app in the phone&apos;s settings.</Text>
       ) : (
         <>
           <Text as="div" size={13} tone="secondary">{state === 'on' ? 'Notifications are on' : 'Notifications are off'}</Text>
