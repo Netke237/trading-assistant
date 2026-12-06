@@ -55,6 +55,7 @@ from app.routers.symbols         import router as symbols_router
 from app.routers.symbol_notes    import router as symbol_notes_router
 from app.routers.search_profiles import router as search_profiles_router
 from app.routers.scan_schedule   import router as scan_schedule_router
+from app.routers.scan_jobs       import router as scan_jobs_router
 from app.routers.journal         import router as journal_router
 from app.routers.backtest_artifacts import router as backtest_artifacts_router
 from app.routers.scan_reports    import router as scan_reports_router
@@ -190,6 +191,8 @@ async def lifespan(app: FastAPI):
 
     from app.services.scan_report_lifecycle import recover_interrupted
     await recover_interrupted()
+    from app.services.scan_job_runner import recover_interrupted_jobs
+    await recover_interrupted_jobs()
 
     from app.routers.scan import restore_from_db
     from app.routers.stock_scan import restore_stock_from_db
@@ -467,6 +470,7 @@ def create_app() -> FastAPI:
     app.include_router(horizon_cells_router)
     app.include_router(config_router)
     app.include_router(scan_schedule_router)
+    app.include_router(scan_jobs_router)
     app.include_router(journal_router)
     app.include_router(scan_reports_router)
     app.include_router(backtest_artifacts_router)
