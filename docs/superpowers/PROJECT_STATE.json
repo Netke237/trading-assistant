@@ -12067,7 +12067,7 @@
       "owner": "agent",
       "covers": ["STOCKS-HORIZON-T3 ticket 08", "decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01"],
       "summary": "Implements the approved T3 protocol as backend/scripts/scorer_research.py plus a scorer_research package; tests on synthetic bars only; run-book for Kenneth's mini-PC run. Holdout stays sealed; live weights and scorer unchanged. Claim and branch stay under the board phase id STOCKS-HORIZON-T3.",
-      "note": "2026-12-01. Own audit target so the protocol plan stage of STOCKS-HORIZON-T3 (2 rounds, clean) keeps its record. Build plan audited clean in 2 rounds (round 1: 1 finding, fixed; round 2: 0). Built 2026-12-01: tickets #748-#751 closed, 340 research/export/tuning tests green on Python 3.11 after merging origin/main (clean merge); code audit not yet run, audit_clean false. The mini-PC run, the freeze approval and ticket 09 are not done."
+      "note": "2026-12-01. Own audit target so the protocol plan stage of STOCKS-HORIZON-T3 (2 rounds, clean) keeps its record. Build plan audited clean in 2 rounds (round 1: 1 finding, fixed; round 2: 0). Built 2026-12-01: tickets #748-#751 closed, 340 research/export/tuning tests green on Python 3.11 after merging origin/main (clean merge); code audit round 1 clean (0 gate findings), audit_clean false. The mini-PC run, the freeze approval and ticket 09 are not done."
     },
     {
       "id": "SHORT-STOCK-OPEN-PNL",
@@ -12254,17 +12254,28 @@
       "branch": "board/mobile-p2-scan-jobs-e031e5bc",
       "size": "L",
       "complexity": 3,
-      "completion_pct": 85,
+      "completion_pct": 95,
       "plan": "docs/superpowers/plans/2026-12-06-mobile-p2-scan-jobs-plan.md",
-      "audit_rounds": 0,
-      "audit_clean": false,
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "reviewer": "fresh gate-auditor af0053d0da85811bd (round 1, whole target)",
+        "reviewed": "git diff 220a2ec9..1ab5c324 (53 files, origin/main..branch head before this record)",
+        "findings": [],
+        "outstanding": "none",
+        "closed_by": "clean",
+        "closure_evidence": "0 gate findings; the auditor read the guard, runner and store, push, migrations, result projection, service worker and the static/network tests, and ran 393 targeted backend tests (2 skipped). Plan stage: 2 rounds, clean."
+      },
       "verify": {
         "kind": "present",
         "path": "frontend/lib/mobile/pushSubscribe.ts",
         "pattern": "export async function enablePush",
         "note": "Presence only; not proof of behaviour."
       },
-      "note": "2026-12-06. Built on the branch, not merged, code audit not yet run. Tickets T1-T8 (#786-#793). Built: scan_jobs and push_subscriptions tables (additive Alembic migrations); services/scan_job_runner.py (one scan at a time with scheduled runs, partial unique index on live entries, interrupted recovery at startup, retention 14 days / 30 jobs, fixed error codes only); routers/scan_jobs.py (/api/scan-jobs: entries, list with lastByEntry, detail with compact candidates, start, cancel); build_request_from_entry shared with the scheduler; MobileAuthGuard allows exactly four phone writes (POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST and DELETE /api/push/subscribe) on the raw path after the deny list; services/push.py + routers/push.py (Web Push via pywebpush, PUSH_VAPID_PUBLIC_KEY/PRIVATE_KEY/SUBJECT, unset = disabled/503, fixed push-host allowlist, no redirects, 10 subscriptions max); phone Scan tab (#/scan, #/scan/<id>), lib/mobile/scanJobs.ts and pushSubscribe.ts as the 2nd/3rd writer modules, More notification switch, push/notificationclick handlers, service-worker cache v2; docs/mobile/SETUP.md and CLAUDE.md updated. Decisions D1-D7 in the plan: a saved scan is a scan-schedule entry on the PC; a phone job becomes the desktop's latest attempt for its category (accepted); Pre-Breakout and order placement are not in this phase; jobs and results are not stored offline. Not done, Kenneth's: Xiaomi 13T Pro layout, Telegram delivery, real push delivery over Caddy HTTPS, permission prompt, notification click opening the result."
+      "note": "2026-12-06. Built on the branch, not merged, code audit round 1 clean (0 gate findings). Tickets T1-T8 (#786-#793). Built: scan_jobs and push_subscriptions tables (additive Alembic migrations); services/scan_job_runner.py (one scan at a time with scheduled runs, partial unique index on live entries, interrupted recovery at startup, retention 14 days / 30 jobs, fixed error codes only); routers/scan_jobs.py (/api/scan-jobs: entries, list with lastByEntry, detail with compact candidates, start, cancel); build_request_from_entry shared with the scheduler; MobileAuthGuard allows exactly four phone writes (POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST and DELETE /api/push/subscribe) on the raw path after the deny list; services/push.py + routers/push.py (Web Push via pywebpush, PUSH_VAPID_PUBLIC_KEY/PRIVATE_KEY/SUBJECT, unset = disabled/503, fixed push-host allowlist, no redirects, 10 subscriptions max); phone Scan tab (#/scan, #/scan/<id>), lib/mobile/scanJobs.ts and pushSubscribe.ts as the 2nd/3rd writer modules, More notification switch, push/notificationclick handlers, service-worker cache v2; docs/mobile/SETUP.md and CLAUDE.md updated. Decisions D1-D7 in the plan: a saved scan is a scan-schedule entry on the PC; a phone job becomes the desktop's latest attempt for its category (accepted); Pre-Breakout and order placement are not in this phase; jobs and results are not stored offline. Not done, Kenneth's: Xiaomi 13T Pro layout, Telegram delivery, real push delivery over Caddy HTTPS, permission prompt, notification click opening the result."
     }
   ],
   "already_shipped": [
