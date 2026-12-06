@@ -391,6 +391,115 @@ async def test_a_failing_session_lookup_fails_closed_with_503_and_a_ws_close():
     assert inner.reached == []
 
 
+# ── MOBILE-P2-SCAN-JOBS T4: the four phone writes ────────────────────────────
+
+ID32 = "0123456789abcdef0123456789abcdef"
+ALLOWED_WRITES = [("POST", "/api/scan-jobs"), ("POST", f"/api/scan-jobs/{ID32}/cancel"),
+                  ("POST", "/api/push/subscribe"), ("DELETE", "/api/push/subscribe")]
+
+
+def test_the_write_allowlist_is_exactly_the_four_pinned_pairs():
+    from app import mobile_auth_guard as g
+    assert g.PHONE_WRITES_TEXT == ("POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, "
+                                   "POST /api/push/subscribe, DELETE /api/push/subscribe")
+    assert [(m, p) for m, p in ALLOWED_WRITES if g.is_allowed_write(m, p)] == ALLOWED_WRITES
+    assert not g.is_allowed_write("GET", "/api/scan-jobs")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method, path", ALLOWED_WRITES)
+async def test_edge_valid_session_the_four_writes_reach_the_app(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 200
+    assert inner.reached == [("http", path)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method, path", ALLOWED_WRITES)
+async def test_edge_no_or_invalid_session_the_four_writes_are_401(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(session=False), path=path))[0] == 401
+    assert (await http(guard, method=method, headers=hdrs(*EDGE, ("cookie", "bamendjou_session=nope")), path=path))[0] == 401
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [
+    "/broker/../api/scan-jobs", "//api/scan-jobs", "/api/scan-jobs/", "/api/scan-jobs/%2e%2e/x",
+    "/api/scan-jobs/../scan-jobs", "/./api/scan-jobs", "/api//scan-jobs",
+    f"/api/scan-jobs/{ID32}/cancel/", f"/api/scan-jobs//{ID32}/cancel", f"/api/scan-jobs/./{ID32}/cancel",
+    f"/api/scan-jobs/{ID32}x/cancel", f"/api/scan-jobs/{ID32}0/cancel",         # 33 hex and 33 chars
+    f"/api/scan-jobs/{ID32[:-1]}/cancel",                                        # 31 hex
+    f"/api/scan-jobs/{ID32.upper()}/cancel", f"/api/scan-jobs/{ID32[:-1]}G/cancel",
+    "/api/scan-jobs/x/cancel", "/api/scan-jobs/cancel", "/api/scan-jobs/entries",
+    f"/api/scan-jobs/{ID32}", f"/api/scan-jobs/{ID32}/cancel/x", "/api/scan-jobs/%2e%2e/api/scan-jobs",
+    "/api/push/subscribe/", "//api/push/subscribe", "/api/push/subscribe/x", "/api/push", "/API/scan-jobs",
+    "/api/push/public-key", "/api/scan-jobs/" + ID32 + "/cancel%0a",
+])
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
+async def test_edge_valid_session_near_misses_of_the_four_writes_are_403(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403, path
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [p for _, p in ALLOWED_WRITES])
+@pytest.mark.parametrize("method", ["PUT", "PATCH", "TRACE", "post", "Delete", "GET-X"])
+async def test_edge_valid_session_other_methods_on_the_four_paths_are_403(method, path):
+    guard, inner = make_guard()
+    status, _ = await http(guard, method=method, headers=edge(), path=path)
+    # "post" / "Delete" are upper-cased like every other method the guard sees: they ARE the allowed ones
+    expected_pair = (method.upper(), path) in ALLOWED_WRITES
+    assert status == (200 if expected_pair else 403), (method, path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method, path", [("POST", "/api/scan-jobs"), ("POST", f"/api/scan-jobs/{ID32}/cancel"),
+                                          ("POST", "/api/push/subscribe"), ("DELETE", "/api/push/subscribe")])
+async def test_a_root_path_variant_is_never_rescued_by_the_allowlist(method, path):
+    guard, inner = make_guard()
+    # the app mounted under /prefix: the raw path is /prefix/api/..., root_path /prefix. The allowlist
+    # must not strip root_path, so this is a read-only 403 even though the stripped path would match.
+    assert (await http(guard, method=method, headers=edge(), path="/prefix" + path, root_path="/prefix"))[0] == 403
+    # root_path set on an otherwise exact raw path does not matter: the raw path is what is compared
+    assert (await http(guard, method=method, headers=edge(), path=path, root_path="/prefix"))[0] == 200
+    assert (await http(guard, method=method, headers=edge(), path=path, root_path="/api"))[0] == 200
+    assert [p for _, p in inner.reached] == [path, path]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "GET"])
+@pytest.mark.parametrize("path", ["/broker/api/scan-jobs", "/auto-trade/api/push/subscribe",
+                                  "/settings/credentials/api/scan-jobs", "/broker/../api/scan-jobs",
+                                  "/api/x/../../broker/stock-order", "/broker"])
+async def test_denied_prefixes_stay_403_for_any_method_even_next_to_the_allowlist(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+async def test_denied_check_runs_before_the_allowlist(monkeypatch):
+    """A denied spelling can never be rescued: even if the allowlist said yes, _is_denied wins."""
+    from app import mobile_auth_guard as g
+    monkeypatch.setattr(g, "is_allowed_write", lambda method, path: True)
+    guard, inner = make_guard()
+    for path in ("/broker/stock-order", "/auto-trade/arm", "/settings/credentials", "//broker/x",
+                 "/prefix/broker/x"):
+        for method in ("POST", "DELETE"):
+            assert (await http(guard, method=method, headers=edge(), path=path,
+                               root_path="/prefix" if path.startswith("/prefix") else ""))[0] == 403, path
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+async def test_the_allowlist_does_not_apply_to_websockets_or_before_the_session_check():
+    guard, inner = make_guard()
+    assert closed_with(await ws(guard, headers=edge(session=False), path="/api/scan-jobs")) == 4401
+    assert inner.reached == []
+
+
 # ── normalisation helper ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("raw, expected", [
@@ -573,7 +682,9 @@ def test_startup_policy_line_describes_the_policy_and_never_the_secret(clean_env
     lines = [r.getMessage() for r in caplog.records if "mobile access policy" in r.getMessage()]
     assert len(lines) == 1
     line = lines[0]
-    for fragment in ("active", API_HOST, LAN, "127.0.0.0/8", "/broker", "/auto-trade", "/settings/credentials", "read-only"):
+    for fragment in ("active", API_HOST, LAN, "127.0.0.0/8", "/broker", "/auto-trade", "/settings/credentials", "read-only",
+                     "POST /api/scan-jobs", "POST /api/scan-jobs/{id}/cancel",
+                     "POST /api/push/subscribe", "DELETE /api/push/subscribe"):
         assert fragment in line, fragment
     assert SECRET not in line
     assert all(SECRET not in r.getMessage() for r in caplog.records)

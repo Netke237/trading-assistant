@@ -28,7 +28,7 @@ phone --WireGuard--> Firewalla Purple --> mini PC :443  (Caddy, HTTPS)
   IP. They are reachable only from the LAN or through the VPN.
 - Caddy sets `X-Bamendjou-Edge` on every request it proxies to the backend. The
   backend treats a request carrying the right secret as an **edge request** and
-  lets it through only with a passkey session, read-only.
+  lets it through only with a passkey session, read-only except the four phone writes below.
 - Anything else reaching the backend directly is either the desktop/LAN (as
   before) or refused.
 
@@ -45,8 +45,9 @@ middleware for HTTP and websockets.
 | Active, no edge secret, any other peer (for example a VPN client going straight to `<lan-ip>:8000`) | 403. |
 | Edge, `GET`/`HEAD /health`, anything under `/api/mobile-auth` | Passes without a session (the login ceremonies). |
 | Edge, no or expired session | 401 (websocket: closed with 4401). |
-| Edge, session, any method except GET/HEAD/OPTIONS | 403 read-only. |
-| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade` | 403, any method. |
+| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade` | 403, any method. This is checked first, so nothing below can rescue a denied path. |
+| Edge, session, exactly `POST /api/scan-jobs`, `POST /api/scan-jobs/{id}/cancel` (id = 32 lowercase hex), `POST /api/push/subscribe`, `DELETE /api/push/subscribe` | Passes: the four phone writes (start or cancel a saved scan, turn push notifications on or off). Matched on the exact path as received, which must already be in normal form (no `//`, `.`, `..`, trailing slash, or `root_path` prefix), and on the exact method; a near miss is a 403 like any other write. |
+| Edge, session, any other method except GET/HEAD/OPTIONS | 403 read-only. |
 | Edge, session, GET on anything else (including `/ws/alerts`) | Passes. |
 
 Startup rules:
@@ -112,7 +113,7 @@ the log line is verified.
    this (values are yours):
 
    ```
-   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only), denied for any method: /settings/credentials, /broker, /auto-trade; passkey login mounted at /api/mobile-auth
+   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe; denied for any method: /settings/credentials, /broker, /auto-trade; passkey login mounted at /api/mobile-auth
    ```
 
    - `passkey login NOT mounted (WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing)` at the
@@ -241,6 +242,10 @@ $c = "bamendjou_session=<cookie value>"
 curl.exe -i https://api.<domain>/api/watchlist -H "Cookie: $c"                       # [200]
 curl.exe -i -X POST https://api.<domain>/api/watchlist -H "Cookie: $c" `
   -H "Content-Type: application/json" --data "{}"                                    # [403 read-only]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs -H "Cookie: $c" `
+  -H "Content-Type: application/json" --data "{}"                                    # [not 403: the guard lets this write through (422 for the empty body)]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs -H "Content-Type: application/json" --data "{}"   # [401, no session]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs/ -H "Cookie: $c"              # [403, trailing slash is not the allowed path]
 curl.exe -i https://api.<domain>/broker/ -H "Cookie: $c"                             # [403 not available]
 ```
 
@@ -453,9 +458,11 @@ scan, labelled "from the scan of ..."; a symbol the scan did not contain shows
 its price alone, labelled "price at ..."; otherwise it shows dashes. A warning
 appears when the last scan is more than 24 hours old.
 
-**It is read-only.** There is no control to add, edit, close or order anything,
-to start a scan or to change a setting, and the backend refuses writes from
-outside in any case (see "What the backend does").
+**It is read-only.** There is no control to add, edit, close or order anything
+or to change a setting, and the backend refuses writes from outside in any case
+(see "What the backend does"), apart from the four phone writes listed there
+(starting or cancelling a saved scan, and push subscriptions), which the phone
+screens for them arrive in later tickets of MOBILE-P2-SCAN-JOBS.
 
 ## Offline behaviour
 
