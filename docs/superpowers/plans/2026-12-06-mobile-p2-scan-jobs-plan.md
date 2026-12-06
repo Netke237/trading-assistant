@@ -1,7 +1,7 @@
-# MOBILE-P2-SCAN-JOBS - plan (draft 2: plan audit round 1 fixes F1-F4)
+# MOBILE-P2-SCAN-JOBS - plan (draft 2, plan-audit clean)
 
 Board item #720 is the tracking issue. Design source: `docs/superpowers/specs/2026-12-06-phone-order-workflow/README.md` (decisions 4, 7, 8; merged in PR #785) and the issue scope. Blocker `MOBILE-P1-ACCESS-READONLY` shipped (PR #773).
-**Status: plan, not audited, no tickets, no code.** Two decisions below are marked **Needs Kenneth**; each has a default the plan builds on if he does not object.
+**Status: plan audit clean after 2 rounds; no tickets yet, no code.** Two decisions below are marked **Needs Kenneth**; each has a default the plan builds on if he does not object.
 
 Scope: Kenneth starts a saved scan (Options or Stocks) from the phone, it runs on the mini PC as a background job that survives the phone sleeping, he is told when it finishes (Telegram and Web Push), and he reviews the results on the phone. Each saved scan shows its last-run information.
 Out: placing orders (#721), Pre-Breakout (see D5), profile editing (stays on the PC), scheduled-run UI on the phone (the existing PC scheduler is unchanged), Watch/Alert writes from the phone.
@@ -83,4 +83,4 @@ Out: placing orders (#721), Pre-Breakout (see D5), profile editing (stays on the
 
 ## State / audit
 
-`audit_rounds: 0` (code), `audit_clean: false`, `plan_audit_clean: false`. Plan audit: round 1 (fresh gate-auditor) found F1 guard allowlist bypass via path normalisation, F2 push-subscribe SSRF, F3 error text leak, F4 stuck `queued` rows after restart; all fixed in this draft. Round 2 reviews only those fixes and their interactions. Cap: three rounds. No ticket exists yet.
+`audit_rounds: 0` (code), `audit_clean: false`, **`plan_audit_clean: true`** (plan round 2, fresh gate-auditor, reviewed `7b89b808..68e6d786`, 0 gate findings; Kenneth kept the D1/D5/D6 defaults on 2026-12-06). Plan audit: round 1 (fresh gate-auditor) found F1 guard allowlist bypass via path normalisation, F2 push-subscribe SSRF, F3 error text leak, F4 stuck `queued` rows after restart; all fixed in this draft. Round 2 reviews only those fixes and their interactions. Cap: three rounds. No ticket exists yet.
