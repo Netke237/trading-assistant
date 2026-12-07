@@ -22,3 +22,4 @@ APScheduler==3.11.3
 backtesting==0.6.6
 quantstats==0.0.81
 webauthn==3.0.1
+pywebpush==2.0.3

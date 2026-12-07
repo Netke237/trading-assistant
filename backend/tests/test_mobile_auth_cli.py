@@ -46,7 +46,8 @@ def _make_db(path: Path, *, tables: bool = True) -> str:
 
 def _env_without_database():
     env = {k: v for k, v in os.environ.items()
-           if k not in ("DATABASE_URL", "PYTHONPATH") and not k.startswith(("MOBILE_", "WEBAUTHN_"))}
+           # conftest disables .env loading; these tests are about the layout's own .env
+           if k not in ("DATABASE_URL", "PYTHONPATH", "PYTHON_DOTENV_DISABLED") and not k.startswith(("MOBILE_", "WEBAUTHN_"))}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 

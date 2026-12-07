@@ -120,11 +120,24 @@ def parse_expiry_from_contract(contract: str) -> Optional[date]:
     return None
 
 
+def position_sustain_minutes(delivery_cfg: dict) -> int:
+    """The ``positionSustainMinutes`` of an ``alert_delivery`` block. The monitor
+    and ``GET /api/alerts`` both read it here, so they apply the same delay."""
+    return int(delivery_cfg.get("positionSustainMinutes", 0))
+
+
+async def _skip_record(*args, **kwargs) -> None:
+    """Stands in for the history and target-stamp writers when ``record=False``."""
+
+
 async def generate_alerts(
     db: AsyncSession,
     current_prices: dict[str, float],
     current_option_prices: Optional[dict[str, float]] = None,
     sustain_minutes: int = 0,
+    *,
+    advance_clocks: bool = True,
+    record: bool = True,
 ) -> list[AlertItem]:
     """Generate alerts for all open portfolio positions.
 
@@ -132,9 +145,26 @@ async def generate_alerts(
     across checks spanning at least this many minutes before it alerts (state
     persisted per-position in PortfolioPositionModel.alert_state). 0 preserves
     the original instant-fire behavior.
+
+    advance_clocks: the monitor owns the sustain clocks. A read passes False: a
+    condition then fires only if it is true now and a stored clock for it is at
+    least sustain_minutes old, and no clock is started or reset. Muting drops
+    the muted type's clock either way.
+
+    record: False only keeps the clocks -- no history row, target stamp or
+    audit-log line (the monitor with delivery switched off).
     """
-    result = await db.execute(select(PortfolioPositionModel).order_by(PortfolioPositionModel.created_at))
+    query = select(PortfolioPositionModel).order_by(PortfolioPositionModel.created_at)
+    if not advance_clocks:
+        # The caller loaded these rows before its quote fetch; read the clocks
+        # as they are now, not that earlier copy.
+        query = query.execution_options(populate_existing=True)
+    result = await db.execute(query)
     positions = result.scalars().all()
+
+    audit = log_event if record else (lambda *args, **kwargs: None)
+    log_history = log_position_alert if record else _skip_record
+    stamp_target = stamp_target_first_hit if record else _skip_record
 
     alerts: list[AlertItem] = []
     now = datetime.now(timezone.utc)
@@ -178,11 +208,13 @@ async def generate_alerts(
             if not sustain_minutes:
                 return met
             if not met:
-                alert_state.pop(alert_type, None)
+                if advance_clocks:
+                    alert_state.pop(alert_type, None)
                 return False
             pending_since_str = alert_state.get(alert_type)
             if pending_since_str is None:
-                alert_state[alert_type] = now_iso
+                if advance_clocks:
+                    alert_state[alert_type] = now_iso
                 return False
             try:
                 pending_since = datetime.fromisoformat(pending_since_str)
@@ -192,7 +224,8 @@ async def generate_alerts(
                 # Corrupted alert_state entry -- restart the clock instead of
                 # raising, which would abort alert generation for every
                 # remaining position in this tick.
-                alert_state[alert_type] = now_iso
+                if advance_clocks:
+                    alert_state[alert_type] = now_iso
                 return False
 
         # TP_HIT — direction-aware: bullish targets are above current price, bearish below
@@ -221,19 +254,19 @@ async def generate_alerts(
             hit_raw = (price <= target_stock_price) if is_bearish else (price >= target_stock_price)
             if _sustained("TP_HIT", hit_raw):
                 counter += 1
-                log_event("alert_fired", pos.rec_id, {
+                audit("alert_fired", pos.rec_id, {
                     "symbol": symbol,
                     "alertType": "TP_HIT",
                     "price": price,
                     "target": target_stock_price,
                     "direction": pos.direction,
                 })
-                await log_position_alert(
+                await log_history(
                     db, rec_id=pos.rec_id, symbol=symbol, alert_type="TP_HIT",
                     source="backend", price=price, reference_value=target_stock_price,
                     reference_kind="price", direction=pos.direction, contract=pos.contract,
                 )
-                await stamp_target_first_hit(db, pos.rec_id, now)
+                await stamp_target(db, pos.rec_id, now)
                 # Only label a non-ladder method that actually supplied the
                 # price — a non-positive raw_resolved falsy/negative means it
                 # fell back to the ladder above (same `> 0` guard as line 177,
@@ -268,14 +301,14 @@ async def generate_alerts(
         if pos.stop is not None and price is not None and not _muted("STOP_REACHED") \
                 and _sustained("STOP_REACHED", stop_breached_raw):
             counter += 1
-            log_event("alert_fired", pos.rec_id, {
+            audit("alert_fired", pos.rec_id, {
                 "symbol": symbol,
                 "alertType": "STOP_REACHED",
                 "price": price,
                 "stop": pos.stop,
                 "direction": pos.direction,
             })
-            await log_position_alert(
+            await log_history(
                 db, rec_id=pos.rec_id, symbol=symbol, alert_type="STOP_REACHED",
                 source="backend", price=price, reference_value=pos.stop,
                 reference_kind="price", direction=pos.direction, contract=pos.contract,
@@ -306,14 +339,14 @@ async def generate_alerts(
                 and not _muted("STRUCTURAL_STOP_BREACHED") \
                 and _sustained("STRUCTURAL_STOP_BREACHED", structural_breached_raw):
             counter += 1
-            log_event("alert_fired", pos.rec_id, {
+            audit("alert_fired", pos.rec_id, {
                 "symbol": symbol,
                 "alertType": "STRUCTURAL_STOP_BREACHED",
                 "price": price,
                 "structuralStop": pos.structural_stop,
                 "direction": pos.direction,
             })
-            await log_position_alert(
+            await log_history(
                 db, rec_id=pos.rec_id, symbol=symbol, alert_type="STRUCTURAL_STOP_BREACHED",
                 source="backend", price=price, reference_value=pos.structural_stop,
                 reference_kind="price", direction=pos.direction, contract=pos.contract,
@@ -359,7 +392,7 @@ async def generate_alerts(
         if not _muted("PREMIUM_STOP") and _sustained("PREMIUM_STOP", premium_hit_raw):
             counter += 1
             threshold_price = round(premium_threshold, 4)
-            log_event("alert_fired", pos.rec_id, {
+            audit("alert_fired", pos.rec_id, {
                 "symbol": symbol,
                 "alertType": "PREMIUM_STOP",
                 "optPrice": opt_price,
@@ -368,7 +401,7 @@ async def generate_alerts(
                 # own payload misreports why it fired.
                 "thresholdPct": resolved_premium_stop_pct,
             })
-            await log_position_alert(
+            await log_history(
                 db, rec_id=pos.rec_id, symbol=symbol, alert_type="PREMIUM_STOP",
                 source="backend", price=opt_price, reference_value=threshold_price,
                 reference_kind="price", direction=pos.direction, contract=pos.contract,
@@ -405,13 +438,13 @@ async def generate_alerts(
             days_to_expiry = (expiry - date.today()).days
             if 0 <= days_to_expiry <= 3 and not _muted("TIME_STOP"):
                 counter += 1
-                log_event("alert_fired", pos.rec_id, {
+                audit("alert_fired", pos.rec_id, {
                     "symbol": symbol,
                     "alertType": "TIME_STOP",
                     "daysToExpiry": days_to_expiry,
                     "direction": pos.direction,
                 })
-                await log_position_alert(
+                await log_history(
                     db, rec_id=pos.rec_id, symbol=symbol, alert_type="TIME_STOP",
                     source="backend", reference_value=days_to_expiry,
                     reference_kind="days", direction=pos.direction, contract=pos.contract,
@@ -442,14 +475,14 @@ async def generate_alerts(
                 hold = pos.hold_max_days
                 if days_held >= hold and not _muted("TIME_STOP"):
                     counter += 1
-                    log_event("alert_fired", pos.rec_id, {
+                    audit("alert_fired", pos.rec_id, {
                         "symbol": symbol,
                         "alertType": "TIME_STOP",
                         "daysHeld": days_held,
                         "holdMaxDays": hold,
                         "direction": pos.direction,
                     })
-                    await log_position_alert(
+                    await log_history(
                         db, rec_id=pos.rec_id, symbol=symbol, alert_type="TIME_STOP",
                         source="backend", reference_value=days_held,
                         reference_kind="days", direction=pos.direction, contract=pos.contract,
@@ -467,6 +500,9 @@ async def generate_alerts(
                         contract=pos.contract,
                     ))
 
-        pos.alert_state = alert_state
+        # A read assigns only what a mute removed, so it cannot write an
+        # unchanged (or NULL-turned-{}) copy over the monitor's clocks.
+        if advance_clocks or alert_state != (pos.alert_state or {}):
+            pos.alert_state = alert_state
 
     return alerts

@@ -1,0 +1,20 @@
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+}
+
+.tab[aria-current="page"] {
+  background: var(--bg-surface-2);
+}

@@ -26,10 +26,19 @@ Rules, checked in this order (an edge request is judged after the direct ones):
   direct, any other peer (a VPN client skipping Caddy) ... 403
   edge, GET /health or /api/mobile-auth/* ................ passes, no session
   edge, no/invalid/expired session ....................... 401 (websocket: close 4401, before accept)
-  edge, session, method not GET/HEAD/OPTIONS ............. 403 read-only
   edge, session, path under /settings/credentials,
        /broker, /auto-trade (any method) ................. 403
+  edge, session, one of the four phone writes (below) .... passes
+  edge, session, method not GET/HEAD/OPTIONS ............. 403 read-only
   edge, session, anything else ........................... passes
+
+The four phone writes (MOBILE-P2-SCAN-JOBS T4) are the only non-read requests an
+edge session may make: POST /api/scan-jobs, POST /api/scan-jobs/{32 lowercase
+hex}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe. The deny check
+runs BEFORE them, so a denied spelling is never rescued; they match the raw
+`scope["path"]` only (it must already equal its normal form; no root_path
+alternative, no `_candidate_paths`: any-spelling matching is right for deny and
+wrong for allow) and the method exactly. They apply only after the session check.
 
 The deny prefixes are matched after normalisation (no `//`, `.` or `..`) and
 also against the raw path, with and without the ASGI root_path; the open list
@@ -46,6 +55,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import logging
+import re
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Mapping
 
@@ -62,6 +72,12 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 DENIED_PREFIXES = ("/settings/credentials", "/broker", "/auto-trade")
 OPEN_HEALTH = "/health"
 OPEN_PREFIX = "/api/mobile-auth"
+# The four phone writes, exact (method, path) pairs; the cancel id is matched by PHONE_CANCEL.
+PHONE_WRITES_TEXT = ("POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, "
+                     "POST /api/push/subscribe, DELETE /api/push/subscribe")
+PHONE_WRITE_PAIRS = frozenset({("POST", "/api/scan-jobs"), ("POST", "/api/push/subscribe"),
+                               ("DELETE", "/api/push/subscribe")})
+PHONE_CANCEL = re.compile(r"/api/scan-jobs/[0-9a-f]{32}/cancel")
 LOOPBACK_NETS = ("127.0.0.0/8", "::1/128")
 
 WS_CLOSE_UNAUTHENTICATED = 4401
@@ -154,7 +170,8 @@ def describe_policy(policy: GuardPolicy, *, session_days: int, login_available: 
         "mobile access policy: active; edge secret set; "
         f"api host {policy.api_host or '(not set)'}; "
         f"trusted direct networks {', '.join(str(n) for n in policy.trusted_nets)}; "
-        f"edge requests need a passkey session ({session_days} days), read-only (GET/HEAD/OPTIONS only), "
+        f"edge requests need a passkey session ({session_days} days), read-only (GET/HEAD/OPTIONS only) "
+        f"except exactly {PHONE_WRITES_TEXT}; "
         f"denied for any method: {', '.join(DENIED_PREFIXES)}; "
         f"passkey login {'mounted at ' + OPEN_PREFIX if login_available else 'NOT mounted (WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing)'}"
     )
@@ -185,6 +202,18 @@ def _is_open_path(raw: str, method: str) -> bool:
     if raw == OPEN_HEALTH:
         return method in ("GET", "HEAD")
     return raw == OPEN_PREFIX or raw.startswith(OPEN_PREFIX + "/")
+
+
+def is_allowed_write(method: str, raw_path: str) -> bool:
+    """One of the four phone writes. `raw_path` is `scope["path"]` as received:
+    it must already be in normal form, and nothing else (no root_path, no
+    normalised spelling) is ever tried. Exact method, exact path, id exactly 32
+    lowercase hex (`fullmatch`, so no trailing newline or suffix)."""
+    if raw_path != normalise_path(raw_path):
+        return False
+    if (method, raw_path) in PHONE_WRITE_PAIRS:
+        return True
+    return method == "POST" and PHONE_CANCEL.fullmatch(raw_path) is not None
 
 
 def _candidate_paths(scope: Scope) -> set[str]:
@@ -303,6 +332,11 @@ class MobileAuthGuard:
                                detail="No valid session.")
             return
         if method not in READ_METHODS:
+            # Deny first, then the exact allowlist, then the read-only refusal.
+            if (not _is_denied(scope) and scope["type"] == "http"
+                    and is_allowed_write(method, scope.get("path") or "/")):
+                await self.app(scope, receive, send)
+                return
             await self._refuse(scope, receive, send, status=403, ws_code=WS_CLOSE_FORBIDDEN,
                                detail="Read-only access: this method is not allowed from the phone.")
             return

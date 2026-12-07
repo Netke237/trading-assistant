@@ -1,12 +1,11 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Drawing } from '@/types/overlays';
-
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+import { getApiBase } from '@/lib/apiBase';
 
 async function pushDrawingToAPI(drawing: Drawing): Promise<void> {
   try {
-    await fetch(`${BASE_URL}/chart/drawings`, {
+    await fetch(`${getApiBase()}/chart/drawings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(drawing),
@@ -16,7 +15,7 @@ async function pushDrawingToAPI(drawing: Drawing): Promise<void> {
 
 async function deleteDrawingFromAPI(id: string): Promise<void> {
   try {
-    await fetch(`${BASE_URL}/chart/drawings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await fetch(`${getApiBase()}/chart/drawings/${encodeURIComponent(id)}`, { method: 'DELETE' });
   } catch { /* fire-and-forget */ }
 }
 
@@ -72,7 +71,7 @@ export const useDrawingStore = create<DrawingStoreState>()(
       syncFromBackend: async (symbol, interval) => {
         try {
           const res = await fetch(
-            `${BASE_URL}/chart/drawings?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`,
+            `${getApiBase()}/chart/drawings?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`,
           );
           if (!res.ok) return;
           const serverDrawings: Drawing[] = await res.json();

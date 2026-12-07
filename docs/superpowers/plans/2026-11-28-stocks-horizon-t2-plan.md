@@ -408,3 +408,10 @@ note, applied here: where 9.4 step 2 or section 11 step 3 still say "498/512" or
 authority (unfiltered 498/512 vs bars-filtered 497/511 checks); a literal reading would only fail closed.
 Audit counters: plan stage 1 = 3/3 (not clean), stage 2 = 3/3 (not clean), stage 3 = 3/3 (not clean),
 **stage 4 = 2 rounds, clean** (stages 2-4 opened by Kenneth). The plan is clean; tickets may now be cut.
+
+## 13. A cell with no final parameters (Kenneth, 2026-12-04; decision T2-NULL-FINAL-PARAMS-2026-12-04)
+
+A cell where no fold had a winner publishes `final_params: null` (J1: `mean_reversion_bb` Bearish
+Annual, 0 trades). It is imported as `final_params: null` **and** `final_params_hash: null`, never the
+hash of "null" (an absent `active:` block hashes to that value). Both the importer and the loader
+refuse such a cell if it passes the bar; Adopt refuses it as `fails_bar`. This amends the 2.1 schema.
