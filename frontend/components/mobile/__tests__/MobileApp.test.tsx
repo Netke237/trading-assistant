@@ -46,7 +46,8 @@ it('follows the hash through every screen', async () => {
   await open();
   expect(heading()).toBe('Home');
   for (const [hash, title] of [
-    ['#/portfolio', 'Portfolio'], ['#/watch', 'Watch'], ['#/more', 'More'],
+    ['#/portfolio', 'Portfolio'], ['#/watch', 'Watch'], ['#/scan', 'Scan'],
+    [`#/scan/${'a'.repeat(32)}`, 'Scan results'], ['#/more', 'More'],
     ['#/chart/AAPL', 'AAPL'], ['#/home', 'Home'],
   ]) {
     go(hash);
@@ -91,4 +92,10 @@ it('has only the Unlock button on the lock screen and only the form on enrol', a
   expect(controls()).toEqual(['button:Unlock']);
   go('#/enrol');
   expect(controls().map((c) => c.split(':')[0])).toEqual(['form', 'input', 'input', 'button']);
+});
+
+it('keeps the Scan tab marked on a job screen', async () => {
+  await open();
+  go(`#/scan/${'a'.repeat(32)}`);
+  expect(screen.getByRole('link', { name: 'Scan' })).toHaveAttribute('aria-current', 'page');
 });

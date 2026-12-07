@@ -2,10 +2,12 @@
 
 /*
  * MoreScreen — risk limits, alert delivery, health, data sources, passkeys and
- * "Lock now" (MOBILE-P1b B5, #763). Read-only. Risk limits, alert delivery and
+ * "Lock now" (MOBILE-P1b B5, #763), and the notification switch (MOBILE-P2-SCAN-JOBS
+ * T7). Read-only apart from that switch, which needs a connection. Risk limits, alert delivery and
  * data sources are shown only while live.
  */
 
+import { useCallback, useEffect, useState } from 'react';
 import { ConfigHealthSection } from '@/components/mobile/ConfigHealthSection';
 import { Field, MobileSection, Unavailable } from '@/components/mobile/MobileSection';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
@@ -13,6 +15,9 @@ import { Text, type DataTone } from '@/components/primitives';
 import type { DataSourceInfo } from '@/lib/api';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
 import { lockNow } from '@/lib/mobile/lockState';
+import {
+  disablePush, enablePush, pushState, type PushResult, type PushState,
+} from '@/lib/mobile/pushSubscribe';
 import { useMobileData } from '@/lib/mobile/useMobileData';
 import styles from './MoreScreen.module.css';
 
@@ -104,6 +109,56 @@ function Passkeys() {
   );
 }
 
+const PUSH_SAY: Partial<Record<PushResult['status'], string>> = {
+  offline: 'Needs a connection.',
+  unavailable: 'Notifications are unavailable right now.',
+  blocked: 'Notifications are blocked.',
+  unsupported: 'Notifications are not supported on this phone.',
+};
+
+/** Notifications: one permission prompt and one subscribe request, only when pressed. */
+function Notifications() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const refresh = useCallback(async () => { setState(await pushState()); }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const press = async (action: () => Promise<PushResult>) => {
+    setBusy(true);
+    setNote(null);
+    const result = await action();
+    setNote(PUSH_SAY[result.status] ?? null);
+    await refresh();
+    setBusy(false);
+  };
+
+  return (
+    <section className={styles.card} aria-label="Notifications">
+      <h2 className={styles.title}><Text size={14} weight={600}>Notifications</Text></h2>
+      {state === null ? null : state === 'unsupported' ? (
+        <Text size={13} tone="dim">Notifications are not supported on this phone.</Text>
+      ) : state === 'blocked' ? (
+        <Text size={13} tone="dim">Notifications are blocked. Allow them for this app in the phone&apos;s settings.</Text>
+      ) : (
+        <>
+          <Text as="div" size={13} tone="secondary">{state === 'on' ? 'Notifications are on' : 'Notifications are off'}</Text>
+          <button
+            type="button"
+            className={styles.lock}
+            disabled={busy}
+            onClick={() => { void press(state === 'on' ? disablePush : enablePush); }}
+          >
+            <Text size={14} weight={500}>{state === 'on' ? 'Turn off notifications' : 'Turn on notifications'}</Text>
+          </button>
+        </>
+      )}
+      {note ? <Text as="div" size={12} tone="caution">{note}</Text> : null}
+      <Text size={11} tone="dim">Needs a connection. A finished scan sends a short note; its numbers stay on the server.</Text>
+    </section>
+  );
+}
+
 export function MoreScreen() {
   return (
     <ScreenFrame title="More">
@@ -112,6 +167,7 @@ export function MoreScreen() {
       <ConfigHealthSection detail />
       <DataSources />
       <Passkeys />
+      <Notifications />
       <button type="button" className={styles.lock} onClick={() => { void lockNow(); }}>
         <Text size={14} weight={500}>Lock now</Text>
       </button>

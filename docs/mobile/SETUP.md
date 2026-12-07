@@ -1,7 +1,8 @@
 # Mobile access - setup guide
 
 This guide puts the backend behind a passkey so a phone on your own VPN can
-read it from outside the mini PC, read-only. Steps 1-6 cover the mini PC side
+read it from outside the mini PC. The phone is read-only except four writes (start or
+cancel a saved scan, turn push notifications on or off). Steps 1-6 cover the mini PC side
 (backend, Caddy, DNS, Firewalla, enrolment codes). Steps 7-10 cover the phone
 app (the `/m` page of the frontend, installed from Chrome), followed by what it
 shows, how it behaves offline and what it cannot do.
@@ -28,7 +29,7 @@ phone --WireGuard--> Firewalla Purple --> mini PC :443  (Caddy, HTTPS)
   IP. They are reachable only from the LAN or through the VPN.
 - Caddy sets `X-Bamendjou-Edge` on every request it proxies to the backend. The
   backend treats a request carrying the right secret as an **edge request** and
-  lets it through only with a passkey session, read-only.
+  lets it through only with a passkey session, read-only except the four phone writes below.
 - Anything else reaching the backend directly is either the desktop/LAN (as
   before) or refused.
 
@@ -45,8 +46,9 @@ middleware for HTTP and websockets.
 | Active, no edge secret, any other peer (for example a VPN client going straight to `<lan-ip>:8000`) | 403. |
 | Edge, `GET`/`HEAD /health`, anything under `/api/mobile-auth` | Passes without a session (the login ceremonies). |
 | Edge, no or expired session | 401 (websocket: closed with 4401). |
-| Edge, session, any method except GET/HEAD/OPTIONS | 403 read-only. |
-| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade` | 403, any method. |
+| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade` | 403, any method. This is checked first, so nothing below can rescue a denied path. |
+| Edge, session, exactly `POST /api/scan-jobs`, `POST /api/scan-jobs/{id}/cancel` (id = 32 lowercase hex), `POST /api/push/subscribe`, `DELETE /api/push/subscribe` | Passes: the four phone writes (start or cancel a saved scan, turn push notifications on or off). Matched on the exact path as received, which must already be in normal form (no `//`, `.`, `..`, trailing slash, or `root_path` prefix), and on the exact method; a near miss is a 403 like any other write. |
+| Edge, session, any other method except GET/HEAD/OPTIONS | 403 read-only. |
 | Edge, session, GET on anything else (including `/ws/alerts`) | Passes. |
 
 Startup rules:
@@ -112,7 +114,7 @@ the log line is verified.
    this (values are yours):
 
    ```
-   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only), denied for any method: /settings/credentials, /broker, /auto-trade; passkey login mounted at /api/mobile-auth
+   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe; denied for any method: /settings/credentials, /broker, /auto-trade; passkey login mounted at /api/mobile-auth
    ```
 
    - `passkey login NOT mounted (WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing)` at the
@@ -241,6 +243,10 @@ $c = "bamendjou_session=<cookie value>"
 curl.exe -i https://api.<domain>/api/watchlist -H "Cookie: $c"                       # [200]
 curl.exe -i -X POST https://api.<domain>/api/watchlist -H "Cookie: $c" `
   -H "Content-Type: application/json" --data "{}"                                    # [403 read-only]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs -H "Cookie: $c" `
+  -H "Content-Type: application/json" --data "{}"                                    # [not 403: the guard lets this write through (422 for the empty body)]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs -H "Content-Type: application/json" --data "{}"   # [401, no session]
+curl.exe -i -X POST https://api.<domain>/api/scan-jobs/ -H "Cookie: $c"              # [403, trailing slash is not the allowed path]
 curl.exe -i https://api.<domain>/broker/ -H "Cookie: $c"                             # [403 not available]
 ```
 
@@ -387,8 +393,9 @@ and for the **WireGuard** app:
 2. Turn **Autostart** on (same page, or the Security app's Autostart list).
 
 They are meant to stop HyperOS from closing the VPN or the app. They do **not**
-make alerts arrive: the phone app has no push notifications and does no work in
-the background.
+make alerts arrive: alerts reach you through Telegram, and scan notices through
+Telegram and (if set up, see "Web Push") a push notification. The app itself
+does no work in the background.
 
 Do not let a cleaner app clear Chrome's site data. That removes the saved
 offline data, the saved app and the app's note of which passkey to use offline.
@@ -445,7 +452,8 @@ shows two.
 | Home | Regime; portfolio totals (deployed, open P&L, return, number of positions, and a note counting positions without a quote); active alerts; whether the backend answers; the config-health verdict. |
 | Portfolio | Open positions: symbol, contract, side, size, entry, last, P&L, stop. Tap one for the structural level, the entry date and **Open chart**. A position without a quote reads "no quote" instead of a price and P&L. |
 | Watch | Watchlist; watched contracts with the grading stored when they were starred (no quotes); the last 50 alerts. |
-| More | Risk limits, alert delivery, config health with its findings, data sources, passkeys, **Lock now**. |
+| Scan | The saved scans you can start (see "Scan tab"), the last run of each, running and finished jobs, and a job's candidates. |
+| More | Risk limits, alert delivery, config health with its findings, data sources, passkeys, **Turn on notifications**, **Lock now**. |
 | Chart | Reached from a position's **Open chart**. Daily (1D) or hourly (1H, last 60 days, times in UTC) candles, with the last candle's time and the request time. No drawing tools, no alerts. |
 
 A watchlist row shows price, score and status only when they match the last
@@ -453,9 +461,71 @@ scan, labelled "from the scan of ..."; a symbol the scan did not contain shows
 its price alone, labelled "price at ..."; otherwise it shows dashes. A warning
 appears when the last scan is more than 24 hours old.
 
-**It is read-only.** There is no control to add, edit, close or order anything,
-to start a scan or to change a setting, and the backend refuses writes from
-outside in any case (see "What the backend does").
+**It writes in exactly four places.** There is no control to add, edit, close
+or order anything or to change a setting. The only writes are `POST
+/api/scan-jobs` (Start), `POST /api/scan-jobs/{id}/cancel` (Cancel), and `POST` /
+`DELETE /api/push/subscribe` (notifications on / off). The backend refuses every
+other write from outside (see "What the backend does").
+
+### Scan tab
+
+- **A saved scan is a schedule entry on the PC** (Settings > scan schedule). The
+  phone only lists and starts entries that already exist there; a profile shows
+  up on the phone only after you have a schedule entry for it. An entry that is
+  switched off on the PC can still be started from the phone.
+- **Start** runs that entry's saved request on the mini PC as a background job.
+  It keeps running when the phone sleeps or the app is closed. **Cancel** stops
+  it. While a job is live the screen refreshes every 5 seconds.
+- **One scan at a time** on the mini PC: scheduled runs and phone jobs share a
+  single slot, so a job started while another scan runs shows **queued** until
+  it gets the slot. A second Start for a scan that is already queued or running
+  does not start another; it shows the existing job.
+- **A phone job becomes the desktop's latest attempt** for its category
+  (Options or Stocks) in the scan report, exactly as a scheduled run does. This
+  is accepted. It does not change the desktop's "last scan" in the Step 3 / Step
+  4 flow and it never touches auto-trade.
+- **Jobs run with no previous-run deltas** (no rank or score change columns),
+  like a scheduled run.
+- **Retention:** finished jobs older than 14 days, and any finished job beyond
+  the newest 30, are deleted after every job. A running or queued job is never
+  deleted. A job that was running when the backend restarted shows
+  **interrupted**.
+- **Stale banner:** results from an earlier New York trading day open with
+  "stale since <time>".
+- A failed job shows a fixed reason (`scan_failed`, `cancelled`, `interrupted`,
+  or the legacy cap-units message), never raw error text.
+- Jobs and results are **not stored for offline use**: starting and reviewing
+  need a connection, and the screen says so when offline.
+- Pre-Breakout scans, placing orders and editing profiles are not on the phone.
+
+### Web Push
+
+Push notifications tell you a scan finished (counts and labels only, never
+error text). They are optional: **Telegram is unaffected and stays the
+guaranteed channel**. If push is not set up, the backend answers the push routes
+with 503 and More shows notifications as unavailable.
+
+1. Generate a VAPID key pair (P-256) with a tool you trust, for example the one
+   that ships with the `pywebpush` / `py-vapid` packages the backend uses; check
+   that package's own documentation for the exact command. The public key is the
+   base64url-encoded uncompressed point the browser needs.
+2. Put the three values in the backend `.env`, then restart the backend:
+   `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY` and `PUSH_VAPID_SUBJECT`
+   (a `mailto:` or `https:` contact for the push services). **All three must be
+   set; if any is empty push is disabled.** The names start with `PUSH_`, never
+   `MOBILE_`: a `MOBILE_*` variable switches the access guard on.
+3. Keep the private key out of git. Never reuse `MOBILE_EDGE_SECRET` for it.
+4. On the phone, open **More > Turn on notifications** and accept the browser
+   permission prompt once. This sends one subscribe request; turning it off sends
+   a delete. The backend keeps at most 10 subscriptions and drops one the push
+   service reports as gone (404/410).
+5. Allowed push hosts (fixed; anything else is refused when subscribing and
+   again when sending): `fcm.googleapis.com`, `*.push.services.mozilla.com`,
+   `*.notify.windows.com`, `web.push.apple.com`. Only `https`, port 443, no IP
+   address. The backend never follows redirects when sending.
+6. The service worker cache is now `v2` (`CACHE_NAME` in `public/m-sw.js`); the
+   phone picks it up on its next online open. Tapping a notification opens
+   `#/scan/<id>`.
 
 ## Offline behaviour
 
@@ -528,9 +598,11 @@ still listed.
 
 ## Limits
 
-- **No push notifications.** The app sends nothing to your lock screen and does
-  nothing while closed. Telegram stays your guaranteed alert channel (set up on
-  the desktop in Settings > Notifications).
+- **Push is optional and only for scan results.** Alerts are not pushed; they
+  reach you through Telegram (set up on the desktop in Settings >
+  Notifications), which stays your guaranteed channel. The app does nothing
+  while closed; a push is delivered by the browser's push service, and only if
+  the VAPID variables are set (see "Web Push").
 - **Alert delivery** on the phone means only "the channel is switched on and a
   recipient is saved". The Gmail password and the Telegram bot token are not
   checked, and "configured" does not prove a message arrives.
@@ -600,7 +672,8 @@ None of these has been done: they need your domain, VPN, Caddy and phone.
 - [ ] The passkey registers and unlocks with the fingerprint; the spare is
       registered and `list` shows two.
 - [ ] Home, Portfolio, Watch, More and a chart show the same figures as the
-      desktop, and there is nothing to edit or order.
+      desktop, and there is nothing to edit or order (the only writes are the
+      scan Start/Cancel and the notification switch).
 - [ ] VPN off, app closed and reopened: **Unlock offline** works with the
       fingerprint, the saved sections show "as of" times, nothing unsaved is
       shown as current, and the chart says it needs a connection.
@@ -609,4 +682,21 @@ None of these has been done: they need your domain, VPN, Caddy and phone.
 - [ ] Backend stopped while Caddy runs: note what the lock screen shows.
 - [ ] `reset` once: the phone locks, **Unlock** is refused and the saved data is
       gone; enrol both passkeys again.
-- [ ] Alerts without push: a real alert reaches the phone through Telegram.
+- [ ] Alerts: a real alert reaches the phone through Telegram (alerts are not
+      pushed).
+
+### Real-phone checks for MOBILE-P2-SCAN-JOBS (Kenneth's, not done)
+
+None of these has been done; the build was tested with fakes only.
+
+- [ ] Xiaomi 13T Pro layout of the Scan tab and a job's candidate cards (tab bar
+      with five tabs, no clipped text, REJECT/CAUTION visible).
+- [ ] Telegram delivery: a started scan sends "Scan done" (and "Scan failed" for
+      a failure) to your chat.
+- [ ] Real push delivery over Caddy HTTPS: a finished scan arrives as a
+      notification with the phone locked and the app closed.
+- [ ] The permission prompt appears once when you tap **Turn on notifications**,
+      and turning it off stops the notices.
+- [ ] Tapping the notification opens the app on that job's result.
+- [ ] Start with the phone then put to sleep: the job still finishes; Cancel
+      stops a running job.

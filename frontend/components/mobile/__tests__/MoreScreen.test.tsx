@@ -1,4 +1,4 @@
-import { fireEvent, render, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
 import { lockNow } from '@/lib/mobile/lockState';
 import { MoreScreen } from '../MoreScreen';
@@ -8,6 +8,11 @@ import { wire } from '../../../__mocks__/mobileDataFakes';
 jest.mock('@/lib/mobile/lockState', () => ({
   ...jest.requireActual('@/lib/mobile/lockState'),
   lockNow: jest.fn(async () => {}),
+}));
+jest.mock('@/lib/mobile/pushSubscribe', () => ({
+  pushState: jest.fn(async () => 'unsupported'),
+  enablePush: jest.fn(),
+  disablePush: jest.fn(),
 }));
 jest.mock('@/lib/eventThresholdsStore', () => { throw new Error('desktop store imported'); });
 jest.mock('@/lib/configHealthStore', () => { throw new Error('desktop store imported'); });
@@ -171,4 +176,72 @@ it('has one control, "Lock now", which locks', async () => {
   expect(lockNow).not.toHaveBeenCalled();
   fireEvent.click(controls[0]);
   expect(lockNow).toHaveBeenCalledTimes(1);
+});
+
+describe('notifications', () => {
+  const push = jest.requireMock('@/lib/mobile/pushSubscribe') as {
+    pushState: jest.Mock; enablePush: jest.Mock; disablePush: jest.Mock;
+  };
+  const notes = () => section('Notifications');
+  const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+
+  beforeEach(() => {
+    push.pushState.mockReset();
+    push.enablePush.mockReset();
+    push.disablePush.mockReset();
+  });
+
+  it.each([
+    ['unsupported', /not supported/i],
+    ['blocked', /blocked/i],
+  ])('says %s and offers no control', async (state, words) => {
+    push.pushState.mockResolvedValue(state);
+    render(<MoreScreen />);
+    await settle();
+    expect(notes().textContent).toMatch(words);
+    expect(within(notes()).queryByRole('button')).toBeNull();
+  });
+
+  it('turns on with one press: one enable call, then shows "on" with a way to turn off', async () => {
+    push.pushState.mockResolvedValueOnce('off').mockResolvedValue('on');
+    push.enablePush.mockResolvedValue({ status: 'ok' });
+    render(<MoreScreen />);
+    await settle();
+    expect(notes().textContent).toContain('Notifications are off');
+    fireEvent.click(within(notes()).getByRole('button', { name: 'Turn on notifications' }));
+    await settle();
+    expect(push.enablePush).toHaveBeenCalledTimes(1);
+    expect(notes().textContent).toContain('Notifications are on');
+    push.pushState.mockResolvedValue('off');
+    push.disablePush.mockResolvedValue({ status: 'ok' });
+    fireEvent.click(within(notes()).getByRole('button', { name: 'Turn off notifications' }));
+    await settle();
+    expect(push.disablePush).toHaveBeenCalledTimes(1);
+    expect(notes().textContent).toContain('Notifications are off');
+  });
+
+  it.each([
+    [{ status: 'offline' }, /needs a connection/i, 'off'],
+    [{ status: 'unavailable' }, /unavailable/i, 'off'],
+    [{ status: 'blocked' }, /blocked/i, 'blocked'],
+  ])('keeps the state and says why when turning on gives %p', async (result, words, shown) => {
+    push.pushState.mockResolvedValueOnce('off').mockResolvedValue(shown);
+    push.enablePush.mockResolvedValue(result);
+    render(<MoreScreen />);
+    await settle();
+    fireEvent.click(within(notes()).getByRole('button', { name: 'Turn on notifications' }));
+    await settle();
+    expect(notes().textContent).toMatch(words);
+  });
+
+  it('stays on, and says it needs a connection, when turning off cannot reach the server', async () => {
+    push.pushState.mockResolvedValue('on');
+    push.disablePush.mockResolvedValue({ status: 'offline' });
+    render(<MoreScreen />);
+    await settle();
+    fireEvent.click(within(notes()).getByRole('button', { name: 'Turn off notifications' }));
+    await settle();
+    expect(notes().textContent).toContain('Notifications are on');
+    expect(notes().textContent).toMatch(/needs a connection/i);
+  });
 });

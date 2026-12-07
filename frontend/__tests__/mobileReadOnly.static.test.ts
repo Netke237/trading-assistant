@@ -10,8 +10,12 @@
  *   types only), a broker, auto-trade or order-dialog module;
  * - a package that is not on the short list below (so no `zustand` store under
  *   any other name);
- * - a request method, or another way to send data, anywhere but in
- *   lib/mobile/passkey.ts, whose one request goes to /api/mobile-auth/.
+ * - a request method, or another way to send data, anywhere but in the two
+ *   writer modules: lib/mobile/passkey.ts, whose one request goes to
+ *   /api/mobile-auth/, and lib/mobile/scanJobs.ts (MOBILE-P2-SCAN-JOBS T6),
+ *   whose one request goes to /api/scan-jobs and writes with POST only, and
+ *   lib/mobile/pushSubscribe.ts (MOBILE-P2-SCAN-JOBS T7), whose one request goes
+ *   to /api/push and writes with POST or DELETE to /api/push/subscribe only.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -21,6 +25,9 @@ const ROOT = path.resolve(__dirname, '..');
 const TREE = ['app/(mobile)', 'components/mobile', 'lib/mobile'];
 const PACKAGES = ['react', 'react/jsx-runtime', 'lightweight-charts'];
 const PASSKEY = 'lib/mobile/passkey.ts';
+const SCAN_JOBS = 'lib/mobile/scanJobs.ts';
+const PUSH = 'lib/mobile/pushSubscribe.ts';
+const WRITERS = [PASSKEY, SCAN_JOBS, PUSH];
 
 /** The stores the plan names; any other `*Store` module is refused as well. */
 const NAMED_STORES = [
@@ -148,7 +155,7 @@ describe('the check itself', () => {
   it('finds the mobile tree, and follows it out of the tree', () => {
     seedsByDirectory.forEach((files) => expect(files.length).toBeGreaterThan(0));
     expect(reached).toEqual(expect.arrayContaining([
-      'app/(mobile)/m/page.tsx', 'components/mobile/MobileApp/index.tsx', PASSKEY,
+      'app/(mobile)/m/page.tsx', 'components/mobile/MobileApp/index.tsx', PASSKEY, SCAN_JOBS, PUSH,
       // Outside the tree, so reached only by following imports.
       'lib/portfolioTotals.ts', 'lib/configHealth.ts', 'lib/apiBase.ts', 'lib/barrierRace.ts',
     ]));
@@ -186,9 +193,9 @@ describe('the phone app is read-only', () => {
     expect(closure.packages).toEqual([]);
   });
 
-  it('sets a request method nowhere but in the passkey ceremonies', () => {
+  it('sets a request method nowhere but in the three writer modules', () => {
     const found = [...closure.modules.keys()]
-      .filter((file) => relative(file) !== PASSKEY)
+      .filter((file) => !WRITERS.includes(relative(file)))
       .flatMap((file) => writePrimitives(file).map((what) => `${relative(file)}: ${what}`));
     expect(found).toEqual([]);
   });
@@ -204,4 +211,87 @@ describe('the phone app is read-only', () => {
     expect(targets).toEqual(['`${getApiBase()}/api/mobile-auth/${path}`']);
     expect(writePrimitives(file)).toEqual(["method: 'POST'"]);
   });
+});
+
+describe('the scan-job writer module', () => {
+  const file = path.join(ROOT, SCAN_JOBS);
+
+  it('is reached from the phone tree', () => {
+    expect(reached).toContain(SCAN_JOBS);
+  });
+
+  it('has one fetch, to /api/scan-jobs under the runtime API address', () => {
+    const targets: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && /(^|.)fetch$/.test(node.expression.getText())) {
+        targets.push(node.arguments[0].getText());
+      }
+    });
+    expect(targets).toEqual(['`${getApiBase()}/api/scan-jobs${suffix}`']);
+  });
+
+  it('sets POST and nothing else, in one place', () => {
+    expect(writePrimitives(file)).toEqual(["method: 'POST'"]);
+  });
+
+  it('asks for exactly four suffixes, and writes to exactly two of them', () => {
+    const reads: string[] = [];
+    const writes: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && node.expression.getText() === 'request') {
+        (node.arguments.length > 1 ? writes : reads).push(node.arguments[0].getText());
+      }
+    });
+    expect([...reads, ...writes].sort()).toEqual(
+      ["''", "''", "'/entries'", '`/${id}`', '`/${id}/cancel`'].sort(),
+    );
+    expect(writes.sort()).toEqual(["''", '`/${id}/cancel`'].sort());
+  });
+
+  it('sends the entry id and nothing else as a body', () => {
+    const bodies: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && node.expression.getText() === 'request' && node.arguments.length > 1) {
+        bodies.push(node.arguments[1].getText());
+      }
+    });
+    expect(bodies.sort()).toEqual(['{ body: { entry_id: entryId } }', '{}'].sort());
+  });
+});
+
+describe('the push-subscription writer module', () => {
+  const file = path.join(ROOT, PUSH);
+
+  it('is reached from the phone tree', () => {
+    expect(reached).toContain(PUSH);
+  });
+
+  it('has one fetch, to /api/push under the runtime API address', () => {
+    const targets: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && /(^|\.)fetch$/.test(node.expression.getText())) {
+        targets.push(node.arguments[0].getText());
+      }
+    });
+    expect(targets).toEqual(['`${getApiBase()}/api/push/${tail}`']);
+  });
+
+  it('sets a method in the one fetch only, from the write argument, and passes POST or DELETE to it', () => {
+    expect(writePrimitives(file)).toEqual(['method: write.method', "method: 'POST'", "method: 'DELETE'"]);
+  });
+
+  it('asks for exactly the public key (GET), and POSTs and DELETEs the subscription', () => {
+    const calls: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && node.expression.getText() === 'request') {
+        calls.push(node.arguments.map((a) => a.getText().replace(/\s+/g, ' ')).join(' | '));
+      }
+    });
+    expect(calls.sort()).toEqual([
+      "'public-key'",
+      "'subscribe' | { method: 'DELETE', body: { endpoint: subscription.endpoint } }",
+      "'subscribe' | { method: 'POST', body: { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } }, }",
+    ].sort());
+  });
+
 });

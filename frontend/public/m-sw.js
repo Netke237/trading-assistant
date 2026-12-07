@@ -8,7 +8,7 @@
  * Bump the version in CACHE_NAME when the caching rules change.
  */
 const CACHE_PREFIX = 'bamendjou:m-shell:';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const DOCUMENT_URL = '/m';
 /* How long a cached document waits for the network: with the VPN down a request
  * can hang for minutes, and the app (offline unlock included) with it. */
@@ -95,4 +95,47 @@ self.addEventListener('fetch', (event) => {
   } else if (request.mode === 'navigate' && (url.pathname === '/m' || url.pathname === '/m/')) {
     event.respondWith(networkFirstDocument(event, request));
   }
+});
+
+/* The only link a notification may open: a scan's result page. Anything else
+ * (another host, another hash, extra characters) opens the app's front page. */
+const SCAN_HASH = /^#\/scan\/[0-9a-f]{32}$/;
+const FALLBACK_TITLE = 'Scan finished';
+
+function readPayload(event) {
+  try {
+    const payload = event.data ? event.data.json() : null;
+    return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  } catch {
+    return {};
+  }
+}
+
+self.addEventListener('push', (event) => {
+  const payload = readPayload(event);
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : FALLBACK_TITLE;
+  const body = typeof payload.body === 'string' ? payload.body : '';
+  const url = typeof payload.url === 'string' && SCAN_HASH.test(payload.url) ? payload.url : null;
+  event.waitUntil(self.registration.showNotification(title, { body, data: { url } }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data;
+  const hash = data && typeof data.url === 'string' && SCAN_HASH.test(data.url) ? data.url : '';
+  const target = DOCUMENT_URL + hash;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = windows.find((client) => {
+      try {
+        const url = new URL(client.url);
+        return url.origin === self.location.origin && (url.pathname === '/m' || url.pathname === '/m/');
+      } catch {
+        return false;
+      }
+    });
+    if (!app) return self.clients.openWindow(target);
+    if (hash) await app.navigate(target).catch(() => {});
+    return app.focus();
+  })());
 });

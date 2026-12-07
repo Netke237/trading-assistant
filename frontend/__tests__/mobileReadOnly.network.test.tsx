@@ -3,7 +3,9 @@
  * are mounted, every screen is visited with data on it, every control found is
  * pressed, and what left the app is checked:
  *
- * - requests: GET, plus the /api/mobile-auth ceremonies, and nothing else;
+ * - requests: GET, plus the allowed writes (the /api/mobile-auth ceremonies,
+ *   and the scan Start and Cancel, MOBILE-P2-SCAN-JOBS T6, and the notification subscribe POST and
+ *   DELETE, T7), and nothing else;
  * - browser storage: only the phone's own `bamendjou:mobile*` entries.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -15,6 +17,7 @@ import { resetMobileData } from '@/lib/mobile/mobileData';
 import { reloadPage } from '@/lib/mobile/reloadPage';
 import { fixture, installAuthenticator } from '../__mocks__/mobileAuthFakes';
 import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
+import { ENTRY_ID, JOB_ID, job, scanDetail, scanEntries, scanJobs } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
 jest.mock('@/lib/mobile/reloadPage', () => ({ reloadPage: jest.fn() }));
@@ -24,6 +27,17 @@ jest.setTimeout(120_000);
 const AUTH = '/api/mobile-auth/';
 const CEREMONIES = ['register/begin', 'register/finish', 'login/begin', 'login/finish', 'logout']
   .map((step) => `POST ${API}${AUTH}${step}`);
+const SCAN = '/api/scan-jobs';
+const SCAN_PATHS = [`${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`];
+/** The two scan writes: Start, and Cancel of a live job. Nothing else may be posted. */
+const SCAN_WRITES = [`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`];
+/** The labels of the controls that write: pressed only by the dedicated scan test. */
+const SCAN_WRITE_CONTROLS = ['Start Swing options', 'Start Stock pullbacks', 'Cancel Swing options', 'Cancel'];
+const PUSH = '/api/push';
+/** The two push writes: subscribe and unsubscribe, both to the one path. */
+const PUSH_WRITES = [`POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`];
+/** Every write the phone may make; `expectOnlyReading` takes the subset a test allows. */
+const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES, ...PUSH_WRITES];
 const CHART_PATHS = ['/api/candles/AAPL', '/chart/history?symbol=AAPL&interval=1h&days=60'];
 
 /** Persisted keys of the desktop stores: /m must leave every one as it is. */
@@ -40,6 +54,12 @@ const BODIES: Record<string, unknown> = {
   ...Object.fromEntries(Object.entries(PATHS).map(([part, path]) => [path, wire[part as keyof typeof wire]])),
   [CHART_PATHS[0]]: [bar('2026-11-30'), bar('2026-12-01')],
   [CHART_PATHS[1]]: [bar(1796135400), bar(1796139000)],
+  [SCAN_PATHS[0]]: scanEntries,
+  [SCAN_PATHS[1]]: scanJobs(),
+  [SCAN_PATHS[2]]: scanDetail(),
+  [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
+  [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
+  [`${PUSH}/subscribe`]: { ok: true },
   [`${AUTH}session`]: { ok: true, credentialCount: 1 },
   [`${AUTH}register/begin`]: fixture.registration.options,
   [`${AUTH}register/finish`]: { ok: true },
@@ -50,6 +70,7 @@ const BODIES: Record<string, unknown> = {
 
 /** "METHOD url" of every request, and any other way something was sent. */
 let requests: string[];
+let bodies: Array<{ request: string; body: unknown }>;
 let otherChannels: string[];
 let storageWrites: string[];
 let server: { down: boolean; session: number };
@@ -64,6 +85,7 @@ function installServer() {
     const request = typeof input === 'string' || 'href' in input ? null : input;
     const url = request ? request.url : String(input);
     requests.push(`${(init?.method ?? request?.method ?? 'GET').toUpperCase()} ${url}`);
+    bodies.push({ request: requests[requests.length - 1], body: init?.body });
     if (server.down) throw new TypeError('Failed to fetch');
     const path = url.replace(API, '');
     const status = path === `${AUTH}session` ? server.session : path in BODIES ? 200 : 404;
@@ -90,6 +112,7 @@ beforeEach(() => {
   DESKTOP_KEYS.forEach((key) => localStorage.setItem(key, `desktop:${key}`));
   storageWrites = [];
   requests = [];
+  bodies = [];
   otherChannels = [];
   const { setItem, removeItem, clear } = Storage.prototype;
   jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function set(this: Storage, key, value) {
@@ -193,8 +216,8 @@ async function pressEverything(hash: string, except: string[] = []): Promise<str
   return [...seen];
 }
 
-function expectOnlyReading() {
-  const writes = requests.filter((r) => !r.startsWith('GET ') && !CEREMONIES.includes(r));
+function expectOnlyReading(allowed: string[] = CEREMONIES) {
+  const writes = requests.filter((r) => !r.startsWith('GET ') && !allowed.includes(r));
   expect(writes).toEqual([]);
   // Everything goes to the API address, and only to paths the phone is meant to read.
   const known = Object.keys(BODIES).map((path) => `${API}${path}`);
@@ -247,8 +270,9 @@ it('lock screen and enrolment: only the passkey ceremonies are posted', async ()
 it('every screen and control, with data on it: only GETs, and logout on "Lock now"', async () => {
   await open('#/home');
   const pressed: Record<string, string[]> = {};
-  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/more', '#/chart/AAPL']) {
-    pressed[hash] = await pressEverything(hash, ['Lock now']);
+  // Start and Cancel are real writes: the scan test below presses them and checks what is sent.
+  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, '#/more', '#/chart/AAPL']) {
+    pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS]);
   }
 
   // The controls that need data were really there.
@@ -258,6 +282,8 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(pressed['#/watch']).toEqual(expect.arrayContaining(['row AAPL']));
   expect(pressed['#/chart/AAPL']).toEqual(expect.arrayContaining(['1D', '1H', 'Home', 'Portfolio', 'Watch', 'More']));
   expect(pressed['#/more']).toContain('Lock now');
+  expect(pressed['#/scan']).toEqual(expect.arrayContaining(['Start Swing options', 'Start Stock pullbacks', 'Open results']));
+  expect(pressed[`#/scan/${JOB_ID}`]).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
 
   // The timer, a return to the app and a return of the network.
   await act(async () => { await jest.advanceTimersByTimeAsync(31_000); });
@@ -274,7 +300,7 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(control('Unlock')).toBeInTheDocument();
 
   expect(requested('POST')).toEqual([`${AUTH}logout`]);
-  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS].sort());
+  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS].sort());
   expectOnlyReading();
   expectOnlyPhoneStorage();
 });
@@ -296,14 +322,84 @@ it('offline unlock and the offline screens send nothing but GETs', async () => {
   await press('Unlock offline');
   expect(screen.getByText('Offline — unlocked on this phone only')).toBeInTheDocument();
   const pressed: string[] = [];
-  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/more', '#/chart/AAPL']) {
-    pressed.push(...await pressEverything(hash, ['Lock now']));
+  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/scan', '#/more', '#/chart/AAPL']) {
+    pressed.push(...await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS]));
   }
   expect(pressed).toEqual(expect.arrayContaining(['Open chart', 'Back', '1H']));
+  // Nothing of a scan is kept: offline, the Scan tab has no saved scan to show or start.
+  await go('#/scan');
+  expect(screen.getByText('Scans need a connection')).toBeInTheDocument();
+  expect(controls().map(label)).not.toContain('Start Swing options');
 
   await go('#/more');
   await press('Lock now'); // the logout cannot get through; it is still the only POST
   expect(requested('POST')).toEqual([`${AUTH}logout`]);
   expectOnlyReading();
   expectOnlyPhoneStorage();
+});
+
+it('the scan screens write exactly Start (the entry id) and Cancel (that job), and nothing else', async () => {
+  // A live job for the first saved scan, so that it offers Cancel; the second offers Start.
+  const live = job({ status: 'running', finished_at: null });
+  BODIES[SCAN] = { jobs: [live], lastByEntry: { [ENTRY_ID]: live } };
+  await open('#/scan');
+  requests = [];
+
+  await press('Start Stock pullbacks');
+  await press('Cancel Swing options');
+  const posts = requests.filter((r) => r.startsWith('POST '));
+  expect(posts).toEqual([`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`]);
+  expect(posts.every((r) => SCAN_WRITES.includes(r))).toBe(true);
+  const sent = bodies.filter((b) => b.request.startsWith('POST '));
+  expect(sent.map((b) => b.body && JSON.parse(String(b.body)))).toEqual([{ entry_id: 'entry-2' }, undefined]);
+  expect(requested('POST')).toEqual([SCAN, `${SCAN}/${JOB_ID}/cancel`]);
+  expectOnlyReading(ALLOWED_WRITES);
+  expectOnlyPhoneStorage();
+});
+
+it('notifications: one permission prompt, one subscribe POST, one unsubscribe DELETE, to /api/push/subscribe only', async () => {
+  const subscription = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc',
+    toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'P', auth: 'A' } }),
+    unsubscribe: jest.fn(async () => true),
+  };
+  let current: typeof subscription | null = null;
+  const requestPermission = jest.fn(async () => 'granted');
+  Object.defineProperty(navigator, 'serviceWorker', {
+    configurable: true,
+    value: {
+      ready: Promise.resolve({
+        pushManager: { getSubscription: async () => current, subscribe: async () => { current = subscription; return subscription; } },
+      }),
+    },
+  });
+  Object.defineProperty(window, 'PushManager', { configurable: true, value: function PushManager() {} });
+  Object.defineProperty(window, 'Notification', {
+    configurable: true, value: Object.defineProperty({ requestPermission }, 'permission', { get: () => 'default' }),
+  });
+  try {
+    await open('#/more');
+    expect(controls().map(label)).toContain('Turn on notifications');
+    requests = [];
+    bodies = [];
+
+    await press('Turn on notifications');
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    await press('Turn off notifications');
+    expect(requests).toEqual([
+      `GET ${API}${PUSH}/public-key`, `POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`,
+    ]);
+    expect(requests.filter((r) => !r.startsWith('GET ')).every((r) => PUSH_WRITES.includes(r))).toBe(true);
+    const sent = bodies.filter((b) => !b.request.startsWith('GET ')).map((b) => JSON.parse(String(b.body)));
+    expect(sent).toEqual([
+      { endpoint: subscription.endpoint, keys: { p256dh: 'P', auth: 'A' } },
+      { endpoint: subscription.endpoint },
+    ]);
+    expectOnlyReading(ALLOWED_WRITES);
+    expectOnlyPhoneStorage();
+  } finally {
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    delete (window as unknown as Record<string, unknown>).PushManager;
+    delete (window as unknown as Record<string, unknown>).Notification;
+  }
 });

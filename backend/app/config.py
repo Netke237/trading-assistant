@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     # Comma-separated CIDRs allowed to reach the backend directly (the LAN
     # subnet). Loopback is always trusted; the VPN subnet must NOT be listed.
     MOBILE_TRUSTED_NETS: str = ""
+    # Web Push (MOBILE-P2-SCAN-JOBS T5). All three set = push enabled; any unset =
+    # disabled (push endpoints answer 503, Telegram is unaffected). Deliberately
+    # NOT MOBILE_* / WEBAUTHN_*: those names switch the mobile guard on.
+    PUSH_VAPID_PUBLIC_KEY: str = ""
+    PUSH_VAPID_PRIVATE_KEY: str = ""
+    PUSH_VAPID_SUBJECT: str = ""
 
 
 MIN_EDGE_SECRET_LENGTH = 32
