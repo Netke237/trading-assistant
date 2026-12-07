@@ -10,7 +10,7 @@ export interface WeekAgg {
   end: Date;                        // Sunday (local)
   days: (number | undefined)[];     // 7 daily realized $ (undefined = no trades that day)
   totalDollar: number;              // weekly realized $
-  totalCostBasis: number;           // sum(entryPrice*100*qtyClosed) for the week
+  totalCostBasis: number;           // sum(entryPrice*multiplier*qtyClosed) for the week
   pct: number;                      // weekly return % (totalDollar/totalCostBasis*100, 0 if no cost)
   tradeCount: number;               // number of closed trade records in this week
 }
@@ -51,7 +51,8 @@ export function aggregateWeeks(history: ClosedPosition[], isoYear: number): Week
   for (const h of history) {
     const key = (h.exitDate ?? '').slice(0, 10);
     if (!key) continue;
-    const cost = h.entryPrice * 100 * h.qtyClosed;
+    // Same multiplier as the backend's stored P&L: 1 per share, 100 per option contract.
+    const cost = h.entryPrice * (h.contract.endsWith('|STOCK') ? 1 : 100) * h.qtyClosed;
     const cur = byDay.get(key) ?? { dollar: 0, cost: 0, count: 0 };
     cur.dollar += h.realizedPnlDollar;
     cur.cost += cost;
