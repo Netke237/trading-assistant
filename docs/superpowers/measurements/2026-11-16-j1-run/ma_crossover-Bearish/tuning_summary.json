@@ -1,0 +1,3513 @@
+{
+ "header": {
+  "git_commit": "d15620d8bcf47d130d6341667441ad6ad22e7c15",
+  "data_range": [
+   "2009-11-20",
+   "2026-11-13"
+  ],
+  "sample_size": 110,
+  "sample_symbols": [
+   "AAPL",
+   "ABBV",
+   "ABT",
+   "AMD",
+   "AMT",
+   "AMZN",
+   "BA",
+   "BAC",
+   "BKNG",
+   "BRK.B",
+   "C",
+   "CAT",
+   "CCI",
+   "CCL",
+   "CEG",
+   "CF",
+   "CHTR",
+   "CMCSA",
+   "COP",
+   "COST",
+   "CSCO",
+   "CVX",
+   "DD",
+   "DDOG",
+   "DOW",
+   "DUK",
+   "DVN",
+   "ECL",
+   "EQIX",
+   "ETN",
+   "EXC",
+   "FCX",
+   "FE",
+   "GE",
+   "GILD",
+   "GOOG",
+   "GOOGL",
+   "GS",
+   "HAL",
+   "HD",
+   "IBM",
+   "INTC",
+   "IP",
+   "JD",
+   "JNJ",
+   "JPM",
+   "KMI",
+   "KO",
+   "KR",
+   "KVUE",
+   "LIN",
+   "LMT",
+   "LOW",
+   "MA",
+   "MDLZ",
+   "MDT",
+   "META",
+   "MMM",
+   "MOS",
+   "MRK",
+   "MSFT",
+   "NEE",
+   "NEM",
+   "NFLX",
+   "NRG",
+   "NUE",
+   "NVDA",
+   "O",
+   "OXY",
+   "PCG",
+   "PEP",
+   "PFE",
+   "PG",
+   "PLD",
+   "PM",
+   "PSX",
+   "PYPL",
+   "RIVN",
+   "SBAC",
+   "SBUX",
+   "SLB",
+   "SO",
+   "SPG",
+   "SYY",
+   "T",
+   "TGT",
+   "TMO",
+   "TMUS",
+   "TSLA",
+   "TXN",
+   "UAL",
+   "UBER",
+   "UNH",
+   "UNP",
+   "UPS",
+   "USB",
+   "V",
+   "VLO",
+   "VRTX",
+   "VTR",
+   "VZ",
+   "WBD",
+   "WEC",
+   "WELL",
+   "WFC",
+   "WMT",
+   "WY",
+   "XEL",
+   "XOM",
+   "ZM"
+  ],
+  "sample_unsectored": [
+   "AAL",
+   "BWA",
+   "BLDR",
+   "CZR",
+   "CE",
+   "CTVA",
+   "EMN",
+   "ETSY",
+   "LW",
+   "LNC",
+   "LKQ",
+   "MKTX",
+   "MHK",
+   "MOH",
+   "TAP",
+   "PAYC",
+   "POOL",
+   "QRVO",
+   "VFC",
+   "VWO",
+   "WHR",
+   "WEX",
+   "WU",
+   "VIAV",
+   "SAIC",
+   "LEA",
+   "MGA",
+   "ALV",
+   "GT",
+   "VC",
+   "OVV",
+   "H",
+   "ICLR",
+   "PRGO",
+   "RS"
+  ],
+  "per_sector": 10,
+  "trade_universe_size": 497,
+  "fire_rate_universe_size": 511,
+  "cost_per_leg": 0.0005,
+  "stress_cost_per_leg": 0.002,
+  "runtime_s": 26.441183000104502,
+  "projected_h": 0.0,
+  "not_applied": [
+   "regime gate",
+   "regime filter",
+   "fundamentals",
+   "IV",
+   "earnings dates",
+   "confidence replay",
+   "min_stock_score",
+   "per-symbol backtest gate",
+   "pullback_ema current_price: live scans pass the live quote, the tuner uses the close"
+  ],
+  "tuning": {
+   "cost_per_leg": 0.0005,
+   "stress_cost_per_leg": 0.002,
+   "held_out_months": 12,
+   "exit_buffer_days": 14,
+   "windows": {
+    "Swing": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Position": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Quarterly": {
+     "train_months": 12,
+     "test_months": 4
+    },
+    "SemiAnnual": {
+     "train_months": 16,
+     "test_months": 8
+    },
+    "Annual": {
+     "train_months": 24,
+     "test_months": 12
+    }
+   },
+   "fire_rate_floor_per_day": {
+    "Swing": 2.0,
+    "Position": 1.0,
+    "Quarterly": 0.6,
+    "SemiAnnual": 0.4,
+    "Annual": 0.2
+   },
+   "adoption": {
+    "ci_level": 0.95,
+    "min_oos_trades": 100,
+    "min_symbols": 20,
+    "bootstrap_resamples": 2000,
+    "seed": 7
+   },
+   "min_train_trades": 30,
+   "min_folds_not_thin": 4,
+   "basket": {
+    "per_sector": 10
+   },
+   "gates": {
+    "min_price": null,
+    "max_price": null
+   }
+  }
+ },
+ "chance_count": {
+  "bullish_cells_evaluated": 0,
+  "bullish_cells_passed": 0,
+  "expected_by_chance": 0.0,
+  "formula": "expected by chance ~= n_bullish_cells_evaluated x 0.025 x 0.5 = 0 x 0.025 x 0.5 = 0 (one-sided CI miss under no edge x an independent held-out coin flip; an approximation: cells share symbols and periods, so they are not independent)"
+ },
+ "cells": [
+  {
+   "strategy": "ma_crossover",
+   "direction": "Bearish",
+   "horizon": "Swing",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "fast": 5,
+    "slow": 30,
+    "lookback": 3,
+    "atr_target_mult": 1.5
+   },
+   "sample_oos_trades": 6975,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": -0.5933642486300448,
+   "sample_oos_ci_cost": [
+    -0.6992428251715446,
+    -0.4915462554213806
+   ],
+   "sample_oos_exp_stress": -0.8941039251647276,
+   "sample_oos_ci_stress": [
+    -1.0001412402017866,
+    -0.7921332812915777
+   ],
+   "oos_trades": 31605,
+   "oos_symbols": 496,
+   "oos_exp_cost": -0.646890871645696,
+   "oos_ci_cost": [
+    -0.6974419753910392,
+    -0.5959976879964297
+   ],
+   "oos_exp_stress": -0.947710797989992,
+   "oos_ci_stress": [
+    -0.9983376904965731,
+    -0.8967413127160646
+   ],
+   "sample_heldout_exp_cost": -0.12645624945993855,
+   "sample_heldout_exp_stress": -0.4264959140018575,
+   "heldout_trades": 2851,
+   "heldout_exp_cost": -0.26324116511771983,
+   "heldout_exp_stress": -0.5634859044957063,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-10-15"
+   ],
+   "fire_rate_scaled": 26.92028184581376,
+   "fire_rate_full_wf": 29.628074053605967,
+   "fire_rate_full_heldout": 30.71031746031746,
+   "folds": 53,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 54,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 50,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 50,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "fast": 5,
+      "slow": 30,
+      "lookback": 5,
+      "atr_target_mult": 1.5
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 30,
+      "lookback": 3,
+      "atr_target_mult": 3.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 6006.852719700197
+  },
+  {
+   "strategy": "ma_crossover",
+   "direction": "Bearish",
+   "horizon": "Position",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "fast": 10,
+    "slow": 100,
+    "lookback": 5,
+    "atr_target_mult": 2.0
+   },
+   "sample_oos_trades": 3473,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": -0.9958441971334989,
+   "sample_oos_ci_cost": [
+    -1.227017372796483,
+    -0.7536730137449084
+   ],
+   "sample_oos_exp_stress": -1.2971872918818252,
+   "sample_oos_ci_stress": [
+    -1.5287070540150687,
+    -1.0546530332557702
+   ],
+   "oos_trades": 15451,
+   "oos_symbols": 495,
+   "oos_exp_cost": -0.9197473279325915,
+   "oos_ci_cost": [
+    -1.0374562177712257,
+    -0.8103145515175376
+   ],
+   "oos_exp_stress": -1.2209763344212505,
+   "oos_ci_stress": [
+    -1.3388616993570894,
+    -1.1113794908751349
+   ],
+   "sample_heldout_exp_cost": -0.6906036288693126,
+   "sample_heldout_exp_stress": -0.9914890915812604,
+   "heldout_trades": 1044,
+   "heldout_exp_cost": -0.5549697320811517,
+   "heldout_exp_stress": -0.8556518456225037,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-09-15"
+   ],
+   "fire_rate_scaled": 16.422934512296212,
+   "fire_rate_full_wf": 17.924564796905223,
+   "fire_rate_full_heldout": 19.908730158730158,
+   "folds": 53,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 54,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 50,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "fast": 10,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 2.0
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 6333.972012399929
+  },
+  {
+   "strategy": "ma_crossover",
+   "direction": "Bearish",
+   "horizon": "Quarterly",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "fast": 50,
+    "slow": 200,
+    "lookback": 5,
+    "atr_target_mult": 3.0
+   },
+   "sample_oos_trades": 2072,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": -2.158128523184483,
+   "sample_oos_ci_cost": [
+    -2.504785931727025,
+    -1.8074379039564732
+   ],
+   "sample_oos_exp_stress": -2.461214173144285,
+   "sample_oos_ci_stress": [
+    -2.808391307936511,
+    -2.109997780873949
+   ],
+   "oos_trades": 9268,
+   "oos_symbols": 495,
+   "oos_exp_cost": -2.2453519529825106,
+   "oos_ci_cost": [
+    -2.428146611805909,
+    -2.0632715531775507
+   ],
+   "oos_exp_stress": -2.548568372702142,
+   "oos_ci_stress": [
+    -2.731637086486278,
+    -2.366214988789511
+   ],
+   "sample_heldout_exp_cost": -1.504154797096,
+   "sample_heldout_exp_stress": -1.806259976701841,
+   "heldout_trades": 277,
+   "heldout_exp_cost": -2.6653648004275183,
+   "heldout_exp_stress": -2.9692109245660916,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-08-31"
+   ],
+   "fire_rate_scaled": 5.372091738049185,
+   "fire_rate_full_wf": 6.156673114119923,
+   "fire_rate_full_heldout": 7.301587301587301,
+   "folds": 40,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 81,
+    "invalid": 0,
+    "ineligible": 10,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2011-10-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-02-24"
+     ],
+     "test": [
+      "2013-02-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 20,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2013-10-24"
+     ],
+     "test": [
+      "2013-10-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2013-02-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2013-10-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-02-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 20,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-02-24"
+     ],
+     "test": [
+      "2015-02-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2015-10-24"
+     ],
+     "test": [
+      "2015-10-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2015-02-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2015-10-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-02-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-02-24"
+     ],
+     "test": [
+      "2017-02-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-10-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2017-10-24"
+     ],
+     "test": [
+      "2017-10-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2017-02-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2017-10-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-02-24"
+     ],
+     "test": [
+      "2019-02-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2019-10-24"
+     ],
+     "test": [
+      "2019-10-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2019-02-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 20,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2019-10-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-02-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-02-24"
+     ],
+     "test": [
+      "2021-02-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 20,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2021-10-24"
+     ],
+     "test": [
+      "2021-10-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-02-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2021-10-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-02-24"
+     ],
+     "test": [
+      "2023-02-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2023-10-24"
+     ],
+     "test": [
+      "2023-10-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2023-02-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 10,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2023-10-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 5,
+      "atr_target_mult": 5.0
+     }
+    },
+    {
+     "train": [
+      "2024-02-24",
+      "2025-02-24"
+     ],
+     "test": [
+      "2025-02-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 100,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-10-24"
+     ],
+     "winner": {
+      "fast": 20,
+      "slow": 150,
+      "lookback": 5,
+      "atr_target_mult": 3.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 8555.7637139
+  },
+  {
+   "strategy": "ma_crossover",
+   "direction": "Bearish",
+   "horizon": "SemiAnnual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "fast": 30,
+    "slow": 200,
+    "lookback": 10,
+    "atr_target_mult": 4.0
+   },
+   "sample_oos_trades": 1776,
+   "sample_oos_symbols": 109,
+   "sample_oos_exp_cost": -2.5177305368467877,
+   "sample_oos_ci_cost": [
+    -2.9497391929049215,
+    -2.054561322091466
+   ],
+   "sample_oos_exp_stress": -2.82135532026035,
+   "sample_oos_ci_stress": [
+    -3.2540116654580027,
+    -2.3574916988862062
+   ],
+   "oos_trades": 7804,
+   "oos_symbols": 494,
+   "oos_exp_cost": -2.8111010464324533,
+   "oos_ci_cost": [
+    -3.0419701234036065,
+    -2.571506693288379
+   ],
+   "oos_exp_stress": -3.115165665692454,
+   "oos_ci_stress": [
+    -3.346380873213807,
+    -2.875212100624644
+   ],
+   "sample_heldout_exp_cost": -3.063164862519955,
+   "sample_heldout_exp_stress": -3.36760738855072,
+   "heldout_trades": 413,
+   "heldout_exp_cost": -2.596442997884786,
+   "heldout_exp_stress": -2.900185790985062,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-07-17"
+   ],
+   "fire_rate_scaled": 13.168831168831167,
+   "fire_rate_full_wf": 14.686377452334899,
+   "fire_rate_full_heldout": 17.5515873015873,
+   "folds": 19,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 24,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "fast": 30,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 150,
+      "lookback": 20,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 4.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 2511.6677305998746
+  },
+  {
+   "strategy": "ma_crossover",
+   "direction": "Bearish",
+   "horizon": "Annual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "fast": 50,
+    "slow": 200,
+    "lookback": 20,
+    "atr_target_mult": 6.0
+   },
+   "sample_oos_trades": 951,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": -3.39426696312685,
+   "sample_oos_ci_cost": [
+    -4.17278726106073,
+    -2.6525990121130842
+   ],
+   "sample_oos_exp_stress": -3.6992058941060435,
+   "sample_oos_ci_stress": [
+    -4.478893388888406,
+    -2.9564259971387425
+   ],
+   "oos_trades": 4403,
+   "oos_symbols": 493,
+   "oos_exp_cost": -3.576206157096481,
+   "oos_ci_cost": [
+    -3.9462126335781678,
+    -3.2049716124182526
+   ],
+   "oos_exp_stress": -3.881417860480415,
+   "oos_ci_stress": [
+    -4.251979069310669,
+    -3.5096267422719527
+   ],
+   "sample_heldout_exp_cost": -3.2718766924112557,
+   "sample_heldout_exp_stress": -3.576632129731214,
+   "heldout_trades": 266,
+   "heldout_exp_cost": -4.17339433019918,
+   "heldout_exp_stress": -4.479501368175493,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-04-13"
+   ],
+   "fire_rate_scaled": 19.336225476651013,
+   "fire_rate_full_wf": 22.14230450400663,
+   "fire_rate_full_heldout": 26.253968253968253,
+   "folds": 12,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 24,
+    "invalid": 0,
+    "ineligible": 3,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 300,
+      "lookback": 10,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "fast": 100,
+      "slow": 200,
+      "lookback": 10,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "fast": 100,
+      "slow": 300,
+      "lookback": 10,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 300,
+      "lookback": 20,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 300,
+      "lookback": 10,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 300,
+      "lookback": 10,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 300,
+      "lookback": 20,
+      "atr_target_mult": 10.0
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 6.0
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "fast": 50,
+      "slow": 200,
+      "lookback": 20,
+      "atr_target_mult": 8.0
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "fast": 100,
+      "slow": 300,
+      "lookback": 20,
+      "atr_target_mult": 6.0
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 3635.2974522998556
+  }
+ ]
+}

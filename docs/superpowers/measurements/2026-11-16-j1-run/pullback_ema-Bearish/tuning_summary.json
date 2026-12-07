@@ -1,0 +1,3695 @@
+{
+ "header": {
+  "git_commit": "d15620d8bcf47d130d6341667441ad6ad22e7c15",
+  "data_range": [
+   "2009-11-20",
+   "2026-11-13"
+  ],
+  "sample_size": 110,
+  "sample_symbols": [
+   "AAPL",
+   "ABBV",
+   "ABT",
+   "AMD",
+   "AMT",
+   "AMZN",
+   "BA",
+   "BAC",
+   "BKNG",
+   "BRK.B",
+   "C",
+   "CAT",
+   "CCI",
+   "CCL",
+   "CEG",
+   "CF",
+   "CHTR",
+   "CMCSA",
+   "COP",
+   "COST",
+   "CSCO",
+   "CVX",
+   "DD",
+   "DDOG",
+   "DOW",
+   "DUK",
+   "DVN",
+   "ECL",
+   "EQIX",
+   "ETN",
+   "EXC",
+   "FCX",
+   "FE",
+   "GE",
+   "GILD",
+   "GOOG",
+   "GOOGL",
+   "GS",
+   "HAL",
+   "HD",
+   "IBM",
+   "INTC",
+   "IP",
+   "JD",
+   "JNJ",
+   "JPM",
+   "KMI",
+   "KO",
+   "KR",
+   "KVUE",
+   "LIN",
+   "LMT",
+   "LOW",
+   "MA",
+   "MDLZ",
+   "MDT",
+   "META",
+   "MMM",
+   "MOS",
+   "MRK",
+   "MSFT",
+   "NEE",
+   "NEM",
+   "NFLX",
+   "NRG",
+   "NUE",
+   "NVDA",
+   "O",
+   "OXY",
+   "PCG",
+   "PEP",
+   "PFE",
+   "PG",
+   "PLD",
+   "PM",
+   "PSX",
+   "PYPL",
+   "RIVN",
+   "SBAC",
+   "SBUX",
+   "SLB",
+   "SO",
+   "SPG",
+   "SYY",
+   "T",
+   "TGT",
+   "TMO",
+   "TMUS",
+   "TSLA",
+   "TXN",
+   "UAL",
+   "UBER",
+   "UNH",
+   "UNP",
+   "UPS",
+   "USB",
+   "V",
+   "VLO",
+   "VRTX",
+   "VTR",
+   "VZ",
+   "WBD",
+   "WEC",
+   "WELL",
+   "WFC",
+   "WMT",
+   "WY",
+   "XEL",
+   "XOM",
+   "ZM"
+  ],
+  "sample_unsectored": [
+   "AAL",
+   "BWA",
+   "BLDR",
+   "CZR",
+   "CE",
+   "CTVA",
+   "EMN",
+   "ETSY",
+   "LW",
+   "LNC",
+   "LKQ",
+   "MKTX",
+   "MHK",
+   "MOH",
+   "TAP",
+   "PAYC",
+   "POOL",
+   "QRVO",
+   "VFC",
+   "VWO",
+   "WHR",
+   "WEX",
+   "WU",
+   "VIAV",
+   "SAIC",
+   "LEA",
+   "MGA",
+   "ALV",
+   "GT",
+   "VC",
+   "OVV",
+   "H",
+   "ICLR",
+   "PRGO",
+   "RS"
+  ],
+  "per_sector": 10,
+  "trade_universe_size": 497,
+  "fire_rate_universe_size": 511,
+  "cost_per_leg": 0.0005,
+  "stress_cost_per_leg": 0.002,
+  "runtime_s": 33.2386119000148,
+  "projected_h": 0.0,
+  "not_applied": [
+   "regime gate",
+   "regime filter",
+   "fundamentals",
+   "IV",
+   "earnings dates",
+   "confidence replay",
+   "min_stock_score",
+   "per-symbol backtest gate",
+   "pullback_ema current_price: live scans pass the live quote, the tuner uses the close"
+  ],
+  "tuning": {
+   "cost_per_leg": 0.0005,
+   "stress_cost_per_leg": 0.002,
+   "held_out_months": 12,
+   "exit_buffer_days": 14,
+   "windows": {
+    "Swing": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Position": {
+     "train_months": 12,
+     "test_months": 3
+    },
+    "Quarterly": {
+     "train_months": 12,
+     "test_months": 4
+    },
+    "SemiAnnual": {
+     "train_months": 16,
+     "test_months": 8
+    },
+    "Annual": {
+     "train_months": 24,
+     "test_months": 12
+    }
+   },
+   "fire_rate_floor_per_day": {
+    "Swing": 2.0,
+    "Position": 1.0,
+    "Quarterly": 0.6,
+    "SemiAnnual": 0.4,
+    "Annual": 0.2
+   },
+   "adoption": {
+    "ci_level": 0.95,
+    "min_oos_trades": 100,
+    "min_symbols": 20,
+    "bootstrap_resamples": 2000,
+    "seed": 7
+   },
+   "min_train_trades": 30,
+   "min_folds_not_thin": 4,
+   "basket": {
+    "per_sector": 10
+   },
+   "gates": {
+    "min_price": null,
+    "max_price": null
+   }
+  }
+ },
+ "chance_count": {
+  "bullish_cells_evaluated": 0,
+  "bullish_cells_passed": 0,
+  "expected_by_chance": 0.0,
+  "formula": "expected by chance ~= n_bullish_cells_evaluated x 0.025 x 0.5 = 0 x 0.025 x 0.5 = 0 (one-sided CI miss under no edge x an independent held-out coin flip; an approximation: cells share symbols and periods, so they are not independent)"
+ },
+ "cells": [
+  {
+   "strategy": "pullback_ema",
+   "direction": "Bearish",
+   "horizon": "Swing",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "ema_period": 10,
+    "trend_ema": 50,
+    "atr_stop_mult": 1.0,
+    "exit_swing_lookback": 20,
+    "tolerance": 0.04
+   },
+   "sample_oos_trades": 5539,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": -0.6329447326791252,
+   "sample_oos_ci_cost": [
+    -0.7439383242154062,
+    -0.5226172037532905
+   ],
+   "sample_oos_exp_stress": -0.9337437502693477,
+   "sample_oos_ci_stress": [
+    -1.0449037489893422,
+    -0.8232508127544197
+   ],
+   "oos_trades": 25048,
+   "oos_symbols": 495,
+   "oos_exp_cost": -0.6462051342141618,
+   "oos_ci_cost": [
+    -0.694370957025172,
+    -0.597072144379474
+   ],
+   "oos_exp_stress": -0.9470240324663688,
+   "oos_ci_stress": [
+    -0.99526206790527,
+    -0.8978173799782436
+   ],
+   "sample_heldout_exp_cost": -0.4374076587611873,
+   "sample_heldout_exp_stress": -0.7379135173200487,
+   "heldout_trades": 3770,
+   "heldout_exp_cost": -0.27755171348498087,
+   "heldout_exp_stress": -0.5778179079579718,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-10-15"
+   ],
+   "fire_rate_scaled": 29.925559546836144,
+   "fire_rate_full_wf": 34.855484940591325,
+   "fire_rate_full_heldout": 43.19047619047619,
+   "folds": 53,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 72,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "ema_period": 10,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 10,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 50,
+      "atr_stop_mult": 1.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.02
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 5687.27460340003
+  },
+  {
+   "strategy": "pullback_ema",
+   "direction": "Bearish",
+   "horizon": "Position",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "ema_period": 20,
+    "trend_ema": 200,
+    "atr_stop_mult": 1.5,
+    "exit_swing_lookback": 20,
+    "tolerance": 0.06
+   },
+   "sample_oos_trades": 3834,
+   "sample_oos_symbols": 110,
+   "sample_oos_exp_cost": -1.2563138525966675,
+   "sample_oos_ci_cost": [
+    -1.4560967376145177,
+    -1.0682974738526603
+   ],
+   "sample_oos_exp_stress": -1.5580474565735685,
+   "sample_oos_ci_stress": [
+    -1.7581298661566684,
+    -1.3697491942032638
+   ],
+   "oos_trades": 17058,
+   "oos_symbols": 495,
+   "oos_exp_cost": -1.2911841038968983,
+   "oos_ci_cost": [
+    -1.385724135225565,
+    -1.191422657200792
+   ],
+   "oos_exp_stress": -1.592969987111144,
+   "oos_ci_stress": [
+    -1.6876517576172076,
+    -1.4930589730286794
+   ],
+   "sample_heldout_exp_cost": -0.9757688493336456,
+   "sample_heldout_exp_stress": -1.2770818461092577,
+   "heldout_trades": 1826,
+   "heldout_exp_cost": -0.839388591431121,
+   "heldout_exp_stress": -1.1404971200539584,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-09-15"
+   ],
+   "fire_rate_scaled": 22.833766233766234,
+   "fire_rate_full_wf": 26.66427189831445,
+   "fire_rate_full_heldout": 34.23809523809524,
+   "folds": 53,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 108,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2011-09-24",
+      "2012-09-24"
+     ],
+     "test": [
+      "2012-09-24",
+      "2012-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2011-12-24",
+      "2012-12-24"
+     ],
+     "test": [
+      "2012-12-24",
+      "2013-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2012-03-24",
+      "2013-03-24"
+     ],
+     "test": [
+      "2013-03-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2012-09-24",
+      "2013-09-24"
+     ],
+     "test": [
+      "2013-09-24",
+      "2013-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2012-12-24",
+      "2013-12-24"
+     ],
+     "test": [
+      "2013-12-24",
+      "2014-03-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2013-03-24",
+      "2014-03-24"
+     ],
+     "test": [
+      "2014-03-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2013-09-24",
+      "2014-09-24"
+     ],
+     "test": [
+      "2014-09-24",
+      "2014-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2013-12-24",
+      "2014-12-24"
+     ],
+     "test": [
+      "2014-12-24",
+      "2015-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2014-03-24",
+      "2015-03-24"
+     ],
+     "test": [
+      "2015-03-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2014-09-24",
+      "2015-09-24"
+     ],
+     "test": [
+      "2015-09-24",
+      "2015-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2014-12-24",
+      "2015-12-24"
+     ],
+     "test": [
+      "2015-12-24",
+      "2016-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2015-03-24",
+      "2016-03-24"
+     ],
+     "test": [
+      "2016-03-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2015-09-24",
+      "2016-09-24"
+     ],
+     "test": [
+      "2016-09-24",
+      "2016-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2015-12-24",
+      "2016-12-24"
+     ],
+     "test": [
+      "2016-12-24",
+      "2017-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2016-03-24",
+      "2017-03-24"
+     ],
+     "test": [
+      "2017-03-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2016-09-24",
+      "2017-09-24"
+     ],
+     "test": [
+      "2017-09-24",
+      "2017-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2016-12-24",
+      "2017-12-24"
+     ],
+     "test": [
+      "2017-12-24",
+      "2018-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2017-03-24",
+      "2018-03-24"
+     ],
+     "test": [
+      "2018-03-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-09-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2017-09-24",
+      "2018-09-24"
+     ],
+     "test": [
+      "2018-09-24",
+      "2018-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2017-12-24",
+      "2018-12-24"
+     ],
+     "test": [
+      "2018-12-24",
+      "2019-03-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2018-03-24",
+      "2019-03-24"
+     ],
+     "test": [
+      "2019-03-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-09-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2018-09-24",
+      "2019-09-24"
+     ],
+     "test": [
+      "2019-09-24",
+      "2019-12-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2018-12-24",
+      "2019-12-24"
+     ],
+     "test": [
+      "2019-12-24",
+      "2020-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2019-03-24",
+      "2020-03-24"
+     ],
+     "test": [
+      "2020-03-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2019-09-24",
+      "2020-09-24"
+     ],
+     "test": [
+      "2020-09-24",
+      "2020-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2019-12-24",
+      "2020-12-24"
+     ],
+     "test": [
+      "2020-12-24",
+      "2021-03-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2020-03-24",
+      "2021-03-24"
+     ],
+     "test": [
+      "2021-03-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-09-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 150,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2020-09-24",
+      "2021-09-24"
+     ],
+     "test": [
+      "2021-09-24",
+      "2021-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2020-12-24",
+      "2021-12-24"
+     ],
+     "test": [
+      "2021-12-24",
+      "2022-03-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2021-03-24",
+      "2022-03-24"
+     ],
+     "test": [
+      "2022-03-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2021-09-24",
+      "2022-09-24"
+     ],
+     "test": [
+      "2022-09-24",
+      "2022-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2021-12-24",
+      "2022-12-24"
+     ],
+     "test": [
+      "2022-12-24",
+      "2023-03-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2022-03-24",
+      "2023-03-24"
+     ],
+     "test": [
+      "2023-03-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2022-09-24",
+      "2023-09-24"
+     ],
+     "test": [
+      "2023-09-24",
+      "2023-12-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2022-12-24",
+      "2023-12-24"
+     ],
+     "test": [
+      "2023-12-24",
+      "2024-03-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2023-03-24",
+      "2024-03-24"
+     ],
+     "test": [
+      "2024-03-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-09-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2023-09-24",
+      "2024-09-24"
+     ],
+     "test": [
+      "2024-09-24",
+      "2024-12-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 100,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2023-12-24",
+      "2024-12-24"
+     ],
+     "test": [
+      "2024-12-24",
+      "2025-03-24"
+     ],
+     "winner": {
+      "ema_period": 20,
+      "trend_ema": 150,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 20,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2024-03-24",
+      "2025-03-24"
+     ],
+     "test": [
+      "2025-03-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-09-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 1.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.03
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 5227.801582699991
+  },
+  {
+   "strategy": "pullback_ema",
+   "direction": "Bearish",
+   "horizon": "Quarterly",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "ema_period": 100,
+    "trend_ema": 200,
+    "atr_stop_mult": 3.0,
+    "exit_swing_lookback": 30,
+    "tolerance": 0.04
+   },
+   "sample_oos_trades": 2443,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": -1.3433412600525707,
+   "sample_oos_ci_cost": [
+    -1.6605774684854462,
+    -1.0253343177374161
+   ],
+   "sample_oos_exp_stress": -1.6452053399027255,
+   "sample_oos_ci_stress": [
+    -1.9629171648399972,
+    -1.3267216255601113
+   ],
+   "oos_trades": 11109,
+   "oos_symbols": 494,
+   "oos_exp_cost": -1.4421800901154207,
+   "oos_ci_cost": [
+    -1.5819642322562752,
+    -1.3091658138395654
+   ],
+   "oos_exp_stress": -1.7441923541185962,
+   "oos_ci_stress": [
+    -1.8841860676869444,
+    -1.610978656139175
+   ],
+   "sample_heldout_exp_cost": -1.9546216259124767,
+   "sample_heldout_exp_stress": -2.257402168080261,
+   "heldout_trades": 539,
+   "heldout_exp_cost": -1.671496955140844,
+   "heldout_exp_stress": -1.9738530225398552,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-08-31"
+   ],
+   "fire_rate_scaled": 8.215390991986737,
+   "fire_rate_full_wf": 9.116330478032605,
+   "fire_rate_full_heldout": 10.53968253968254,
+   "folds": 40,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 72,
+    "invalid": 0,
+    "ineligible": 1,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-06-24"
+     ],
+     "test": [
+      "2012-06-24",
+      "2012-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2011-10-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-02-24"
+     ],
+     "test": [
+      "2013-02-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2013-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2013-10-24"
+     ],
+     "test": [
+      "2013-10-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2013-02-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2013-10-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-02-24"
+     ],
+     "test": [
+      "2015-02-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2015-10-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2015-10-24"
+     ],
+     "test": [
+      "2015-10-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2015-02-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2015-10-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-02-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-02-24"
+     ],
+     "test": [
+      "2017-02-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2017-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2017-10-24"
+     ],
+     "test": [
+      "2017-10-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-02-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-10-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-02-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-02-24"
+     ],
+     "test": [
+      "2019-02-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2019-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2019-10-24"
+     ],
+     "test": [
+      "2019-10-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-02-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-10-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-02-24"
+     ],
+     "test": [
+      "2021-02-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2021-10-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2021-10-24"
+     ],
+     "test": [
+      "2021-10-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2021-02-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2021-10-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-02-24"
+     ],
+     "test": [
+      "2023-02-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2023-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2023-10-24"
+     ],
+     "test": [
+      "2023-10-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2023-02-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 30,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2023-10-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-02-24"
+     ],
+     "winner": {
+      "ema_period": 35,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2024-02-24",
+      "2025-02-24"
+     ],
+     "test": [
+      "2025-02-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "test": [
+      "2025-06-24",
+      "2025-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 3623.459958099993
+  },
+  {
+   "strategy": "pullback_ema",
+   "direction": "Bearish",
+   "horizon": "SemiAnnual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "ema_period": 100,
+    "trend_ema": 150,
+    "atr_stop_mult": 2.5,
+    "exit_swing_lookback": 50,
+    "tolerance": 0.04
+   },
+   "sample_oos_trades": 1854,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": -1.8491499662107576,
+   "sample_oos_ci_cost": [
+    -2.3696130113090454,
+    -1.3743160766306561
+   ],
+   "sample_oos_exp_stress": -2.151772379953207,
+   "sample_oos_ci_stress": [
+    -2.6730157294669303,
+    -1.6762265954861744
+   ],
+   "oos_trades": 8180,
+   "oos_symbols": 493,
+   "oos_exp_cost": -2.15707673164755,
+   "oos_ci_cost": [
+    -2.3659046961503445,
+    -1.9499100450959261
+   ],
+   "oos_exp_stress": -2.460160804708483,
+   "oos_ci_stress": [
+    -2.6693018546153375,
+    -2.2526835234244054
+   ],
+   "sample_heldout_exp_cost": -2.7005781294139664,
+   "sample_heldout_exp_stress": -3.004477047149219,
+   "heldout_trades": 458,
+   "heldout_exp_cost": -2.218568379673375,
+   "heldout_exp_stress": -2.5217446441106666,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-07-17"
+   ],
+   "fire_rate_scaled": 9.401547388781431,
+   "fire_rate_full_wf": 10.25283227410887,
+   "fire_rate_full_heldout": 10.976190476190476,
+   "folds": 19,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 48,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2012-10-24"
+     ],
+     "test": [
+      "2012-10-24",
+      "2013-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-02-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2012-10-24",
+      "2014-02-24"
+     ],
+     "test": [
+      "2014-02-24",
+      "2014-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2014-10-24"
+     ],
+     "test": [
+      "2014-10-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2014-02-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-02-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2014-10-24",
+      "2016-02-24"
+     ],
+     "test": [
+      "2016-02-24",
+      "2016-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2016-10-24"
+     ],
+     "test": [
+      "2016-10-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2016-02-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-02-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2016-10-24",
+      "2018-02-24"
+     ],
+     "test": [
+      "2018-02-24",
+      "2018-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2018-10-24"
+     ],
+     "test": [
+      "2018-10-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2018-02-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2018-10-24",
+      "2020-02-24"
+     ],
+     "test": [
+      "2020-02-24",
+      "2020-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2020-10-24"
+     ],
+     "test": [
+      "2020-10-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2020-02-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2020-10-24",
+      "2022-02-24"
+     ],
+     "test": [
+      "2022-02-24",
+      "2022-10-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 150,
+      "atr_stop_mult": 2.5,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.08
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2022-10-24"
+     ],
+     "test": [
+      "2022-10-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-02-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-02-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 150,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2022-10-24",
+      "2024-02-24"
+     ],
+     "test": [
+      "2024-02-24",
+      "2024-10-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    },
+    {
+     "train": [
+      "2023-06-24",
+      "2024-10-24"
+     ],
+     "test": [
+      "2024-10-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 50,
+      "tolerance": 0.04
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 1997.3126352999825
+  },
+  {
+   "strategy": "pullback_ema",
+   "direction": "Bearish",
+   "horizon": "Annual",
+   "research_only": false,
+   "fire_rate_basis": "gated strategy signals",
+   "final_params": {
+    "ema_period": 50,
+    "trend_ema": 200,
+    "atr_stop_mult": 3.0,
+    "exit_swing_lookback": 100,
+    "tolerance": 0.1
+   },
+   "sample_oos_trades": 1669,
+   "sample_oos_symbols": 108,
+   "sample_oos_exp_cost": -3.349695762101207,
+   "sample_oos_ci_cost": [
+    -3.936507339396485,
+    -2.7658609726349903
+   ],
+   "sample_oos_exp_stress": -3.654567869690573,
+   "sample_oos_ci_stress": [
+    -4.242259224463046,
+    -3.0698577656974124
+   ],
+   "oos_trades": 7280,
+   "oos_symbols": 492,
+   "oos_exp_cost": -4.033608349529931,
+   "oos_ci_cost": [
+    -4.333047729137342,
+    -3.7391359656725145
+   ],
+   "oos_exp_stress": -4.33950581332233,
+   "oos_ci_stress": [
+    -4.63939412753185,
+    -4.044591941633043
+   ],
+   "sample_heldout_exp_cost": -1.6198755869861223,
+   "sample_heldout_exp_stress": -1.9221542610295794,
+   "heldout_trades": 680,
+   "heldout_exp_cost": -1.8607272241683828,
+   "heldout_exp_stress": -2.163366995119163,
+   "heldout_entry_span": [
+    "2025-11-13",
+    "2026-04-13"
+   ],
+   "fire_rate_scaled": 24.713788339320253,
+   "fire_rate_full_wf": 28.834484664271898,
+   "fire_rate_full_heldout": 36.90873015873016,
+   "folds": 12,
+   "thin": false,
+   "verdict": "blocked (P0B)",
+   "passes_bar": false,
+   "failed_criteria": [
+    "oos_ci_lower",
+    "heldout_expectancy"
+   ],
+   "counts": {
+    "tried": 36,
+    "invalid": 0,
+    "ineligible": 0,
+    "no_winner_folds": 0,
+    "dropped_folds": 0
+   },
+   "fold_dates": [
+    {
+     "train": [
+      "2011-06-24",
+      "2013-06-24"
+     ],
+     "test": [
+      "2013-06-24",
+      "2014-06-24"
+     ],
+     "winner": {
+      "ema_period": 150,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2012-06-24",
+      "2014-06-24"
+     ],
+     "test": [
+      "2014-06-24",
+      "2015-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2013-06-24",
+      "2015-06-24"
+     ],
+     "test": [
+      "2015-06-24",
+      "2016-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 5.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2014-06-24",
+      "2016-06-24"
+     ],
+     "test": [
+      "2016-06-24",
+      "2017-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 4.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2015-06-24",
+      "2017-06-24"
+     ],
+     "test": [
+      "2017-06-24",
+      "2018-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2016-06-24",
+      "2018-06-24"
+     ],
+     "test": [
+      "2018-06-24",
+      "2019-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2017-06-24",
+      "2019-06-24"
+     ],
+     "test": [
+      "2019-06-24",
+      "2020-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2018-06-24",
+      "2020-06-24"
+     ],
+     "test": [
+      "2020-06-24",
+      "2021-06-24"
+     ],
+     "winner": {
+      "ema_period": 150,
+      "trend_ema": 200,
+      "atr_stop_mult": 5.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.1
+     }
+    },
+    {
+     "train": [
+      "2019-06-24",
+      "2021-06-24"
+     ],
+     "test": [
+      "2021-06-24",
+      "2022-06-24"
+     ],
+     "winner": {
+      "ema_period": 150,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2020-06-24",
+      "2022-06-24"
+     ],
+     "test": [
+      "2022-06-24",
+      "2023-06-24"
+     ],
+     "winner": {
+      "ema_period": 50,
+      "trend_ema": 200,
+      "atr_stop_mult": 3.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2021-06-24",
+      "2023-06-24"
+     ],
+     "test": [
+      "2023-06-24",
+      "2024-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 5.0,
+      "exit_swing_lookback": 150,
+      "tolerance": 0.06
+     }
+    },
+    {
+     "train": [
+      "2022-06-24",
+      "2024-06-24"
+     ],
+     "test": [
+      "2024-06-24",
+      "2025-06-24"
+     ],
+     "winner": {
+      "ema_period": 100,
+      "trend_ema": 200,
+      "atr_stop_mult": 5.0,
+      "exit_swing_lookback": 100,
+      "tolerance": 0.06
+     }
+    }
+   ],
+   "boundary_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "end_dropped": {
+    "sample": {
+     "train": 0,
+     "oos": 0,
+     "heldout": 0
+    },
+    "universe": {
+     "oos": 0,
+     "heldout": 0
+    }
+   },
+   "runtime_s": 2938.852791100042
+  }
+ ]
+}

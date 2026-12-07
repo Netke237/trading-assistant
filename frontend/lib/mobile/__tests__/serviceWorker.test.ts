@@ -57,7 +57,12 @@ function load() {
     location: new URL(`${ORIGIN}/m-sw.js`),
     addEventListener: (type: string, fn: (event: unknown) => void) => { listeners[type] = fn; },
     skipWaiting: jest.fn(() => Promise.resolve()),
-    clients: { claim: jest.fn(() => Promise.resolve()) },
+    clients: {
+      claim: jest.fn(() => Promise.resolve()),
+      matchAll: jest.fn(async () => [] as unknown[]),
+      openWindow: jest.fn(async (_url: string) => null),
+    },
+    registration: { showNotification: jest.fn(async (_title: string, _options?: unknown) => {}) },
   };
   new Function('self', 'caches', 'fetch', SOURCE())(self, caches, fetch);
 
@@ -94,8 +99,26 @@ function load() {
     return { answer, done: () => Promise.all(waits) };
   }
 
+  /** Fires `push` with a payload (a string, or `null` for none) and waits for what it asked to wait for. */
+  async function push(payload: string | null) {
+    const waits: Promise<unknown>[] = [];
+    listeners.push({
+      data: payload === null ? null : { json: () => JSON.parse(payload), text: () => payload },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    await Promise.all(waits);
+  }
+
+  async function click(data: unknown) {
+    const waits: Promise<unknown>[] = [];
+    const notification = { close: jest.fn(), data };
+    listeners.notificationclick({ notification, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    await Promise.all(waits);
+    return notification;
+  }
+
   const shell = () => [...store.entries()].find(([name]) => name.startsWith('bamendjou:m-shell:'))?.[1];
-  return { store, served, network, fetch, self, lifecycle, request, start, shell };
+  return { store, served, network, fetch, self, lifecycle, request, start, shell, push, click };
 }
 
 const navigate = { mode: 'navigate' };
@@ -300,5 +323,79 @@ describe('m-sw.js', () => {
       expect(await (await answer).text()).toBe(DOCUMENT);
       await done();
     });
+  });
+});
+
+const ID = 'a'.repeat(32);
+
+describe('m-sw.js cache name', () => {
+  it('is bumped to v2 so the old shell cache is dropped on activate', async () => {
+    const sw = load();
+    sw.store.set('bamendjou:m-shell:v1', new Map());
+    await sw.lifecycle('install');
+    await sw.lifecycle('activate');
+    expect([...sw.store.keys()]).toEqual(['bamendjou:m-shell:v2']);
+  });
+});
+
+describe('m-sw.js push', () => {
+  it('shows the title and body exactly as received', async () => {
+    const sw = load();
+    await sw.push(JSON.stringify({ title: 'Swing done', body: '3 PASS <b>x</b>', url: `#/scan/${ID}` }));
+    expect(sw.self.registration.showNotification).toHaveBeenCalledTimes(1);
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith('Swing done', {
+      body: '3 PASS <b>x</b>', data: { url: `#/scan/${ID}` },
+    });
+  });
+
+  it.each([
+    ['a url that is not a scan hash', 'https://evil.example/m'],
+    ['an upper-case id', `#/scan/${'A'.repeat(32)}`],
+    ['a short id', `#/scan/${'a'.repeat(31)}`],
+    ['a path after the id', `#/scan/${ID}/x`],
+    ['a javascript url', 'javascript:alert(1)'],
+    ['a number', 7],
+  ])('keeps no url for %s', async (_n, url) => {
+    const sw = load();
+    await sw.push(JSON.stringify({ title: 'T', body: 'B', url }));
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith('T', { body: 'B', data: { url: null } });
+  });
+
+  it('shows a fixed title for a payload that is empty, not JSON or has no text fields', async () => {
+    for (const payload of [null, 'not json', JSON.stringify({ title: 3, body: {} }), JSON.stringify([1])]) {
+      const sw = load();
+      await sw.push(payload);
+      expect(sw.self.registration.showNotification).toHaveBeenCalledWith('Scan finished', { body: '', data: { url: null } });
+    }
+  });
+});
+
+describe('m-sw.js notificationclick', () => {
+  it('closes the notification and opens /m#/scan/<id> when no window is open', async () => {
+    const sw = load();
+    const notification = await sw.click({ url: `#/scan/${ID}` });
+    expect(notification.close).toHaveBeenCalled();
+    expect(sw.self.clients.openWindow).toHaveBeenCalledWith(`/m#/scan/${ID}`);
+  });
+
+  it('opens plain /m when the stored url is not a scan hash', async () => {
+    for (const data of [null, {}, { url: 'https://evil.example' }, { url: `#/scan/${ID}x` }, { url: '#/more' }]) {
+      const sw = load();
+      await sw.click(data);
+      expect(sw.self.clients.openWindow).toHaveBeenCalledWith('/m');
+    }
+  });
+
+  it('focuses and points an open phone-app window at the scan instead of opening another', async () => {
+    const sw = load();
+    const app: { url: string; focus: jest.Mock; navigate: jest.Mock } = { url: `${ORIGIN}/m#/home`, focus: jest.fn(async () => app), navigate: jest.fn(async () => app) };
+    const other = { url: `${ORIGIN}/elsewhere`, focus: jest.fn(), navigate: jest.fn() };
+    sw.self.clients.matchAll.mockResolvedValue([other, app]);
+    await sw.click({ url: `#/scan/${ID}` });
+    expect(sw.self.clients.matchAll).toHaveBeenCalledWith({ type: 'window', includeUncontrolled: true });
+    expect(app.navigate).toHaveBeenCalledWith(`/m#/scan/${ID}`);
+    expect(app.focus).toHaveBeenCalled();
+    expect(other.focus).not.toHaveBeenCalled();
+    expect(sw.self.clients.openWindow).not.toHaveBeenCalled();
   });
 });

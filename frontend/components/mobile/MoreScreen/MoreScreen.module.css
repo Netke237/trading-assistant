@@ -5,3 +5,17 @@
   background: var(--bg-surface);
   cursor: pointer;
 }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.title {
+  margin: 0;
+}

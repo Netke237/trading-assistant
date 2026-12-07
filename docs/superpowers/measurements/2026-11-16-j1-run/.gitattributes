@@ -1,0 +1,3 @@
+# Published tuner outputs stay byte-exact: outputs.sha256.csv and the importer hash them.
+*/tuning_report.md -text
+*/tuning_summary.json -text
