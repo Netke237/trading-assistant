@@ -17,7 +17,7 @@ import { resetMobileData } from '@/lib/mobile/mobileData';
 import { reloadPage } from '@/lib/mobile/reloadPage';
 import { fixture, installAuthenticator } from '../__mocks__/mobileAuthFakes';
 import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
-import { ENTRY_ID, JOB_ID, job, scanDetail, scanEntries, scanJobs } from '../__mocks__/mobileScanFakes';
+import { ENTRY_ID, JOB_ID, RUN_ID, job, scanDetail, scanEntries, scanJobs, scheduledRun } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
 jest.mock('@/lib/mobile/reloadPage', () => ({ reloadPage: jest.fn() }));
@@ -28,7 +28,7 @@ const AUTH = '/api/mobile-auth/';
 const CEREMONIES = ['register/begin', 'register/finish', 'login/begin', 'login/finish', 'logout']
   .map((step) => `POST ${API}${AUTH}${step}`);
 const SCAN = '/api/scan-jobs';
-const SCAN_PATHS = [`${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`];
+const SCAN_PATHS = [`${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`, `${SCAN}/scheduled/${RUN_ID}`];
 /** The two scan writes: Start, and Cancel of a live job. Nothing else may be posted. */
 const SCAN_WRITES = [`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`];
 /** The labels of the controls that write: pressed only by the dedicated scan test. */
@@ -57,6 +57,7 @@ const BODIES: Record<string, unknown> = {
   [SCAN_PATHS[0]]: scanEntries,
   [SCAN_PATHS[1]]: scanJobs(),
   [SCAN_PATHS[2]]: scanDetail(),
+  [SCAN_PATHS[3]]: scanDetail({ ...scheduledRun() }),
   [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
   [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
   [`${PUSH}/subscribe`]: { ok: true },
@@ -271,7 +272,9 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   await open('#/home');
   const pressed: Record<string, string[]> = {};
   // Start and Cancel are real writes: the scan test below presses them and checks what is sent.
-  for (const hash of ['#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, '#/more', '#/chart/AAPL']) {
+  for (const hash of [
+    '#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, `#/scan/scheduled/${RUN_ID}`, '#/more', '#/chart/AAPL',
+  ]) {
     pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS]);
   }
 
@@ -284,6 +287,9 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(pressed['#/more']).toContain('Lock now');
   expect(pressed['#/scan']).toEqual(expect.arrayContaining(['Start Swing options', 'Start Stock pullbacks', 'Open results']));
   expect(pressed[`#/scan/${JOB_ID}`]).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
+  expect(pressed[`#/scan/scheduled/${RUN_ID}`]).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
+  // A scheduled run has nothing to cancel: it only reads.
+  expect(pressed[`#/scan/scheduled/${RUN_ID}`]).not.toContain('Cancel');
 
   // The timer, a return to the app and a return of the network.
   await act(async () => { await jest.advanceTimersByTimeAsync(31_000); });

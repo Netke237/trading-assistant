@@ -15,7 +15,7 @@ import { HomeScreen } from '@/components/mobile/HomeScreen';
 import { PortfolioScreen } from '@/components/mobile/PortfolioScreen';
 import { WatchScreen } from '@/components/mobile/WatchScreen';
 import { MoreScreen } from '@/components/mobile/MoreScreen';
-import { ScanJobScreen, ScanScreen } from '@/components/mobile/ScanJobs';
+import { ScanJobScreen, ScanRunScreen, ScanScreen } from '@/components/mobile/ScanJobs';
 import { ChartScreen } from '@/components/mobile/ChartScreen';
 import { EnrolScreen } from '@/components/mobile/EnrolScreen';
 import { MobileHydration } from '@/components/mobile/MobileHydration';
@@ -31,7 +31,8 @@ function subscribe(onChange: () => void) {
 type UnlockedRoute =
   | { screen: TabScreen }
   | { screen: 'chart'; symbol: string }
-  | { screen: 'scan-job'; jobId: string };
+  | { screen: 'scan-job'; jobId: string }
+  | { screen: 'scan-run'; runId: string };
 
 function renderScreen(route: UnlockedRoute): React.ReactElement {
   switch (route.screen) {
@@ -40,6 +41,7 @@ function renderScreen(route: UnlockedRoute): React.ReactElement {
     case 'watch': return <WatchScreen />;
     case 'scan': return <ScanScreen />;
     case 'scan-job': return <ScanJobScreen key={route.jobId} jobId={route.jobId} />;
+    case 'scan-run': return <ScanRunScreen key={route.runId} runId={route.runId} />;
     case 'more': return <MoreScreen />;
     case 'chart': return <ChartScreen key={route.symbol} symbol={route.symbol} />;
   }
@@ -62,7 +64,7 @@ export function MobileApp() {
       <MobileHydration />
       <div className={styles.app}>
         <main className={styles.main}>{renderScreen(shown)}</main>
-        <TabBar current={shown.screen === 'scan-job' ? 'scan' : shown.screen} />
+        <TabBar current={shown.screen === 'scan-job' || shown.screen === 'scan-run' ? 'scan' : shown.screen} />
       </div>
     </UnlockGate>
   );

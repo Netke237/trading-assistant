@@ -84,6 +84,9 @@ describe('scheduled runs (MOBILE-SCHEDULED-RESULTS)', () => {
     ['runs that are not a list', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: job() } }],
     ['a run that is not a job', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: [job(), { id: RUN_ID }] } }],
     ['a run of an unknown origin', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: [scheduledRun({ origin: 'cron' })] } }],
+    ['a job without result_unavailable', { ...scanJobs(), jobs: [job({ result_unavailable: undefined })] }],
+    ['a last job whose result_unavailable is null', { ...scanJobs(), lastByEntry: { [ENTRY_ID]: job({ result_unavailable: null }) } }],
+    ['a run whose result_unavailable is not a boolean', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: [scheduledRun({ result_unavailable: 'false' })] } }],
   ])('refuses a list with %s', async (_n, body) => {
     reply = { status: 200, body };
     expect(await fetchJobs()).toEqual({ status: 'unavailable' });
@@ -92,6 +95,13 @@ describe('scheduled runs (MOBILE-SCHEDULED-RESULTS)', () => {
   it('refuses one job whose origin is missing', async () => {
     reply = { status: 200, body: scanDetail({ origin: undefined }) };
     expect(await fetchJob(JOB_ID)).toEqual({ status: 'unavailable' });
+  });
+
+  it('refuses one job or run whose result_unavailable is missing or not a boolean', async () => {
+    reply = { status: 200, body: scanDetail({ result_unavailable: undefined }) };
+    expect(await fetchJob(JOB_ID)).toEqual({ status: 'unavailable' });
+    reply = { status: 200, body: scanDetail({ ...scheduledRun(), result_unavailable: 0 }) };
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'unavailable' });
   });
 
   it('GETs one scheduled run under /scheduled/<uuid>, with the session cookie', async () => {

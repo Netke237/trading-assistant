@@ -151,7 +151,9 @@ const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === '
 const isJob = (v: unknown): v is ScanJob => isRecord(v) && typeof v.id === 'string'
   && typeof v.entry_id === 'string' && typeof v.status === 'string'
   && (v.mode === 'options' || v.mode === 'stocks')
-  && (v.origin === 'phone' || v.origin === 'schedule');
+  && (v.origin === 'phone' || v.origin === 'schedule')
+  // A missing flag must never be read as a trusted result (plan D5).
+  && typeof v.result_unavailable === 'boolean';
 
 const isJobDetail = (v: unknown): v is ScanJobDetail => isJob(v)
   && Array.isArray((v as { candidates?: unknown }).candidates);

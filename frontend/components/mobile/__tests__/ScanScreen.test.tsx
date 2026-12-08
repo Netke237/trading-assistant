@@ -5,7 +5,7 @@ import { formatLocalTime } from '@/lib/mobile/formatTime';
 import { ScanScreen } from '../ScanJobs/ScanScreen';
 import { ScanJobScreen } from '../ScanJobs/ScanJobScreen';
 import {
-  ENTRY_ID, JOB_ID, candidate, job, scanDetail, scanEntries, scanJobs,
+  ENTRY_ID, JOB_ID, RUN_ID, candidate, job, scanDetail, scanEntries, scanJobs, scheduledRun,
 } from '../../../__mocks__/mobileScanFakes';
 
 // The phone tree must not load a desktop store, directly or through a helper.
@@ -52,18 +52,93 @@ describe('the saved-scan list', () => {
     render(<ScanScreen />);
     await settle();
     const first = screen.getByRole('article', { name: 'Swing options' });
-    expect(within(first).getByText('Succeeded')).toBeInTheDocument();
-    expect(within(first).getByText(`Finished ${formatLocalTime(Date.parse('2026-12-02T14:55:00+00:00'))}`)).toBeInTheDocument();
-    expect(first.textContent).toMatch(/3 candidates/);
-    expect(first.textContent).toMatch(/PASS 1/);
-    expect(first.textContent).toMatch(/CAUTION 1/);
-    expect(first.textContent).toMatch(/REJECT 1/);
-    expect(first.textContent).toMatch(/Bullish/);
-    expect(within(first).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/${JOB_ID}`);
+    const [phone] = within(first).getAllByRole('group');
+    expect(within(phone).getByText('Succeeded')).toBeInTheDocument();
+    expect(within(phone).getByText(`Finished ${formatLocalTime(Date.parse('2026-12-02T14:55:00+00:00'))}`)).toBeInTheDocument();
+    expect(phone.textContent).toMatch(/3 candidates/);
+    expect(phone.textContent).toMatch(/PASS 1/);
+    expect(phone.textContent).toMatch(/CAUTION 1/);
+    expect(phone.textContent).toMatch(/REJECT 1/);
+    expect(phone.textContent).toMatch(/Bullish/);
+    expect(within(phone).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/${JOB_ID}`);
     // A saved scan that never ran has nothing to open.
     const second = screen.getByRole('article', { name: 'Stock pullbacks' });
     expect(second.textContent).toMatch(/Never run/);
     expect(within(second).queryByRole('link')).toBeNull();
+  });
+
+  it('shows every run of a saved scan in the server order, each with its origin, "Latest" on the first', async () => {
+    render(<ScanScreen />);
+    await settle();
+    const runs = within(screen.getByRole('article', { name: 'Swing options' })).getAllByRole('group');
+    expect(runs).toHaveLength(2);
+    expect(runs[0].textContent).toMatch(/^Phone/);
+    expect(runs[0].textContent).toMatch(/Latest/);
+    expect(within(runs[0]).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/${JOB_ID}`);
+    expect(runs[1].textContent).toMatch(/^Scheduled/);
+    expect(runs[1].textContent).not.toMatch(/Latest/);
+    expect(within(runs[1]).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/scheduled/${RUN_ID}`);
+  });
+
+  it('never re-sorts: a scheduled run the server puts first is the latest', async () => {
+    const earlier = job({ finished_at: '2026-12-02T18:00:00+00:00' });
+    answers['GET /api/scan-jobs'] = {
+      status: 200, body: { jobs: [earlier], lastByEntry: { [ENTRY_ID]: earlier }, runsByEntry: { [ENTRY_ID]: [scheduledRun(), earlier] } },
+    };
+    render(<ScanScreen />);
+    await settle();
+    const runs = within(screen.getByRole('article', { name: 'Swing options' })).getAllByRole('group');
+    expect(runs.map((r) => r.textContent?.match(/^(Phone|Scheduled)(Latest)?/)?.[0])).toEqual(['ScheduledLatest', 'Phone']);
+  });
+
+  it.each([
+    ['unavailable with no count', { result_unavailable: true, candidate_count: null }],
+    ['unavailable with a zero count', { result_unavailable: true, candidate_count: 0 }],
+    ['available but with no count', { result_unavailable: false, candidate_count: null }],
+  ])('prints no count for a succeeded run whose result is %s, only "Result unavailable"', async (_n, over) => {
+    const run = scheduledRun({ status_counts: null, regime: null, ...over });
+    answers['GET /api/scan-jobs'] = { status: 200, body: { jobs: [], lastByEntry: {}, runsByEntry: { [ENTRY_ID]: [run] } } };
+    render(<ScanScreen />);
+    await settle();
+    const text = screen.getByRole('article', { name: 'Swing options' }).textContent ?? '';
+    expect(text).toMatch(/Succeeded/);
+    expect(text).toMatch(/Result unavailable/);
+    expect(text).not.toMatch(/candidates/i);
+    expect(text).not.toMatch(/null/);
+  });
+
+  it('offers Start when only a scheduled run exists, and polls for nothing', async () => {
+    answers['GET /api/scan-jobs'] = { status: 200, body: { jobs: [], lastByEntry: {}, runsByEntry: { [ENTRY_ID]: [scheduledRun()] } } };
+    render(<ScanScreen />);
+    await settle();
+    const card = screen.getByRole('article', { name: 'Swing options' });
+    expect(within(card).getByRole('button', { name: 'Start Swing options' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Cancel Swing options' })).toBeNull();
+    expect(card.textContent).not.toMatch(/Never run/);
+    const before = log.length;
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+    expect(log.length).toBe(before);
+  });
+
+  it('Start, Cancel and the poll follow the phone job, not the run listed first', async () => {
+    const running = job({ status: 'running', finished_at: null });
+    answers['GET /api/scan-jobs'] = {
+      status: 200, body: { jobs: [running], lastByEntry: { [ENTRY_ID]: running }, runsByEntry: { [ENTRY_ID]: [running, scheduledRun()] } },
+    };
+    render(<ScanScreen />);
+    await settle();
+    // A scheduled run listed first never takes Cancel away from the live phone job.
+    answers['GET /api/scan-jobs'] = {
+      status: 200, body: { jobs: [running], lastByEntry: { [ENTRY_ID]: running }, runsByEntry: { [ENTRY_ID]: [scheduledRun(), running] } },
+    };
+    const before = gets('/api/scan-jobs');
+    await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+    expect(gets('/api/scan-jobs')).toBe(before + 1);
+    const card = screen.getByRole('article', { name: 'Swing options' });
+    expect(within(card).queryByRole('button', { name: 'Start Swing options' })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Cancel Swing options' }));
+    await settle();
+    expect(log.filter((k) => k.startsWith('POST '))).toEqual([`POST /api/scan-jobs/${JOB_ID}/cancel`]);
   });
 
   it('says a result from an earlier day is stale', async () => {

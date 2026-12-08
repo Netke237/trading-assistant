@@ -10,29 +10,11 @@
 import { useState } from 'react';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
-import { cancelJob, fetchJob, isLive, type ScanJobDetail } from '@/lib/mobile/scanJobs';
-import { CandidateCard } from './CandidateCard';
+import { cancelJob, fetchJob, isLive } from '@/lib/mobile/scanJobs';
 import { ScanProblem } from './Notices';
-import { countsText, errorText, staleText, stateLabel } from './jobText';
+import { Candidates, Summary } from './RunDetail';
 import { useScanData } from './useScanData';
 import styles from './ScanJobs.module.css';
-
-function Summary({ job }: { job: ScanJobDetail }) {
-  const counts = countsText(job);
-  const error = errorText(job.error);
-  const stale = staleText(job);
-  return (
-    <div className={styles.card}>
-      <Text size={14} weight={500}>{job.summary ?? job.profile_name ?? 'Scan'}</Text>
-      <Text size={13}>{stateLabel(job.status)}</Text>
-      {job.status === 'succeeded' && <Text size={12} tone="secondary">{`${job.candidate_count} candidates`}</Text>}
-      {counts && <Text size={12} tone="secondary">{counts}</Text>}
-      {job.regime && <Text size={12} tone="secondary">{`Regime ${job.regime}`}</Text>}
-      {error && job.status !== 'succeeded' && <Text size={12} tone="caution">{error}</Text>}
-      {stale && <div role="note" className={styles.banner}><Text size={12} tone="caution">{stale}</Text></div>}
-    </div>
-  );
-}
 
 export function ScanJobScreen({ jobId }: { jobId: string }) {
   const [busy, setBusy] = useState(false);
@@ -61,12 +43,7 @@ export function ScanJobScreen({ jobId }: { jobId: string }) {
           {isLive(job.status) && (
             <button type="button" className={styles.button} disabled={busy} onClick={() => { void cancel(); }}>Cancel</button>
           )}
-          {job.status === 'succeeded' && job.candidates.length === 0 && (
-            <Text size={13} tone="dim">No candidates</Text>
-          )}
-          <div className={styles.cards}>
-            {job.candidates.map((card, i) => <CandidateCard key={`${card.symbol}-${i}`} card={card} />)}
-          </div>
+          <Candidates job={job} />
         </>
       )}
     </ScreenFrame>
