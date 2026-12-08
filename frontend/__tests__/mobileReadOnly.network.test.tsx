@@ -341,7 +341,7 @@ it('offline unlock and the offline screens send nothing but GETs', async () => {
 it('the scan screens write exactly Start (the entry id) and Cancel (that job), and nothing else', async () => {
   // A live job for the first saved scan, so that it offers Cancel; the second offers Start.
   const live = job({ status: 'running', finished_at: null });
-  BODIES[SCAN] = { jobs: [live], lastByEntry: { [ENTRY_ID]: live } };
+  BODIES[SCAN] = { jobs: [live], lastByEntry: { [ENTRY_ID]: live }, runsByEntry: { [ENTRY_ID]: [live] } };
   await open('#/scan');
   requests = [];
 

@@ -3,9 +3,11 @@
  * may send a request method, after passkey.ts: Start and Cancel, both POST.
  * Everything goes through the one `fetch` in `request`, to /api/scan-jobs only
  * (__tests__/mobileReadOnly.static.test.ts pins the target, the method and the
- * four suffixes). Nothing is stored: a list or a result needs a connection.
+ * five suffixes). Nothing is stored: a list or a result needs a connection.
  *
- * The server's answer is passed on as it is: no value is computed here.
+ * The server's answer is passed on as it is: no value is computed here. That
+ * includes which run of a saved scan is the latest (MOBILE-SCHEDULED-RESULTS
+ * D3): `runsByEntry` arrives already ordered, newest first.
  */
 import { getApiBase } from '@/lib/apiBase';
 import { reportUnauthorized } from './lockState';
@@ -27,8 +29,14 @@ export interface ScanEntry {
 
 export interface StatusCounts { PASS: number; CAUTION: number; REJECT: number }
 
+/** Who started the run: a job from the phone, or the PC's scan schedule. */
+export type RunOrigin = 'phone' | 'schedule';
+
+/** A phone job or a scheduled run (MOBILE-SCHEDULED-RESULTS); both have this shape. */
 export interface ScanJob {
+  /** 32 lowercase hex for a phone job, a canonical lowercase uuid for a scheduled run. */
   id: string;
+  origin: RunOrigin;
   entry_id: string;
   profile_name: string | null;
   mode: ScanMode;
@@ -38,12 +46,19 @@ export interface ScanJob {
   finished_at: string | null;
   /** One of the server's fixed codes, never free text. */
   error: string | null;
-  candidate_count: number;
+  /** null when the stored result cannot be trusted (`result_unavailable`): never a zero. */
+  candidate_count: number | null;
   status_counts: StatusCounts | null;
   regime: string | null;
   summary: string | null;
   /** The server's judgement: the result finished on an earlier New York trading day. */
   stale: boolean;
+  /**
+   * The server's judgement: a stored scheduled result whose values no longer mean
+   * what the phone says they mean (plan D5), so no count, regime or card is shown.
+   * Always false for a phone job.
+   */
+  result_unavailable: boolean;
 }
 
 /** The compact candidate the server projects from the stored result. Every field may be null. */
@@ -61,7 +76,12 @@ export interface ScanCandidate {
 }
 
 export interface ScanJobDetail extends ScanJob { candidates: ScanCandidate[] }
-export interface ScanJobList { jobs: ScanJob[]; lastByEntry: Record<string, ScanJob> }
+export interface ScanJobList {
+  jobs: ScanJob[];
+  lastByEntry: Record<string, ScanJob>;
+  /** Per saved scan: its last phone job and its latest scheduled run, newest first (server-ordered). */
+  runsByEntry: Record<string, ScanJob[]>;
+}
 
 export type ScanResult<T> =
   | { status: 'ok'; data: T }
@@ -78,6 +98,8 @@ export type WriteResult =
   | { status: 'conflict'; existingId: string | null };
 
 const JOB_ID = /^[0-9a-f]{32}$/;
+/** A scheduled run's id, exactly as the server makes it: str(uuid4()). */
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export const isLive = (status: JobStatus): boolean => status === 'queued' || status === 'running';
 
@@ -128,7 +150,11 @@ const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === '
 
 const isJob = (v: unknown): v is ScanJob => isRecord(v) && typeof v.id === 'string'
   && typeof v.entry_id === 'string' && typeof v.status === 'string'
-  && (v.mode === 'options' || v.mode === 'stocks');
+  && (v.mode === 'options' || v.mode === 'stocks')
+  && (v.origin === 'phone' || v.origin === 'schedule');
+
+const isJobDetail = (v: unknown): v is ScanJobDetail => isJob(v)
+  && Array.isArray((v as { candidates?: unknown }).candidates);
 
 function read<T>(reply: Reply | null, parse: (body: unknown) => T | null): ScanResult<T> {
   if (!reply) return { status: 'offline' };
@@ -146,14 +172,25 @@ export async function fetchJobs(): Promise<ScanResult<ScanJobList>> {
     if (!isRecord(b) || !Array.isArray(b.jobs) || !b.jobs.every(isJob)) return null;
     const last = b.lastByEntry;
     if (!isRecord(last) || !Object.values(last).every(isJob)) return null;
-    return { jobs: b.jobs as ScanJob[], lastByEntry: last as Record<string, ScanJob> };
+    const runs = b.runsByEntry;
+    if (!isRecord(runs) || !Object.values(runs).every((r) => Array.isArray(r) && r.every(isJob))) return null;
+    return {
+      jobs: b.jobs as ScanJob[],
+      lastByEntry: last as Record<string, ScanJob>,
+      runsByEntry: runs as Record<string, ScanJob[]>,
+    };
   });
 }
 
 export async function fetchJob(id: string): Promise<ScanResult<ScanJobDetail>> {
   if (!JOB_ID.test(id)) return { status: 'unavailable' };
-  return read(await request(`/${id}`), (b) => (isJob(b) && Array.isArray((b as { candidates?: unknown }).candidates)
-    ? (b as unknown as ScanJobDetail) : null));
+  return read(await request(`/${id}`), (b) => (isJobDetail(b) ? b : null));
+}
+
+/** One scheduled run and its results (MOBILE-SCHEDULED-RESULTS): a GET, never a write. */
+export async function fetchScheduledRun(id: string): Promise<ScanResult<ScanJobDetail>> {
+  if (!RUN_ID.test(id)) return { status: 'unavailable' };
+  return read(await request(`/scheduled/${id}`), (b) => (isJobDetail(b) ? b : null));
 }
 
 function written(reply: Reply | null): WriteResult {

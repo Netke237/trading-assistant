@@ -40,8 +40,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setApiBase(null); jest.useRealTimers(); });
 
 const settle = () => act(async () => { for (let i = 0; i < 5; i += 1) await jest.advanceTimersByTimeAsync(10); });
+/** A job list where the first saved scan's only run is `last` (runsByEntry: MOBILE-SCHEDULED-RESULTS T3). */
+const listOf = (jobs: unknown[], last: unknown) => ({ jobs, lastByEntry: { [ENTRY_ID]: last }, runsByEntry: { [ENTRY_ID]: [last] } });
 const live = (status: 'queued' | 'running') => ({
-  status: 200, body: { jobs: [job({ status, finished_at: null })], lastByEntry: { [ENTRY_ID]: job({ status, finished_at: null }) } },
+  status: 200, body: listOf([job({ status, finished_at: null })], job({ status, finished_at: null })),
 });
 const gets = (path: string) => log.filter((k) => k === `GET ${path}`).length;
 
@@ -65,7 +67,7 @@ describe('the saved-scan list', () => {
   });
 
   it('says a result from an earlier day is stale', async () => {
-    answers['GET /api/scan-jobs'] = { status: 200, body: { jobs: [], lastByEntry: { [ENTRY_ID]: job({ stale: true }) } } };
+    answers['GET /api/scan-jobs'] = { status: 200, body: listOf([], job({ stale: true })) };
     render(<ScanScreen />);
     await settle();
     expect(screen.getByRole('article', { name: 'Swing options' }).textContent)
@@ -74,7 +76,7 @@ describe('the saved-scan list', () => {
 
   it('shows the fixed error text of a failed run, never anything else', async () => {
     answers['GET /api/scan-jobs'] = {
-      status: 200, body: { jobs: [], lastByEntry: { [ENTRY_ID]: job({ status: 'failed', error: 'scan_failed', status_counts: null }) } },
+      status: 200, body: listOf([], job({ status: 'failed', error: 'scan_failed', status_counts: null })),
     };
     render(<ScanScreen />);
     await settle();

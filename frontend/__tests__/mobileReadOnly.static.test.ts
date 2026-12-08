@@ -234,7 +234,7 @@ describe('the scan-job writer module', () => {
     expect(writePrimitives(file)).toEqual(["method: 'POST'"]);
   });
 
-  it('asks for exactly four suffixes, and writes to exactly two of them', () => {
+  it('asks for exactly five suffixes, and writes to exactly two of them', () => {
     const reads: string[] = [];
     const writes: string[] = [];
     visit(compiled(file), (node) => {
@@ -242,9 +242,8 @@ describe('the scan-job writer module', () => {
         (node.arguments.length > 1 ? writes : reads).push(node.arguments[0].getText());
       }
     });
-    expect([...reads, ...writes].sort()).toEqual(
-      ["''", "''", "'/entries'", '`/${id}`', '`/${id}/cancel`'].sort(),
-    );
+    // MOBILE-SCHEDULED-RESULTS adds one read: a scheduled run, `/scheduled/${id}`.
+    expect(reads.sort()).toEqual(["''", "'/entries'", '`/${id}`', '`/scheduled/${id}`'].sort());
     expect(writes.sort()).toEqual(["''", '`/${id}/cancel`'].sort());
   });
 

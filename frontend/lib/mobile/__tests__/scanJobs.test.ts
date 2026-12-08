@@ -1,9 +1,11 @@
 import { setApiBase } from '@/lib/apiBase';
 import { resetLockState } from '../lockState';
 import {
-  cancelJob, fetchEntries, fetchJob, fetchJobs, isLive, startJob,
+  cancelJob, fetchEntries, fetchJob, fetchJobs, fetchScheduledRun, isLive, startJob,
 } from '../scanJobs';
-import { ENTRY_ID, JOB_ID, job, scanDetail, scanEntries, scanJobs } from '../../../__mocks__/mobileScanFakes';
+import {
+  ENTRY_ID, JOB_ID, RUN_ID, job, scanDetail, scanEntries, scanJobs, scheduledRun,
+} from '../../../__mocks__/mobileScanFakes';
 
 const API = 'https://api.example.test';
 let calls: Array<{ url: string; init?: RequestInit }>;
@@ -51,6 +53,72 @@ describe('reading', () => {
     for (const id of ['../x', 'A'.repeat(32), 'a'.repeat(31), `${JOB_ID}/cancel`]) {
       expect(await fetchJob(id)).toEqual({ status: 'unavailable' });
       expect(await cancelJob(id)).toEqual({ status: 'unavailable' });
+    }
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('scheduled runs (MOBILE-SCHEDULED-RESULTS)', () => {
+  it('passes runsByEntry on as the server ordered it, with each run origin', async () => {
+    reply = { status: 200, body: scanJobs() };
+    const result = await fetchJobs();
+    expect(result).toEqual({ status: 'ok', data: scanJobs() });
+    if (result.status !== 'ok') throw new Error('not ok');
+    expect(result.data.runsByEntry[ENTRY_ID].map((r) => r.origin)).toEqual(['phone', 'schedule']);
+  });
+
+  it('keeps a null candidate count and the unavailable flag as the server sent them', async () => {
+    const unavailable = scheduledRun({ candidate_count: null, status_counts: null, regime: null, result_unavailable: true });
+    reply = { status: 200, body: { jobs: [], lastByEntry: {}, runsByEntry: { [ENTRY_ID]: [unavailable] } } };
+    const result = await fetchJobs();
+    expect(result).toEqual({ status: 'ok', data: { jobs: [], lastByEntry: {}, runsByEntry: { [ENTRY_ID]: [unavailable] } } });
+  });
+
+  it.each([
+    ['a job without an origin', { ...scanJobs(), jobs: [job({ origin: undefined })] }],
+    ['a job of an unknown origin', { ...scanJobs(), jobs: [job({ origin: 'desktop' })] }],
+    ['a last job without an origin', { ...scanJobs(), lastByEntry: { [ENTRY_ID]: job({ origin: null }) } }],
+    ['no runsByEntry', { jobs: [job()], lastByEntry: { [ENTRY_ID]: job() } }],
+    ['a runsByEntry that is a list', { ...scanJobs(), runsByEntry: [[job()]] }],
+    ['a runsByEntry that is null', { ...scanJobs(), runsByEntry: null }],
+    ['runs that are not a list', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: job() } }],
+    ['a run that is not a job', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: [job(), { id: RUN_ID }] } }],
+    ['a run of an unknown origin', { ...scanJobs(), runsByEntry: { [ENTRY_ID]: [scheduledRun({ origin: 'cron' })] } }],
+  ])('refuses a list with %s', async (_n, body) => {
+    reply = { status: 200, body };
+    expect(await fetchJobs()).toEqual({ status: 'unavailable' });
+  });
+
+  it('refuses one job whose origin is missing', async () => {
+    reply = { status: 200, body: scanDetail({ origin: undefined }) };
+    expect(await fetchJob(JOB_ID)).toEqual({ status: 'unavailable' });
+  });
+
+  it('GETs one scheduled run under /scheduled/<uuid>, with the session cookie', async () => {
+    const detail = scanDetail({ ...scheduledRun() });
+    reply = { status: 200, body: detail };
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'ok', data: detail });
+    expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${API}/api/scan-jobs/scheduled/${RUN_ID}`]);
+    expect(calls[0].init).toMatchObject({ credentials: 'include', cache: 'no-store' });
+  });
+
+  it('says unavailable for a scheduled run without candidates or origin, or on an error, and offline with no answer', async () => {
+    reply = { status: 200, body: scheduledRun() };
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'unavailable' });
+    reply = { status: 200, body: scanDetail({ ...scheduledRun(), origin: undefined }) };
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'unavailable' });
+    reply = { status: 404, body: { detail: 'Not Found' } };
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'unavailable' });
+    reply = 'throw';
+    expect(await fetchScheduledRun(RUN_ID)).toEqual({ status: 'offline' });
+  });
+
+  it('never builds a path from a run id that is not a canonical lowercase uuid', async () => {
+    for (const id of [
+      RUN_ID.toUpperCase(), RUN_ID.slice(1), `${RUN_ID}0`, RUN_ID.replace(/-/g, ''), JOB_ID,
+      `${RUN_ID}/x`, `../${RUN_ID}`, ` ${RUN_ID}`, `${RUN_ID}\n`, '',
+    ]) {
+      expect(await fetchScheduledRun(id)).toEqual({ status: 'unavailable' });
     }
     expect(calls).toEqual([]);
   });

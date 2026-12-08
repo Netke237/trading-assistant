@@ -97,9 +97,11 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-/* The only link a notification may open: a scan's result page. Anything else
- * (another host, another hash, extra characters) opens the app's front page. */
-const SCAN_HASH = /^#\/scan\/[0-9a-f]{32}$/;
+/* The only links a notification may open: a phone job's result page
+ * (#/scan/<32 hex>) or a scheduled run's (#/scan/scheduled/<lowercase uuid>,
+ * MOBILE-SCHEDULED-RESULTS). Anything else (another host, another hash, extra
+ * characters) opens the app's front page. */
+const SCAN_HASH = /^#\/scan\/(?:[0-9a-f]{32}|scheduled\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const FALLBACK_TITLE = 'Scan finished';
 
 function readPayload(event) {
