@@ -17,8 +17,8 @@
       "complexity": 3,
       "completion_pct": 50,
       "plan": "docs/superpowers/plans/2026-12-08-mobile-scheduled-results-plan.md",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 3,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "decisions": [
         "MOBILE-SCHEDULED-RESULTS-PUSH-2026-12-08: Kenneth (session chat, 2026-12-08) answered the item's open question 1: yes, a finished scheduled run also sends a Web Push that opens its result on the phone."
@@ -31,7 +31,8 @@
       },
       "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "round_2": "fresh gate-auditor, reviewed 3aa2a3c8..7f1fd28e (round-1 fixes only): 0 gate findings", "round_1": "fresh gate-auditor, reviewed 3aa2a3c8 (whole plan): 2 gate findings (F1 options schema_version not compared for stored scheduled results; F2 null count still printed by reused phone lines); both fixed in plan draft 2"},
       "tickets": {"T1": 796, "T2": 797, "T3": 798, "T4": 799, "T5": 800},
-      "note": "2026-12-08. Built on the branch, not merged; code audit not started. T1 a3c25da7 (scheduled runs in GET /api/scan-jobs runsByEntry + GET /api/scan-jobs/scheduled/{id}, services/scheduled_run_view.py: D4 fixed error codes, D5 options schema_version comparison and stocks persisted_result-only trust), T2 55f81faa (Web Push for finished scheduled runs, after the row and Telegram), T3 03f3676c (phone data module, #/scan/scheduled/<id> route, service-worker link filter), T4 4946cee4 (Scan tab runs with Phone/Scheduled labels and Latest, ScanRunScreen, hasResult guard), T5 ba90b180 (SETUP.md, CLAUDE.md). Mobile guard unchanged."
+      "code_stage": {"rounds": 1, "clean": true, "reviewer": "fresh gate-auditor (code round 1, whole target)", "reviewed": "git diff origin/main..f8d9afc1 (origin/main 2fe2ec3f merged into the branch at f8d9afc1)", "findings": [], "outstanding": "none", "closed_by": "clean", "considered_not_gate": "(a) trusted stocks runs recorded 2026-10-13..2026-11-30 predate the cell-gate PASS cap f0d525c5 and are shown as stored, like the desktop, with the stale note; (b) a scheduled run summary label reads the entry as it is now, not as it was at run time"},
+      "note": "2026-12-08. Built on the branch, not merged; code round 1 clean (0 gate findings) on origin/main..f8d9afc1. T1 a3c25da7 (scheduled runs in GET /api/scan-jobs runsByEntry + GET /api/scan-jobs/scheduled/{id}, services/scheduled_run_view.py: D4 fixed error codes, D5 options schema_version comparison and stocks persisted_result-only trust), T2 55f81faa (Web Push for finished scheduled runs, after the row and Telegram), T3 03f3676c (phone data module, #/scan/scheduled/<id> route, service-worker link filter), T4 4946cee4 (Scan tab runs with Phone/Scheduled labels and Latest, ScanRunScreen, hasResult guard), T5 ba90b180 (SETUP.md, CLAUDE.md). Mobile guard unchanged."
     },
     {
       "id": "OPTIONS-PROFILES-MEASURE",
