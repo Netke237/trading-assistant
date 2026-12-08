@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-scheduled-results-b57b7bd0",
       "claimed_at": "2026-12-08T06:50:42Z",
-      "expires_at": "2026-12-08T13:54:16Z",
+      "expires_at": "2026-12-08T13:55:26Z",
       "note": "Scheduled scan results on the phone (#795)",
       "task": "MOBILE-SCHEDULED-RESULTS"
     }
