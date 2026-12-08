@@ -1,5 +1,5 @@
 import { formatLocalTime } from '@/lib/mobile/formatTime';
-import type { JobStatus, ScanJob } from '@/lib/mobile/scanJobs';
+import type { JobStatus, RunOrigin, ScanJob } from '@/lib/mobile/scanJobs';
 
 const STATE_LABEL: Record<string, string> = {
   queued: 'Queued', running: 'Running', succeeded: 'Succeeded', failed: 'Failed',
@@ -23,7 +23,25 @@ export const finishedAt = (job: ScanJob): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
+const ORIGIN_LABEL: Record<RunOrigin, string> = { phone: 'Phone', schedule: 'Scheduled' };
+
+/** Who started the run: "Phone" or "Scheduled" (the PC's scan schedule). */
+export const originLabel = (job: ScanJob): string => ORIGIN_LABEL[job.origin];
+
+/**
+ * The run has a result whose numbers may be shown (MOBILE-SCHEDULED-RESULTS D5,
+ * audit r1 F2). Every count line and the "No candidates" line need this as well
+ * as `succeeded`: a null count is never printed, and never as a zero.
+ */
+export const hasResult = (job: ScanJob): boolean => !job.result_unavailable && job.candidate_count !== null;
+
+/** Shown instead of the counts when a finished run's stored result cannot be trusted. */
+export const RESULT_UNAVAILABLE = 'Result unavailable';
+export const resultUnavailable = (job: ScanJob): boolean => job.result_unavailable
+  || (job.status === 'succeeded' && !hasResult(job));
+
 export const countsText = (job: ScanJob): string | null => {
+  if (!hasResult(job)) return null;
   const c = job.status_counts;
   return c ? `PASS ${c.PASS} · CAUTION ${c.CAUTION} · REJECT ${c.REJECT}` : null;
 };

@@ -194,15 +194,17 @@ scan_schedule_store = ScanScheduleStore(path=_store_path)
 async def record_scheduled_scan_run(
     db, *, schedule_entry_id: str, mode: str, status: str,
     error: str | None = None, result_json: str | None = None,
-) -> None:
+) -> str:
     """Write one ScheduledScanRunModel row for a completed (success or error)
     scheduled-entry fire. This is the only place a schedule entry's runtime
-    state is persisted — ScanScheduleEntry itself carries none."""
+    state is persisted — ScanScheduleEntry itself carries none. Returns the
+    new row's id (the phone push links to it)."""
     from uuid import uuid4
     from app.models.scheduled_scan_run import ScheduledScanRunModel
 
+    run_id = str(uuid4())
     db.add(ScheduledScanRunModel(
-        id=str(uuid4()),
+        id=run_id,
         schedule_entry_id=schedule_entry_id,
         mode=mode,
         fired_at=datetime.now(timezone.utc),
@@ -211,6 +213,7 @@ async def record_scheduled_scan_run(
         result_json=result_json,
     ))
     await db.commit()
+    return run_id
 
 
 async def get_latest_successful_run(db, schedule_entry_id: str):
@@ -228,6 +231,32 @@ async def get_latest_successful_run(db, schedule_entry_id: str):
         .limit(1)
     )
     return result.scalar_one_or_none()
+
+
+async def get_scheduled_scan_run(db, run_id: str):
+    """One ScheduledScanRunModel row by id, or None."""
+    from app.models.scheduled_scan_run import ScheduledScanRunModel
+
+    return await db.get(ScheduledScanRunModel, run_id)
+
+
+async def latest_scheduled_scan_runs(db, entry_ids) -> dict:
+    """{entry_id: latest row} for the given entries (MOBILE-SCHEDULED-RESULTS).
+    One query per entry, newest `fired_at` first with `id` breaking a tie; an
+    entry without runs is absent. The entry count is small."""
+    from app.models.scheduled_scan_run import ScheduledScanRunModel
+
+    out = {}
+    for entry_id in dict.fromkeys(entry_ids):
+        row = (await db.execute(
+            select(ScheduledScanRunModel)
+            .where(ScheduledScanRunModel.schedule_entry_id == entry_id)
+            .order_by(ScheduledScanRunModel.fired_at.desc(), ScheduledScanRunModel.id.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+        if row is not None:
+            out[entry_id] = row
+    return out
 
 
 async def list_scheduled_scan_runs(db, schedule_entry_id: str, limit: int = 20):

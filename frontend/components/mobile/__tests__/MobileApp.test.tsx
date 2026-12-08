@@ -3,6 +3,7 @@ import { setApiBase } from '@/lib/apiBase';
 import { installAuthServer } from '../../../__mocks__/mobileAuthFakes';
 import { resetLockState } from '@/lib/mobile/lockState';
 import { MobileApp } from '../MobileApp';
+import { RUN_ID } from '../../../__mocks__/mobileScanFakes';
 
 let server: ReturnType<typeof installAuthServer>;
 
@@ -47,7 +48,7 @@ it('follows the hash through every screen', async () => {
   expect(heading()).toBe('Home');
   for (const [hash, title] of [
     ['#/portfolio', 'Portfolio'], ['#/watch', 'Watch'], ['#/scan', 'Scan'],
-    [`#/scan/${'a'.repeat(32)}`, 'Scan results'], ['#/more', 'More'],
+    [`#/scan/${'a'.repeat(32)}`, 'Scan results'], [`#/scan/scheduled/${RUN_ID}`, 'Scheduled scan results'], ['#/more', 'More'],
     ['#/chart/AAPL', 'AAPL'], ['#/home', 'Home'],
   ]) {
     go(hash);
@@ -97,5 +98,13 @@ it('has only the Unlock button on the lock screen and only the form on enrol', a
 it('keeps the Scan tab marked on a job screen', async () => {
   await open();
   go(`#/scan/${'a'.repeat(32)}`);
+  expect(screen.getByRole('link', { name: 'Scan' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('opens a scheduled run on its own screen and keeps the Scan tab marked', async () => {
+  await open();
+  go(`#/scan/scheduled/${RUN_ID}`);
+  expect(heading()).toBe('Scheduled scan results');
+  expect(screen.getByRole('link', { name: 'Saved scans' })).toHaveAttribute('href', '#/scan');
   expect(screen.getByRole('link', { name: 'Scan' })).toHaveAttribute('aria-current', 'page');
 });

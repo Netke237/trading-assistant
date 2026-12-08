@@ -400,3 +400,54 @@ def test_router_is_registered_and_bootstrap_creates_the_table():
     from pathlib import Path
     main = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(encoding="utf-8")
     assert "include_router(push_router)" in main and "PushBase.metadata.create_all" in main
+
+
+# ── scheduled runs (MOBILE-SCHEDULED-RESULTS T2) ─────────────────────────────
+
+RUN_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
+
+
+async def test_scheduled_run_send_delivers_payload_with_scheduled_click_target(env):
+    await _sub(env)
+    await push.send_scheduled_run("Scheduled scan done", "Scheduled scan done: 2 candidate(s), Morning", RUN_ID)
+    assert len(env.sent) == 1
+    info, payload, vapid = env.sent[0]
+    assert info["endpoint"] == GOOD_ENDPOINT and vapid == VAPID
+    assert json.loads(payload) == {"title": "Scheduled scan done",
+                                   "body": "Scheduled scan done: 2 candidate(s), Morning",
+                                   "url": "#/scan/scheduled/" + RUN_ID}
+
+
+async def test_scheduled_run_send_with_push_disabled_does_nothing(env, monkeypatch):
+    await _sub(env)
+    monkeypatch.setattr(push, "vapid_config", lambda: None)
+    await push.send_scheduled_run("s", "p", RUN_ID)
+    assert env.sent == []
+
+
+async def test_scheduled_run_send_drops_a_dead_subscription(env):
+    await _sub(env)
+    env.state["status"] = 410
+    await push.send_scheduled_run("s", "p", RUN_ID)
+    assert await env.rows() == []
+
+
+@pytest.mark.parametrize("bad", [
+    "AB" * 16, "ab" * 15, "ab" * 17, "ab" * 16 + "\n", "ab" * 15 + "zz", "ab" * 16 + "/x",
+    RUN_ID, "", None, 123, b"ab" * 16, "../" + "ab" * 15,
+])
+async def test_send_to_all_refuses_a_malformed_job_id(env, bad):
+    await _sub(env)
+    await push.send_to_all("s", "p", bad)
+    assert env.sent == []
+
+
+@pytest.mark.parametrize("bad", [
+    RUN_ID.upper(), RUN_ID.replace("-", ""), RUN_ID + "\n", RUN_ID + "/x", RUN_ID[:-1], RUN_ID + "0",
+    "0f8fad5b_d9cb_469f_a165_70867728950e", "zf8fad5b-d9cb-469f-a165-70867728950e", "ab" * 16,
+    "", None, 7, RUN_ID.encode(), "#/x",
+])
+async def test_send_scheduled_run_refuses_a_malformed_run_id(env, bad):
+    await _sub(env)
+    await push.send_scheduled_run("s", "p", bad)
+    assert env.sent == []

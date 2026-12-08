@@ -452,7 +452,7 @@ shows two.
 | Home | Regime; portfolio totals (deployed, open P&L, return, number of positions, and a note counting positions without a quote); active alerts; whether the backend answers; the config-health verdict. |
 | Portfolio | Open positions: symbol, contract, side, size, entry, last, P&L, stop. Tap one for the structural level, the entry date and **Open chart**. A position without a quote reads "no quote" instead of a price and P&L. |
 | Watch | Watchlist; watched contracts with the grading stored when they were starred (no quotes); the last 50 alerts. |
-| Scan | The saved scans you can start (see "Scan tab"), the last run of each, running and finished jobs, and a job's candidates. |
+| Scan | The saved scans you can start (see "Scan tab"), the last phone run and the latest scheduled run of each, running and finished jobs, and a run's candidates. |
 | More | Risk limits, alert delivery, config health with its findings, data sources, passkeys, **Turn on notifications**, **Lock now**. |
 | Chart | Reached from a position's **Open chart**. Daily (1D) or hourly (1H, last 60 days, times in UTC) candles, with the last candle's time and the request time. No drawing tools, no alerts. |
 
@@ -498,10 +498,33 @@ other write from outside (see "What the backend does").
   need a connection, and the screen says so when offline.
 - Pre-Breakout scans, placing orders and editing profiles are not on the phone.
 
+**Scheduled runs.** Each saved scan also shows its latest run by the PC's scan
+schedule (a timed run or **Run now** on the PC), next to its last phone job:
+
+- Each run is labelled **Phone** or **Scheduled**; the newer one is marked
+  **Latest**. The server decides the order: a queued or running phone job is
+  always newest, otherwise the later finish time wins, and an exact tie puts the
+  phone job first.
+- **Open results** on a scheduled run opens `#/scan/scheduled/<id>` with the
+  same summary and candidate cards as a phone job. There is no Cancel and the
+  screen does not refresh: a scheduled run is recorded only once it has finished.
+- A result stored in an older format or by an older scan version shows
+  **Result unavailable** instead of numbers (no count, no PASS/CAUTION/REJECT
+  line, no regime, never zeros), because its values may no longer mean what the
+  phone would say they mean.
+- A failed scheduled run shows only a fixed reason (`scan_failed` or the legacy
+  cap-units message), never the stored error text.
+- Scheduled runs are kept 90 days (each saved scan's latest successful run is
+  always kept); deleting a saved scan on the PC deletes its runs.
+- This adds no phone write: the four writes above are unchanged, and Start,
+  Cancel and the 5-second refresh still follow the phone job only.
+
 ### Web Push
 
 Push notifications tell you a scan finished (counts and labels only, never
-error text). They are optional: **Telegram is unaffected and stays the
+error text): a phone job, and also every finished scheduled run, success or
+failure, including **Run now** on the PC ("Scheduled scan done" / "Scheduled
+scan failed"). They are optional: **Telegram is unaffected and stays the
 guaranteed channel**. If push is not set up, the backend answers the push routes
 with 503 and More shows notifications as unavailable.
 
@@ -525,7 +548,9 @@ with 503 and More shows notifications as unavailable.
    address. The backend never follows redirects when sending.
 6. The service worker cache is now `v2` (`CACHE_NAME` in `public/m-sw.js`); the
    phone picks it up on its next online open. Tapping a notification opens
-   `#/scan/<id>`.
+   that run: `#/scan/<id>` for a phone job, `#/scan/scheduled/<id>` for a
+   scheduled run. The Telegram and Gmail notices of scheduled runs are
+   unchanged.
 
 ## Offline behaviour
 
@@ -700,3 +725,14 @@ None of these has been done; the build was tested with fakes only.
 - [ ] Tapping the notification opens the app on that job's result.
 - [ ] Start with the phone then put to sleep: the job still finishes; Cancel
       stops a running job.
+
+### Real-phone checks for MOBILE-SCHEDULED-RESULTS (Kenneth's, not done)
+
+None of these has been done; the build was tested with fakes only.
+
+- [ ] The Scan tab shows a saved scan's phone and scheduled runs labelled
+      **Phone** / **Scheduled**, the newer marked **Latest**, on the Xiaomi 13T
+      Pro without clipped text.
+- [ ] **Run now** on the PC: a "Scheduled scan done" notification arrives with
+      the phone locked, and tapping it opens that run's candidate cards.
+- [ ] A scheduled run's cards match the same run's results on the desktop.

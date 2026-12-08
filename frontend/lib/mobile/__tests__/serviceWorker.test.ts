@@ -399,3 +399,55 @@ describe('m-sw.js notificationclick', () => {
     expect(sw.self.clients.openWindow).not.toHaveBeenCalled();
   });
 });
+
+/** A scheduled run's id: canonical lowercase uuid text (MOBILE-SCHEDULED-RESULTS). */
+const RUN = '0f1e2d3c-4b5a-4697-8a8b-9c0d1e2f3a4b';
+const RUN_HASH = `#/scan/scheduled/${RUN}`;
+const BAD_RUN_HASHES = [
+  ['an upper-case run id', `#/scan/scheduled/${RUN.toUpperCase()}`],
+  ['a short run id', `#/scan/scheduled/${RUN.slice(1)}`],
+  ['a long run id', `#/scan/scheduled/${RUN}0`],
+  ['a run id without dashes', `#/scan/scheduled/${RUN.replace(/-/g, '')}`],
+  ['a job id under scheduled', `#/scan/scheduled/${ID}`],
+  ['a path after the run id', `#/scan/scheduled/${RUN}/x`],
+  ['a query after the run id', `${RUN_HASH}?x=1`],
+  ['a run id without the scheduled segment', `#/scan/${RUN}`],
+  ['a run hash on another host', `https://evil.example/m${RUN_HASH}`],
+  ['an empty scheduled hash', '#/scan/scheduled/'],
+] as const;
+
+describe('m-sw.js scheduled runs', () => {
+  it('keeps the link of a scheduled run in a push', async () => {
+    const sw = load();
+    await sw.push(JSON.stringify({ title: 'Scheduled scan done', body: 'B', url: RUN_HASH }));
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith('Scheduled scan done', {
+      body: 'B', data: { url: RUN_HASH },
+    });
+  });
+
+  it.each(BAD_RUN_HASHES)('keeps no url in a push for %s', async (_n, url) => {
+    const sw = load();
+    await sw.push(JSON.stringify({ title: 'T', body: 'B', url }));
+    expect(sw.self.registration.showNotification).toHaveBeenCalledWith('T', { body: 'B', data: { url: null } });
+  });
+
+  it('opens /m at the scheduled run on a click, or points an open window at it', async () => {
+    const sw = load();
+    await sw.click({ url: RUN_HASH });
+    expect(sw.self.clients.openWindow).toHaveBeenCalledWith(`/m${RUN_HASH}`);
+
+    const again = load();
+    const app: { url: string; focus: jest.Mock; navigate: jest.Mock } = { url: `${ORIGIN}/m#/home`, focus: jest.fn(async () => app), navigate: jest.fn(async () => app) };
+    again.self.clients.matchAll.mockResolvedValue([app]);
+    await again.click({ url: RUN_HASH });
+    expect(app.navigate).toHaveBeenCalledWith(`/m${RUN_HASH}`);
+    expect(app.focus).toHaveBeenCalled();
+    expect(again.self.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it.each(BAD_RUN_HASHES)('opens plain /m on a click for %s', async (_n, url) => {
+    const sw = load();
+    await sw.click({ url });
+    expect(sw.self.clients.openWindow).toHaveBeenCalledWith('/m');
+  });
+});
