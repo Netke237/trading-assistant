@@ -29,7 +29,8 @@
         "pattern": "def run_summary",
         "note": "Presence only; not proof of behaviour."
       },
-      "note": "2026-12-08. Plan draft 1 written; plan audit not run; no tickets, no code."
+      "plan_stage": {"rounds": 1, "clean": false, "round_1": "fresh gate-auditor, reviewed 3aa2a3c8 (whole plan): 2 gate findings (F1 options schema_version not compared for stored scheduled results; F2 null count still printed by reused phone lines); both fixed in plan draft 2"},
+      "note": "2026-12-08. Plan draft 2 (round 1 fixes); plan round 2 pending; no tickets, no code."
     },
     {
       "id": "OPTIONS-PROFILES-MEASURE",
