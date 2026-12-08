@@ -187,14 +187,37 @@ async def _send_one(sub: PushSubscription, payload: str, vapid) -> tuple[str, st
     return "error", f"http_{status}"[:32]
 
 
+_JOB_ID = re.compile(r"[0-9a-f]{32}")
+_RUN_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
 async def send_to_all(subject: str, plain: str, job_id: str) -> None:
+    """Push a phone job's fixed notice text; the click opens `#/scan/<job_id>`.
+    A job id that is not exactly 32 lowercase hex sends nothing."""
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        logger.warning("push: refused a malformed job id")
+        return
+    await _send_all(subject, plain, f"#/scan/{job_id}")
+
+
+async def send_scheduled_run(subject: str, plain: str, run_id: str) -> None:
+    """Push a scheduled run's fixed notice text (MOBILE-SCHEDULED-RESULTS D1); the click
+    opens `#/scan/scheduled/<run_id>`. A run id that is not the canonical lowercase uuid
+    text sends nothing."""
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        logger.warning("push: refused a malformed scheduled run id")
+        return
+    await _send_all(subject, plain, f"#/scan/scheduled/{run_id}")
+
+
+async def _send_all(subject: str, plain: str, url: str) -> None:
     """Push the fixed notice text to every stored subscription. Never raises for a send
     problem (the caller still wraps it); a dead subscription (404/410) is dropped."""
     vapid = vapid_config()
     if vapid is None:
         return
     from app import database
-    payload = json.dumps({"title": subject, "body": plain, "url": f"#/scan/{job_id}"})
+    payload = json.dumps({"title": subject, "body": plain, "url": url})
     async with database.AsyncSessionLocal() as db:
         subs = (await db.execute(select(PushSubscription))).scalars().all()
         for sub in subs:

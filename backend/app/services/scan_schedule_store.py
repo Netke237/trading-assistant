@@ -194,15 +194,17 @@ scan_schedule_store = ScanScheduleStore(path=_store_path)
 async def record_scheduled_scan_run(
     db, *, schedule_entry_id: str, mode: str, status: str,
     error: str | None = None, result_json: str | None = None,
-) -> None:
+) -> str:
     """Write one ScheduledScanRunModel row for a completed (success or error)
     scheduled-entry fire. This is the only place a schedule entry's runtime
-    state is persisted — ScanScheduleEntry itself carries none."""
+    state is persisted — ScanScheduleEntry itself carries none. Returns the
+    new row's id (the phone push links to it)."""
     from uuid import uuid4
     from app.models.scheduled_scan_run import ScheduledScanRunModel
 
+    run_id = str(uuid4())
     db.add(ScheduledScanRunModel(
-        id=str(uuid4()),
+        id=run_id,
         schedule_entry_id=schedule_entry_id,
         mode=mode,
         fired_at=datetime.now(timezone.utc),
@@ -211,6 +213,7 @@ async def record_scheduled_scan_run(
         result_json=result_json,
     ))
     await db.commit()
+    return run_id
 
 
 async def get_latest_successful_run(db, schedule_entry_id: str):

@@ -230,20 +230,44 @@ async def _run_scheduled_entry(entry_id: str) -> None:
             except Exception as exc:
                 error = str(exc) if isinstance(exc, _LegacyCapUnitsError) else "scan_failed"
                 logger.error("scan_schedule: entry %s (%s) failed: %s", entry_id, label, error)
-                await record_scheduled_scan_run(
+                run_id = await record_scheduled_scan_run(
                     db, schedule_entry_id=entry_id, mode=mode or "unknown",
                     status="error", error=error,
                 )
                 await _notify_scan_schedule_error(label, error)
+                await _push_scheduled_run(run_id, label, error=error)
                 return
 
-            await record_scheduled_scan_run(
+            run_id = await record_scheduled_scan_run(
                 db, schedule_entry_id=entry_id, mode=mode,
                 status="success", result_json=result_json,
             )
             await _notify_scan_schedule_success(
                 label, candidate_count, no_live_quotes=no_live_quotes,
             )
+            await _push_scheduled_run(run_id, label, candidate_count=candidate_count)
+
+
+async def _push_scheduled_run(run_id, label: str, *, candidate_count: int | None = None,
+                              error: str | None = None) -> None:
+    """Web Push for a finished scheduled run (MOBILE-SCHEDULED-RESULTS D1). Runs after
+    the row is recorded and after Telegram, in its own try/except that logs and never
+    re-raises, so a push failure never changes the run record or the Telegram notice.
+    Fixed text only: a failure says the ERROR_MESSAGES text for the run's D4 code, never
+    the exception or the stored error text."""
+    try:
+        from app.services import push
+        if error is None:
+            subject = "Scheduled scan done"
+            plain = f"Scheduled scan done: {candidate_count} candidate(s), {label}"
+        else:
+            from app.services.scan_job_store import ERROR_MESSAGES
+            from app.services.scheduled_run_view import error_code
+            subject = "Scheduled scan failed"
+            plain = f"Scheduled scan failed: {ERROR_MESSAGES[error_code(error)]}"
+        await push.send_scheduled_run(subject, plain, run_id)
+    except Exception:
+        logger.error("scan_schedule: push failed for run %s", run_id, exc_info=True)
 
 
 class ScanScheduleLoopRunner:
