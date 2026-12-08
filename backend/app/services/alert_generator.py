@@ -120,6 +120,25 @@ def parse_expiry_from_contract(contract: str) -> Optional[date]:
     return None
 
 
+# The types whose alert waits for ``positionSustainMinutes``; each keeps its
+# clock in ``alert_state`` under the type name. The others fire at once.
+SUSTAINED_ALERT_TYPES = frozenset({
+    "TP_HIT", "STOP_REACHED", "STRUCTURAL_STOP_BREACHED", "PREMIUM_STOP",
+})
+
+
+def sustain_elapsed(pending_since, now: datetime, sustain_minutes: int) -> Optional[bool]:
+    """Whether a stored clock is at least ``sustain_minutes`` old at ``now``.
+    None when there is no readable clock."""
+    if pending_since is None:
+        return None
+    try:
+        since = datetime.fromisoformat(pending_since)
+        return (now - since).total_seconds() / 60.0 >= sustain_minutes
+    except (ValueError, TypeError):
+        return None
+
+
 def position_sustain_minutes(delivery_cfg: dict) -> int:
     """The ``positionSustainMinutes`` of an ``alert_delivery`` block. The monitor
     and ``GET /api/alerts`` both read it here, so they apply the same delay."""
@@ -211,22 +230,15 @@ async def generate_alerts(
                 if advance_clocks:
                     alert_state.pop(alert_type, None)
                 return False
-            pending_since_str = alert_state.get(alert_type)
-            if pending_since_str is None:
-                if advance_clocks:
-                    alert_state[alert_type] = now_iso
-                return False
-            try:
-                pending_since = datetime.fromisoformat(pending_since_str)
-                elapsed_min = (now - pending_since).total_seconds() / 60.0
-                return elapsed_min >= sustain_minutes
-            except (ValueError, TypeError):
-                # Corrupted alert_state entry -- restart the clock instead of
-                # raising, which would abort alert generation for every
+            elapsed = sustain_elapsed(alert_state.get(alert_type), now, sustain_minutes)
+            if elapsed is None:
+                # No clock, or a corrupted entry: (re)start it rather than
+                # raise, which would abort alert generation for every
                 # remaining position in this tick.
                 if advance_clocks:
                     alert_state[alert_type] = now_iso
                 return False
+            return elapsed
 
         # TP_HIT — direction-aware: bullish targets are above current price, bearish below
         is_bearish = pos.direction == "Bearish"
