@@ -12410,6 +12410,32 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-03. SELF-MERGE PENDING, PR #772, audited head a4d2595c (later commits: state-only conflict merge of origin/main and this record). Plan clean after 2 rounds (round 1 finding resolved by a read-only query: closed_positions holds no stock row). Typecheck clean; full Jest 7170 passed, 26 failed in 10 untouched trade-card/screener suites under load, those 10 rerun alone 319/319; backend suite left to CI (no backend file changed)."
+    },
+    {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "name": "Make the incremental nightly work on live data: rounding-aware dividend rule, full-market feed, bad ticker, way back from single-provider (#413)",
+      "status": "in_progress",
+      "owner": "agent",
+      "tracking_issue": 413,
+      "branch": "claude/musing-pascal-9c86bc",
+      "size": "L",
+      "complexity": 5,
+      "completion_pct": 10,
+      "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
+      "audit_rounds": 0,
+      "audit_clean": false,
+      "plan_audit_clean": false,
+      "depends_on": [
+        "HISTORY-INCREMENTAL-NIGHTLY-B",
+        "OHLCV-ALPACA-DAY-HOLES"
+      ],
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/history_incremental.py",
+        "pattern": "adj_close_half_tick",
+        "note": "Expected absent until stage 1 is built; presence only."
+      },
+      "summary": "Plan drafted from read-only measurements 2026-12-08; plan audit not yet run; no code."
     }
   ],
   "already_shipped": [
@@ -14298,6 +14324,11 @@
       "id": "T2-NULL-FINAL-PARAMS-2026-12-04",
       "target": "T2-IMPORT-NULL-FINAL-PARAMS",
       "decision": "Kenneth in chat 2026-12-04 ('Import as null'): a tuning cell with no final parameters is imported with final_params and final_params_hash both null, allowed only when it does not pass the bar. Leaving the cell out (49 of 50) was rejected."
+    },
+    {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08",
+      "target": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "decision": "Kenneth in chat 2026-12-08 ('Yes, include it'): the #413 fix includes switching stored Alpaca daily bars to the full-market (SIP) feed, which the nightly never actually used since OHLCV-ALPACA-DAY-HOLES-DECISION-2026-10-25."
     }
   ],
   "pending_kenneth": [
