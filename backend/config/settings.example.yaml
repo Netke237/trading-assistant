@@ -56,6 +56,9 @@ data_providers:
 #   revalidate_per_night: 10    # at most this many (oldest first), while the Tiingo budget has room
 #   confirm: true               # true = D1-a (re-fetch L trading days after an event); false = D1-b
 #   adj_tol: 0.000001           # factor tolerance (write it as a decimal, not 1e-6)
+#   adj_close_half_tick: 0.005  # half the cent Alpaca closes are rounded to (factor rounding bound)
+#   adj_event_floor: 0.00001    # common ratio this close to 1 with no new event = unchanged
+#   raw_close_tol: 0.005        # relative change of a reference raw close that is still accepted
 #   anchor_overlap_days: 21     # Tiingo-only: calendar days re-fetched before the window anchor
 #   anchor_max_age_days: 45     # Tiingo-only: an older anchor takes the full-window path
 

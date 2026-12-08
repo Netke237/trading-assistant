@@ -27,8 +27,27 @@ the caller's (B3). A symbol not selected stays ``SUFFIX_ONLY``.
 Definitions (2.3): trading days are weekdays, no holiday calendar. ``current`` = tonight's
 validated Alpaca bars, ``seam = min(current)``, ``R`` = the first five ``current`` dates. F =
 the America/New_York date of ``state.floor_checked_at``; today = the America/New_York date of
-``now``. An event E is a ``current`` date whose factor differs from the previous ``current``
-row's by more than ``adj_tol``; ``P(E)`` is that previous date; ``s(E) = f(P(E)) / f(E)``.
+``now``.
+
+Rounding (plan ``2026-12-08-history-nightly-live-fixes-plan.md`` section 3): an Alpaca factor
+is an adjusted close over a raw close, each rounded to about a cent, so one row's factor can be
+off by ``rho = h / (raw close x factor)`` (``h`` = ``adj_close_half_tick``). An event E is a
+``current`` date whose factor differs from the previous ``current`` row's by more than
+``adj_tol + rho(P(E)) + rho(E)``; ``P(E)`` is that previous date; ``s(E) = f(P(E)) / f(E)``.
+
+The adjustment rule of an Alpaca-suffix symbol, after T1-T4 and T6:
+
+- The raw closes on R are within ``raw_close_tol`` of the stored ones (T5).
+- ``common`` = the stored Alpaca rows at or after the seam that are also in ``current``;
+  ``exact`` = every ``f_new / f_stored`` there is within ``adj_tol`` of 1.
+- A new event is a consecutive ``current`` pair ``(p, d)``, ``p`` stored or later than the last
+  ``common`` date, whose step differs from the stored step (1 when ``d`` is not stored) by more
+  than ``adj_tol`` plus the rho of every row used.
+- Unchanged = exact and no new event. Otherwise ``r`` = sum of tonight's adjusted closes over
+  sum of (stored factor x tonight's raw close), over the ``common`` dates before the first new
+  event. Every one of those rows must agree with ``r`` within rounding. With no new event,
+  ``|r - 1| <= adj_event_floor`` is unchanged. With new events, their changes must multiply to
+  ``r`` within the sum of their tolerances, each with ``F < P(E)``: then ``RESCALE`` by ``r``.
 
 ``reason`` strings: FULL - force_backfill, invalid_alpaca, empty_alpaca, no_state, T1,
 few_alpaca_dates, T2, T3, T4, no_floor_check, T6_lag_window, raw_close_changed,
@@ -46,7 +65,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from enum import Enum
 
 from app.services import historical_store as hs
@@ -79,10 +98,14 @@ class IncrementalParams:
     adj_tol: float = 1e-6
     anchor_overlap_days: int = 21       # calendar days before window_verified_through
     anchor_max_age_days: int = 45       # calendar days
+    adj_close_half_tick: float = 0.005  # h: half of the cent an Alpaca close is rounded to
+    adj_event_floor: float = 1e-5       # |r - 1| at or under this with no new event: unchanged
+    raw_close_tol: float = 0.005        # relative, on the reference dates (T5)
 
 
 DEFAULT_PARAMS = IncrementalParams()
 _SECTION = "history_incremental"
+_NUMBER_KEYS = {"adj_tol", "adj_close_half_tick", "adj_event_floor", "raw_close_tol"}
 
 
 def load_params(settings: dict | None) -> IncrementalParams:
@@ -106,7 +129,7 @@ def load_params(settings: dict | None) -> IncrementalParams:
         if key == "confirm":
             if type(value) is not bool:
                 raise IncrementalConfigError(f"{path} must be true or false, got {value!r}")
-        elif key == "adj_tol":
+        elif key in _NUMBER_KEYS:
             if (type(value) not in (int, float) or not math.isfinite(value) or value < 0):
                 raise IncrementalConfigError(f"{path} must be a finite number >= 0, got {value!r}")
             value = float(value)
@@ -131,18 +154,13 @@ class NightlyAction:
 class AdjustmentEvent:
     date: date          # E: the row where the factor step is visible
     prev_date: date     # P(E): the row immediately before E
-    ratio: Decimal      # s(E) = f(P(E)) / f(E)
+    ratio: Decimal      # s(E) = f(P(E)) / f(E); from ``new_events``, s(E) over the stored step
 
 
 # ── Pure helpers ────────────────────────────────────────────────────────────
 
 def _d(value) -> Decimal:
     return Decimal(str(value))
-
-
-def _close4(value) -> Decimal:
-    """A raw close at the stored ``Numeric(12,4)`` precision."""
-    return _d(value).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
 def _et_date(dt: datetime) -> date:
@@ -160,34 +178,52 @@ def add_trading_days(d: date, n: int) -> date:
     return d
 
 
-def _steps(series: list[tuple[date, object]], tol: Decimal) -> list[AdjustmentEvent]:
+def _rounding(close, factor, half_tick: Decimal) -> Decimal:
+    """``rho``: the relative error one factor can carry from cent-rounded closes."""
+    return half_tick / (_d(close) * _d(factor))
+
+
+def _steps(current: dict, params: IncrementalParams):
+    """Each consecutive pair of ``current`` as ``(p, d, step, tolerance)``: the factor step
+    ``f(p) / f(d)`` and what rounding alone can explain of it."""
+    tol, half_tick = _d(params.adj_tol), _d(params.adj_close_half_tick)
+    series = sorted(current.items())
+    for (p, bp), (d, bd) in zip(series, series[1:]):
+        yield (p, d, _d(bp["adj_factor"]) / _d(bd["adj_factor"]),
+               tol + _rounding(bp["close"], bp["adj_factor"], half_tick)
+               + _rounding(bd["close"], bd["adj_factor"], half_tick))
+
+
+def alpaca_event_dates(current: dict,
+                       params: IncrementalParams = DEFAULT_PARAMS) -> list[AdjustmentEvent]:
+    """The Alpaca-visible events of ``current`` (date -> bar): every date whose factor differs
+    from the previous row's by more than rounding."""
+    return [AdjustmentEvent(date=d, prev_date=p, ratio=step)
+            for p, d, step, limit in _steps(current, params) if abs(step - 1) > limit]
+
+
+def new_events(stored: dict, current: dict,
+               params: IncrementalParams = DEFAULT_PARAMS
+               ) -> list[tuple[AdjustmentEvent, Decimal]]:
+    """The steps of ``current`` that the stored rows do not have, oldest first, each as
+    ``(event, tolerance)`` with ``event.ratio`` = new step over stored step.
+
+    ``stored``: date -> (raw close, adj_factor) of the stored rows also in ``current``. A pair
+    is read when its earlier date is stored, or is later than the last stored date (a missed
+    run); a later date not stored has stored step 1. An unstored earlier date inside the stored
+    range is skipped.
+    """
+    half_tick = _d(params.adj_close_half_tick)
+    last = max(stored, default=None)
     out = []
-    for (p, fp), (d, fd) in zip(series, series[1:]):
-        ratio = _d(fp) / _d(fd)
-        if abs(ratio - 1) > tol:
-            out.append(AdjustmentEvent(date=d, prev_date=p, ratio=ratio))
-    return out
-
-
-def alpaca_event_dates(current: dict, tol: Decimal) -> list[AdjustmentEvent]:
-    """The Alpaca-visible events of ``current`` (date -> bar, ordered): every date whose
-    factor differs from the previous row's by more than ``tol``."""
-    return _steps([(d, b["adj_factor"]) for d, b in sorted(current.items())], tol)
-
-
-def new_events(stored: list[AdjustmentEvent], tonight: list[AdjustmentEvent],
-               tol: Decimal) -> list[tuple[AdjustmentEvent, Decimal]]:
-    """Tonight's events absent from the stored suffix steps (ratio ``s(E)``), or whose step
-    ratio changed by more than ``tol`` (ratio new / old). Unchanged steps are ignored."""
-    old = {e.date: e.ratio for e in stored}
-    out = []
-    for e in tonight:
-        if e.date not in old:
-            out.append((e, e.ratio))
-        else:
-            change = e.ratio / old[e.date]
-            if abs(change - 1) > tol:
-                out.append((e, change))
+    for p, d, change, limit in _steps(current, params):
+        if p not in stored and (last is None or p < last):
+            continue
+        if d in stored:
+            change /= _d(stored[p][1]) / _d(stored[d][1])
+            limit += _rounding(*stored[p], half_tick) + _rounding(*stored[d], half_tick)
+        if abs(change - 1) > limit:
+            out.append((AdjustmentEvent(date=d, prev_date=p, ratio=change), limit))
     return out
 
 
@@ -301,42 +337,56 @@ def classify_nightly_symbol(state, stored_rows, alpaca_bars, start: date, now: d
     lag = params.provider_lag_days
     F = _et_date(state.floor_checked_at)
     age = (today - F).days
-    events = alpaca_event_dates(current, tol)
+    events = alpaca_event_dates(current, params)
     # T6 — prefix not fetched inside a provider-lag window.
     if any(lag_exposed(F, e, lag) for e in events):
         return _full("T6_lag_window", prefix_age_days=age)
-    # T5 — adjustment unchanged on R.
+    # T5 — raw closes on R unchanged (to within a feed's cents).
+    raw_tol = _d(params.raw_close_tol)
     for d in reference:
-        if _close4(stored_by_date[d][1]) != _close4(current[d]["close"]):
+        close = _d(stored_by_date[d][1])
+        if not close > 0 or abs(_d(current[d]["close"]) / close - 1) > raw_tol:
             return _full("raw_close_changed", prefix_age_days=age)
-    ratios = [_d(current[d]["adj_factor"]) / _d(stored_by_date[d][2]) for d in reference]
-    if all(abs(r - 1) <= tol for r in ratios):
-        if params.confirm and any(F < e.prev_date and today >= add_trading_days(e.date, lag)
-                                  for e in events):
-            return NightlyAction(NightlyKind.CONFIRM, "confirm_due", prefix_age_days=age)
-        due = age > params.revalidate_days
-        if due and revalidate:
-            return NightlyAction(NightlyKind.REVALIDATE, "revalidate", revalidation_due=True,
-                                 prefix_age_days=age)
-        return NightlyAction(NightlyKind.SUFFIX_ONLY, "trusted", revalidation_due=due,
-                             prefix_age_days=age)
 
-    # 2.4 — an adjustment change: RESCALE only when explained by new events after F.
-    r_a = uniform_ratio(ratios, tol)
-    if r_a is None:
-        return _full("non_uniform_ratio", prefix_age_days=age)
-    stored_suffix = [(r[0], r[2]) for r in rows if r[0] >= seam]
-    fresh = new_events(_steps(stored_suffix, tol), events, tol)
-    if not fresh:                                                        # (i)
-        return _full("unexplained_adjustment", prefix_age_days=age)
-    product = Decimal(1)
-    for _, ratio in fresh:
-        product *= ratio
-    if abs(product / r_a - 1) > tol:                                     # (ii)
-        return _full("ratio_product_mismatch", prefix_age_days=age)
-    if not all(F < e.prev_date for e, _ in fresh):                       # (iii)
-        return _full("event_before_fetch", prefix_age_days=age)
-    return NightlyAction(NightlyKind.RESCALE, "new_events", ratio=r_a, prefix_age_days=age)
+    # Section 3 of the live-fixes plan: has the adjustment changed beyond rounding?
+    # T2: every row from the seam on is Alpaca. A row without a positive close cannot be
+    # compared; tonight's write replaces it.
+    common = {r[0]: (r[1], r[2]) for r in rows
+              if r[0] >= seam and r[0] in current and _d(r[1]) > 0}
+    ratios = {d: _d(current[d]["adj_factor"]) / _d(factor) for d, (_, factor) in common.items()}
+    fresh = new_events(common, current, params)
+    if fresh or not all(abs(x - 1) <= tol for x in ratios.values()):
+        before = [d for d in common if not fresh or d < fresh[0][0].date]
+        r = (sum(_d(current[d]["close"]) * _d(current[d]["adj_factor"]) for d in before)
+             / sum(_d(common[d][1]) * _d(current[d]["close"]) for d in before))
+        half_tick = _d(params.adj_close_half_tick)
+        if any(abs(ratios[d] / r - 1)
+               > tol + _rounding(current[d]["close"], current[d]["adj_factor"], half_tick)
+               + _rounding(*common[d], half_tick) for d in before):
+            return _full("non_uniform_ratio", prefix_age_days=age)
+        if fresh:
+            product, limit = Decimal(1), Decimal(0)
+            for event, event_limit in fresh:
+                product *= event.ratio
+                limit += event_limit
+            if abs(product / r - 1) > limit:
+                return _full("ratio_product_mismatch", prefix_age_days=age)
+            if not all(F < event.prev_date for event, _ in fresh):
+                return _full("event_before_fetch", prefix_age_days=age)
+            return NightlyAction(NightlyKind.RESCALE, "new_events", ratio=r, prefix_age_days=age)
+        if abs(r - 1) > _d(params.adj_event_floor):
+            return _full("unexplained_adjustment", prefix_age_days=age)
+
+    # Unchanged.
+    if params.confirm and any(F < e.prev_date and today >= add_trading_days(e.date, lag)
+                              for e in events):
+        return NightlyAction(NightlyKind.CONFIRM, "confirm_due", prefix_age_days=age)
+    due = age > params.revalidate_days
+    if due and revalidate:
+        return NightlyAction(NightlyKind.REVALIDATE, "revalidate", revalidation_due=True,
+                             prefix_age_days=age)
+    return NightlyAction(NightlyKind.SUFFIX_ONLY, "trusted", revalidation_due=due,
+                         prefix_age_days=age)
 
 
 def _classify_single_provider(state, now, today, params, force_backfill) -> NightlyAction:

@@ -68,6 +68,16 @@ def q(x, places: str) -> Decimal:
     return Decimal(str(x)).quantize(Decimal(places))
 
 
+def cents_factor(raw: float, mult: float) -> float:
+    """Alpaca's factor: adjusted close (to the cent) over raw close (to the cent), 8 dp."""
+    return round(round(raw * mult, 2) / raw, 8)
+
+
+def cheap(d: date) -> float:
+    """Raw cent closes of an 8-dollar stock: one cent of the adjusted close is ~1.3e-3."""
+    return (800 + (d.toordinal() * 37) % 101) / 100
+
+
 def bar(d: date, close: float, f: float, source: str = "alpaca") -> dict:
     return {"time": d.isoformat(), "open": close, "high": close + 1, "low": close - 1,
             "close": close, "volume": 100, "adj_factor": f, "split_factor": 1.0,
@@ -88,10 +98,17 @@ class Scenario:
 
 def build(today: date, F: date, stored_events: dict | None = None,
           tonight_events: dict | None = None, *, f_hour: int = 20,
-          tonight_scale: float = 1.0, drop: tuple = ()) -> Scenario:
+          tonight_scale: float = 1.0, drop: tuple = (), close=close_of, tonight_close=None,
+          base: float = BASE, cents: bool = False) -> Scenario:
     """Stored rows written by last night's write (through the weekday before ``today``);
     tonight's Alpaca reply runs from the seam through ``today``. ``drop`` removes dates
-    from both (a missing IEX bar)."""
+    from both (a missing IEX bar). ``cents`` derives every Alpaca factor from cent-rounded
+    closes (``cents_factor``); ``tonight_close`` restates tonight's raw closes."""
+    tonight_close = tonight_close or close
+
+    def derived(raw: float, mult: float) -> float:
+        return cents_factor(raw, mult) if cents else mult
+
     stored_events = stored_events or {}
     tonight_events = stored_events if tonight_events is None else tonight_events
     stored_through = wd(today, -1)
@@ -99,16 +116,18 @@ def build(today: date, F: date, stored_events: dict | None = None,
     suffix_dates = [d for d in weekdays(SEAM, stored_through) if d not in drop]
     prefix_fetched = et(F, f_hour)
     suffix_fetched = et(stored_through, 20)
-    rows = [(d, q(close_of(d), "0.0001"), q(PREFIX_FACTOR, "0.00000001"), Decimal(1), Decimal(0),
+    rows = [(d, q(close(d), "0.0001"), q(PREFIX_FACTOR, "0.00000001"), Decimal(1), Decimal(0),
              "tiingo", prefix_fetched) for d in prefix_dates]
-    rows += [(d, q(close_of(d), "0.0001"), q(factor(d, stored_events), "0.00000001"), Decimal(1),
+    rows += [(d, q(close(d), "0.0001"),
+              q(derived(close(d), factor(d, stored_events, base)), "0.00000001"), Decimal(1),
               Decimal(0), "alpaca", suffix_fetched) for d in suffix_dates]
     boundary = len(prefix_dates)
     state = State(symbol="TEST", floor_requested_start=START, floor_date=START,
                   floor_provider="tiingo", floor_checked_at=prefix_fetched, seam_date=SEAM,
                   old_source="tiingo", seam_signature=seam_signature(rows[boundary - 1], rows[boundary]),
                   basis_provider=None)
-    bars = [bar(d, close_of(d), factor(d, tonight_events) * tonight_scale)
+    bars = [bar(d, tonight_close(d),
+                derived(tonight_close(d), factor(d, tonight_events, base) * tonight_scale))
             for d in weekdays(SEAM, today) if d not in drop]
     return Scenario(state, rows, bars, et(today, 21))
 
@@ -292,8 +311,7 @@ def test_t6_with_the_bar_on_e_missing_opens_at_p_of_the_visible_step(which, trus
     p = date(2020, 8, 18)                      # P(E') = P(E)
     F = {"P-1": wd(p, -1), "P": p, "E'+L-1": wd(e2, L - 1), "E'+L": wd(e2, L)}[which]
     sc = build(wd(max(F, e2), 1), F, {e: 0.99}, drop=(e,))
-    events = hi.alpaca_event_dates(
-        {hs._bar_date(b): b for b in sc.bars}, Decimal("1e-6"))
+    events = hi.alpaca_event_dates({hs._bar_date(b): b for b in sc.bars})
     assert [(ev.date, ev.prev_date) for ev in events] == [(e2, p)]
     action = sc.classify()
     assert (action.kind == K.SUFFIX_ONLY) if trusted else (action.reason == "T6_lag_window"), action
@@ -315,20 +333,36 @@ def test_add_trading_days_skips_weekends():
 
 # ── New events (2.4) ────────────────────────────────────────────────────────
 
-def ev(d: date, ratio: str) -> hi.AdjustmentEvent:
-    return hi.AdjustmentEvent(date=d, prev_date=wd(d, -1), ratio=Decimal(ratio))
-
-
 def test_new_events_new_step_changed_step_unchanged_ignored():
-    tol = Decimal("1e-6")
-    stored = [ev(date(2020, 8, 17), "0.99"), ev(date(2020, 9, 1), "0.995")]
-    tonight = [ev(date(2020, 8, 17), "0.99"), ev(date(2020, 9, 1), "0.994"), ev(date(2020, 9, 21), "0.98")]
-    found = hi.new_events(stored, tonight, tol)
-    assert [(e.date, r) for e, r in found] == [
-        (date(2020, 9, 1), Decimal("0.994") / Decimal("0.995")),
-        (date(2020, 9, 21), Decimal("0.98")),
-    ]
-    assert hi.new_events(stored, stored, tol) == []
+    d = weekdays(date(2020, 9, 1), date(2020, 9, 8))           # six trading days
+    old = {d[1]: 0.99, d[3]: 0.995}
+    new = {d[1]: 0.99, d[3]: 0.994, d[5]: 0.98}
+    stored = {x: (Decimal(100), Decimal(str(factor(x, old)))) for x in d[:5]}
+    current = {x: bar(x, 100.0, factor(x, new)) for x in d}
+    found = hi.new_events(stored, current)
+    assert [(e.date, e.prev_date) for e, _ in found] == [(d[3], d[2]), (d[5], d[4])]
+    assert abs(float(found[0][0].ratio) - 0.994 / 0.995) < 1e-12     # changed step: new / old
+    assert abs(float(found[1][0].ratio) - 0.98) < 1e-12              # d not stored: new step
+
+    def rho(f):
+        return 0.005 / (100 * f)
+
+    # Each event's tolerance: adj_tol + the new roundings, + the stored ones when d is stored.
+    both = (1e-6 + rho(factor(d[2], new)) + rho(factor(d[3], new))
+            + rho(factor(d[2], old)) + rho(factor(d[3], old)))
+    new_only = 1e-6 + rho(factor(d[4], new)) + rho(factor(d[5], new))
+    assert abs(float(found[0][1]) - both) < 1e-12
+    assert abs(float(found[1][1]) - new_only) < 1e-12
+    same = {x: bar(x, 100.0, factor(x, old)) for x in d[:5]}
+    assert hi.new_events(stored, same) == []
+
+
+@pytest.mark.parametrize("jump,is_event", [(1.5e-4, False), (2.5e-4, True)])
+def test_event_threshold_is_adj_tol_plus_both_roundings(jump, is_event):
+    """Close 100 x factor 0.5: each row's rounding bound is 1e-4, so the bound is 2.01e-4."""
+    d1, d2 = date(2020, 9, 1), date(2020, 9, 2)
+    current = {d1: bar(d1, 100.0, BASE * (1 + jump)), d2: bar(d2, 100.0, BASE)}
+    assert bool(hi.alpaca_event_dates(current)) is is_event
 
 
 def test_rescale_ignores_unchanged_older_steps():
@@ -459,36 +493,241 @@ def test_uniform_ratio_helper():
 
 
 def test_non_uniform_ratio_is_full():
+    """A drift of 1e-4 per row stays under every step bound (4e-4) but not under the row
+    bound (2e-4) against one common ratio."""
     sc = default()
-    sc.bars[1]["adj_factor"] = BASE * 0.99
+    for i, b in enumerate(sc.bars):
+        b["adj_factor"] = BASE * (1 + i * 1e-4)
     action = sc.classify()
     assert action.kind == K.FULL and action.reason == "non_uniform_ratio"
 
 
-def test_raw_close_change_on_a_reference_date_is_full():
+@pytest.mark.parametrize("move,trusted", [
+    (1.0049, True), (0.9951, True), (1.0051, False), (0.9949, False),
+])
+def test_raw_close_on_a_reference_date_within_raw_close_tol(move, trusted):
     sc = default()
-    sc.bars[2]["close"] += 0.5
+    sc.bars[2]["close"] = round(sc.bars[2]["close"] * move, 4)
     action = sc.classify()
-    assert action.kind == K.FULL and action.reason == "raw_close_changed"
+    if trusted:
+        assert action.kind == K.SUFFIX_ONLY, action
+    else:
+        assert action.kind == K.FULL and action.reason == "raw_close_changed", action
 
 
-def test_raw_close_compared_at_stored_four_dp_precision():
+def test_raw_close_tol_is_the_parameter():
     sc = default()
-    sc.bars[2]["close"] += 0.00004               # rounds to the stored value
+    sc.bars[2]["close"] = round(sc.bars[2]["close"] + 0.01, 4)
     assert sc.classify().kind == K.SUFFIX_ONLY
+    assert sc.classify(params=hi.IncrementalParams(raw_close_tol=0.0)).reason == "raw_close_changed"
+
+
+def test_zero_stored_close_on_a_reference_date_is_full():
+    sc = default()
+    i = next(i for i, r in enumerate(sc.rows) if r[0] == R[2])
+    sc.rows[i] = (R[2], Decimal(0), *sc.rows[i][2:])
+    assert sc.classify().reason == "raw_close_changed"
+
+
+def test_zero_stored_close_after_the_reference_dates_is_not_compared():
+    sc = default()
+    d = date(2020, 9, 15)
+    i = next(i for i, r in enumerate(sc.rows) if r[0] == d)
+    sc.rows[i] = (d, Decimal(0), *sc.rows[i][2:])
+    assert sc.classify().kind == K.SUFFIX_ONLY                 # tonight's write replaces it
 
 
 @pytest.mark.parametrize("new_factor,kind", [
     (0.5000005, K.SUFFIX_ONLY),               # 1e-6: within ADJ_TOL
     (0.4999995, K.SUFFIX_ONLY),
+    (0.500004, K.SUFFIX_ONLY),                # 8e-6: within adj_event_floor
+    (0.499996, K.SUFFIX_ONLY),
     (0.50001, K.FULL),                        # 2e-5: a $0.01 dividend on $500
     (0.49999, K.FULL),
 ])
-def test_adj_tol_boundary(new_factor, kind):
+def test_adj_tol_and_event_floor_boundary(new_factor, kind):
     sc = default()
     for b in sc.bars:
         b["adj_factor"] = new_factor
     assert sc.classify().kind == kind
+
+
+# ── Rounding-aware rule (HISTORY-NIGHTLY-LIVE-FIXES plan section 3) ─────────
+
+CHEAP = dict(close=cheap, base=0.9317, cents=True)
+
+
+def weighted_ratio(sc: Scenario, before: date) -> Decimal:
+    """Test-side r: sum A(new, d) / sum f_stored(d) x close_new(d) over the dates < before."""
+    stored = {r[0]: r for r in sc.rows if r[0] >= SEAM}
+    top = bottom = Decimal(0)
+    for b in sc.bars:
+        d = date.fromisoformat(b["time"])
+        if d in stored and d < before:
+            close = Decimal(str(b["close"]))
+            top += close * Decimal(str(b["adj_factor"]))
+            bottom += close * stored[d][2]
+    return top / bottom
+
+
+def row_ratios(sc: Scenario, dates=None) -> list[Decimal]:
+    stored = {r[0]: r for r in sc.rows if r[0] >= SEAM}
+    out = {date.fromisoformat(b["time"]): Decimal(str(b["adj_factor"])) for b in sc.bars}
+    return [out[d] / stored[d][2] for d in (dates or stored) if d in out]
+
+
+def test_cheap_stock_dividend_rounding_noise_is_rescaled():
+    today = date(2020, 10, 1)
+    sc = build(today, wd(today, -3), {}, {today: 0.995}, **CHEAP)
+    ratios = row_ratios(sc, R)
+    assert max(ratios) / min(ratios) - 1 > Decimal("1e-4")      # the noise is real
+    action = sc.classify()
+    assert action.kind == K.RESCALE and action.reason == "new_events", action
+    assert action.ratio == weighted_ratio(sc, today)
+    assert abs(float(action.ratio) - 0.995) < 2e-4
+
+
+def test_cheap_stock_split_is_rescaled():
+    today = date(2020, 10, 1)
+    sc = build(today, wd(today, -3), {}, {today: 0.5}, **CHEAP)
+    action = sc.classify()
+    assert action.kind == K.RESCALE and abs(float(action.ratio) - 0.5) < 2e-4, action
+
+
+def restated(d: date) -> float:
+    """``cheap`` moved one cent, as another feed's close would be."""
+    return round(cheap(d) + (0.01 if d.toordinal() % 2 else -0.01), 2)
+
+
+def test_cheap_stock_rounding_noise_without_a_dividend_is_unchanged():
+    today = date(2023, 10, 2)
+    sc = build(today, wd(today, -1), tonight_close=restated, **CHEAP)
+    ratios = row_ratios(sc)
+    assert max(ratios) / min(ratios) - 1 > Decimal("1e-3")      # the noise is real
+    action = sc.classify()
+    assert action.kind == K.SUFFIX_ONLY and action.reason == "trusted", action
+    assert action.ratio is None
+    exact_cents = sc.classify(params=hi.IncrementalParams(adj_close_half_tick=0.0))
+    assert exact_cents.kind == K.FULL, exact_cents              # h is what absorbs it
+
+
+def test_a_sub_cent_adjustment_is_unchanged():
+    """The accepted bound: a dividend far under a cent flips the adjusted close of a few rows,
+    and r stays within adj_event_floor."""
+    today = date(2023, 10, 2)
+    sc = build(today, wd(today, -1), **CHEAP)
+    for b in (sc.bars[100], sc.bars[400], sc.bars[700]):
+        b["adj_factor"] = round((round(b["close"] * 0.9317, 2) - 0.01) / b["close"], 8)
+    assert sum(r != 1 for r in row_ratios(sc)) == 3
+    action = sc.classify()
+    assert action.kind == K.SUFFIX_ONLY, action
+
+
+def test_event_floor_is_the_parameter():
+    sc = default()
+    for b in sc.bars:
+        b["adj_factor"] = 0.500004
+    assert sc.classify().kind == K.SUFFIX_ONLY
+    action = sc.classify(params=hi.IncrementalParams(adj_event_floor=0.0))
+    assert action.reason == "unexplained_adjustment"
+
+
+def test_exact_rows_are_unchanged_without_computing_r():
+    sc = default()
+    for b in sc.bars:
+        b["adj_factor"] = 0.5000004                              # within adj_tol
+    assert sc.classify(params=hi.IncrementalParams(adj_event_floor=0.0)).kind == K.SUFFIX_ONLY
+
+
+def test_one_cent_unexplained_shift_is_full():
+    sc = build(DEFAULT_TODAY, DEFAULT_F, **CHEAP)
+    for b in sc.bars:                                            # every adjusted close - 1 cent
+        b["adj_factor"] = round((round(b["close"] * 0.9317, 2) - 0.01) / b["close"], 8)
+    action = sc.classify()
+    assert action.kind == K.FULL and action.reason == "unexplained_adjustment", action
+
+
+def test_a_step_only_on_the_new_bar_is_not_unchanged():
+    """Every stored row is exact, but tonight's new bar shows a step the history lacks."""
+    sc = build(DEFAULT_TODAY, wd(DEFAULT_TODAY, -3))
+    sc.bars[-1]["adj_factor"] = BASE * (1 - 3e-4)
+    assert all(r == 1 for r in row_ratios(sc))
+    action = sc.classify()
+    assert action.kind == K.FULL and action.reason == "ratio_product_mismatch", action
+    sc.bars[-1]["adj_factor"] = BASE * (1 - 1.5e-4)              # rounding-sized
+    assert sc.classify().kind == K.SUFFIX_ONLY
+
+
+def test_an_event_after_the_last_stored_day_is_new():
+    """Amendment A1: after a missed run the ex-date step lies two bars past the stored end,
+    so neither of its rows is stored (stored step 1)."""
+    today = date(2020, 10, 1)
+    sc = build(today, wd(today, -3), {}, {today: 0.995})
+    sc.rows = [r for r in sc.rows if r[0] != wd(today, -1)]
+    action = sc.classify()
+    assert action.kind == K.RESCALE and action.reason == "new_events", action
+    assert abs(float(action.ratio) - 0.995) < 1e-9
+
+
+def test_a_pair_whose_previous_day_is_missing_inside_the_stored_range_is_not_read():
+    """Two stored days missing inside the range, the ex-date on the second: the stored rows
+    around the hole carry the step, so it is not a new event."""
+    e = date(2020, 9, 16)
+    sc = build(DEFAULT_TODAY, DEFAULT_F, {e: 0.99})
+    hole = {wd(e, -1), e}
+    sc.rows = [r for r in sc.rows if r[0] not in hole]
+    action = sc.classify()
+    assert action.kind == K.SUFFIX_ONLY, action
+
+
+def test_every_new_event_must_be_after_the_prefix_fetch():
+    e1, e2 = date(2020, 9, 2), date(2020, 9, 30)
+    F = date(2020, 9, 18)                       # past e1 + L, before P(e2)
+    sc = build(date(2020, 10, 1), F, {}, {e1: 0.995, e2: 0.99})
+    action = sc.classify()
+    assert action.kind == K.FULL and action.reason == "event_before_fetch", action
+
+
+def test_product_tolerance_is_the_sum_of_the_event_tolerances():
+    """The step at a stored E is off r by 3e-4: inside the event's tolerance (four roundings,
+    4e-4), outside the two new roundings alone."""
+    e = date(2020, 9, 29)
+    sc = build(date(2020, 10, 1), date(2020, 9, 23), {}, {e: 0.99})
+    by_date = {b["time"]: b for b in sc.bars}
+    by_date[wd(e, -1).isoformat()]["adj_factor"] *= 1 + 1.5e-4
+    by_date[e.isoformat()]["adj_factor"] *= 1 - 1.5e-4
+    action = sc.classify()
+    assert action.kind == K.RESCALE and abs(float(action.ratio) - 0.99) < 1e-4, action
+
+
+def test_t6_and_confirm_ignore_rounding_sized_steps():
+    today = date(2020, 10, 1)
+    for F in (wd(today, -1), wd(today, -20)):                    # T6 / CONFIRM territory
+        sc = build(today, F, **CHEAP)
+        factors = [b["adj_factor"] for b in sc.bars]
+        assert any(abs(a / b - 1) > 1e-4 for a, b in zip(factors, factors[1:]))
+        action = sc.classify()
+        assert action.kind == K.SUFFIX_ONLY, action
+
+
+def test_t6_still_fires_on_a_real_step_of_a_cheap_stock():
+    e = date(2020, 9, 29)
+    sc = build(date(2020, 9, 30), wd(e, -1), {e: 0.995}, **CHEAP)
+    action = sc.classify()
+    assert action.kind == K.FULL and action.reason == "T6_lag_window", action
+
+
+def test_confirm_still_fires_on_a_real_step_of_a_cheap_stock():
+    e, F = date(2020, 9, 2), date(2020, 8, 28)
+    assert build(wd(e, L), F, {e: 0.99}, **CHEAP).classify().kind == K.CONFIRM
+
+
+def test_an_unsettled_stored_row_is_not_compared():
+    sc = default()
+    sc.now = et(DEFAULT_TODAY, 12)                               # today's bar not settled
+    sc.rows.append((DEFAULT_TODAY, q(close_of(DEFAULT_TODAY), "0.0001"), q(BASE, "0.00000001"),
+                    Decimal(1), Decimal(0), "alpaca", et(DEFAULT_TODAY, 11)))
+    assert sc.classify().kind == K.SUFFIX_ONLY
 
 
 # ── Alpaca reply and manual runs ────────────────────────────────────────────
@@ -619,13 +858,16 @@ def test_load_params_absent_block_gives_the_defaults():
     assert (defaults.provider_lag_days, defaults.revalidate_days, defaults.revalidate_per_night,
             defaults.confirm, defaults.adj_tol, defaults.anchor_overlap_days,
             defaults.anchor_max_age_days) == (5, 90, 10, True, 1e-6, 21, 45)
+    assert (defaults.adj_close_half_tick, defaults.adj_event_floor,
+            defaults.raw_close_tol) == (0.005, 1e-5, 0.005)
     for settings in (None, {}, {"history_incremental": None}, {"scheduling": {}}):
         assert hi.load_params(settings) == defaults
 
 
 def test_load_params_reads_the_block():
     block = {"provider_lag_days": 7, "revalidate_days": 60, "revalidate_per_night": 0,
-             "confirm": False, "adj_tol": 2e-6, "anchor_overlap_days": 14, "anchor_max_age_days": 30}
+             "confirm": False, "adj_tol": 2e-6, "anchor_overlap_days": 14, "anchor_max_age_days": 30,
+             "adj_close_half_tick": 0.01, "adj_event_floor": 2e-5, "raw_close_tol": 0}
     assert hi.load_params({"history_incremental": block}) == hi.IncrementalParams(**block)
     partial = hi.load_params({"history_incremental": {"provider_lag_days": 8}})
     assert partial == hi.IncrementalParams(provider_lag_days=8)
@@ -638,11 +880,13 @@ def test_load_params_reads_the_block():
     ("revalidate_per_night", -1), ("revalidate_per_night", "10"),
     ("confirm", 1), ("confirm", "yes"),
     ("adj_tol", -1e-6), ("adj_tol", float("nan")), ("adj_tol", "1e-6"), ("adj_tol", True),
+    *[(key, value) for key in ("adj_close_half_tick", "adj_event_floor", "raw_close_tol")
+      for value in (-0.005, float("nan"), float("inf"), "0.005", True, None)],
     ("anchor_overlap_days", -21), ("anchor_overlap_days", 21.5),
     ("anchor_max_age_days", -1), ("anchor_max_age_days", []),
 ])
 def test_load_params_invalid_value_names_the_key(key, value):
-    with pytest.raises(hi.IncrementalConfigError, match=f"history_incremental.{key}"):
+    with pytest.raises(hi.IncrementalConfigError, match=f"history_incremental.{key} must be"):
         hi.load_params({"history_incremental": {key: value}})
     assert issubclass(hi.IncrementalConfigError, ValueError)
 
