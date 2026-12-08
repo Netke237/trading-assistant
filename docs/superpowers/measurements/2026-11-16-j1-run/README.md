@@ -25,14 +25,16 @@ parameter: no `active:` write, no `backend/config/*` edit, no `adopt()` call. Ad
 | Sat 11-28 12:56 | 50/50 non-multi cells done (`mean_reversion_bb` Bearish group report written). The sessions of 11-29 to 12-03 each stopped before computing anything: the wrapper installed on the mini PC was still the 11-25 version |
 | Thu 12-03 | **Partial result published (50 of 60 cells)**, see below. Frozen-bar hashes re-checked (512 files, 0 differences); pinned worktree clean at `d15620d8` |
 | Thu 12-03 late | The 11-26 `run-j1.ps1` installed on the mini PC (Kenneth: "Yes, do both"); previous copy kept as `run-j1.ps1.bak-20261203`. Stub test on a copy of the 50-cell state: a 03:30 start picks `mean_reversion_multi` Bullish Swing + Annual (allowed 59.5 h at K 1.71), a 01:45 start is refused. First real start due Fri 12-04 03:30 |
+| Fri 12-04 → Tue 12-08 | `mean_reversion_multi` ran through the 02:00 ingestion. A Windows update restart on 12-05 01:45 cut off the first call, which was started again at 03:30. Bullish group done 12-06 08:15, Bearish group done 12-08 07:33: **60 of 60 cells** |
+| Tue 12-08 | Complete result published. Frozen-bar hashes re-checked (512 files, 0 differences); the 70 earlier output files unchanged; pinned worktree at `d15620d8` |
 
-## Published result: PARTIAL (50 of 60 cells)
+## Published result: COMPLETE (60 of 60 cells)
 
-**`mean_reversion_multi` Bullish and Bearish (10 cells) are not in this publication.** Nothing here adopts a parameter.
+Nothing here adopts a parameter.
 
 One directory per group, `<strategy>-<Direction>/`, holds the tuner's `tuning_report.md` and
-`tuning_summary.json`, byte for byte. [`outputs.sha256.csv`](outputs.sha256.csv) lists the SHA256 of those 20
-files and of the 50 cell files, which stay on the mini PC (`C:amendjou-tuninguns\<group>\data\cells`).
+`tuning_summary.json`, byte for byte. [`outputs.sha256.csv`](outputs.sha256.csv) lists the SHA256 of those 24
+files and of the 60 cell files, which stay on the mini PC (`C:amendjou-tuninguns\<group>\data\cells`).
 
 | Bullish strategy | Cells that pass | Passing horizons |
 |---|---|---|
@@ -41,17 +43,17 @@ files and of the 50 cell files, which stay on the mini PC (`C:amendjou-tuningu
 | `ma_crossover` | 5 of 5 | all five |
 | `mean_reversion_rsi` | 2 of 5 | Quarterly, SemiAnnual |
 | `mean_reversion_bb` | 3 of 5 | Position, Quarterly, SemiAnnual |
+| `mean_reversion_multi` | 3 of 5 | Quarterly, SemiAnnual, Annual |
 
-16 of 25 Bullish cells pass and 9 fail. All 25 Bearish cells are `blocked (P0B)`. The reports' chance estimate is
-0.0625 per strategy (0.31 over the 25 cells); it is an approximation, because cells share symbols and periods.
+19 of 30 Bullish cells pass and 11 fail. All 30 Bearish cells are `blocked (P0B)`. The reports' chance estimate is
+0.0625 per strategy (0.375 over the 30 cells); it is an approximation, because cells share symbols and periods.
 Read the results with each report's survivorship / bull-market label.
 
 Recorded figure to read with care: `mean_reversion_rsi` Bearish Annual's `runtime_s` includes 7.84 h of sleep.
 
-**Known gap for the import (#736):** `backend/scripts/import_tuning_report.py` accepts 9 of the 10 summaries
-(dry run into a scratch file on 12-03). It refuses `mean_reversion_bb-Bearish` as a whole group, because its
-Annual cell has no trades and therefore `final_params: null` (`refused: cell 4 lacks 'final_params'`). The
-published file is the tuner's output and is not edited.
+**For the import (#736):** all 12 summaries are accepted by `backend/scripts/import_tuning_report.py` (dry run into
+a scratch file on 12-08, after PR #778). Read against `main` on 12-08, all 30 Bullish cells are `stale_evidence`
+because `strategy_param_store.py` and `tune_horizons.py` changed after `d15620d8`.
 
 ## Inputs (fixed for the whole run)
 
@@ -111,14 +113,7 @@ session (`mean_reversion_multi`) starts once nothing shorter is left and runs th
 02:00 ingestion. Every invocation uses `--resume`, and each group finishes with a group-level `--resume` pass that writes
 its `tuning_report.md`.
 
-## Next steps (for whoever continues)
+## Next steps
 
-1. Before each session, compare the export hashes (run-book §2): `Compare-Object` must print nothing.
-2. Watch progress (run-book §6): count `C:\bamendjou-tuning\runs\*\data\cells\*.json` (of 60) and tail the latest
-   `logs\j1-*.log`. Post progress per cell on #115. While a tuner call is running, its `Add-Content` pipeline holds
-   the log open, so `Get-Content` on it fails until that cell ends. Between cells the log reads normally; the cell
-   files are the reliable progress signal.
-3. Before any future MEAS day, disable `Bamendjou J1 tuning` the day before and enable it afterwards.
-4. The 10 non-multi groups are published (above). When both `mean_reversion_multi` groups are done, copy their
-   `tuning_report.md` and `tuning_summary.json` into the same layout, append to `outputs.sha256.csv`, open the
-   second docs PR, comment on #115 and release the claim `KENNETH-J1-TUNING-RUN`.
+1. The run is complete. The `Bamendjou J1 tuning` task is to be disabled.
+2. Import and any adoption are #736 and Kenneth's decision.
