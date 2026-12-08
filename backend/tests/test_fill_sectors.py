@@ -156,7 +156,7 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
 _UNMATCHED_UNKNOWN = {
     "AAL", "ALV", "AXL", "BCB", "BLDR", "BWA", "CE", "CTLT", "CTRA", "CTVA", "CZR",
     "DAY", "DFS", "EMN", "EPAM", "ETSY", "FBHS", "FI", "FMC", "GT", "H", "ICLR",
-    "IPG", "JNPR", "L3H", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
+    "IPG", "JNPR", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
     "MRO", "NWL", "OVV", "PAYC", "PKI", "POOL", "PRGO", "PTVE", "QRVO", "RS",
     "SAIC", "SGEN", "SWN", "TAP", "VC", "VFC", "VIAV", "VWO", "WEX", "WHR", "WU",
 }
