@@ -37,13 +37,15 @@ Notation: for a series s (tonight's `current`, or the stored Alpaca rows), `A(s,
 - **Event in tonight's series** (used by T6 and `CONFIRM`): date d with `|f(p)/f(d) - 1| > adj_tol + rho(p) + rho(d)`, p = previous row.
 - **Reference raw closes** (T5, the five dates R): `|new/stored - 1| <= raw_close_tol`, else `FULL raw_close_changed`. (Was: equal at 4 dp. The feed switch changes closes by cents once.)
 - **common** = stored Alpaca rows at or after the seam that are also in `current`. **exact** = every `|f_new/f_stored - 1| <= adj_tol` over `common`.
-- **New event:** consecutive `current` rows (p, d) with p stored: `change = (f_new(p)/f_new(d)) / (f_st(p)/f_st(d))` (stored step taken as 1 when d is not stored); new when `|change - 1| >` the sum of `adj_tol`, `rho(new,p)`, `rho(new,d)` and, when d is stored, `rho(st,p)`, `rho(st,d)`.
+- **New event:** consecutive `current` rows (p, d) with p stored, or p later than the last stored `common` date (amendment A1; d is then not stored either): `change = (f_new(p)/f_new(d)) / (f_st(p)/f_st(d))` (stored step taken as 1 when d is not stored); new when `|change - 1| >` the sum of `adj_tol`, `rho(new,p)`, `rho(new,d)` and, when d is stored, `rho(st,p)`, `rho(st,d)`.
 - **Unchanged** when exact and no new event: today's `SUFFIX_ONLY` / `CONFIRM` / `REVALIDATE` logic.
 - Otherwise `r = sum A(new,d) / sum (f_st(d) x close_new(d))` over the `common` dates before the first new event (all of `common` when there is none):
   - any of those rows with `|f_new/(f_st x r) - 1| > adj_tol + rho(new,d) + rho(st,d)` → `FULL non_uniform_ratio`;
   - no new event: `|r - 1| <= adj_event_floor` → unchanged (rounding or a raw-close restatement); else `FULL unexplained_adjustment`;
   - new events: product of their `change` must equal r within the sum of their tolerances, else `FULL ratio_product_mismatch`; every one must have `F < P(E)`, else `FULL event_before_fetch`; then `RESCALE` with ratio r.
 - The single-provider window rule (Tiingo, high-precision factors) is unchanged.
+
+**Amendment A1 (found during the build, 2026-12-08, coordinator).** The first wording ("with p stored") hid an event whose previous bar is not stored yet, which happens after one missed nightly run: the symbol would have gone `FULL` instead of `RESCALE`, which today's code does. No separate plan round (the plan stage closed at its third round); the stage 1 code audit reviews this clause.
 
 **Why r over all rows:** the rounding noise of single rows averages out; on real data the error of r is about 1e-6 (median), 4e-5 (max).
 
