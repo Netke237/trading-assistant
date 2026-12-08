@@ -12422,14 +12422,14 @@
       "complexity": 5,
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
       "plan_audit_clean": false,
       "plan_stage": {
-        "rounds": 1,
+        "rounds": 2,
         "clean": false,
-        "reviewer": "fresh gate-auditor a8c97e8946b6c434f (round 1, 2 findings, fixed)",
-        "reviewed": "round 1: plan at 329e4d91"
+        "reviewer": "fresh gate-auditor a8c97e8946b6c434f (round 1, 2 findings, fixed); a24a8fa64d3329280 (round 2, 1 finding, fixed)",
+        "reviewed": "round 1: plan at 329e4d91; round 2: diff 329e4d91..5fe63e2e"
       },
       "depends_on": [
         "HISTORY-INCREMENTAL-NIGHTLY-B",
@@ -12441,7 +12441,7 @@
         "pattern": "adj_close_half_tick",
         "note": "Expected absent until stage 1 is built; presence only."
       },
-      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 pending; no code."
+      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 found 1 gap (fixed), round 3 (last) pending; no code."
     }
   ],
   "already_shipped": [

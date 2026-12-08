@@ -1,7 +1,7 @@
 # HISTORY-NIGHTLY-LIVE-FIXES: make the incremental nightly work on live data
 
 **Tracking issue:** #413 (stays open until section 7 passes) · **Phase id:** `HISTORY-NIGHTLY-LIVE-FIXES`
-**Branch:** `claude/musing-pascal-9c86bc` · **Status:** plan round 1 findings fixed; awaiting round 2
+**Branch:** `claude/musing-pascal-9c86bc` · **Status:** plan round 2 finding fixed; awaiting round 3 (last allowed)
 **Builds on:** `2026-10-19-history-incremental-nightly-plan.md` ("the base plan"); `OHLCV-ALPACA-DAY-HOLES` (#535)
 **Decision:** `HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08` (Kenneth, in chat): the switch to the full-market (SIP) feed is part of this fix.
 
@@ -83,9 +83,9 @@ Pure helper applied to the Alpaca reply of an Alpaca-basis symbol before classif
 **Tests first:** request parameters (end timestamp, start clamp, same window for raw and adjusted, historical end unchanged, empty window sends nothing); 403 returns `{}` and never requests IEX; bad ticker dropped and the other symbols returned; retry cap; carry rule, each condition alone refusing; a symbol with a carried day is `SUFFIX_ONLY`, not rebuilt.
 
 ### 4.4 Stored symbols outside the index list
-Today the scheduled and startup runs cover only SPY, S&P 500, Nasdaq 100 and Dow 30 minus scan exclusions, while `get_bars` stores any symbol that is scanned or watched. Their IEX rows would never be replaced. Both runs now also cover **every other stored symbol with at least one `source='alpaca'` row**, scan exclusions aside (14 today, among them XLC, XLK, XLV, XLY). If that query fails, the run covers the index list as today. Such a symbol takes the normal path (`FULL` once when it has no state, so its history is extended to the configured horizon), then costs no request on quiet nights. A scan-excluded symbol keeps its IEX rows: its feed has ended, so nothing is appended after them.
+Today the scheduled and startup runs cover only SPY, S&P 500, Nasdaq 100 and Dow 30 minus scan exclusions, while `get_bars` stores any symbol that is scanned or watched. Their IEX rows would never be replaced. Both runs now also cover **every other symbol with stored rows that has at least one `source='alpaca'` row or an `ohlcv_history_state` row**, scan exclusions aside (4 today: XLC, XLK, XLV, XLY). The state row keeps a symbol covered after a rebuild or a full-window fallback has replaced all its Alpaca rows: every history write leaves one and `get_bars` never creates one, so 5.1 and 5.2 can still reach it. If that query fails, the run covers the index list as today. Such a symbol takes the normal path (`FULL` once when it has no state, so its history is extended to the configured horizon), then costs no request on quiet nights. A scan-excluded symbol keeps its IEX rows: its feed has ended, so nothing is appended after them.
 
-**Tests first:** a stored non-index symbol with Alpaca rows is in the run list; a scan-excluded one and one without Alpaca rows are not; a failing query leaves the index list; after the run its Alpaca rows carry the new bars.
+**Tests first:** a stored non-index symbol with Alpaca rows is in the run list, and so is one with a state row and no Alpaca row; a scan-excluded one and one with neither are not; a failing query leaves the index list; after the run its Alpaca rows carry the new bars; a non-index symbol rebuilt by one run is in the next run's list and can reach 5.1 and 5.2.
 
 ## 5. Stage 3: way back, no pinning, daily share
 
@@ -143,3 +143,4 @@ In the nightly's seam-refusal handler: if `tiingo_budget.ensure_room(symbol, "ni
 | Round | Reviewer | Target | Gate findings | Result |
 |---|---|---|---:|---|
 | 1 (plan 1) | fresh `gate-auditor` subagent (a8c97e8946b6c434f), bmad-review-adversarial-general | whole plan at 329e4d91 vs the code | 2: F1 stored non-index symbols never rewritten to SIP; F2 5.3's age read from rows `get_bars` writes, so the deferral could be unlimited | fixed (4.4, 4.1, section 7; 5.3) |
+| 2 (plan 2) | fresh `gate-auditor` subagent (a24a8fa64d3329280), bmad-review-adversarial-general | diff 329e4d91..5fe63e2e and its interactions | 1: R2-1 a 4.4 symbol rebuilt single-provider keeps no Alpaca row, so no later run included it | fixed (4.4: a state row also qualifies; count corrected from 14 to 4, ten of the 14 are scan-excluded) |
