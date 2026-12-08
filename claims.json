@@ -2,11 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/mobile-scheduled-results-b57b7bd0",
-      "claimed_at": "2026-12-08T06:50:42Z",
-      "expires_at": "2026-12-08T14:09:47Z",
-      "note": "Scheduled scan results on the phone (#795)",
-      "task": "MOBILE-SCHEDULED-RESULTS"
+      "branch": "claude/musing-pascal-9c86bc",
+      "claimed_at": "2026-12-08T18:14:19Z",
+      "expires_at": "2026-12-08T21:14:19Z",
+      "note": "#413: fix 2021-10-25 seam refusal, L3H chunk blanking, dead dividend rescale",
+      "task": "HISTORY-NIGHTLY-LIVE-FIXES"
     }
   ]
 }
