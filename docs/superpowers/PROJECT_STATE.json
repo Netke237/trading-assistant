@@ -12442,7 +12442,7 @@
         "pattern": "adj_close_half_tick",
         "note": "Expected absent until stage 1 is built; presence only."
       },
-      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 found 1 gap (fixed), round 3 clean; awaiting Kenneth's OK to build; no code."
+      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 found 1 gap (fixed), round 3 clean; Kenneth approved the build in chat 2026-12-08 (new session); no code."
     }
   ],
   "already_shipped": [
@@ -14336,6 +14336,11 @@
       "id": "HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08",
       "target": "HISTORY-NIGHTLY-LIVE-FIXES",
       "decision": "Kenneth in chat 2026-12-08 ('Yes, include it'): the #413 fix includes switching stored Alpaca daily bars to the full-market (SIP) feed, which the nightly never actually used since OHLCV-ALPACA-DAY-HOLES-DECISION-2026-10-25."
+    },
+    {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES-BUILD-2026-12-08",
+      "target": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "decision": "Kenneth in chat 2026-12-08, after reading the plain-language plan summary (incl. the one-night delay instead of 'never' on an empty Tiingo allowance): 'start the build in a nwe session with fresh context'. Build approved; merge and the live run are not."
     }
   ],
   "pending_kenneth": [
