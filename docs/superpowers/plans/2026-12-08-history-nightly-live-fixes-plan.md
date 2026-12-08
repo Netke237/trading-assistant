@@ -1,7 +1,7 @@
 # HISTORY-NIGHTLY-LIVE-FIXES: make the incremental nightly work on live data
 
 **Tracking issue:** #413 (stays open until section 7 passes) · **Phase id:** `HISTORY-NIGHTLY-LIVE-FIXES`
-**Branch:** `claude/musing-pascal-9c86bc` · **Status:** plan draft, not yet audited
+**Branch:** `claude/musing-pascal-9c86bc` · **Status:** plan round 1 findings fixed; awaiting round 2
 **Builds on:** `2026-10-19-history-incremental-nightly-plan.md` ("the base plan"); `OHLCV-ALPACA-DAY-HOLES` (#535)
 **Decision:** `HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08` (Kenneth, in chat): the switch to the full-market (SIP) feed is part of this fix.
 
@@ -66,9 +66,11 @@ For feed `sip` (the default) the window is computed **once** per call and used f
 
 The SIP-403-to-IEX fallback is **removed**: a 403 is logged at error level and the call returns `{}` (the caller's existing Tiingo/yfinance path, which is full-market data). An explicit `feed="iex"` still works.
 
-**Switch night.** Every stored Alpaca row from 2020-07-27 is overwritten by its SIP bar by the normal nightly write. Replay: about 233 of 244 seam symbols stay `SUFFIX_ONLY` (no Tiingo request), about 11 go `FULL`. Only one has a reference close off by more than 0.5 % (STX). No separate backfill script is needed; `backfill_alpaca_holes.py` becomes unnecessary.
+**Switch run.** Every stored Alpaca row from 2020-07-27 of every symbol the run covers (4.4) is overwritten by its SIP bar by the normal write. Replay: about 233 of 244 seam symbols stay `SUFFIX_ONLY` (no Tiingo request), about 11 go `FULL`. Only one has a reference close off by more than 0.5 % (STX). No separate backfill script is needed; `backfill_alpaca_holes.py` becomes unnecessary.
 
 **What changes for the user:** recent volumes rise about 30-fold to the real figures; highs, lows and closes move by cents (rarely up to 2 %); volume-ratio, VWAP, breakout and ATR readings can differ. Measured before merge (section 6).
+
+Until that run finishes, an on-demand fetch can append a SIP bar after IEX bars (a volume step of about 30x). Section 7 therefore starts the run right after the restart, outside US market hours.
 
 ### 4.2 Bad ticker
 In `fetch_daily_bars_batch`: on HTTP 400 whose body is `invalid symbol: X` with X in the request, drop X, log it, retry; at most 4 per call (the governor's breaker trips at 5 failures). Any other error behaves as today.
@@ -79,6 +81,11 @@ Remove the `L3H` row from `sp500.csv` and from `_UNMATCHED_UNKNOWN` in `test_fil
 Pure helper applied to the Alpaca reply of an Alpaca-basis symbol before classification and writing. A stored settled date is **carried** into the reply when all hold: its stored source is `alpaca`; it lies after the reply's fifth date and before its last; at most 5 dates are omitted; the stored/new factor ratios of the previous and next common dates agree within the rounding bound. The carried bar has the stored prices and volume and factor = stored factor x the next common date's ratio, rounded to 8 dp; it is logged and counted (`omitted_days_carried`). Otherwise today's behaviour. A Tiingo/yfinance row is never relabelled as Alpaca.
 
 **Tests first:** request parameters (end timestamp, start clamp, same window for raw and adjusted, historical end unchanged, empty window sends nothing); 403 returns `{}` and never requests IEX; bad ticker dropped and the other symbols returned; retry cap; carry rule, each condition alone refusing; a symbol with a carried day is `SUFFIX_ONLY`, not rebuilt.
+
+### 4.4 Stored symbols outside the index list
+Today the scheduled and startup runs cover only SPY, S&P 500, Nasdaq 100 and Dow 30 minus scan exclusions, while `get_bars` stores any symbol that is scanned or watched. Their IEX rows would never be replaced. Both runs now also cover **every other stored symbol with at least one `source='alpaca'` row**, scan exclusions aside (14 today, among them XLC, XLK, XLV, XLY). If that query fails, the run covers the index list as today. Such a symbol takes the normal path (`FULL` once when it has no state, so its history is extended to the configured horizon), then costs no request on quiet nights. A scan-excluded symbol keeps its IEX rows: its feed has ended, so nothing is appended after them.
+
+**Tests first:** a stored non-index symbol with Alpaca rows is in the run list; a scan-excluded one and one without Alpaca rows are not; a failing query leaves the index list; after the run its Alpaca rows carry the new bars.
 
 ## 5. Stage 3: way back, no pinning, daily share
 
@@ -100,13 +107,13 @@ For single-provider symbols that are not eligible above but have SIP bars: up to
 
 This changes the 2026-10-15 decision's behaviour ("no path back"); Kenneth asked for the way back on 2026-12-08.
 
-### 5.3 No move to one source because the allowance is empty
-In the nightly's seam-refusal handler: if `tiingo_budget.ensure_room(symbol, "nightly")` refuses **and** the symbol's newest stored settled bar is at most 7 days old, do not rebuild; leave rows untouched, count `rebuild_deferred_budget`, retry next run. Older than 7 days: rebuild as today (current prices matter more than the group). Manual `rebuild` / `force_backfill` unchanged.
+### 5.3 An empty allowance delays the move to one source by one run
+In the nightly's seam-refusal handler: if `tiingo_budget.ensure_room(symbol, "nightly")` refuses **and** the symbol's last history write is less than 36 hours old, do not rebuild; leave rows untouched, count `rebuild_deferred_budget`. The age is read only from what `update_history` writes: `fetched_at` of the stored seam row, else `window_verified_at` or `floor_checked_at`; none of them means rebuild. It is **not** read from the newest bar, which on-demand `get_bars` appends. A deferral writes nothing, so the next run is past 36 hours and rebuilds as today: at most one run is skipped. A symbol rebuilt this way returns through 5.1 or 5.2. Manual `rebuild` / `force_backfill` unchanged.
 
 ### 5.4 Nightly daily share
 `data_providers.tiingo.nightly_bytes_per_day` (optional, default 25,000,000): the nightly caller is refused once its own recorded bytes in the last 24 h reach it. On-demand callers are unaffected. The four existing limits are unchanged.
 
-**Tests first:** each eligibility condition alone refusing; older rows byte-identical and no provider mock awaited; the next night is `SUFFIX_ONLY`; `stale_reasons` rollback; rejoin refusal leaves a byte-identical snapshot; rotation and cap; deferral with a fresh series and rebuild with a stale one; share refusal for nightly only, config validation.
+**Tests first:** each eligibility condition alone refusing; older rows byte-identical and no provider mock awaited; the next night is `SUFFIX_ONLY`; `stale_reasons` rollback; rejoin refusal leaves a byte-identical snapshot; rotation and cap; deferral after a recent write and rebuild after an old one, including the case where a fresh bar was appended on demand but the last history write is old; share refusal for nightly only, config validation.
 
 ## 6. Verification and measurements
 
@@ -118,9 +125,10 @@ In the nightly's seam-refusal handler: if `tiingo_budget.ensure_room(symbol, "ni
 
 1. Back up `ohlcv_daily` and `ohlcv_history_state` (`pg_dump`). Record group counts and newest-bar dates.
 2. The live checkout has `sp500.csv` locally changed by the daily liquidity job: restore it (`git checkout -- backend/app/data/sp500.csv`), pull, restart the backend. The next liquidity run refills the numbers.
-3. First trading night: `reseamed`, `suffix_only`, `rebuilt` (expected near 0), `seam_mismatch`, `tiingo_requests`, duration; newest bar of SPY and share of symbols with the latest settled day; AAPL volume on the latest day is of the order of tens of millions.
-4. Within two weeks: at least one `prefix_rescaled` on an ex-date; for five such symbols compare adjusted series before and after a manual `force_backfill` (provider values; difference inside 0.5 %).
-5. No new `batch_step` / `pre_action_fetch` flags; group counts; Tiingo 31-day usage falling. Record under the measurements folder, then close #413.
+3. Right after the restart, outside US market hours, start one ingestion run over the nightly list of 4.4 (`POST /api/data/ingest`) and wait for it. Then check that no `source='alpaca'` row has `fetched_at` before that run's start, except scan-excluded symbols; list every other exception by symbol and rebuild it (`rebuild: true`).
+4. First trading night: `reseamed`, `suffix_only`, `rebuilt` (expected near 0), `seam_mismatch`, `tiingo_requests`, duration; newest bar of SPY and share of symbols with the latest settled day; AAPL volume on the latest day is of the order of tens of millions.
+5. Within two weeks: at least one `prefix_rescaled` on an ex-date; for five such symbols compare adjusted series before and after a manual `force_backfill` (provider values; difference inside 0.5 %).
+6. No new `batch_step` / `pre_action_fetch` flags; group counts; Tiingo 31-day usage falling. Record under the measurements folder, then close #413.
 
 **Rollback:** revert the PR and restart. Stored SIP rows remain valid; restore the backup only if wrong values are found.
 
@@ -134,3 +142,4 @@ In the nightly's seam-refusal handler: if `tiingo_budget.ensure_room(symbol, "ni
 
 | Round | Reviewer | Target | Gate findings | Result |
 |---|---|---|---:|---|
+| 1 (plan 1) | fresh `gate-auditor` subagent (a8c97e8946b6c434f), bmad-review-adversarial-general | whole plan at 329e4d91 vs the code | 2: F1 stored non-index symbols never rewritten to SIP; F2 5.3's age read from rows `get_bars` writes, so the deferral could be unlimited | fixed (4.4, 4.1, section 7; 5.3) |
