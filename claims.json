@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "claude/musing-pascal-9c86bc",
       "claimed_at": "2026-12-08T18:14:19Z",
-      "expires_at": "2026-12-08T21:37:06Z",
+      "expires_at": "2026-12-08T22:06:09Z",
       "note": "#413: fix 2021-10-25 seam refusal, L3H chunk blanking, dead dividend rescale",
       "task": "HISTORY-NIGHTLY-LIVE-FIXES"
     }
