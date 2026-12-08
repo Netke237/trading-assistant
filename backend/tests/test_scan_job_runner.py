@@ -16,6 +16,7 @@ import app.database as dbmod
 from app.database import get_db
 from app.models.push_subscription import PushBase, PushSubscription
 from app.models.scan_job import ScanJob, ScanJobBase
+from app.models.scheduled_scan_run import ScheduledScanRunBase
 from app.schemas import ScanResult
 from app.services import scan_job_runner as runner
 from app.services import scan_job_store as store
@@ -46,6 +47,8 @@ async def env(tmp_path, monkeypatch):
     async with engine.begin() as conn:
         await conn.run_sync(ScanJobBase.metadata.create_all)
         await conn.run_sync(PushBase.metadata.create_all)
+        # GET /api/scan-jobs also reads each listed entry's latest scheduled run (MOBILE-SCHEDULED-RESULTS)
+        await conn.run_sync(ScheduledScanRunBase.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(dbmod, "AsyncSessionLocal", factory)
     monkeypatch.setattr(sss, "_SCHEDULED_SCAN_SEMAPHORE", asyncio.Semaphore(1))

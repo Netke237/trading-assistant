@@ -62,6 +62,9 @@ def to_summary(job: ScanJob, *, now: datetime | None = None) -> dict:
         "status_counts": json.loads(job.status_counts_json) if job.status_counts_json else None,
         "regime": job.regime, "summary": job.summary,
         "stale": job.status == "succeeded" and is_stale(job.finished_at, now=now),
+        # MOBILE-SCHEDULED-RESULTS: same shape as a scheduled run's summary
+        # (services/scheduled_run_view.py); a phone job's result is always current.
+        "result_unavailable": False, "origin": "phone",
     }
 
 

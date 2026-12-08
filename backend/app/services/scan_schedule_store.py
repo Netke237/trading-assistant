@@ -230,6 +230,32 @@ async def get_latest_successful_run(db, schedule_entry_id: str):
     return result.scalar_one_or_none()
 
 
+async def get_scheduled_scan_run(db, run_id: str):
+    """One ScheduledScanRunModel row by id, or None."""
+    from app.models.scheduled_scan_run import ScheduledScanRunModel
+
+    return await db.get(ScheduledScanRunModel, run_id)
+
+
+async def latest_scheduled_scan_runs(db, entry_ids) -> dict:
+    """{entry_id: latest row} for the given entries (MOBILE-SCHEDULED-RESULTS).
+    One query per entry, newest `fired_at` first with `id` breaking a tie; an
+    entry without runs is absent. The entry count is small."""
+    from app.models.scheduled_scan_run import ScheduledScanRunModel
+
+    out = {}
+    for entry_id in dict.fromkeys(entry_ids):
+        row = (await db.execute(
+            select(ScheduledScanRunModel)
+            .where(ScheduledScanRunModel.schedule_entry_id == entry_id)
+            .order_by(ScheduledScanRunModel.fired_at.desc(), ScheduledScanRunModel.id.desc())
+            .limit(1)
+        )).scalar_one_or_none()
+        if row is not None:
+            out[entry_id] = row
+    return out
+
+
 async def list_scheduled_scan_runs(db, schedule_entry_id: str, limit: int = 20):
     """Most-recent-first list of runs for one entry — backs GET
     /api/scan-schedule/{entry_id}/runs (delta baseline lookup + Settings UI

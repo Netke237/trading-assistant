@@ -222,6 +222,25 @@ async def test_the_four_phone_writes_pass_the_guard_with_a_session_and_are_401_w
 
 
 @pytest.mark.asyncio
+async def test_the_scheduled_run_read_passes_the_guard_and_a_write_to_it_is_403(db_tables):
+    """MOBILE-SCHEDULED-RESULTS T1 (D6): the new read is a plain GET, so an edge session reaches the
+    handler (404 for an unknown run, never 401/403); no write on that path is exempt."""
+    app = _app()
+    await _seed_session()
+    headers = {"X-Bamendjou-Edge": SECRET, "Cookie": f"{svc.SESSION_COOKIE}={TOKEN}", "Origin": ORIGIN}
+    registered = {(m, p) for m, p in _http_leaves(app)}
+    assert ("GET", "/api/scan-jobs/scheduled/{run_id}") in registered
+    run_id = "0123abcd-4567-489a-8bcd-0123456789ab"
+    async with _client(app, EDGE_PEER, headers) as client:
+        r = await client.get(f"/api/scan-jobs/scheduled/{run_id}")
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            assert (await client.request(method, f"/api/scan-jobs/scheduled/{run_id}")).status_code == 403, method
+    async with _client(app, EDGE_PEER, {"X-Bamendjou-Edge": SECRET}) as no_session:
+        assert (await no_session.get(f"/api/scan-jobs/scheduled/{run_id}")).status_code == 401
+
+
+@pytest.mark.asyncio
 async def test_every_route_without_a_session_is_401_and_from_a_foreign_source_without_the_secret_is_403():
     app = _app()
     leaves = [(m, p) for m, p in _http_leaves(app) if not p.startswith("/api/mobile-auth") and p != "/health"]
