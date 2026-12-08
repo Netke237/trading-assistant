@@ -1,7 +1,7 @@
 # MOBILE-SCHEDULED-RESULTS - plan (draft 2)
 
 Board item #795 is the tracking issue. Follows `MOBILE-P2-SCAN-JOBS` (#720, merged; plan `2026-12-06-mobile-p2-scan-jobs-plan.md`).
-**Status: draft 2 (plan audit round 1 found F1, F2; both fixed here); no tickets, no code.**
+**Status: draft 2, plan audit clean (round 1: F1, F2 fixed; round 2: 0 gate findings); tickets cut from this draft.**
 
 Scope (item body): on the phone, each saved scan shows its latest run, whether the phone or the schedule started it, and the candidates of a scheduled run can be opened with the same cards as a phone job. Read-only: no new phone write.
 Out: orders from results (#721); editing schedules on the phone; a "running" state for scheduled runs (a scheduled run is only recorded when it has finished, see F4).
@@ -65,7 +65,8 @@ Out: orders from results (#721); editing schedules on the phone; a "running" sta
 
 ## State / audit
 
-`audit_rounds: 0` (code), `audit_clean: false`, `plan_audit_clean: false`. Cap: three rounds per stage.
+`audit_rounds: 0` (code), `audit_clean: false`, `plan_audit_clean: true`. Cap: three rounds per stage.
 
 - Plan round 1 (fresh gate-auditor, reviewed `3aa2a3c8`, whole plan): 2 gate findings. **F1** old options results shown without the `SCAN_RESULT_SCHEMA_VERSION` comparison (wrong R/R, IV rank, status) → fixed in D5 (b)/(c). **F2** the plan claimed a null count prints nothing, but the reused lines print on `succeeded` alone → fixed in item 8 and T4. Round 2 reviews only these fixes and their interactions.
+- Plan round 2 (fresh gate-auditor, reviewed `3aa2a3c8..7f1fd28e`, fixes only): **0 gate findings, plan clean.**
 - Logged below the gate, not fixed here: phone jobs (`GET /api/scan-jobs/{id}`) also read their stored result without the schema-version comparison; jobs exist only since v3 and are kept 14 days, so this becomes reachable only after a future `SCAN_RESULT_SCHEMA_VERSION` bump.
