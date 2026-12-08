@@ -13,6 +13,10 @@ takes the matching branch:
 - Single-provider symbols: ``SINGLE_PROVIDER_CURRENT`` (nothing), the anchored recent window
   (Tiingo basis only, 2.6 steps 3-5) or the full window (``_single_provider_locked``).
 
+An Alpaca-basis symbol's reply first gets back the stored days it omits
+(``history_incremental.carry_omitted_days``, live-fixes plan 4.3), so classification and every
+write see them.
+
 ``tiingo_allowed=False`` (pass 1 of the nightly, 2.7) writes nothing and returns
 ``action="deferred"`` whenever the classification needs a Tiingo request.
 """
@@ -21,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 
@@ -65,6 +69,8 @@ class HistoryUpdateResult:
     # path, so the nightly selects tonight's revalidations from its own pass-1 results.
     revalidation_due: bool = False
     prefix_age_days: int | None = None
+    # Stored days the Alpaca reply omitted that this write carried over.
+    omitted_days_carried: int = 0
 
 
 @dataclass(frozen=True)
@@ -137,6 +143,21 @@ def _validated(bars, start, end):
         logger.warning("history: %s bar for %s is not final yet (invalid %s); "
                        "left out until a later run", bar["source"], d, field)
     return dict(sorted(out.items()))
+
+
+def _carried_days(symbol, alpaca_bars, stored, start, end, params) -> list[dict]:
+    """The bars to add to an Alpaca reply for the stored days it omits (logged)."""
+    try:
+        current = _validated(alpaca_bars, start, end)
+    except (ValueError, KeyError, TypeError):   # the classifier rejects this reply
+        return []
+    if any(b["source"] != "alpaca" for b in current.values()):
+        return []
+    carried = hi.carry_omitted_days(stored, current, params)
+    if carried:
+        logger.warning("history: %s Alpaca reply omits %d stored day(s), carried over: %s",
+                       symbol, len(carried), ", ".join(b["time"] for b in carried))
+    return carried
 
 
 async def _fetch_fallback(symbol, start, end, accept=None):
@@ -462,17 +483,23 @@ async def update_history(symbol: str, start: date, end: date, *,
                         strict_adjustments=True)) if client is not None else []
                 except Exception:
                     alpaca_bars = []
+            carried = _carried_days(symbol, alpaca_bars,
+                                    [r for r in existing if r.date in required],
+                                    start, end, params)
+            if carried:
+                alpaca_bars = [*alpaca_bars, *carried]
             action = hi.classify_nightly_symbol(state, rows, alpaca_bars, start, now, end=end,
                                                 params=params, force_backfill=force_backfill,
                                                 revalidate=revalidate)
             if action.kind in _TIINGO_KINDS and not tiingo_allowed:
                 return _deferred(action)
             if action.kind in (K.SUFFIX_ONLY, K.RESCALE):
-                return await _write_kept_prefix(db, symbol, start, end, state, rows, alpaca_bars,
-                                                ratio=action.ratio, action=action.kind.value,
-                                                reason=action.reason,
-                                                revalidation_due=action.revalidation_due,
-                                                prefix_age_days=action.prefix_age_days)
+                written = await _write_kept_prefix(
+                    db, symbol, start, end, state, rows, alpaca_bars, ratio=action.ratio,
+                    action=action.kind.value, reason=action.reason,
+                    revalidation_due=action.revalidation_due,
+                    prefix_age_days=action.prefix_age_days)
+                return replace(written, omitted_days_carried=len(carried))
             # FULL, CONFIRM, REVALIDATE: the full prefix path below.
             current = _validated(alpaca_bars, start, end)
             if current and any(b["source"] != "alpaca" for b in current.values()):
@@ -513,9 +540,10 @@ async def update_history(symbol: str, start: date, end: date, *,
                     if not reply and action.kind in _RETRY_AS_SUFFIX:
                         # No usable reply (both providers refused or empty): the prefix
                         # is still trusted, so tonight is SUFFIX_ONLY; retried next night.
-                        return await _write_kept_prefix(
+                        written = await _write_kept_prefix(
                             db, symbol, start, end, state, rows, alpaca_bars,
                             action=K.SUFFIX_ONLY.value, reason=_RETRY_AS_SUFFIX[action.kind])
+                        return replace(written, omitted_days_carried=len(carried))
                     fallback = _validated(reply, start, overlap_end)
                     accept(fallback)
                     old = {d: b for d, b in fallback.items() if d < seam}
@@ -559,4 +587,5 @@ async def update_history(symbol: str, start: date, end: date, *,
                 backfilled=bool(required and min(candidate_dates) < min(required)),
                 floor_reached=reused_floor or bool(observed and observed[0] > start + timedelta(days=7)),
                 action=action.kind.value, reason=action.reason,
+                omitted_days_carried=len(carried),
             )

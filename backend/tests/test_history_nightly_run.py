@@ -51,7 +51,7 @@ REPLY_BYTES = 1000
 COUNTERS = ("suffix_only", "adjustment_changed", "prefix_refetched", "prefix_rescaled",
             "prefix_confirmed", "confirm_retry", "lag_window_full", "single_provider_recent",
             "single_provider_skipped_current", "revalidated", "revalidation_skipped_budget",
-            "tiingo_requests", "tiingo_bytes")
+            "omitted_days_carried", "tiingo_requests", "tiingo_bytes")
 
 BIG = {"data_providers": {"tiingo": {
     "requests_per_hour": 100000, "requests_per_day": 100000, "symbols_per_month": 100000,
@@ -316,6 +316,7 @@ async def test_counters_for_a_two_pass_night_reset_on_the_next_run(nightly):
         "single_provider_skipped_current": 0,
         "revalidated": 1,                      # RRR
         "revalidation_skipped_budget": 0,
+        "omitted_days_carried": 0,
         "tiingo_requests": 5,                  # ledger rows, caller "nightly", this run
         "tiingo_bytes": 5 * REPLY_BYTES,
     }
@@ -330,7 +331,8 @@ async def test_counters_for_a_two_pass_night_reset_on_the_next_run(nightly):
         "suffix_only": 4, "adjustment_changed": 0, "prefix_refetched": 0, "prefix_rescaled": 0,
         "prefix_confirmed": 0, "confirm_retry": 0, "lag_window_full": 0,
         "single_provider_recent": 0, "single_provider_skipped_current": 2, "revalidated": 0,
-        "revalidation_skipped_budget": 0, "tiingo_requests": 0, "tiingo_bytes": 0,
+        "revalidation_skipped_budget": 0, "omitted_days_carried": 0,
+        "tiingo_requests": 0, "tiingo_bytes": 0,
     }
     assert env.tiingo_symbols() == []
 
@@ -396,6 +398,7 @@ async def test_budget_refusal_mid_pass_two_writes_full_via_yfinance_confirm_suff
         "single_provider_skipped_current": 0,
         "revalidated": 0,
         "revalidation_skipped_budget": 1,      # RRR
+        "omitted_days_carried": 0,
         "tiingo_requests": 2,
         "tiingo_bytes": 2 * REPLY_BYTES,
     }

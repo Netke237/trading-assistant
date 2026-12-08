@@ -101,6 +101,8 @@ STALENESS_REFERENCE = "SPY"
 #   single_provider_skipped_current  action SINGLE_PROVIDER_CURRENT
 #   revalidated                      action REVALIDATE
 #   revalidation_skipped_budget      a selected revalidation refused by ensure_room
+#   omitted_days_carried             stored days the Alpaca reply omitted, carried over by a
+#                                    symbol's own write tonight (days, not symbols)
 #   tiingo_requests / tiingo_bytes   this run's own Tiingo HTTP attempts as recorded by the
 #                                    ledger (run-scoped tally; other code's concurrent
 #                                    requests are not counted); None when the ledger failed
@@ -110,7 +112,7 @@ STALENESS_REFERENCE = "SPY"
 RUN_COUNTERS = ("suffix_only", "adjustment_changed", "prefix_refetched", "prefix_rescaled",
                 "prefix_confirmed", "confirm_retry", "lag_window_full", "single_provider_recent",
                 "single_provider_skipped_current", "revalidated", "revalidation_skipped_budget",
-                "tiingo_requests", "tiingo_bytes")
+                "omitted_days_carried", "tiingo_requests", "tiingo_bytes")
 _LEDGER_COUNTERS = ("tiingo_requests", "tiingo_bytes")
 _K = hi.NightlyKind
 _PREFIX_PATH = {_K.FULL.value, _K.CONFIRM.value, _K.REVALIDATE.value}
@@ -370,6 +372,8 @@ async def run_ingestion(
                 tally["alpaca"] += 1
             else:
                 tally["gapfill"] += 1
+            # A pass-2 revalidation carries the same days again: counted once.
+            _state["omitted_days_carried"] += result.omitted_days_carried
         for name in ("backfilled", "floor_reached"):
             if getattr(result, name) and sym not in _state[name + "_symbols"]:
                 _state[name] += 1

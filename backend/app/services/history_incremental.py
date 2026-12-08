@@ -21,6 +21,9 @@ The split, as the fetched reply requires:
   or ``SINGLE_PROVIDER_RECENT`` with ``ratio=r`` under D1-b (rescale + window upsert);
   anything else ``SINGLE_PROVIDER_FULL`` with ``ratio`` None.
 
+``carry_omitted_days`` (live-fixes plan 4.3) runs before the classifier: it gives back the
+bars of stored days tonight's reply leaves out.
+
 Revalidation selection is ``select_revalidations`` (oldest first, capped); the budget check is
 the caller's (B3). A symbol not selected stays ``SUFFIX_ONLY``.
 
@@ -224,6 +227,59 @@ def new_events(stored: dict, current: dict,
             limit += _rounding(*stored[p], half_tick) + _rounding(*stored[d], half_tick)
         if abs(change - 1) > limit:
             out.append((AdjustmentEvent(date=d, prev_date=p, ratio=change), limit))
+    return out
+
+
+MAX_OMITTED_DAYS = 5      # more omitted stored dates than this: nothing is carried
+
+
+def carry_omitted_days(stored_rows, current: dict,
+                       params: IncrementalParams = DEFAULT_PARAMS) -> list[dict]:
+    """Bars for stored days tonight's Alpaca reply leaves out (live-fixes plan 4.3).
+
+    ``stored_rows``: the symbol's stored settled rows (``ohlcv_daily`` attributes).
+    ``current``: the validated reply, date -> bar, ascending. Only a stored Alpaca row after
+    the reply's fifth date and before its last is carried, and only while the stored/new factor
+    ratios of the previous and next common dates agree within rounding. The bar keeps the
+    stored prices, volume, split and dividend; its factor is the stored one times the next
+    common date's ratio.
+    """
+    from app.services import history_backfill as hb   # lazy: see module docstring
+    dates = list(current)
+    if len(dates) < 5:
+        return []
+    omitted = sorted((r for r in stored_rows if r.date >= dates[0] and r.date not in current),
+                     key=lambda r: r.date)
+    if len(omitted) > MAX_OMITTED_DAYS:
+        return []
+    common = {r.date: (r.close, r.adj_factor) for r in stored_rows
+              if r.date in current and r.source == "alpaca" and r.adj_factor is not None
+              and _d(r.close) > 0 and _d(r.adj_factor) > 0}
+    out = []
+    for row in omitted:
+        if row.source != "alpaca" or not dates[4] < row.date < dates[-1]:
+            continue
+        if any(v is None or not _d(v) > 0
+               for v in (row.open, row.high, row.low, row.close, row.adj_factor)):
+            continue
+        before = max((d for d in common if d < row.date), default=None)
+        after = min((d for d in common if d > row.date), default=None)
+        if before is None or after is None:
+            continue
+        # The classifier's new-event test over this one pair: a step means they disagree.
+        pair = (before, after)
+        if new_events({d: common[d] for d in pair}, {d: current[d] for d in pair}, params):
+            continue
+        ratio = _d(current[after]["adj_factor"]) / _d(common[after][1])
+        out.append({
+            "time": row.date.isoformat(),
+            "open": float(row.open), "high": float(row.high),
+            "low": float(row.low), "close": float(row.close), "volume": int(row.volume),
+            "adj_factor": float(hb._rescaled(row.adj_factor, ratio)),
+            "split_factor": None if row.split_factor is None else float(row.split_factor),
+            "div_cash": None if row.div_cash is None else float(row.div_cash),
+            "source": "alpaca",
+        })
     return out
 
 
