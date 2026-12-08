@@ -12273,6 +12273,78 @@
       "note": "2026-12-04. Built, not merged. Live setting is positionSustainMinutes 0, so no behaviour change until a delay is set."
     },
     {
+      "id": "ALERT-NOTIFY-SUSTAIN",
+      "name": "POST /api/alerts/notify (browser engine) ignored positionSustainMinutes and recorded and notified momentary touches",
+      "status": "built",
+      "branch": "claude/alert-notify-sustain",
+      "size": "S",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-04-alert-notify-sustain-plan.md",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a023e317a45bdf021 (round 1, whole plan): 0 gate findings",
+        "reviewed": "plan file at 0d6c135e",
+        "closure_evidence": "0 gate findings. Checked the reproduction (14 failed / 11 passed on unfixed code), clock keys for all four gated types, gate placement, notifier and history effects, the store retry."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a439bc498e9a49888 (round 1, whole target): 0 gate findings",
+        "reviewed": "git diff 07ac6566...9b599759",
+        "closure_evidence": "0 gate findings; no fixes, none outstanding. After the round, origin/main c6276537 was merged (fbcf3af9): one conflict in frontend/lib/alertStore.ts, resolved by dropping the local API base helper main replaced with getApiBase() and keeping awaitingSustain; that resolution was not separately audited (typecheck clean, 425 tests in 22 related suites passed)."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/routers/alerts.py",
+        "pattern": "not_sustained",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-04. Built, not merged. Stacked on PR #777 (merge that first). Live setting is positionSustainMinutes 0, so no behaviour change until a delay is set. Pre-merge-of-main full Jest: 7174 passed, 25 load timeouts in 13 suites that passed 345/345 on rerun."
+    },
+    {
+      "id": "ALERT-TOAST-SUSTAIN",
+      "name": "Desktop pop-up and sound waited for nothing: now held to positionSustainMinutes",
+      "status": "built",
+      "branch": "claude/alert-toast-sustain-070a74",
+      "size": "S",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-05-alert-toast-sustain-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors: a4a348602898202e2 (2 findings), a84db22f6052d03fe (0 findings)",
+        "reviewed": "round 1: whole plan, uncommitted; round 2: the two fixes",
+        "closure_evidence": "Found: position_not_found counted as acceptance; a held reminder froze price and episode. Both fixed. Second pass: 0."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a82e021c073a9ee73 (whole target): 0 gate findings",
+        "reviewed": "git diff 786bbf85..152bf2c0",
+        "closure_evidence": "0 gate findings; none outstanding. Full Jest 447 suites / 7674 tests passed, typecheck clean."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/alertStore.ts",
+        "pattern": "not confirmed by the server",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "note": "2026-12-05. Built, not merged. Approved by Kenneth in chat. Stacked on PR #779 (which needs PR #777 first). Not checked in a running app."
+    },
+    {
       "id": "MOBILE-P2-SCAN-JOBS",
       "name": "Phone: start a saved scan from the phone, background job, Telegram and Web Push notice, review results (#720)",
       "status": "built",
@@ -14244,6 +14316,7 @@
     "DONE 2026-10-05: C4 re-scoped by decision STOCKS-PARAMS-PER-HORIZON-2026-10-05 (C4 round 2 default-value verdicts dropped; work continues as STOCKS-HORIZON-P0..T4). || PARTLY DONE 2026-10-05: C4 round 1 decided (decision C4-ROUND1-2026-10-05); C4 round 2 waits for strategy_matrix. || PARTLY DONE 2026-10-05 (decision PHASE-C-DEFERRED-GRILL-2026-10-05): refresh-adjustments run by Claude (538 checked / 42 stale / 42 refreshed / 0 failed); the four evidence reports are running from a main worktree. STILL OPEN: decide C4 from those reports. || WAS: TRADING-REVIEW-PHASE-C (2026-10-05): after merging its PR, run POST /api/historical-data/refresh-adjustments with {\"symbols\": []} once, then scripts/evidence/bar_basis_check.py, score_calibration.py, gate_persistence.py and strategy_matrix.py on the local DB, then decide C4 (live confidence de-overlap / min_samples / None policy, Step-7 R/R thresholds after TRADING-REVIEW-PHASE-C-RR, earnings veto window, bearish auto-arm, score re-weighting and gate redesign)."
   ],
   "open_questions": [
+    "LOGGED 2026-12-04 by ALERT-NOTIFY-SUSTAIN, NOT FIXED: part (a) of the ALERTS-GET-SUSTAIN note below is built (not merged) for recording and notifying. Left: (1) the in-app toast and sound still appear on the first touch (product decision for Kenneth); (2) a browser settingsStore.premiumStopPct looser than risk_rules.yaml has no monitor clock, so with a delay set that browser-only premium stop is no longer recorded or notified; (3) once PR #777 is on main, scripts/state.py reports drift on active phase MOBILE-P1-ACCESS-READONLY (plan round 7) because #777's subjects '... after plan round 1/2' are read as that phase's evidence.",
     "LOGGED 2026-12-04 by ALERTS-GET-SUSTAIN, NOT FIXED: (a) the browser engine (frontend/lib/alertEngine.ts) applies no positionSustainMinutes and POSTs /api/alerts/notify, which records history, stamps target_first_hit_at and notifies on a momentary touch; (b) the monitor's stock-price sustain clocks survive restarts and quote outages, so one later touch can fire.",
     "ANSWERED 2026-10-02 -> decision STOP-SEMANTICS-2026-10-02 (a): DIRECTION-AWARE -- a short fires on a rise of X% above entry. Still open as BUILD work (task_backlog STOP-SEMANTICS). || LOGGED BY P2-PREMIUM-STOP-POSITION-EDITING plan rounds (2026-09-25), NOT FIXED by Kenneth's choice (decision P2-SHORT-STOCK-PCT-STOP-LOG-ONLY-2026-09-25): a SHORT stock position's per-position percent stop fires when the price FALLS (frontend/lib/alertEngine.ts stock branch compares direction-blind), which is a gain for a short, not a loss. P2 only relabels it truthfully. Needs Kenneth's call on the behaviour.",
     "ANSWERED 2026-10-02 -> decision STOP-SEMANTICS-2026-10-02 (b): REJECT AT SAVE -- a premium stop whose threshold entry x (1 - pct) is below $0.01 is refused when saved. Still open as BUILD work (task_backlog STOP-SEMANTICS). || LOGGED BY P2-PREMIUM-STOP-POSITION-EDITING plan rounds (2026-09-25), F2 NARROWED, NOT FIXED (decision P2-SUB-CENT-STOP-WARN-ONLY-2026-09-25): a premium stop whose threshold entry x (1 - pct) is below $0.01 fires only on a sub-penny quote. The 99% cap closes the 100% route only; P2 adds cautions in the drawer and Settings. Behaviour change is Kenneth's.",

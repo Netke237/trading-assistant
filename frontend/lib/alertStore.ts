@@ -121,12 +121,35 @@ const NOTIFIABLE_TYPES = new Set<string>([
   'TP_HIT', 'STOP_REACHED', 'STRUCTURAL_STOP_BREACHED', 'PREMIUM_STOP', 'TIME_STOP', 'EVENT_RISK', 'REGIME_CHANGE',
 ]);
 
+// Keys whose last report the backend refused as not yet sustained. In memory
+// only: it keeps an acknowledged alert being reported until it is accepted.
+const awaitingSustain = new Set<string>();
+
+// ALERT-TOAST-SUSTAIN: the types the backend holds to the sustain delay
+// (alert_generator.SUSTAINED_ALERT_TYPES).
+const SUSTAINED_TYPES = new Set<string>(['TP_HIT', 'STOP_REACHED', 'STRUCTURAL_STOP_BREACHED', 'PREMIUM_STOP']);
+const CONFIRM_TIMEOUT_MS = 10_000;
+const UNCONFIRMED_SUFFIX = ' (not confirmed by the server)';
+// Keys with a held report in flight (one at a time).
+const confirming = new Set<string>();
+
+/** A refreshed row keeps the "not confirmed" label it was shown with. */
+function refreshedReason(shown: string, next: string): string {
+  return shown.endsWith(UNCONFIRMED_SUFFIX) ? `${next}${UNCONFIRMED_SUFFIX}` : next;
+}
+
+/** `rejected`: answered, with a reason other than not_sustained. `failed`: no usable answer. */
+type NotifyOutcome = 'accepted' | 'not_sustained' | 'rejected' | 'failed';
+
 // Fire-and-forget: tell the backend to deliver this alert. The backend enforces
 // masterEnabled/enabledTypes and dedups (shared with the headless monitor), so
-// the browser just reports every NEW alert it shows. It also ALWAYS persists a
-// position_alert_history row (source="frontend") for this fire, independent
-// of masterEnabled/enabledTypes — that's what backs "why did this alert fire"
-// even when notifications for the type are muted.
+// the browser just reports every NEW alert it shows. It persists a
+// position_alert_history row (source="frontend") for an accepted fire,
+// independent of masterEnabled/enabledTypes — that's what backs "why did this
+// alert fire" even when notifications for the type are muted. With a sustain
+// delay set it refuses a condition the monitor has not tracked that long
+// (reason "not_sustained"). onReply receives the outcome once; with timeoutMs,
+// no answer in time is 'failed'.
 function notifyBackend(item: {
   symbol: string;
   alertType: string;
@@ -139,9 +162,18 @@ function notifyBackend(item: {
   contract?: string;
   note?: string;
   stopSide?: ToastItem['stopSide'];
-}): void {
+}, onReply: (outcome: NotifyOutcome) => void, timeoutMs?: number): void {
   if (typeof window === 'undefined') return;
   if (!NOTIFIABLE_TYPES.has(item.alertType)) return;
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settle = (outcome: NotifyOutcome) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    onReply(outcome);
+  };
+  if (timeoutMs != null) timer = setTimeout(() => settle('failed'), timeoutMs);
   try {
     void fetch(`${getApiBase()}/api/alerts/notify`, {
       method: 'POST',
@@ -161,11 +193,15 @@ function notifyBackend(item: {
         // fire came from a post-STOP-SEMANTICS engine (routers/alerts.py).
         stopSide: item.stopSide,
       }),
-    }).catch(() => {
-      /* backend offline — in-app alert still shows */
-    });
+    }).then(async (res) => {
+      if (!res.ok) return settle('failed');
+      const body = (await res.json()) as { reason?: string } | null;
+      if (!body) return settle('failed');
+      if (body.reason === 'not_sustained') return settle('not_sustained');
+      settle(body.reason ? 'rejected' : 'accepted');
+    }).catch(() => settle('failed'));
   } catch {
-    /* network unavailable */
+    settle('failed');
   }
 }
 
@@ -455,7 +491,200 @@ let hydrating: Promise<void> | null = null;
 
 export const useAlertStore = create<AlertStoreState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      const payload = (item: Parameters<AlertStoreState['addToast']>[0], firedAt: string) => ({
+        symbol: item.symbol,
+        alertType: item.alertType,
+        reason: item.reason,
+        recId: item.recId,
+        firedAt,
+        price: item.price,
+        referenceValue: item.referenceValue,
+        direction: item.direction,
+        contract: item.contract,
+        note: item.note,
+        stopSide: item.stopSide,
+      });
+
+      // Show `item` now. `held` is set when the backend was already asked
+      // (ALERT-TOAST-SUSTAIN), so it is not reported again here.
+      const surface = (item: Parameters<AlertStoreState['addToast']>[0], held?: { unconfirmed: boolean }) => {
+        const { toasts, config, firedAlerts, episodes } = get();
+        let { suppressedAlerts } = get();
+        const now = Date.now();
+        const nowIso = new Date(now).toISOString();
+
+        const compositeKey = alertKey(item);
+
+        // ── Episodes (PORTFOLIO-ALERT-ACTION plan §5), position types only.
+        //    A condition is a NEW episode when it has no record or was last
+        //    seen more than EPISODE_GAP_HOURS ago; within an episode it
+        //    re-surfaces once per REMINDER_PERIOD_HOURS (daily reminder), even
+        //    after an acknowledgement. Scan lifecycle / regime types keep the
+        //    plain acknowledge-suppresses behaviour.
+        let episodeKind: 'new' | 'reminder' | 'same' | null = null;
+        let reminderFiredAt = nowIso;
+        if (EPISODE_TYPES.has(item.alertType)) {
+          const ep = episodes[compositeKey];
+          let nextEp: AlertEpisodeRecord;
+          if (!ep || now - ep.lastSeenAt > EPISODE_GAP_MS) {
+            episodeKind = 'new';
+            nextEp = { startedAt: nowIso, lastSeenAt: now, lastSurfacedAt: now };
+          } else if (now - ep.lastSurfacedAt >= REMINDER_PERIOD_MS) {
+            episodeKind = 'reminder';
+            reminderFiredAt = ep.startedAt;
+            nextEp = { ...ep, lastSeenAt: now, lastSurfacedAt: now };
+          } else {
+            episodeKind = 'same';
+            nextEp = { ...ep, lastSeenAt: now };
+          }
+          // lastSeenAt is written BEFORE the suppression check, so an
+          // acknowledged condition still keeps its episode alive.
+          set({ episodes: { ...episodes, [compositeKey]: nextEp } });
+          if ((episodeKind === 'new' || episodeKind === 'reminder') && suppressedAlerts[compositeKey]) {
+            suppressedAlerts = { ...suppressedAlerts };
+            delete suppressedAlerts[compositeKey];
+            set({ suppressedAlerts });
+          }
+        }
+
+        // ── Notification: throttle re-POSTs to once per dedupWindowMinutes so we
+        //    don't hit the backend every 30s tick. Each accepted POST is logged
+        //    to the backend's alert history (re-logged at most every
+        //    reminderIntervalHours); email/Telegram for position types follow
+        //    the backend's episode cadence (first fire + one reminder per
+        //    REMINDER_PERIOD_HOURS, alert_notifier / alert_episodes), so a short
+        //    throttle here is enough. This throttle is deliberately NOT tied to
+        //    the in-app episode logic above. A "not_sustained" refusal gives the
+        //    stamp back, so the next scan asks again.
+        const report = () => {
+          const throttleMs = Math.max(config.dedupWindowMinutes, 1) * 60_000;
+          const lastSent = firedAlerts[compositeKey];
+          if (lastSent != null && now - lastSent < throttleMs) return;
+          set((s) => ({ firedAlerts: { ...s.firedAlerts, [compositeKey]: now } }));
+          notifyBackend(payload(item, nowIso), (outcome) => {
+            if (outcome === 'failed') return;
+            if (outcome !== 'not_sustained') {
+              awaitingSustain.delete(compositeKey);
+              return;
+            }
+            awaitingSustain.add(compositeKey);
+            set((s) => {
+              if (s.firedAlerts[compositeKey] !== now) return {};  // a newer report owns it
+              const next = { ...s.firedAlerts };
+              delete next[compositeKey];
+              return { firedAlerts: next };
+            });
+          });
+        };
+
+        // suppressed after acknowledge (position types: until the next
+        // daily reminder or a new episode clears it above)
+        if (suppressedAlerts[compositeKey]) {
+          if (!held && awaitingSustain.has(compositeKey)) report();
+          return;
+        }
+
+        // ── In-app: one row per active condition. A still-true condition that
+        //    keeps re-checking updates its existing (un-acknowledged) row in
+        //    place instead of spawning a new one — no pile-up.
+        const shownReason = held?.unconfirmed ? `${item.reason}${UNCONFIRMED_SUFFIX}` : item.reason;
+        const existingIdx = toasts.findIndex(
+          (t) => alertKey(t) === compositeKey && !t.acknowledged,
+        );
+        const isNewRow = existingIdx < 0;
+        const surfaces = episodeKind === 'new' || episodeKind === 'reminder';
+
+        let nextToasts: ToastItem[];
+        if (isNewRow) {
+          const id = now.toString(36) + Math.random().toString(36).slice(2, 6);
+          nextToasts = [...toasts, {
+            ...item,
+            reason: shownReason,
+            id,
+            dismissed: false,
+            acknowledged: false,
+            // A daily reminder's new row carries the episode's original
+            // trigger time (the existing in-place-refresh convention).
+            firedAt: episodeKind === 'reminder' ? reminderFiredAt : nowIso,
+          }];
+        } else if (surfaces) {
+          // New episode: the row restarts at now. Daily reminder: the row
+          // keeps its firedAt and is brought back if it was dismissed.
+          nextToasts = [...toasts];
+          nextToasts[existingIdx] = {
+            ...nextToasts[existingIdx]!,
+            kind: item.kind,
+            reason: shownReason,
+            dismissed: false,
+            ...(episodeKind === 'new' ? { firedAt: nowIso } : {}),
+          };
+        } else {
+          // Still-true condition refreshing in place: keep the ORIGINAL firedAt
+          // so the row (and the reminder notifications) reflect the first trigger.
+          nextToasts = [...toasts];
+          nextToasts[existingIdx] = {
+            ...nextToasts[existingIdx]!,
+            kind: item.kind,
+            reason: refreshedReason(nextToasts[existingIdx]!.reason, item.reason),
+          };
+        }
+
+        set({ toasts: nextToasts });
+        if (held) {
+          awaitingSustain.delete(compositeKey);
+          set((s) => ({ firedAlerts: { ...s.firedAlerts, [compositeKey]: now } }));
+        } else {
+          report();
+        }
+
+        // Only chime on a genuinely new alert (or a new episode / daily
+        // reminder), not on silent in-place refreshes.
+        if ((isNewRow || surfaces) && config.soundEnabled) {
+          playBeep();
+        }
+      };
+
+      // ALERT-TOAST-SUSTAIN: with a delay set, nothing new is shown or sounded
+      // until the backend accepts it. No answer shows it, labelled.
+      const addToast: AlertStoreState['addToast'] = (item) => {
+        const { toasts, config, episodes, suppressedAlerts } = get();
+        if (!(config.positionSustainMinutes > 0) || !SUSTAINED_TYPES.has(item.alertType)
+            || typeof window === 'undefined') {
+          surface(item);
+          return;
+        }
+        const key = alertKey(item);
+        const now = Date.now();
+        const ep = episodes[key];
+        const inEpisode = ep != null && now - ep.lastSeenAt <= EPISODE_GAP_MS;
+        const due = !inEpisode || now - ep.lastSurfacedAt >= REMINDER_PERIOD_MS;
+        const rowIdx = toasts.findIndex((t) => alertKey(t) === key && !t.acknowledged);
+        if (!due && (suppressedAlerts[key] || rowIdx >= 0)) {
+          surface(item);
+          return;
+        }
+
+        // Held: keep the open row's price and the episode alive meanwhile.
+        if (rowIdx >= 0) {
+          const next = [...toasts];
+          next[rowIdx] = {
+            ...next[rowIdx]!,
+            kind: item.kind,
+            reason: refreshedReason(next[rowIdx]!.reason, item.reason),
+          };
+          set({ toasts: next });
+        }
+        if (inEpisode) set({ episodes: { ...episodes, [key]: { ...ep, lastSeenAt: now } } });
+        if (confirming.has(key)) return;
+        confirming.add(key);
+        notifyBackend(payload(item, new Date(now).toISOString()), (outcome) => {
+          confirming.delete(key);
+          if (outcome !== 'not_sustained') surface(item, { unconfirmed: outcome !== 'accepted' });
+        }, CONFIRM_TIMEOUT_MS);
+      };
+
+      return {
       toasts: [],
       config: DEFAULT_CONFIG,
       firedAlerts: {},
@@ -589,131 +818,7 @@ export const useAlertStore = create<AlertStoreState>()(
         }));
       },
 
-      addToast: (item) => {
-        const { toasts, config, firedAlerts, episodes } = get();
-        let { suppressedAlerts } = get();
-        const now = Date.now();
-        const nowIso = new Date(now).toISOString();
-
-        const compositeKey = alertKey(item);
-
-        // ── Episodes (PORTFOLIO-ALERT-ACTION plan §5), position types only.
-        //    A condition is a NEW episode when it has no record or was last
-        //    seen more than EPISODE_GAP_HOURS ago; within an episode it
-        //    re-surfaces once per REMINDER_PERIOD_HOURS (daily reminder), even
-        //    after an acknowledgement. Scan lifecycle / regime types keep the
-        //    plain acknowledge-suppresses behaviour.
-        let episodeKind: 'new' | 'reminder' | 'same' | null = null;
-        let reminderFiredAt = nowIso;
-        if (EPISODE_TYPES.has(item.alertType)) {
-          const ep = episodes[compositeKey];
-          let nextEp: AlertEpisodeRecord;
-          if (!ep || now - ep.lastSeenAt > EPISODE_GAP_MS) {
-            episodeKind = 'new';
-            nextEp = { startedAt: nowIso, lastSeenAt: now, lastSurfacedAt: now };
-          } else if (now - ep.lastSurfacedAt >= REMINDER_PERIOD_MS) {
-            episodeKind = 'reminder';
-            reminderFiredAt = ep.startedAt;
-            nextEp = { ...ep, lastSeenAt: now, lastSurfacedAt: now };
-          } else {
-            episodeKind = 'same';
-            nextEp = { ...ep, lastSeenAt: now };
-          }
-          // lastSeenAt is written BEFORE the suppression check, so an
-          // acknowledged condition still keeps its episode alive.
-          set({ episodes: { ...episodes, [compositeKey]: nextEp } });
-          if ((episodeKind === 'new' || episodeKind === 'reminder') && suppressedAlerts[compositeKey]) {
-            suppressedAlerts = { ...suppressedAlerts };
-            delete suppressedAlerts[compositeKey];
-            set({ suppressedAlerts });
-          }
-        }
-
-        // suppressed after acknowledge (position types: until the next
-        // daily reminder or a new episode clears it above)
-        if (suppressedAlerts[compositeKey]) return;
-
-        // ── In-app: one row per active condition. A still-true condition that
-        //    keeps re-checking updates its existing (un-acknowledged) row in
-        //    place instead of spawning a new one — no pile-up.
-        const existingIdx = toasts.findIndex(
-          (t) => alertKey(t) === compositeKey && !t.acknowledged,
-        );
-        const isNewRow = existingIdx < 0;
-        const surfaces = episodeKind === 'new' || episodeKind === 'reminder';
-
-        let nextToasts: ToastItem[];
-        if (isNewRow) {
-          const id = now.toString(36) + Math.random().toString(36).slice(2, 6);
-          nextToasts = [...toasts, {
-            ...item,
-            id,
-            dismissed: false,
-            acknowledged: false,
-            // A daily reminder's new row carries the episode's original
-            // trigger time (the existing in-place-refresh convention).
-            firedAt: episodeKind === 'reminder' ? reminderFiredAt : nowIso,
-          }];
-        } else if (surfaces) {
-          // New episode: the row restarts at now. Daily reminder: the row
-          // keeps its firedAt and is brought back if it was dismissed.
-          nextToasts = [...toasts];
-          nextToasts[existingIdx] = {
-            ...nextToasts[existingIdx]!,
-            kind: item.kind,
-            reason: item.reason,
-            dismissed: false,
-            ...(episodeKind === 'new' ? { firedAt: nowIso } : {}),
-          };
-        } else {
-          // Still-true condition refreshing in place: keep the ORIGINAL firedAt
-          // so the row (and the reminder notifications) reflect the first trigger.
-          nextToasts = [...toasts];
-          nextToasts[existingIdx] = {
-            ...nextToasts[existingIdx]!,
-            kind: item.kind,
-            reason: item.reason,
-          };
-        }
-
-        // ── Notification: throttle re-POSTs to once per dedupWindowMinutes so we
-        //    don't hit the backend every 30s tick. Each POST is logged to the
-        //    backend's alert history (re-logged at most every
-        //    reminderIntervalHours); email/Telegram for position types follow
-        //    the backend's episode cadence (first fire + one reminder per
-        //    REMINDER_PERIOD_HOURS, alert_notifier / alert_episodes), so a short
-        //    throttle here is enough. This throttle is deliberately NOT tied to
-        //    the in-app episode logic above.
-        const throttleMs = Math.max(config.dedupWindowMinutes, 1) * 60_000;
-        const lastSent = firedAlerts[compositeKey];
-        const shouldNotify = lastSent == null || now - lastSent >= throttleMs;
-        const nextFired = { ...firedAlerts };
-        if (shouldNotify) nextFired[compositeKey] = now;
-
-        set({ toasts: nextToasts, firedAlerts: nextFired });
-
-        if (shouldNotify) {
-          notifyBackend({
-            symbol: item.symbol,
-            alertType: item.alertType,
-            reason: item.reason,
-            recId: item.recId,
-            firedAt: nowIso,
-            price: item.price,
-            referenceValue: item.referenceValue,
-            direction: item.direction,
-            contract: item.contract,
-            note: item.note,
-            stopSide: item.stopSide,
-          });
-        }
-
-        // Only chime on a genuinely new alert (or a new episode / daily
-        // reminder), not on silent in-place refreshes.
-        if ((isNewRow || surfaces) && config.soundEnabled) {
-          playBeep();
-        }
-      },
+      addToast,
 
       dismissToast: (id) => {
         set((s) => ({
@@ -764,7 +869,8 @@ export const useAlertStore = create<AlertStoreState>()(
       testSound: () => playBeep(),
 
       unacknowledgedCount: () => get().toasts.filter((t) => !t.acknowledged).length,
-    }),
+      };
+    },
     {
       name: 'bamendjou-alerts-v2',
       skipHydration: true,
