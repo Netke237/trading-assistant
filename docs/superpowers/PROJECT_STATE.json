@@ -12420,16 +12420,17 @@
       "branch": "claude/musing-pascal-9c86bc",
       "size": "L",
       "complexity": 5,
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
-      "audit_rounds": 2,
+      "audit_rounds": 3,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "plan_stage": {
-        "rounds": 2,
-        "clean": false,
-        "reviewer": "fresh gate-auditor a8c97e8946b6c434f (round 1, 2 findings, fixed); a24a8fa64d3329280 (round 2, 1 finding, fixed)",
-        "reviewed": "round 1: plan at 329e4d91; round 2: diff 329e4d91..5fe63e2e"
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a8c97e8946b6c434f (round 1, 2 findings, fixed); a24a8fa64d3329280 (round 2, 1 finding, fixed); ab9f2754135d5ff2f (round 3, 0 gate findings)",
+        "reviewed": "round 1: plan at 329e4d91; round 2: diff 329e4d91..5fe63e2e; round 3: diff 5fe63e2e..4831fefc"
       },
       "depends_on": [
         "HISTORY-INCREMENTAL-NIGHTLY-B",
@@ -12441,7 +12442,7 @@
         "pattern": "adj_close_half_tick",
         "note": "Expected absent until stage 1 is built; presence only."
       },
-      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 found 1 gap (fixed), round 3 (last) pending; no code."
+      "summary": "Plan drafted from read-only measurements 2026-12-08; plan round 1: 2 gate findings, fixed; round 2 found 1 gap (fixed), round 3 clean; awaiting Kenneth's OK to build; no code."
     }
   ],
   "already_shipped": [
