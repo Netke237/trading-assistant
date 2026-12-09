@@ -1,7 +1,7 @@
 from __future__ import annotations
 import csv
 from pathlib import Path
-from app.data.sector_names import NORMALIZE as _NORMALIZE_SECTOR
+from app.data.sector_map import sector_for_symbol
 
 class PresetUnavailableError(ValueError):
     """Raised when a requested preset is not embedded in this deployment."""
@@ -58,15 +58,21 @@ def _load_sp500() -> list[str]:
 
 
 def _load_sp500_by_sector(sector_name: str) -> list[str]:
+    """S&P 500 members (rows of sp500.csv) whose sector is `sector_name`.
+
+    Membership comes only from sp500.csv, so NDX-only names that sector_overrides.csv
+    also covers (ASML, DDOG, ...) never enter an "S&P 500 sector" universe. The sector
+    comes from sector_map.sector_for_symbol, the same resolver the rest of the backend
+    uses: sp500.csv's own sector where known, else the GICS fill in sector_overrides.csv.
+    A name neither file can place stays out of every sector universe (never guessed).
+    """
     if not _SP500_CSV.exists():
         raise PresetUnavailableError("SP500 CSV file not found at backend/app/data/sp500.csv")
     symbols: list[str] = []
     with open(_SP500_CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             sym = row.get("symbol", "").strip()
-            raw = row.get("sector", "").strip()
-            canonical = _NORMALIZE_SECTOR.get(raw, raw)
-            if sym and canonical == sector_name:
+            if sym and sector_for_symbol(sym)[0] == sector_name:
                 symbols.append(sym)
     if not symbols:
         raise PresetUnavailableError(

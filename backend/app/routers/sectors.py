@@ -8,7 +8,7 @@ import httpx
 from fastapi import APIRouter
 from app.schemas import IndexChangeTile, SectorTile
 from app.data.market import get_tradier_creds, _fetch_daily_yf, _tradier_get_async
-from app.data.sector_names import NORMALIZE
+from app.data.sector_map import sector_for_symbol
 # The ONE curated ETF set (app/data/etfs.py) owns these lists, so the D4
 # earnings rule and the sector/index tiles cannot drift apart.
 from app.data.etfs import INDEX_ETFS, SECTOR_ETFS
@@ -45,14 +45,17 @@ _counts_mtime: float = 0.0
 
 
 def _build_sector_counts() -> dict[str, int]:
+    """Members per sector, resolved exactly as the SECTOR:<ETF> scan universe does
+    (sector_map: sp500.csv first, else the GICS fill), so a tile never claims a
+    different count than the scan will run."""
     if not _SP500_CSV.exists():
         return {}
     counts: dict[str, int] = {}
     with open(_SP500_CSV, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            raw = row.get("sector", "").strip()
-            s = NORMALIZE.get(raw, raw) if raw else ""
-            if s and s != "Unknown":
+            sym = row.get("symbol", "").strip()
+            s = sector_for_symbol(sym)[0] if sym else None
+            if s:
                 counts[s] = counts.get(s, 0) + 1
     return counts
 
