@@ -5,7 +5,8 @@ which Claude reads):
   - force-push in any form (--force, -f, --force-with-lease, +refspec, --mirror)
   - pushing to main (main / HEAD:main / x:main / :main / refs/heads/main,
     --all, or a bare `git push` / `git push origin HEAD` while main is checked
-    out in the directory the push runs in, following `cd`)
+    out where the push runs, following `cd` and `git checkout -b/switch -c`
+    earlier in the same command)
   - `gh pr merge --admin`
   - recursive + force delete: rm -rf / -fr / -r -f / --recursive --force,
     also inside `find -exec` and `xargs`, and PowerShell
@@ -13,7 +14,9 @@ which Claude reads):
   - any command naming a .env file (.env, .env.local, .env*, backslash paths;
     .env.example, .env.sample, .env.template and .env.dist stay allowed).
     Commit messages and PR/issue titles and bodies (-m, --message, --title,
-    --body, and heredocs fed to git or gh) are prose and are not checked.
+    --body, heredocs inside them, heredocs fed to git or gh, PowerShell
+    here-strings) are prose and are not checked; commands run inside them,
+    such as `--body "$(cat .env)"`, still are.
 
 Allowed on purpose: normal `gh pr merge` (agents still self-merge under
 docs/agents/board.md step 7), `git push -u origin HEAD` on a feature branch,
@@ -41,6 +44,8 @@ ENV_ALLOWED_SUFFIXES = {"example", "sample", "template", "dist"}
 ENV_IN_TEXT = re.compile(
     r"(?:^|[\s/'\"=<>:(,@])(\.env(?:[.*?\[][A-Za-z0-9_.*?\[\]-]*)?)(?=$|[\s'\";|&)<>,])"
 )
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z0-9_]+)\1")
+PLACEHOLDER = re.compile(r"@@(SUB|HS)\d+@@")
 WRAPPERS = {"sudo", "command", "env", "nohup", "time", "exec", "nice", "xargs"}
 XARGS_OPTS_WITH_VALUE = {"-I", "-i", "-n", "-P", "-L", "-l", "-d", "-s", "-E", "-e", "-a"}
 SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell"}
@@ -53,7 +58,8 @@ PROSE_PROGRAMS = {"git", "gh"}
 MESSAGE_FLAGS = {"-m", "--message", "--title", "--body", "-t", "-b", "--notes", "--subject"}
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 PUSH_OPTS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
-UNKNOWN = object()  # a directory the guard could not resolve (e.g. `cd $VAR`)
+NEW_BRANCH_FLAGS = {"-b", "-B", "-c", "-C", "--orphan", "--create", "--force-create"}
+UNKNOWN = object()  # a directory or branch the guard could not resolve
 
 
 class Blocked(Exception):
@@ -62,15 +68,82 @@ class Blocked(Exception):
 
 # ---------------------------------------------------------------- splitting
 
+def skip_heredoc_bodies(cmd: str, j: int, delims: list[str]):
+    """From index j (start of the line after a heredoc operator), read one body
+    per delimiter. Returns (bodies, index after the last delimiter line)."""
+    bodies, n = [], len(cmd)
+    for delim in delims:
+        body = []
+        while j < n:
+            k = cmd.find("\n", j)
+            k = n if k == -1 else k
+            line = cmd[j:k].rstrip("\r")
+            j = k + 1
+            if line.strip() == delim:
+                break
+            body.append(line)
+        bodies.append("\n".join(body))
+    return bodies, min(j, n)
+
+
+def match_substitution(cmd: str, i: int, ps: bool) -> int:
+    """i is just after `$(`. Return the index of the matching `)` (or len).
+    Quotes, nested `$(...)` and heredoc bodies inside are skipped as a unit,
+    the way the shell reads them."""
+    esc = "`" if ps else "\\"
+    depth, state, pending, n = 1, None, [], len(cmd)
+    while i < n:
+        c = cmd[i]
+        if state == "'":
+            if c == "'":
+                state = None
+            i += 1
+            continue
+        if c == esc:
+            i += 2
+            continue
+        if state == '"':
+            if c == '"':
+                state = None
+            elif c == "$" and cmd[i + 1:i + 2] == "(":
+                i = match_substitution(cmd, i + 2, ps) + 1
+                continue
+            i += 1
+            continue
+        if c in ("'", '"'):
+            state = c
+        elif not ps and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            m = HEREDOC.match(cmd, i)
+            if m:
+                pending.append(m.group(2))
+                i = m.end()
+                continue
+        elif c == "\n" and pending:
+            _, i = skip_heredoc_bodies(cmd, i + 1, pending)
+            pending = []
+            continue
+        elif c == "$" and cmd[i + 1:i + 2] == "(":
+            i = match_substitution(cmd, i + 2, ps) + 1
+            continue
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return n
+
+
 def split_segments(cmd: str, ps: bool):
     """Split a command line into simple commands on unquoted ; & | ( ) { }
-    newline and command substitution, keeping quoted text intact.
+    newline and backticks, keeping quoted text intact.
 
-    Returns (segments, herestrings): segments are (text, heredoc_bodies);
-    PowerShell here-strings are replaced by @@HSn@@ placeholders whose text is
-    in herestrings."""
+    Each `$(...)` (quoted or not) becomes an @@SUBn@@ placeholder and each
+    PowerShell here-string an @@HSn@@ placeholder; their text is in the
+    returned dict. Segments are (text, heredoc_bodies)."""
     segs: list[tuple[str, list[str]]] = []
-    herestrings: dict[str, str] = {}
+    parts: dict[str, str] = {}
     cur: list[str] = []
     bodies: list[str] = []
     pending: list[str] = []
@@ -82,6 +155,11 @@ def split_segments(cmd: str, ps: bool):
         nonlocal cur, bodies
         segs.append(("".join(cur), bodies))
         cur, bodies = [], []
+
+    def placeholder(kind: str, text: str) -> str:
+        key = "@@%s%d@@" % (kind, len(parts))
+        parts[key] = text
+        return key
 
     while i < n:
         c = cmd[i]
@@ -96,6 +174,11 @@ def split_segments(cmd: str, ps: bool):
             cur.append(" " if nxt in ("\n", "\r") else c + nxt)
             i += 2
             continue
+        if c == "$" and cmd[i + 1:i + 2] == "(":
+            end = match_substitution(cmd, i + 2, ps)
+            cur.append(placeholder("SUB", cmd[i + 2:end]))
+            i = end + 1
+            continue
         if state == '"':
             cur.append(c)
             if c == '"':
@@ -106,9 +189,7 @@ def split_segments(cmd: str, ps: bool):
             quote = cmd[i + 1]
             end = cmd.find("\n" + quote + "@", i + 2)
             end = n if end == -1 else end
-            key = "@@HS%d@@" % len(herestrings)
-            herestrings[key] = cmd[i + 2:end]
-            cur.append(key)
+            cur.append(placeholder("HS", cmd[i + 2:end]))
             i = min(n, end + 3)
             continue
         if c in ("'", '"'):
@@ -117,35 +198,20 @@ def split_segments(cmd: str, ps: bool):
             i += 1
             continue
         if not ps and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
-            m = re.match(r"<<-?\s*(['\"]?)([A-Za-z0-9_]+)\1", cmd[i:])
+            m = HEREDOC.match(cmd, i)
             if m:
                 pending.append(m.group(2))
                 cur.append(m.group(0))
-                i += len(m.group(0))
+                i = m.end()
                 continue
         if c == "\r":
             i += 1
             continue
         if c == "\n":
-            j = i + 1
-            for delim in pending:
-                body = []
-                while j < n:
-                    k = cmd.find("\n", j)
-                    k = n if k == -1 else k
-                    line = cmd[j:k].rstrip("\r")
-                    j = k + 1
-                    if line.strip() == delim:
-                        break
-                    body.append(line)
-                bodies.append("\n".join(body))
+            found, i = skip_heredoc_bodies(cmd, i + 1, pending)
+            bodies.extend(found)
             pending = []
             flush()
-            i = j
-            continue
-        if c == "$" and cmd[i + 1:i + 2] == "(":
-            flush()
-            i += 2
             continue
         if c in ";|&(){}" or (c == "`" and not ps):
             flush()
@@ -154,7 +220,7 @@ def split_segments(cmd: str, ps: bool):
         cur.append(c)
         i += 1
     flush()
-    return segs, herestrings
+    return segs, parts
 
 
 def tokens_of(segment: str, ps: bool) -> list[str]:
@@ -208,23 +274,16 @@ def env_name_blocked(name: str) -> bool:
     return False
 
 
-def env_hit(text: str) -> str | None:
+def check_env(text: str) -> None:
     for m in ENV_IN_TEXT.finditer(text.replace("\\", "/")):
         if env_name_blocked(m.group(1)):
-            return m.group(1)
-    return None
+            raise Blocked("reading or touching .env files is blocked (" + m.group(1) + ")")
 
 
-def check_env(text: str) -> None:
-    hit = env_hit(text)
-    if hit:
-        raise Blocked("reading or touching .env files is blocked (" + hit + ")")
-
-
-# ---------------------------------------------------------------- directories
+# ---------------------------------------------------------------- directories and branches
 
 def resolve_dir(base, target: str):
-    if base is UNKNOWN:
+    if base is UNKNOWN or PLACEHOLDER.search(target):
         return UNKNOWN
     t = os.path.expanduser(target)
     if "$" in t or t == "-":
@@ -239,12 +298,16 @@ def resolve_dir(base, target: str):
     return t if os.path.isdir(t) else UNKNOWN
 
 
-def current_branch(cwd) -> str | None:
-    if cwd is UNKNOWN:
+def branch_at(cwd, override=None) -> str | None:
+    """The branch a push from cwd would use. `override` is a branch an earlier
+    `git checkout -b` / `git switch` in the same command switched to."""
+    if override is UNKNOWN or (override is None and cwd is UNKNOWN):
         raise Blocked(
-            "cannot tell which branch this push runs on (the directory could not be resolved); "
-            "push the branch by name, e.g. `git push -u origin <branch>`, or cd to a literal path"
+            "cannot tell which branch this push runs on; push the branch by name, "
+            "e.g. `git push -u origin <branch>`, or cd to a literal path first"
         )
+    if override is not None:
+        return override
     try:
         out = subprocess.run(
             ["git", "-C", cwd, "symbolic-ref", "--quiet", "--short", "HEAD"],
@@ -255,18 +318,56 @@ def current_branch(cwd) -> str | None:
         return None
 
 
+def branch_name(token: str, ctx: dict):
+    """A branch name typed in the command. Shell variables set earlier in the
+    same command are expanded. A name that is partly computed (for example
+    `board/x-$(...)`) counts as not main when its fixed text already rules main
+    out; a fully unknown name stays UNKNOWN."""
+    name = re.sub(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?",
+                  lambda m: ctx["vars"].get(m.group(1), m.group(0)), token)
+    name = re.sub(r"^refs/heads/", "", name)
+    if "$" not in name and not PLACEHOLDER.search(name):
+        return name
+    fixed = PLACEHOLDER.sub("", re.sub(r"\$\{?[A-Za-z_][A-Za-z0-9_]*\}?", "", name))
+    if fixed and not any(fixed in p for p in PROTECTED):
+        return "<computed:" + name + ">"
+    return UNKNOWN
+
+
 # ---------------------------------------------------------------- programs
 
-def check_git(args: list[str], cwd) -> None:
+def check_git(args: list[str], ctx: dict) -> None:
+    cwd = ctx["cwd"]
+    used_dash_c = False
     i = 0
     while i < len(args) and args[i].startswith("-"):
         opt = args[i].split("=", 1)[0]
         if opt == "-C" and i + 1 < len(args):
             cwd = resolve_dir(cwd, args[i + 1])
+            used_dash_c = True
         i += 2 if (opt in GIT_OPTS_WITH_VALUE and "=" not in args[i]) else 1
-    if i >= len(args) or args[i] != "push":
+    if i >= len(args):
         return
-    rest = args[i + 1:]
+    sub, rest = args[i], args[i + 1:]
+    override = None if used_dash_c else ctx["branch"]
+
+    if sub in ("checkout", "switch"):
+        if used_dash_c:
+            return
+        for k, a in enumerate(rest):
+            if a.split("=", 1)[0] in NEW_BRANCH_FLAGS:
+                value = a.split("=", 1)[1] if "=" in a else (rest[k + 1] if k + 1 < len(rest) else "")
+                ctx["branch"] = branch_name(value, ctx) if value else UNKNOWN
+                return
+        if "--" in rest:
+            return
+        positional = [a for a in rest if not a.startswith("-")]
+        if positional:
+            ctx["branch"] = branch_name(positional[0], ctx)
+        return
+
+    if sub != "push":
+        return
     positional: list[str] = []
     j = 0
     while j < len(rest):
@@ -289,7 +390,7 @@ def check_git(args: list[str], cwd) -> None:
         j += 1
     refspecs = positional[1:]
     if not refspecs:
-        if current_branch(cwd) in PROTECTED:
+        if branch_at(cwd, override) in PROTECTED:
             raise Blocked("`git push` while main is checked out would push to main")
         return
     for ref in refspecs:
@@ -299,7 +400,7 @@ def check_git(args: list[str], cwd) -> None:
         dst = re.sub(r"^refs/heads/", "", dst)
         if dst in PROTECTED:
             raise Blocked("pushing to main is blocked (" + ref + "); open a PR instead")
-        if dst == "HEAD" and current_branch(cwd) in PROTECTED:
+        if dst == "HEAD" and branch_at(cwd, override) in PROTECTED:
             raise Blocked("`git push ... HEAD` while main is checked out would push to main")
 
 
@@ -329,53 +430,81 @@ def check_rm(p: str, args: list[str], ps: bool) -> None:
 
 # ---------------------------------------------------------------- driver
 
-def check_tokens(tokens: list[str], bodies: list[str], cwd_box: list, herestrings: dict,
-                 ps: bool, depth: int) -> None:
-    tokens = strip_prefix(tokens)
-    if not tokens:
-        for body in bodies:
-            check_env(body)
+def check_token_text(t: str, parts: dict, ctx: dict, ps: bool, depth: int, prose: bool) -> None:
+    """Run every `$(...)` inside the token as a command; check the token's own
+    text for .env unless it is message prose."""
+    for m in PLACEHOLDER.finditer(t):
+        if m.group(1) == "SUB" and depth < 4:
+            check_command(parts[m.group(0)], ctx["cwd"], ps, depth + 1, prose_bodies=prose)
+    if prose:
         return
-    p = prog(tokens[0])
+    literal = PLACEHOLDER.sub(lambda m: parts[m.group(0)] if m.group(1) == "HS" else " ", t)
+    check_env(literal)
+
+
+def check_tokens(raw: list[str], bodies: list[str], ctx: dict, parts: dict,
+                 ps: bool, depth: int, prose_bodies: bool = False) -> None:
+    if not raw:
+        for body in bodies:
+            if not prose_bodies:
+                check_env(body)
+        return
+
+    # PowerShell `$var = <value>`: a lone here-string is prose, anything else
+    # is a command.
+    if ps and len(raw) >= 2 and raw[0].startswith("$") and raw[1] == "=":
+        value = raw[2:]
+        if len(value) == 1 and value[0].startswith("@@HS"):
+            return
+        check_tokens(value, bodies, ctx, parts, ps, depth, prose_bodies)
+        return
+
+    tokens = strip_prefix(raw)
+    if not tokens:  # a pure `NAME=value` segment: remember it for branch names
+        for t in raw:
+            name, _, value = t.partition("=")
+            ctx["vars"][name] = value
+    p = prog(tokens[0]) if tokens else ""
     args = tokens[1:]
 
-    # .env anywhere in the command, except message prose for git/gh.
-    skip_next = False
-    for t in tokens:
-        if skip_next:
-            skip_next = False
+    is_message_value = False
+    for t in raw:
+        if is_message_value:
+            check_token_text(t, parts, ctx, ps, depth, prose=True)
+            is_message_value = False
             continue
-        if t.split("=", 1)[0] in MESSAGE_FLAGS:
-            skip_next = "=" not in t
+        flag = t.split("=", 1)[0]
+        if flag in MESSAGE_FLAGS:
+            if "=" in t:
+                check_token_text(t, parts, ctx, ps, depth, prose=True)
+            else:
+                is_message_value = True
             continue
-        for key, text in herestrings.items():
-            t = t.replace(key, text)
-        check_env(t)
-        if depth < 3 and ("$(" in t or "`" in t and not ps):
-            inner = re.search(r"\$\((.*)\)", t, re.S)
-            if inner:
-                check_command(inner.group(1), cwd_box[0], ps, depth + 1)
+        check_token_text(t, parts, ctx, ps, depth, prose=False)
+
     for body in bodies:
-        if p in PROSE_PROGRAMS:
+        if prose_bodies or p in PROSE_PROGRAMS:
             continue
-        if p in SHELLS and depth < 3:
-            check_command(body, cwd_box[0], ps=False, depth=depth + 1)
+        if p in SHELLS and depth < 4:
+            check_command(body, ctx["cwd"], ps=False, depth=depth + 1)
         else:
             check_env(body)
 
     if p in CD_PROGRAMS:
         target = next((a for a in args if not a.startswith("-")), "~")
-        cwd_box[0] = resolve_dir(cwd_box[0], target)
-    elif p in SHELLS and depth < 3:
+        ctx["cwd"] = resolve_dir(ctx["cwd"], target)
+        ctx["branch"] = None
+    elif p in SHELLS and depth < 4:
         for idx, a in enumerate(args):
             if a.lower() in SHELL_CMD_FLAGS and idx + 1 < len(args):
-                check_command(args[idx + 1], cwd_box[0], ps=p in ("pwsh", "powershell"),
-                              depth=depth + 1)
+                inner = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")", args[idx + 1])
+                check_command(inner, ctx["cwd"], ps=p in ("pwsh", "powershell"), depth=depth + 1)
                 break
-    elif p in EVALS and depth < 3:
-        check_command(" ".join(args), cwd_box[0], ps, depth + 1)
+    elif p in EVALS and depth < 4:
+        joined = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")", " ".join(args))
+        check_command(joined, ctx["cwd"], ps, depth + 1)
     elif p == "git":
-        check_git(args, cwd_box[0])
+        check_git(args, ctx)
     elif p == "gh":
         if args[:2] == ["pr", "merge"] and any(a.split("=", 1)[0] == "--admin" for a in args[2:]):
             raise Blocked("`gh pr merge --admin` is blocked; a normal `gh pr merge` is still allowed")
@@ -391,15 +520,15 @@ def check_tokens(tokens: list[str], bodies: list[str], cwd_box: list, herestring
                     sub.append(args[i])
                     i += 1
                 if sub:
-                    check_tokens(sub, [], cwd_box, herestrings, ps, depth + 1)
+                    check_tokens(sub, [], ctx, parts, ps, depth + 1)
             i += 1
 
 
-def check_command(cmd: str, cwd, ps: bool = False, depth: int = 0) -> None:
-    segments, herestrings = split_segments(cmd, ps)
-    cwd_box = [cwd]
+def check_command(cmd: str, cwd, ps: bool = False, depth: int = 0, prose_bodies: bool = False) -> None:
+    segments, parts = split_segments(cmd, ps)
+    ctx = {"cwd": cwd, "branch": None, "vars": {}}
     for text, bodies in segments:
-        check_tokens(tokens_of(text.strip(), ps), bodies, cwd_box, herestrings, ps, depth)
+        check_tokens(tokens_of(text.strip(), ps), bodies, ctx, parts, ps, depth, prose_bodies)
 
 
 def check(event: dict) -> None:
