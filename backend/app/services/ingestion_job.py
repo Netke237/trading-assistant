@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select, union
 
 from app.data import tiingo_budget, universe_exclusions
 from app.database import AsyncSessionLocal
@@ -269,13 +269,52 @@ def ingestion_universe() -> list[str]:
     return [STALENESS_REFERENCE, *_without_scan_exclusions(rest)]
 
 
+async def _stored_symbols_to_refresh() -> set[str]:
+    """Stored symbols (any, index or not) with a ``source='alpaca'`` row or a history-state row.
+
+    ``ohlcv_daily`` has only its (symbol, date) primary-key index, so the Alpaca half reads the
+    ``source`` column through one scan of the table, once per automatic run. A state row counts
+    only while the symbol still has stored rows (a primary-key lookup per state row).
+    """
+    alpaca = select(OhlcvDailyModel.symbol).where(OhlcvDailyModel.source == "alpaca")
+    with_state = select(OhlcvHistoryStateModel.symbol).where(
+        exists().where(OhlcvDailyModel.symbol == OhlcvHistoryStateModel.symbol)
+    )
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(union(alpaca, with_state))
+        return {str(sym).upper() for (sym,) in result.all()}
+
+
+async def nightly_universe() -> list[str]:
+    """Universe of the scheduled and startup runs (plan 4.4).
+
+    ``ingestion_universe()`` (reference first, index lists minus scan exclusions) plus every other
+    stored symbol that has an Alpaca row or a history-state row, scan exclusions aside, sorted after
+    the index list. If the stored-symbol query fails the run covers the index list only.
+    A manual ingest request does not go through here.
+    """
+    universe = ingestion_universe()
+    try:
+        stored = await _stored_symbols_to_refresh()
+    except Exception as exc:
+        logger.warning(
+            "ingestion: stored symbols unavailable, ingesting the index list only — %s", exc,
+        )
+        return universe
+    known = set(universe)
+    extra = _without_scan_exclusions(sorted(stored - known))
+    if extra:
+        logger.info("ingestion: %d stored non-index symbols added: %s", len(extra), ", ".join(extra))
+    return [*universe, *extra]
+
+
 async def startup_catch_up() -> bool:
     """Start an ingestion run if the staleness reference is stale; True if one started."""
     async with AsyncSessionLocal() as db:
         last = await _last_stored_date(STALENESS_REFERENCE, db)
     if not _should_ingest(last):
         return False
-    universe = ingestion_universe()
+    universe = await nightly_universe()
     from app.data.tiingo_budget import caller
     with caller("nightly"):   # automatic run: Tiingo stops at the nightly share
         start_ingestion_task(universe, years=6)

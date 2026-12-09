@@ -30,12 +30,12 @@ def _get() -> AsyncIOScheduler:
 async def _run_nightly() -> None:
     logger.info("ingestion_scheduler: nightly run starting")
     from app.data.tiingo_budget import caller
-    from app.services.ingestion_job import ingestion_universe, start_ingestion_task
+    from app.services.ingestion_job import nightly_universe, start_ingestion_task
     from app.services.history_retention import history_years
     # The task copies this context: its Tiingo requests count as "nightly"
     # and stop at the nightly share of the budget.
     with caller("nightly"):
-        start_ingestion_task(ingestion_universe(), years=history_years())
+        start_ingestion_task(await nightly_universe(), years=history_years())
     # Piggyback the audit.log rotation/pruning and the scheduled-scan-run
     # retention sweep onto this same nightly tick — neither needs its own
     # cron slot (Part 0/Part 3's resolved decision: a few hundred audit
