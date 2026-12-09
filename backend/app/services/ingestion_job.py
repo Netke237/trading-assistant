@@ -27,8 +27,10 @@ Runs as a single idempotent operation:
 Entry point: `await run_ingestion(symbols)` (configured horizon, default 17 years).
 
 A symbol whose seam is refused is rebuilt from one provider (`rebuild_single_provider`,
-trigger "seam_refusal") — in pass 2, since the rebuild asks Tiingo first. `rebuild=True`
-rebuilds every requested symbol instead of updating it (trigger "request");
+trigger "seam_refusal") — in pass 2, since the rebuild asks Tiingo first. In the normal two-pass
+nightly that rebuild waits one run (``rebuild_deferred_budget``, rows untouched) when the Tiingo
+budget has no room for the nightly and the symbol's last history write is under 36 hours
+old. `rebuild=True` rebuilds every requested symbol instead of updating it (trigger "request");
 `force_backfill=True` keeps one full pass in input order (every symbol takes its full path).
 """
 from __future__ import annotations
@@ -42,9 +44,11 @@ from typing import Any
 from sqlalchemy import delete, exists, select, union
 
 from app.data import tiingo_budget, universe_exclusions
+from app.data.governor import ProviderUnavailable
 from app.database import AsyncSessionLocal
 from app.data.alpaca import fetch_daily_bars_batch, get_alpaca_client
 from app.models.ohlcv_daily import OhlcvDailyModel, OhlcvHistoryStateModel
+from app.services import historical_store as hs
 from app.services import history_incremental as hi
 from app.services import ingestion_run_log
 from app.services.historical_store import _last_stored_date, most_recent_trading_day
@@ -116,6 +120,9 @@ STALENESS_REFERENCE = "SPY"
 #                                    because ensure_room had no room (the reason is logged)
 #   omitted_days_carried             stored days the Alpaca reply omitted, carried over by a
 #                                    symbol's own write tonight (days, not symbols)
+#   rebuild_deferred_budget          a seam refusal not rebuilt tonight: the Tiingo budget had no room
+#                                    for the nightly and the symbol's last history write is under
+#                                    REBUILD_DEFER_MAX_AGE old (plan 5.3; not a failure)
 #   tiingo_requests / tiingo_bytes   this run's own Tiingo HTTP attempts as recorded by the
 #                                    ledger (run-scoped tally; other code's concurrent
 #                                    requests are not counted); None when the ledger failed
@@ -126,7 +133,7 @@ RUN_COUNTERS = ("suffix_only", "adjustment_changed", "prefix_refetched", "prefix
                 "prefix_confirmed", "confirm_retry", "lag_window_full", "single_provider_recent",
                 "single_provider_skipped_current", "revalidated", "revalidation_skipped_budget",
                 "reseamed", "rejoined", "rejoin_refused", "omitted_days_carried",
-                "tiingo_requests", "tiingo_bytes")
+                "rebuild_deferred_budget", "tiingo_requests", "tiingo_bytes")
 _LEDGER_COUNTERS = ("tiingo_requests", "tiingo_bytes")
 _K = hi.NightlyKind
 _PREFIX_PATH = {_K.FULL.value, _K.CONFIRM.value, _K.REVALIDATE.value}
@@ -142,6 +149,11 @@ _PRIORITY = {_K.SINGLE_PROVIDER_RECENT.value: 2, _K.SINGLE_PROVIDER_FULL.value: 
 _PRIORITY_REBUILD = 3
 _PRIORITY_REVALIDATE = 5
 _SINGLE_PROVIDERS = frozenset({"tiingo", "yfinance"})
+
+# Live-fixes plan 5.3: with no Tiingo room for the nightly, a seam refusal whose symbol was last
+# written by ``update_history`` less than this long ago is not rebuilt tonight (the next run is
+# past it, so at most one run is skipped).
+REBUILD_DEFER_MAX_AGE = timedelta(hours=36)
 
 
 def counters_for(action: str | None, reason: str | None) -> list[str]:
@@ -213,6 +225,28 @@ class IngestionResult:
 def get_ingestion_state() -> dict:
     """Return a snapshot of the current ingestion state."""
     return dict(_state)
+
+
+async def last_history_write_at(symbol: str) -> datetime | None:
+    """When ``update_history`` last wrote ``symbol``, or None when that cannot be told.
+
+    Read only from what that writer leaves: the ``fetched_at`` of the stored seam row (the
+    ``ohlcv_daily`` row at ``state.seam_date``), else ``window_verified_at``, else
+    ``floor_checked_at``. Never from the newest bar, which an on-demand ``get_bars`` appends.
+    None when the state row, or all of those, is missing: the caller then rebuilds as today.
+    """
+    async with AsyncSessionLocal() as db:
+        state = await db.get(OhlcvHistoryStateModel, symbol)
+        if state is None:
+            return None
+        written = None
+        if state.seam_date is not None:
+            written = (await db.execute(
+                select(OhlcvDailyModel.fetched_at).where(
+                    OhlcvDailyModel.symbol == symbol, OhlcvDailyModel.date == state.seam_date)
+            )).scalar_one_or_none()
+        written = written or state.window_verified_at or state.floor_checked_at
+    return None if written is None else hs._as_utc(written)
 
 
 async def single_provider_symbols() -> dict:
@@ -447,10 +481,40 @@ async def run_ingestion(
         if exc.ratio is not None:
             _state["seam_ratios"][sym] = exc.ratio
 
-    async def rebuild_after_seam(sym: str, exc: HistorySeamMismatch) -> None:
+    async def deferred_for_budget(sym: str) -> bool:
+        """True when tonight's rebuild must wait (plan 5.3): the Tiingo budget refuses the nightly
+        and the symbol's last history write is under REBUILD_DEFER_MAX_AGE old. Anything unclear
+        (an unexpected error, no readable write time) is False: the rebuild runs as today."""
+        try:
+            await tiingo_budget.ensure_room(sym, "nightly")
+            return False
+        except ProviderUnavailable as refused:
+            reason = str(refused)
+        except Exception as error:
+            logger.warning("ingestion: Tiingo room for %s unreadable, rebuilding — %s", sym, error)
+            return False
+        try:
+            written = await last_history_write_at(sym)
+        except Exception as error:
+            logger.warning("ingestion: last history write of %s unreadable, rebuilding — %s",
+                           sym, error)
+            return False
+        if written is None or hs._utcnow() - written >= REBUILD_DEFER_MAX_AGE:
+            return False
+        logger.info("ingestion: rebuild of %s deferred, last history write %s — %s",
+                    sym, written.isoformat(), reason)
+        return True
+
+    async def rebuild_after_seam(sym: str, exc: HistorySeamMismatch, *,
+                                 defer_without_room: bool = False) -> None:
         # A seam-refused symbol gets no bars at all; one coherent single-provider
         # series is strictly better, and the next run keeps it on that provider.
+        # `defer_without_room` (the normal two-pass nightly only): with no Tiingo room and a
+        # history write under 36 h old, wait one run and change nothing.
         _state["current_symbol"] = sym
+        if defer_without_room and await deferred_for_budget(sym):
+            _state["rebuild_deferred_budget"] += 1
+            return
         try:
             rebuilt = await rebuild_single_provider(sym, fetch_start, fetch_end)
         except SingleProviderRefused as refused:
@@ -464,12 +528,13 @@ async def run_ingestion(
             _record_rebuilt(sym, rebuilt, "seam_refusal")
 
     async def run_update(sym: str, *, tiingo_allowed: bool, revalidate: bool = False,
-                         first: bool = True):
+                         first: bool = True, defer_rebuild: bool = False):
         """One `update_history` call with the run's error handling.
 
         Returns the result (written, or "deferred"); None after a handled failure; or, in
         pass 1 (`tiingo_allowed=False`), the HistorySeamMismatch whose rebuild must wait
-        for pass 2 because the rebuild asks Tiingo first.
+        for pass 2 because the rebuild asks Tiingo first. `defer_rebuild`: the seam refusal's
+        rebuild may be deferred (``rebuild_after_seam``); only pass 2 of the normal nightly sets it.
         """
         _state["current_symbol"] = sym
         try:
@@ -481,7 +546,7 @@ async def run_ingestion(
             record_seam_mismatch(sym, exc)
             if not tiingo_allowed:
                 return exc
-            await rebuild_after_seam(sym, exc)
+            await rebuild_after_seam(sym, exc, defer_without_room=defer_rebuild)
             return None
         except SingleProviderRefused as exc:
             # A single-provider symbol's own update; never rebuilt in the same pass.
@@ -623,10 +688,10 @@ async def run_ingestion(
                 # ── Pass 2: the Tiingo queue, in priority order ──────────────────
                 for _, _, sym, kind, exc in queue:
                     if kind == "update":
-                        await run_update(sym, tiingo_allowed=True)
+                        await run_update(sym, tiingo_allowed=True, defer_rebuild=True)
                         _state["done"] += 1
                     elif kind == "rebuild":
-                        await rebuild_after_seam(sym, exc)
+                        await rebuild_after_seam(sym, exc, defer_without_room=True)
                         _state["done"] += 1
                     else:
                         # Already written SUFFIX_ONLY in pass 1; re-fetched only with budget room.
