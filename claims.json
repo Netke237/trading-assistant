@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "claude/suspicious-lichterman-55adde",
       "claimed_at": "2026-12-09T07:13:01Z",
-      "expires_at": "2026-12-09T10:13:01Z",
+      "expires_at": "2026-12-09T10:30:30Z",
       "note": "Build the three stages of the nightly live fixes (#413)",
       "task": "HISTORY-NIGHTLY-LIVE-FIXES"
     }
