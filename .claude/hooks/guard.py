@@ -45,7 +45,7 @@ ENV_IN_TEXT = re.compile(
     r"(?:^|[\s/'\"=<>:(,@])(\.env(?:[.*?\[][A-Za-z0-9_.*?\[\]-]*)?)(?=$|[\s'\";|&)<>,])"
 )
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z0-9_]+)\1")
-PLACEHOLDER = re.compile(r"@@(SUB|HS)\d+@@")
+PLACEHOLDER = re.compile(r"@@(SUB|HS|HX)\d+@@")
 WRAPPERS = {"sudo", "command", "env", "nohup", "time", "exec", "nice", "xargs"}
 XARGS_OPTS_WITH_VALUE = {"-I", "-i", "-n", "-P", "-L", "-l", "-d", "-s", "-E", "-e", "-a"}
 SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell"}
@@ -68,11 +68,12 @@ class Blocked(Exception):
 
 # ---------------------------------------------------------------- splitting
 
-def skip_heredoc_bodies(cmd: str, j: int, delims: list[str]):
+def skip_heredoc_bodies(cmd: str, j: int, delims: list):
     """From index j (start of the line after a heredoc operator), read one body
-    per delimiter. Returns (bodies, index after the last delimiter line)."""
+    per (delimiter, quoted) pair. Returns ([(body, quoted)], index after the
+    last delimiter line)."""
     bodies, n = [], len(cmd)
-    for delim in delims:
+    for delim, quoted in delims:
         body = []
         while j < n:
             k = cmd.find("\n", j)
@@ -82,7 +83,7 @@ def skip_heredoc_bodies(cmd: str, j: int, delims: list[str]):
             if line.strip() == delim:
                 break
             body.append(line)
-        bodies.append("\n".join(body))
+        bodies.append(("\n".join(body), quoted))
     return bodies, min(j, n)
 
 
@@ -115,7 +116,7 @@ def match_substitution(cmd: str, i: int, ps: bool) -> int:
         elif not ps and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
             m = HEREDOC.match(cmd, i)
             if m:
-                pending.append(m.group(2))
+                pending.append((m.group(2), bool(m.group(1))))
                 i = m.end()
                 continue
         elif c == "\n" and pending:
@@ -189,7 +190,7 @@ def split_segments(cmd: str, ps: bool):
             quote = cmd[i + 1]
             end = cmd.find("\n" + quote + "@", i + 2)
             end = n if end == -1 else end
-            cur.append(placeholder("HS", cmd[i + 2:end]))
+            cur.append(placeholder("HS" if quote == "'" else "HX", cmd[i + 2:end]))
             i = min(n, end + 3)
             continue
         if c in ("'", '"'):
@@ -200,7 +201,7 @@ def split_segments(cmd: str, ps: bool):
         if not ps and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
             m = HEREDOC.match(cmd, i)
             if m:
-                pending.append(m.group(2))
+                pending.append((m.group(2), bool(m.group(1))))
                 cur.append(m.group(0))
                 i = m.end()
                 continue
@@ -400,7 +401,13 @@ def check_git(args: list[str], ctx: dict) -> None:
         dst = re.sub(r"^refs/heads/", "", dst)
         if dst in PROTECTED:
             raise Blocked("pushing to main is blocked (" + ref + "); open a PR instead")
-        if dst == "HEAD" and branch_at(cwd, override) in PROTECTED:
+        computed = False
+        if PLACEHOLDER.search(dst):
+            # e.g. "$(git branch --show-current)": with no fixed text that rules
+            # main out, it may well be the current branch, so check that.
+            fixed = PLACEHOLDER.sub("", dst)
+            computed = not fixed or any(fixed in p for p in PROTECTED)
+        if (dst == "HEAD" or computed) and branch_at(cwd, override) in PROTECTED:
             raise Blocked("`git push ... HEAD` while main is checked out would push to main")
 
 
@@ -430,22 +437,41 @@ def check_rm(p: str, args: list[str], ps: bool) -> None:
 
 # ---------------------------------------------------------------- driver
 
+def check_expansions(text: str, ctx: dict, ps: bool, depth: int) -> None:
+    """Text that the shell expands (an unquoted-delimiter heredoc, a PowerShell
+    @"..."@ here-string) is prose, but the commands inside it still run."""
+    if depth >= 4:
+        return
+    i = text.find("$(")
+    while i != -1:
+        end = match_substitution(text, i + 2, ps)
+        check_command(text[i + 2:end], ctx["cwd"], ps, depth + 1)
+        i = text.find("$(", end)
+    if not ps:
+        for inner in re.findall(r"`([^`]*)`", text):
+            check_command(inner, ctx["cwd"], ps, depth + 1)
+
+
 def check_token_text(t: str, parts: dict, ctx: dict, ps: bool, depth: int, prose: bool) -> None:
     """Run every `$(...)` inside the token as a command; check the token's own
     text for .env unless it is message prose."""
     for m in PLACEHOLDER.finditer(t):
         if m.group(1) == "SUB" and depth < 4:
             check_command(parts[m.group(0)], ctx["cwd"], ps, depth + 1, prose_bodies=prose)
+        elif m.group(1) == "HX":
+            check_expansions(parts[m.group(0)], ctx, ps, depth)
     if prose:
         return
-    literal = PLACEHOLDER.sub(lambda m: parts[m.group(0)] if m.group(1) == "HS" else " ", t)
+    literal = PLACEHOLDER.sub(lambda m: " " if m.group(1) == "SUB" else parts[m.group(0)], t)
     check_env(literal)
 
 
 def check_tokens(raw: list[str], bodies: list[str], ctx: dict, parts: dict,
                  ps: bool, depth: int, prose_bodies: bool = False) -> None:
     if not raw:
-        for body in bodies:
+        for body, quoted in bodies:
+            if not quoted:
+                check_expansions(body, ctx, ps, depth)
             if not prose_bodies:
                 check_env(body)
         return
@@ -454,7 +480,8 @@ def check_tokens(raw: list[str], bodies: list[str], ctx: dict, parts: dict,
     # is a command.
     if ps and len(raw) >= 2 and raw[0].startswith("$") and raw[1] == "=":
         value = raw[2:]
-        if len(value) == 1 and value[0].startswith("@@HS"):
+        if len(value) == 1 and re.fullmatch(r"@@H[SX]\d+@@", value[0]):
+            check_token_text(value[0], parts, ctx, ps, depth, prose=True)
             return
         check_tokens(value, bodies, ctx, parts, ps, depth, prose_bodies)
         return
@@ -482,12 +509,16 @@ def check_tokens(raw: list[str], bodies: list[str], ctx: dict, parts: dict,
             continue
         check_token_text(t, parts, ctx, ps, depth, prose=False)
 
-    for body in bodies:
+    for body, quoted in bodies:
         if prose_bodies or p in PROSE_PROGRAMS:
+            if not quoted:
+                check_expansions(body, ctx, ps, depth)
             continue
         if p in SHELLS and depth < 4:
             check_command(body, ctx["cwd"], ps=False, depth=depth + 1)
         else:
+            if not quoted:
+                check_expansions(body, ctx, ps, depth)
             check_env(body)
 
     if p in CD_PROGRAMS:
@@ -497,11 +528,11 @@ def check_tokens(raw: list[str], bodies: list[str], ctx: dict, parts: dict,
     elif p in SHELLS and depth < 4:
         for idx, a in enumerate(args):
             if a.lower() in SHELL_CMD_FLAGS and idx + 1 < len(args):
-                inner = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")", args[idx + 1])
+                inner = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")" if m.group(1) == "SUB" else parts[m.group(0)], args[idx + 1])
                 check_command(inner, ctx["cwd"], ps=p in ("pwsh", "powershell"), depth=depth + 1)
                 break
     elif p in EVALS and depth < 4:
-        joined = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")", " ".join(args))
+        joined = PLACEHOLDER.sub(lambda m: "$(" + parts[m.group(0)] + ")" if m.group(1) == "SUB" else parts[m.group(0)], " ".join(args))
         check_command(joined, ctx["cwd"], ps, depth + 1)
     elif p == "git":
         check_git(args, ctx)
