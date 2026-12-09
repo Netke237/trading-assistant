@@ -29,8 +29,12 @@ New echo `hold_caution_days` = `hold` when `hold >= 90 and hold > veto_days`, el
 yellow. So a client needs no new constant: red `d < veto_days`; yellow `veto_days <= d < hold_caution_days`.
 
 Yellow text (one constant per side, same words): `"You will hold through earnings"`.
-Red text on a long hold: `"Earnings in {d}d, inside the {reject}d reject window"`; red on a short hold keeps today's wording
-family (`Earnings in {d}d, inside your {hold}d hold` when the red end is the hold, else the reject-window sentence).
+Red text is chosen **from the numbers, never from which side produced it**, by one pure function (backend and frontend
+mirror, same words): if `d < reject` -> `"Earnings in {d}d, inside the {reject}d reject window"`; otherwise (red only because
+`veto_days` is the larger, short-hold, or an **old stored result whose `veto_days` was echoed as `max(reject, hold)`**) ->
+`"Earnings in {d}d, inside your {veto_days}d hold"`. A stored result from before this change with `veto_days` 105, `reject_days`
+21, `earningsVeto` true, `d` 63 therefore reads "inside your 105d hold" and never names 21. The server `earningsReason` is a
+fallback only; every client surface derives the sentence from `earningsGateFor` (below).
 
 **Override (red only, options).** Per symbol, one confirmation naming the reason (`"Earnings in 63d, inside your 105d hold"`
 style: the same reason sentence the card shows), valid only for the scan result it was made on (cleared whenever a new scan
@@ -175,10 +179,14 @@ the tracked row carries the mark.
 
 - **Step 5** (`step-5-vol-events/page.tsx` ~line 233 and `gateSummary.ts`): the Earnings row and gate summary use
   `earningsGateFor` with the same inputs as Step 7 (red threshold from `event_window.veto_days`, yellow end from
-  `hold_caution_days`), not `reject_days` alone. Same reason text. A Step 5 test builds one card and asserts Step 5, Step 7
-  and the rail agree.
-- **Step 4** (`step-4-ranking`) and **Step 6** (`step-6-contracts`): a warning **flag only** (red or yellow, with the reason
-  text as its title). No change to scores, the contract quality score, row status, sorting or the shortlist.
+  `hold_caution_days`), not `reject_days` alone. Same reason text. A Step 5 test builds one card and asserts Step 5, Step 7,
+  the rail, Step 4 and Step 6 agree (zone, day count, sentence), including an **aged** fixture that crosses the yellow/red boundary
+  (yellow at scan, red today) and an old-style result (`veto_days` 105, `reject_days` 21, `earningsVeto` true, d 63).
+- **Step 4** (`step-4-ranking`) and **Step 6** (`step-6-contracts`): a warning **flag only**. The flag, its zone and its
+  title come from `earningsGateFor` with the same four inputs as Step 7 (card, scan timestamp, `scanVetoDays`,
+  `scanHoldCautionDays`), **never** from the frozen card fields `earningsHold` / `earningsVeto` / `earningsReason` (those are
+  scan-day values and the result is persisted). Step 4 and 6 get the inputs from `scanStore`'s result and context the same
+  way Step 7 does. No change to scores, the contract quality score, row status, sorting or the shortlist.
 
 **Tests first.** Step 5 gate tests for red/yellow/none and the old-result fallback; Step 4 and Step 6 render the flag and
 leave scores/status byte-identical (a snapshot of the score cells).
