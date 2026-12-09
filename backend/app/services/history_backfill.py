@@ -13,6 +13,11 @@ takes the matching branch:
 - Single-provider symbols: ``SINGLE_PROVIDER_CURRENT`` (nothing), the anchored recent window
   (Tiingo basis only, 2.6 steps 3-5) or the full window (``_single_provider_locked``).
 
+A single-provider symbol, or an Alpaca-basis symbol with no seam, first tries to rejoin the
+normal group from its stored history (``history_incremental.reseam_from_stored``, live-fixes
+plan 5.1; action ``RESEAM``, no provider request, whatever ``tiingo_allowed`` says); when it is
+not eligible, or the write fails the ``stale_reasons`` gate, it takes its path below unchanged.
+
 An Alpaca-basis symbol's reply first gets back the stored days it omits
 (``history_incremental.carry_omitted_days``, live-fixes plan 4.3), so classification and every
 write see them.
@@ -361,6 +366,83 @@ async def _write_kept_prefix(db, symbol: str, start: date, end: date, state, row
                                prefix_age_days=prefix_age_days)
 
 
+class SeamSeriesRefused(ValueError):
+    """``_commit_seam_series`` rolled back: the written series failed ``stale_reasons``."""
+
+
+# What a seam series must not show: the rows from one provider before the seam and Alpaca's
+# from it on are one coherent basis only when none of these rules fires (``jump`` is a price
+# rule that a real crash also trips, and is not part of the coherence gate).
+_SEAM_BLOCKING = frozenset({"pre_action_fetch", "batch_step", "mixed_basis"})
+
+
+async def _commit_seam_series(db, symbol: str, state, current: dict, *, last_prefix: date,
+                              old_source: str, floor_date, floor_provider, floor_requested_start,
+                              floor_checked_at, prefix_bars=()) -> set[date]:
+    """Write Alpaca's ``current`` as the series from its seam on, put the symbol on the normal
+    (basis-free) Alpaca-suffix footing, and commit (plan 5.1; the Tiingo-prefix retry reuses it).
+
+    ``prefix_bars``: older bars to write first (none when the stored rows before the seam are
+    kept byte-identical). The state row is set to: ``basis_provider`` / ``basis_rebuilt_at``
+    cleared, ``seam_date`` = ``min(current)``, ``old_source``, ``seam_signature`` over the stored
+    pair (``last_prefix``, seam) read back after the write, the floor fields and
+    ``floor_checked_at`` as given, the window anchor cleared. Before the commit ``stale_reasons``
+    runs over every stored row of the symbol with the new seam record; any of
+    ``_SEAM_BLOCKING`` (or a partial write) rolls everything back and raises
+    ``SeamSeriesRefused`` with rows and state as they were. Notifies after the commit.
+    """
+    seam = min(current)
+    try:
+        stored = await hs._store_bars(symbol, list(prefix_bars), db)
+        stored |= await hs._store_bars(symbol, list(current.values()), db)
+        if stored != set(current) | {hs._bar_date(b) for b in prefix_bars}:
+            raise SeamSeriesRefused("not every staged date was stored")
+        state.basis_provider = state.basis_rebuilt_at = None
+        state.seam_date, state.old_source = seam, old_source
+        state.floor_date, state.floor_provider = floor_date, floor_provider
+        state.floor_requested_start, state.floor_checked_at = floor_requested_start, floor_checked_at
+        state.window_verified_through = state.window_verified_at = None
+        state.seam_signature = await _seam_signature_now(db, symbol, last_prefix, seam)
+        report = hs.stale_reasons((await db.execute(select(
+            M.date, M.close, M.adj_factor, M.split_factor, M.div_cash, M.source, M.fetched_at
+        ).where(M.symbol == symbol).order_by(M.date))).all(), state.verified_seam())
+        if report is not None and _SEAM_BLOCKING & set(report.reasons):
+            raise SeamSeriesRefused("stale series: " + ", ".join(report.reasons))
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        raise
+    notify_bars_changed(symbol)
+    return stored
+
+
+async def _reseam_from_stored(db, symbol: str, start: date, rows, alpaca_bars,
+                              decision: hi.ReseamDecision, end: date) -> HistoryUpdateResult | None:
+    """Plan 5.1: the symbol rejoins the normal group from its stored history, no provider
+    request. The older rows stay byte-identical (raw, factor, ``fetched_at``); Alpaca's bars from
+    the seam on replace the rest. None when the gate refused and rolled back: the caller reloads
+    what the rollback expired and takes the symbol's own path."""
+    current = _validated(alpaca_bars, start, end)
+    seam = decision.seam
+    if min(current) != seam:
+        return None
+    state = await db.get(State, symbol)
+    last_prefix = max(r[0] for r in rows if r[0] < seam)
+    try:
+        stored = await _commit_seam_series(
+            db, symbol, state, current, last_prefix=last_prefix, old_source=decision.old_source,
+            floor_date=decision.floor_date, floor_provider=decision.floor_provider,
+            floor_requested_start=decision.floor_requested_start,
+            floor_checked_at=decision.verified_at)
+    except SeamSeriesRefused as refused:
+        logger.warning("history: %s not returned to the normal group from stored history: %s",
+                       symbol, refused)
+        return None
+    return HistoryUpdateResult(stored=len(stored), backfilled=False,
+                               floor_reached=_first_after_floor(rows, start), provider=None,
+                               action=hi.RESEAM_ACTION, reason=hi.RESEAM_REASON)
+
+
 async def _write_window(db, symbol: str, start: date, end: date, window_start: date, reply, *,
                         ratio, rows, action: str, reason: str,
                         prior: str | None = None) -> HistoryUpdateResult:
@@ -457,6 +539,22 @@ async def update_history(symbol: str, start: date, end: date, *,
             state = await db.get(State, symbol)
             rows = _row_tuples(existing)
             now = hs._utcnow()
+            if alpaca_bars is not None and not force_backfill:
+                # Plan 5.1: a single-provider or seam-less symbol whose stored history agrees
+                # with tonight's full-market bars rejoins the normal group, whatever
+                # ``tiingo_allowed`` says. Not eligible: its own path, below.
+                decision = hi.reseam_from_stored(state, rows, alpaca_bars, start, now, end=end,
+                                                 params=params)
+                if decision.eligible:
+                    reseamed = await _reseam_from_stored(db, symbol, start, rows, alpaca_bars,
+                                                         decision, end)
+                    if reseamed is not None:
+                        return reseamed
+                    # The rollback expired what this session loaded: read it again.
+                    existing = (await db.execute(select(M).where(
+                        M.symbol == symbol, M.date >= start, M.date <= end
+                    ).order_by(M.date))).scalars().all()
+                    state = await db.get(State, symbol)
             if state is not None and state.basis_provider in {"tiingo", "yfinance"}:
                 action = hi.classify_nightly_symbol(state, rows, None, start, now, end=end,
                                                     params=params, force_backfill=force_backfill)

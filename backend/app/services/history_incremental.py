@@ -24,6 +24,15 @@ The split, as the fetched reply requires:
 ``carry_omitted_days`` (live-fixes plan 4.3) runs before the classifier: it gives back the
 bars of stored days tonight's reply leaves out.
 
+``reseam_from_stored`` (live-fixes plan 5.1) also runs before it, for a single-provider symbol
+or an Alpaca-basis symbol with no seam: from what is stored and tonight's full-market (SIP)
+bars alone it decides whether the symbol can rejoin the normal Alpaca-suffix group, with no
+provider request. Its refusal reasons: not_applicable, not_verified, empty_alpaca,
+invalid_alpaca, few_current_dates, reference_not_stored, no_prefix, bad_stored_row,
+prefix_source, prefix_gap, prefix_short, settled_not_in_current, no_stored_overlap,
+adjusted_close_differs, adjusted_close_median, stale_verification, lag_window,
+event_after_verification.
+
 Revalidation selection is ``select_revalidations`` (oldest first, capped); the budget check is
 the caller's (B3). A symbol not selected stays ``SUFFIX_ONLY``.
 
@@ -66,6 +75,7 @@ Imports: ``history_backfill`` is imported lazily inside functions because B2 mak
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import dataclass, fields
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -508,3 +518,142 @@ def classify_single_provider_window(state, stored_rows, reply, now: datetime, *,
     if params.confirm:
         return _sp_full("window_event", ratio=r)
     return NightlyAction(NightlyKind.SINGLE_PROVIDER_RECENT, "window_event_rescale", ratio=r)
+
+
+# ── Return from stored history (live-fixes plan 5.1) ────────────────────────
+
+RESEAM_ACTION = "RESEAM"             # the ``HistoryUpdateResult.action`` of this write
+RESEAM_REASON = "stored_history"
+RESEAM_MIN_CURRENT_DATES = 5         # condition 1: current dates stored (the first five)
+RESEAM_PREFIX_SLACK_DAYS = 7         # condition 2: the prefix reaches ``start`` + this
+RESEAM_MAX_ADJ_DEVIATION = Decimal("0.005")     # condition 4: every date, |stored / SIP - 1|
+RESEAM_MEDIAN_ADJ_DEVIATION = Decimal("0.001")  # condition 4: the median over those dates
+RESEAM_MAX_VERIFIED_AGE_DAYS = 7     # condition 5: calendar days since the series was verified
+
+
+@dataclass(frozen=True)
+class ReseamDecision:
+    """``reseam_from_stored``'s verdict. When ``eligible`` the other fields are what the writer
+    records: the seam, the source P of the older rows, V (the stored datetime the series was
+    last verified, which becomes ``floor_checked_at``) and the floor to keep."""
+    eligible: bool
+    reason: str
+    seam: date | None = None
+    old_source: str | None = None
+    verified_at: datetime | None = None
+    floor_date: date | None = None
+    floor_provider: str | None = None
+    floor_requested_start: date | None = None
+
+
+def reseam_from_stored(state, stored_rows, alpaca_bars, start: date, now: datetime, *,
+                       end: date | None = None,
+                       params: IncrementalParams = DEFAULT_PARAMS) -> ReseamDecision:
+    """Can this symbol rejoin the normal Alpaca-suffix group from what is stored (plan 5.1)?
+
+    Applies to (a) a single-provider symbol (``basis_provider`` tiingo / yfinance) and (b) an
+    Alpaca-basis symbol with no seam (``basis_provider`` NULL, ``seam_date`` NULL). With
+    ``current`` = tonight's validated SIP bars and ``seam = min(current)`` it is eligible when
+    all hold:
+
+    1. at least five ``current`` dates are stored, including the first five;
+    2. every stored row before the seam has one source P in {tiingo, yfinance}, no gap over
+       seven days (the seam counts as the last row of the chain, as in T3), and reaches
+       ``start`` + 7 days or the recorded provider floor;
+    3. every stored settled date from the seam on is in ``current``;
+    4. on every stored non-Alpaca date also in ``current``, stored adjusted close over SIP
+       adjusted close is within ``RESEAM_MAX_ADJ_DEVIATION`` of 1 and the median deviation
+       within ``RESEAM_MEDIAN_ADJ_DEVIATION`` (at least one such date);
+    5. the stored series was verified within ``RESEAM_MAX_VERIFIED_AGE_DAYS`` calendar days:
+       V = ``window_verified_at``, else ``floor_checked_at`` (compared by New York date);
+    6. no SIP event E has ``P(E) <= V < E + L`` (``lag_exposed``) or lies after V.
+
+    ``stored_rows``: ``(date, close, adj_factor, split_factor, div_cash, source, fetched_at)``
+    of the symbol's stored rows in the window. ``alpaca_bars``: tonight's reply. A refusal
+    names the condition; nothing here reads or writes anything.
+    """
+    def refuse(reason: str) -> ReseamDecision:
+        return ReseamDecision(False, reason)
+
+    single = state is not None and state.basis_provider in {"tiingo", "yfinance"}
+    seamless = state is None or (state.basis_provider is None and state.seam_date is None)
+    if not (single or seamless):
+        return refuse("not_applicable")
+    if state is None:
+        return refuse("not_verified")        # condition 5: nothing recorded to verify against
+
+    from app.services import history_backfill as hb   # lazy: see module docstring
+    today = now.astimezone(hs.MARKET_TZ).date()
+    end = today if end is None else end
+    try:
+        current = hb._validated(alpaca_bars, start, end)
+    except (ValueError, KeyError, TypeError):   # HistorySeamMismatch is a ValueError
+        return refuse("invalid_alpaca")
+    if any(b["source"] != "alpaca" for b in current.values()):
+        return refuse("invalid_alpaca")
+    if not current:
+        return refuse("empty_alpaca")
+
+    seam = min(current)
+    rows = sorted(stored_rows, key=lambda r: r[0])
+    stored_by_date = {r[0]: r for r in rows}
+    # 1 — five current dates stored, the first five among them.
+    if len(current) < RESEAM_MIN_CURRENT_DATES:
+        return refuse("few_current_dates")
+    if any(d not in stored_by_date for d in list(current)[:RESEAM_MIN_CURRENT_DATES]):
+        return refuse("reference_not_stored")
+    # 2 — one older source, no gap, complete back to start or the recorded floor.
+    prefix = [r for r in rows if r[0] < seam]
+    if not prefix:
+        return refuse("no_prefix")
+    sources = {r[5] for r in prefix}
+    if len(sources) != 1 or not sources <= {"tiingo", "yfinance"}:
+        return refuse("prefix_source")
+    old_source = prefix[0][5]
+    if any(r[1] is None or r[2] is None or not _d(r[1]) > 0 or not _d(r[2]) > 0 for r in prefix):
+        return refuse("bad_stored_row")      # the seam signature and the factors need them
+    chain = [r[0] for r in prefix] + [seam]
+    if any(b - a > hb._MAX_GAP for a, b in zip(chain, chain[1:])):
+        return refuse("prefix_gap")
+    first = prefix[0][0]
+    recorded = state.floor_date is not None and bool(state.floor_provider)
+    if not (first <= start + timedelta(days=RESEAM_PREFIX_SLACK_DAYS)
+            or (recorded and first == state.floor_date)):
+        return refuse("prefix_short")
+    # 3 — Alpaca kept every stored settled date from the seam on.
+    if any(r[0] >= seam and hs.is_settled(r[0], now) and r[0] not in current for r in rows):
+        return refuse("settled_not_in_current")
+    # 4 — the stored adjusted closes are the SIP's, to within a feed's differences.
+    deviations = []
+    for r in rows:
+        if r[0] not in current or r[5] == "alpaca":
+            continue
+        if r[1] is None or r[2] is None or not _d(r[1]) > 0 or not _d(r[2]) > 0:
+            return refuse("bad_stored_row")
+        bar = current[r[0]]
+        deviations.append(abs(_d(r[1]) * _d(r[2]) / (_d(bar["close"]) * _d(bar["adj_factor"])) - 1))
+    if not deviations:
+        return refuse("no_stored_overlap")
+    if max(deviations) > RESEAM_MAX_ADJ_DEVIATION:
+        return refuse("adjusted_close_differs")
+    if statistics.median(deviations) > RESEAM_MEDIAN_ADJ_DEVIATION:
+        return refuse("adjusted_close_median")
+    # 5 — the stored series was verified recently.
+    verified_at = state.window_verified_at if state.window_verified_at is not None \
+        else state.floor_checked_at
+    if verified_at is None:
+        return refuse("not_verified")
+    verified = _et_date(verified_at)
+    if (today - verified).days > RESEAM_MAX_VERIFIED_AGE_DAYS:
+        return refuse("stale_verification")
+    # 6 — no event the stored series could have missed.
+    for event in alpaca_event_dates(current, params):
+        if lag_exposed(verified, event, params.provider_lag_days):
+            return refuse("lag_window")
+        if event.date > verified:
+            return refuse("event_after_verification")
+    return ReseamDecision(
+        True, RESEAM_REASON, seam=seam, old_source=old_source, verified_at=verified_at,
+        floor_date=state.floor_date if recorded else first,
+        floor_provider=state.floor_provider if recorded else old_source,
+        floor_requested_start=(state.floor_requested_start or start) if recorded else start)

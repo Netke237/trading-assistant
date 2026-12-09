@@ -101,6 +101,9 @@ STALENESS_REFERENCE = "SPY"
 #   single_provider_skipped_current  action SINGLE_PROVIDER_CURRENT
 #   revalidated                      action REVALIDATE
 #   revalidation_skipped_budget      a selected revalidation refused by ensure_room
+#   reseamed                         action RESEAM: a single-provider or seam-less symbol back
+#                                    in the normal Alpaca-suffix group from its stored history
+#                                    (no provider request; booked as an Alpaca symbol)
 #   omitted_days_carried             stored days the Alpaca reply omitted, carried over by a
 #                                    symbol's own write tonight (days, not symbols)
 #   tiingo_requests / tiingo_bytes   this run's own Tiingo HTTP attempts as recorded by the
@@ -112,7 +115,7 @@ STALENESS_REFERENCE = "SPY"
 RUN_COUNTERS = ("suffix_only", "adjustment_changed", "prefix_refetched", "prefix_rescaled",
                 "prefix_confirmed", "confirm_retry", "lag_window_full", "single_provider_recent",
                 "single_provider_skipped_current", "revalidated", "revalidation_skipped_budget",
-                "omitted_days_carried", "tiingo_requests", "tiingo_bytes")
+                "reseamed", "omitted_days_carried", "tiingo_requests", "tiingo_bytes")
 _LEDGER_COUNTERS = ("tiingo_requests", "tiingo_bytes")
 _K = hi.NightlyKind
 _PREFIX_PATH = {_K.FULL.value, _K.CONFIRM.value, _K.REVALIDATE.value}
@@ -148,6 +151,8 @@ def counters_for(action: str | None, reason: str | None) -> list[str]:
         out.append("confirm_retry")
     if reason == "T6_lag_window":
         out.append("lag_window_full")
+    if action == hi.RESEAM_ACTION:
+        out.append("reseamed")
     if action == _K.SINGLE_PROVIDER_RECENT.value:
         out.append("single_provider_recent")
     if action == _K.SINGLE_PROVIDER_CURRENT.value:
@@ -405,6 +410,8 @@ async def run_ingestion(
         """Book one executed result. `first`: the symbol's own write tonight (False for a
         pass-2 revalidation of a symbol pass 1 already wrote)."""
         if first:
+            # A RESEAM result has no provider: it was written from Alpaca's bars, so it is
+            # booked with the Alpaca symbols (``alpaca_result`` is non-empty for it).
             if result.provider is not None:
                 _state["single_provider_updated"] += 1
             elif alpaca_result.get(sym):
