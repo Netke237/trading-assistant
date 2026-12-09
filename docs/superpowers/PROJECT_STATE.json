@@ -12423,7 +12423,9 @@
       "plan": "docs/superpowers/plans/2026-12-09-earnings-hold-tiers-plan.md",
       "audit_rounds": 0,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
+    "plan_stage": {"rounds": 3, "clean": true, "closed_by": "clean", "reviewer": "round 1 fresh gate-auditor a09b814df997ae2fa (whole plan at 3a943239): 2 gate findings; round 2 fresh gate-auditor a64cae3576e31af28 (3a943239..ce5ab98d): 1 finding; round 3 fresh gate-auditor afbf7efe7ed9250de (ce5ab98d..65c30212): 0 gate findings. All findings fixed in the plan."},
+    "completion_pct_note": "20: plan independently approved",
       "verify": {
         "kind": "absent",
         "path": "frontend/lib/earningsOverrideStore.ts",
