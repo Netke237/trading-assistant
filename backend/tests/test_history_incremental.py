@@ -858,6 +858,7 @@ def test_load_params_absent_block_gives_the_defaults():
     assert (defaults.provider_lag_days, defaults.revalidate_days, defaults.revalidate_per_night,
             defaults.confirm, defaults.adj_tol, defaults.anchor_overlap_days,
             defaults.anchor_max_age_days) == (5, 90, 10, True, 1e-6, 21, 45)
+    assert defaults.rejoin_per_night == 3
     assert (defaults.adj_close_half_tick, defaults.adj_event_floor,
             defaults.raw_close_tol) == (0.005, 1e-5, 0.005)
     for settings in (None, {}, {"history_incremental": None}, {"scheduling": {}}):
@@ -867,7 +868,8 @@ def test_load_params_absent_block_gives_the_defaults():
 def test_load_params_reads_the_block():
     block = {"provider_lag_days": 7, "revalidate_days": 60, "revalidate_per_night": 0,
              "confirm": False, "adj_tol": 2e-6, "anchor_overlap_days": 14, "anchor_max_age_days": 30,
-             "adj_close_half_tick": 0.01, "adj_event_floor": 2e-5, "raw_close_tol": 0}
+             "adj_close_half_tick": 0.01, "adj_event_floor": 2e-5, "raw_close_tol": 0,
+             "rejoin_per_night": 5}
     assert hi.load_params({"history_incremental": block}) == hi.IncrementalParams(**block)
     partial = hi.load_params({"history_incremental": {"provider_lag_days": 8}})
     assert partial == hi.IncrementalParams(provider_lag_days=8)
@@ -878,6 +880,8 @@ def test_load_params_reads_the_block():
     ("provider_lag_days", True),
     ("revalidate_days", -1), ("revalidate_days", None),
     ("revalidate_per_night", -1), ("revalidate_per_night", "10"),
+    ("rejoin_per_night", -1), ("rejoin_per_night", "3"), ("rejoin_per_night", 3.0),
+    ("rejoin_per_night", True),
     ("confirm", 1), ("confirm", "yes"),
     ("adj_tol", -1e-6), ("adj_tol", float("nan")), ("adj_tol", "1e-6"), ("adj_tol", True),
     *[(key, value) for key in ("adj_close_half_tick", "adj_event_floor", "raw_close_tol")

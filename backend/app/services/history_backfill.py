@@ -18,6 +18,10 @@ normal group from its stored history (``history_incremental.reseam_from_stored``
 plan 5.1; action ``RESEAM``, no provider request, whatever ``tiingo_allowed`` says); when it is
 not eligible, or the write fails the ``stale_reasons`` gate, it takes its path below unchanged.
 
+A single-provider symbol that is not eligible may be retried last in the nightly's second pass
+(``rejoin_single_provider``, live-fixes plan 5.2): the full prefix path with Tiingo only; success
+writes as above with the basis cleared, any refusal leaves rows and state untouched.
+
 An Alpaca-basis symbol's reply first gets back the stored days it omits
 (``history_incremental.carry_omitted_days``, live-fixes plan 4.3), so classification and every
 write see them.
@@ -165,11 +169,12 @@ def _carried_days(symbol, alpaca_bars, stored, start, end, params) -> list[dict]
     return carried
 
 
-async def _fetch_fallback(symbol, start, end, accept=None):
-    """Skip Alpaca; a rejected Tiingo window proceeds to adjusted yfinance."""
+async def _fetch_fallback(symbol, start, end, accept=None, providers=("tiingo", "yfinance")):
+    """Skip Alpaca; a rejected Tiingo window proceeds to adjusted yfinance (``providers`` can
+    leave the later ones out: the Tiingo-prefix retry asks Tiingo only)."""
     from app.data.tiingo import fetch_historical_candles
     last_error = None
-    for provider in ("tiingo", "yfinance"):
+    for provider in providers:
         try:
             if provider == "tiingo":
                 bars = await fetch_historical_candles(symbol, start,
@@ -193,6 +198,25 @@ async def _fetch_fallback(symbol, start, end, accept=None):
 
 def _dec(value) -> Decimal:
     return Decimal(str(value))
+
+
+def _seam_check(current: dict, older_required: set):
+    """The full prefix path's acceptance test for an older-prefix candidate (``date -> bar``)
+    against tonight's Alpaca bars ``current``: five shared dates, each adjusted close within
+    0.5 % of Alpaca's, and every stored older settled date present."""
+    def accept(candidate):
+        common = sorted(set(candidate) & set(current))
+        if len(common) < 5:
+            raise HistorySeamMismatch("fewer than five shared dates")
+        for d in common:
+            adjusted = Decimal(str(candidate[d]["close"])) * Decimal(str(candidate[d]["adj_factor"]))
+            reference = Decimal(str(current[d]["close"])) * Decimal(str(current[d]["adj_factor"]))
+            ratio = adjusted / reference
+            if abs(ratio - 1) > Decimal("0.005"):
+                raise HistorySeamMismatch(f"adjusted seam differs on {d}", float(ratio))
+        if not older_required <= set(candidate):
+            raise HistorySeamMismatch("fallback omits existing older dates")
+    return accept
 
 
 async def _single_provider_locked(db, symbol, start, end, providers) -> RebuildResult:
@@ -443,6 +467,79 @@ async def _reseam_from_stored(db, symbol: str, start: date, rows, alpaca_bars,
                                action=hi.RESEAM_ACTION, reason=hi.RESEAM_REASON)
 
 
+class RejoinRefused(ValueError):
+    """The Tiingo-prefix retry did not rejoin the symbol; rows and state are untouched."""
+
+
+async def _rejoin_locked(db, symbol: str, start: date, end: date,
+                         alpaca_bars) -> HistoryUpdateResult:
+    """The body of ``rejoin_single_provider``, inside the lock and one session."""
+    existing = (await db.execute(select(M).where(
+        M.symbol == symbol, M.date >= start, M.date <= end).order_by(M.date))).scalars().all()
+    state = await db.get(State, symbol)
+    if state is None or state.basis_provider not in {"tiingo", "yfinance"}:
+        raise RejoinRefused("not a single-provider symbol")
+    try:
+        current = _validated(alpaca_bars, start, end)
+    except (ValueError, KeyError, TypeError) as exc:    # HistorySeamMismatch is a ValueError
+        raise RejoinRefused(f"invalid Alpaca reply: {exc}") from exc
+    if not current or any(b["source"] != "alpaca" for b in current.values()):
+        raise RejoinRefused("no usable Alpaca reply")
+    if len(current) < 5:
+        raise RejoinRefused("fewer than five settled Alpaca overlap dates")
+    now = hs._utcnow()
+    seam = min(current)
+    required = {r.date for r in existing if hs.is_settled(r.date, now)}
+    # Settled stored dates from the seam on must all be in Alpaca's reply: checked before any
+    # request, since it does not depend on the prefix.
+    if not {d for d in required if d >= seam} <= set(current):
+        raise RejoinRefused("current suffix omits existing retained dates")
+    older_required = {d for d in required if d < seam}
+    overlap_end = list(current)[4]
+    reply = await _fetch_fallback(symbol, start, overlap_end, _seam_check(current, older_required),
+                                  providers=("tiingo",))
+    if not reply:
+        raise RejoinRefused("no usable Tiingo prefix reply")
+    fallback = _validated(reply, start, overlap_end)    # the reply passed the seam check in the fetch
+    if any(b["source"] != "tiingo" for b in fallback.values()):
+        raise RejoinRefused("prefix reply is not from Tiingo")
+    old = {d: b for d, b in fallback.items() if d < seam}
+    if not old:
+        raise RejoinRefused("Tiingo has no bars before the seam")
+    stored = await _commit_seam_series(
+        db, symbol, state, current, last_prefix=max(old), old_source="tiingo",
+        floor_date=min(fallback), floor_provider="tiingo", floor_requested_start=start,
+        floor_checked_at=now, prefix_bars=list(old.values()))
+    return HistoryUpdateResult(
+        stored=len(stored), backfilled=bool(required and min(old) < min(required)),
+        floor_reached=min(fallback) > start + timedelta(days=7), provider=None,
+        action=hi.REJOIN_ACTION, reason=hi.REJOIN_REASON)
+
+
+async def rejoin_single_provider(symbol: str, start: date, end: date,
+                                 alpaca_bars) -> HistoryUpdateResult:
+    """Plan 5.2: a single-provider symbol tries to rejoin the normal Alpaca-suffix group by
+    fetching an older prefix from Tiingo only (never yfinance).
+
+    The full prefix path of ``update_history``: Tiingo over ``start .. fifth SIP date``, the
+    five-date seam check against tonight's SIP bars, every stored older date present; then the
+    Tiingo prefix and the SIP bars are written, the basis cleared and the seam recorded by
+    ``_commit_seam_series`` (floor fields from the observed prefix start, ``floor_checked_at`` =
+    now), behind its ``stale_reasons`` gate. A refusal or any error raises ``RejoinRefused`` with
+    rows and state exactly as they were: no rebuild, no state change.
+    """
+    async with history_lock(symbol):
+        async with AsyncSessionLocal() as db:
+            try:
+                return await _rejoin_locked(db, symbol, start, end, alpaca_bars)
+            except RejoinRefused:
+                await db.rollback()
+                raise
+            except Exception as exc:
+                await db.rollback()
+                raise RejoinRefused(f"{type(exc).__name__}: {exc}") from exc
+
+
 async def _write_window(db, symbol: str, start: date, end: date, window_start: date, reply, *,
                         ratio, rows, action: str, reason: str,
                         prior: str | None = None) -> HistoryUpdateResult:
@@ -620,19 +717,7 @@ async def update_history(symbol: str, start: date, end: date, *,
                     if len(current) < 5:
                         raise HistorySeamMismatch("fewer than five settled Alpaca overlap dates")
                     overlap_end = list(current)[4]
-
-                    def accept(candidate):
-                        common = sorted(set(candidate) & set(current))
-                        if len(common) < 5:
-                            raise HistorySeamMismatch("fewer than five shared dates")
-                        for d in common:
-                            adjusted = Decimal(str(candidate[d]["close"])) * Decimal(str(candidate[d]["adj_factor"]))
-                            reference = Decimal(str(current[d]["close"])) * Decimal(str(current[d]["adj_factor"]))
-                            ratio = adjusted / reference
-                            if abs(ratio - 1) > Decimal("0.005"):
-                                raise HistorySeamMismatch(f"adjusted seam differs on {d}", float(ratio))
-                        if not older_required <= set(candidate):
-                            raise HistorySeamMismatch("fallback omits existing older dates")
+                    accept = _seam_check(current, older_required)
 
                     reply = await _fetch_fallback(symbol, start, overlap_end, accept)
                     if not reply and action.kind in _RETRY_AS_SUFFIX:

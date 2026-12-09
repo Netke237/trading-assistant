@@ -54,6 +54,7 @@ data_providers:
 #   provider_lag_days: 5        # L, trading days a provider may lag an adjustment event
 #   revalidate_days: 90         # a kept prefix older than this is due for revalidation
 #   revalidate_per_night: 10    # at most this many (oldest first), while the Tiingo budget has room
+#   rejoin_per_night: 3         # at most this many single-source symbols a night retry a Tiingo prefix (0 = off), while the Tiingo budget has room
 #   confirm: true               # true = D1-a (re-fetch L trading days after an event); false = D1-b
 #   adj_tol: 0.000001           # factor tolerance (write it as a decimal, not 1e-6)
 #   adj_close_half_tick: 0.005  # half the cent Alpaca closes are rounded to (factor rounding bound)

@@ -107,6 +107,7 @@ class IncrementalParams:
     provider_lag_days: int = 5          # L, trading days
     revalidate_days: int = 90
     revalidate_per_night: int = 10
+    rejoin_per_night: int = 3           # single-source symbols that retry the Tiingo prefix a night
     confirm: bool = True                # D1-a; False = D1-b
     adj_tol: float = 1e-6
     anchor_overlap_days: int = 21       # calendar days before window_verified_through
@@ -317,6 +318,27 @@ def select_revalidations(due: list[tuple[str, int]], per_night: int) -> list[str
     return [symbol for symbol, _ in ordered[:per_night]]
 
 
+def select_rejoins(candidates, night: date, per_night: int) -> list[str]:
+    """Tonight's Tiingo-prefix retries (live-fixes plan 5.2): at most ``per_night`` symbols,
+    rotating by date through the sorted candidates so every one is tried over time.
+
+    The sorted, de-duplicated list is read as a ring. Tonight's window starts at
+    ``night.toordinal() * per_night`` modulo its length and takes ``per_night`` consecutive
+    symbols, wrapping at the end. The start moves on by ``per_night`` for each calendar day, so
+    consecutive nights take consecutive windows and ``ceil(len / per_night)`` consecutive
+    nights reach every candidate. With ``per_night`` or fewer candidates, all are taken.
+    """
+    if per_night < 0:
+        raise ValueError("per_night must be >= 0")
+    ring = sorted(set(candidates))
+    if per_night == 0 or not ring:
+        return []
+    if len(ring) <= per_night:
+        return ring
+    first = (night.toordinal() * per_night) % len(ring)
+    return [ring[(first + i) % len(ring)] for i in range(per_night)]
+
+
 def single_provider_window_start(state, params: IncrementalParams = DEFAULT_PARAMS) -> date:
     """2.6 step 3: the recent window starts ``anchor_overlap_days`` before the anchor."""
     return state.window_verified_through - timedelta(days=params.anchor_overlap_days)
@@ -524,6 +546,8 @@ def classify_single_provider_window(state, stored_rows, reply, now: datetime, *,
 
 RESEAM_ACTION = "RESEAM"             # the ``HistoryUpdateResult.action`` of this write
 RESEAM_REASON = "stored_history"
+REJOIN_ACTION = "REJOIN"             # the ``HistoryUpdateResult.action`` of the Tiingo-prefix retry
+REJOIN_REASON = "tiingo_prefix"
 RESEAM_MIN_CURRENT_DATES = 5         # condition 1: current dates stored (the first five)
 RESEAM_PREFIX_SLACK_DAYS = 7         # condition 2: the prefix reaches ``start`` + this
 RESEAM_MAX_ADJ_DEVIATION = Decimal("0.005")     # condition 4: every date, |stored / SIP - 1|

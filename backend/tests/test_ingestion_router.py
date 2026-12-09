@@ -82,7 +82,8 @@ async def test_ingest_status_passes_tiingo_usage_through(app):
 RUN_COUNTERS = ("suffix_only", "adjustment_changed", "prefix_refetched", "prefix_rescaled",
                 "prefix_confirmed", "confirm_retry", "lag_window_full", "single_provider_recent",
                 "single_provider_skipped_current", "revalidated", "revalidation_skipped_budget",
-                "reseamed", "omitted_days_carried", "tiingo_requests", "tiingo_bytes")
+                "reseamed", "rejoined", "rejoin_refused", "omitted_days_carried", "tiingo_requests",
+                "tiingo_bytes")
 
 
 @pytest.mark.asyncio
