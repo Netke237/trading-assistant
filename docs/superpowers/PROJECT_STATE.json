@@ -12422,7 +12422,7 @@
       "complexity": 5,
       "completion_pct": 20,
       "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
-      "audit_rounds": 4,
+      "audit_rounds": 5,
       "audit_clean": false,
       "plan_audit_clean": true,
       "plan_stage": {
@@ -12442,7 +12442,7 @@
         "pattern": "rebuild_deferred_budget",
         "note": "Last item of stage 3; absent until the whole phase is built. Presence only."
       },
-      "summary": "Build started 2026-12-08. Stage 1 (rounding-aware dividend rule, 1f0273eb) built and code-audit clean at its round 1. Stages 2 and 3 in progress; no PR, not merged.",
+      "summary": "Build started 2026-12-08. Stages 1 and 2 built and code-audit clean at their round 1 (1f0273eb; e41ff7b6, fac26959, 83cc9f18). Stage 3 in progress; no PR, not merged.",
       "code_stages": [
         {
           "stage": 1,
@@ -12450,6 +12450,17 @@
           "rounds": 1,
           "clean": true,
           "round_1": "fresh gate-auditor a452c96f6871f94a6 (bmad-review-adversarial-general), reviewed 744e428b..1f0273eb: 0 gate findings; amendment A1 judged, no path to a wrong RESCALE"
+        },
+        {
+          "stage": 2,
+          "tickets": [
+            804,
+            805,
+            806
+          ],
+          "rounds": 1,
+          "clean": true,
+          "round_1": "fresh gate-auditor a24fc3ded8a08d773 (bmad-review-adversarial-general), reviewed ded9631f..83cc9f18: 0 gate findings. Left out as not gate-level: five or more invalid tickers in one chunk open the shared alpaca breaker for 60 s (symbols take the existing empty_alpaca path)"
         }
       ],
       "plan_amendments": [
