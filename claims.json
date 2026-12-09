@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "board/earnings-hold-tiers-7c81963f",
       "claimed_at": "2026-12-09T08:01:02Z",
-      "expires_at": "2026-12-09T11:01:02Z",
+      "expires_at": "2026-12-09T11:10:40Z",
       "note": "Two-tier earnings gate for holds >= 90d (options, stocks, prebreakout)",
       "task": "EARNINGS-HOLD-TIERS"
     }
