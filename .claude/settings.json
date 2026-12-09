@@ -25,12 +25,42 @@
       "Bash(rm -fR *)",
       "Bash(rm -r -f *)",
       "Bash(rm -f -r *)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push * --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * -f)",
+      "PowerShell(git push * -f *)",
+      "PowerShell(git push * +*)",
+      "PowerShell(git push --mirror*)",
+      "PowerShell(git push * --mirror*)",
+      "PowerShell(git push * main)",
+      "PowerShell(git push * main *)",
+      "PowerShell(git push * *:main)",
+      "PowerShell(git push * *:main *)",
+      "PowerShell(git push * *:refs/heads/main*)",
+      "PowerShell(gh pr merge --admin*)",
+      "PowerShell(gh pr merge * --admin*)",
+      "PowerShell(rm -rf *)",
+      "PowerShell(rm -fr *)",
+      "PowerShell(rm -Rf *)",
+      "PowerShell(rm -fR *)",
+      "PowerShell(rm -r -f *)",
+      "PowerShell(rm -f -r *)",
+      "PowerShell(Remove-Item * -Recurse -Force*)",
+      "PowerShell(Remove-Item * -Force -Recurse*)",
+      "PowerShell(Get-Content *.env)",
+      "PowerShell(Get-Content .env)",
       "Read(**/.env)",
       "Read(**/.env.local)",
       "Read(**/.env.*.local)",
       "Read(**/.env.development)",
+      "Read(**/.env.dev)",
       "Read(**/.env.production)",
-      "Read(**/.env.test)"
+      "Read(**/.env.prod)",
+      "Read(**/.env.staging)",
+      "Read(**/.env.test)",
+      "Read(**/.env.backup)",
+      "Read(**/.env.bak)"
     ]
   },
   "hooks": {
@@ -46,7 +76,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Grep|Glob",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
