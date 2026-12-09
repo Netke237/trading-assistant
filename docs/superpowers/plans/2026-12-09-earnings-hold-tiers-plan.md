@@ -131,7 +131,7 @@ duplicate-merge keeps the mark, an unrelated update does not clear it.
 
 ## E4 — Frontend shared gate (one reading for every surface)
 
-`frontend/lib/earningsGate.ts`: `earningsGateFor(card, scanTimestamp, vetoDays, holdCautionDays, now)` returns the existing
+`frontend/lib/earningsGate.ts`: `earningsGateFor(card, scanTimestamp, { rejectDays, vetoDays, holdCautionDays }, now)` (the scan's three window numbers as one `window` argument: `rejectDays` = `event_window.reject_days`, needed by the red-sentence rule; `vetoDays` = `scanVetoDays`; `holdCautionDays` = `scanHoldCautionDays`) returns the existing
 fields plus `zone: 'red' | 'yellow' | 'none'`, `hold: boolean` (yellow), `reason: string | null` (the sentence from the table),
 `holdThrough: boolean`. Ageing is unchanged (the distance only shortens; passed → unknown). `veto` stays "red". `scanVetoDays`
 keeps its signature and meaning (red threshold) and gains the long-hold rule in its persisted-result fallback; new
@@ -156,7 +156,7 @@ scan, per-symbol, not persisted); `earningsActionsFor` table.
 ## E5 — Step 7 and its rail
 
 `step-7-trade-card/page.tsx` and `@contextRail/.../step-7-trade-card/page.tsx` read `earningsGateFor` + `earningsActionsFor`
-(already one helper; both receive the same four inputs: card, scan timestamp, `scanVetoDays`, `scanHoldCautionDays`).
+(already one helper; both receive the same inputs: card, scan timestamp, window `{ rejectDays: event_window.reject_days, vetoDays: scanVetoDays, holdCautionDays: scanHoldCautionDays }`).
 - Reason line directly under Final Status (red or yellow); fix the Final Status tooltip so it names earnings when earnings
   is the capping or rejecting component.
 - Red: a **Confirm earnings override** control naming the reason ("Earnings in 63d, inside your 105d hold"); after the
@@ -183,7 +183,7 @@ the tracked row carries the mark.
   the rail, Step 4 and Step 6 agree (zone, day count, sentence), including an **aged** fixture that crosses the yellow/red boundary
   (yellow at scan, red today) and an old-style result (`veto_days` 105, `reject_days` 21, `earningsVeto` true, d 63).
 - **Step 4** (`step-4-ranking`) and **Step 6** (`step-6-contracts`): a warning **flag only**. The flag, its zone and its
-  title come from `earningsGateFor` with the same four inputs as Step 7 (card, scan timestamp, `scanVetoDays`,
+  title come from `earningsGateFor` with the same window inputs as Step 7 (card, scan timestamp, `scanVetoDays`,
   `scanHoldCautionDays`), **never** from the frozen card fields `earningsHold` / `earningsVeto` / `earningsReason` (those are
   scan-day values and the result is persisted). Step 4 and 6 get the inputs from `scanStore`'s result and context the same
   way Step 7 does. No change to scores, the contract quality score, row status, sorting or the shortlist.
