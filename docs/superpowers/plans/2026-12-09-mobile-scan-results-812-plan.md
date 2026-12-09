@@ -1,4 +1,4 @@
-# MOBILE-SCAN-RESULTS-812 — all last scans and a read-only trade card on the phone
+# MOBILE-SCAN-RESULTS-812 (draft 2: round-1 audit F1-F5 folded in) — all last scans and a read-only trade card on the phone
 
 Issue #812 (tracking issue). Branch `claude/mobile-scan-results-812-98f00d`. Builds on MOBILE-P2-SCAN-JOBS and
 MOBILE-SCHEDULED-RESULTS (both merged).
@@ -51,18 +51,41 @@ writes are unchanged). Routes are declared before `/{job_id}`.
 * Manual runs (`GET /api/scan-jobs/manual`): one summary per mode (`options`, `stocks`) with `origin: "manual"`,
   `scan_id`, `finished_at` = result timestamp, `candidate_count`, `status_counts`, `regime`, `stale`
   (`is_stale`), or `null` when no scan has run. The options run is shown only at `schema_version >= current`
-  (same comparison as `trusted_result`); otherwise `result_unavailable: true`. Stocks: only a result with
-  `fields_unavailable`-style persisted format is trusted via the same rule as `trusted_result` mode `stocks`
-  (verified against how `_last_stock_result` is built in task T2; if an in-memory fresh result lacks the marker, the
-  rule is applied to the model dump instead — decided in T2, recorded in the plan).
+  (same comparison as `trusted_result`); otherwise `result_unavailable: true`. Stocks (audit F2, rule fixed here): `_last_stock_result` is a `StockScanResult` with no version stamp and no
+  `fields_unavailable` key (only `persisted_result` adds it), and a restored row from an older release validates on
+  defaults (`sizing_basis=None`, older share sizing). So the manual stocks run is shown ONLY if produced by the current
+  server process: `stock_scan.py` records the `scan_id` of each result it completes in a process-local variable (one
+  line where `run_stock_scan` assigns a completed result; no persistence, no schema change), and the manual
+  route trusts the result only when `_last_stock_result.scan_id` equals it. After a backend restart the restored
+  stocks run is `result_unavailable: true` ("Result unavailable - run the scan again on the PC"), never shown as
+  current. Options manual: schema_version comparison as above (stamped at construction, so a fresh run is current).
   `GET /api/scan-jobs/manual/{mode}` = summary + sanitised compact candidates (`compact_candidate` + `_sanitise_card`).
 * Cards: `GET /api/scan-jobs/manual/{mode}/{scan_id}/card/{symbol}`, `GET /api/scan-jobs/{job_id}/card/{symbol}`,
   `GET /api/scan-jobs/scheduled/{run_id}/card/{symbol}`. Path values pattern-checked like the existing ids (scan id =
   the server's id format; symbol = `_TICKER`). The manual card route carries the scan id so a card is never served from a
   newer run than the list the user was looking at: a replaced run answers 404 "Scan replaced by a newer run".
-  A phone job card is served only for a `succeeded` job; a scheduled one only through `trusted_result`.
+  A phone-job card is served only for a `succeeded` job AND only through `trusted_result(result_json, mode)` (audit
+  F3: a retained result from before a `SCAN_RESULT_SCHEMA_VERSION` bump must not show an old R/R as current; applied
+  to the new job-card route only - the existing job detail is left as it is, listed as a follow-up); a scheduled
+  run likewise.
   Duplicate symbols in one result: the first match is served (a result is one card per symbol; asserted in tests).
 * Errors are fixed codes/messages, never exception text.
+
+* **Order-token guard (audit F1).** The projection alone is not enough: today `GET /api/stock-scan/last` returns
+  `candidates[].cell_grant` verbatim and the guard only denies `/settings/credentials`, `/broker`, `/auto-trade`, so an
+  edge session can already read it. T2 adds `/api/stock-scan` to `DENIED_PREFIXES` (any method, edge requests only,
+  like the others; the phone does not use these paths), after grepping every router for responses carrying
+  `StockScanResult`/`PositionCardOut`/`cell_grant` (known: `routers/stock_scan.py`; `broker.py` is already denied) and
+  recording any other such path here. Guard tests: an edge session gets 403 on `/api/stock-scan/last` and sub-paths;
+  the phone's own paths still pass. This changes the guard's deny list, so Kenneth is told in the report; it only
+  narrows access.
+* **Persisted text is blank (audit F5).** `persisted_result` -> `scan_report_lifecycle.project` replaces any string
+  whose key is not a known domain with `''` and adds `<key>_unavailable: true`, so phone-job and scheduled cards carry
+  `contract`, `company`, `contractDetails.expiry`, `unvalidatedReason`, reasons and interpretations as `''`; numbers
+  survive. The projection treats `''` and any `*_unavailable` field as null (dash). Contract identity (label/expiry)
+  is available only for the MANUAL source; job/scheduled cards show strike, right (domain-allowed), mid, delta, theta,
+  dte and a note "Contract name not stored for background runs". Tests run over a REAL `persisted_result(...)`
+  output, not a hand-made dict.
 
 ### 3.2 Frontend (`frontend/lib/mobile`, `frontend/components/mobile`)
 
@@ -76,7 +99,9 @@ writes are unchanged). Routes are declared before `/{job_id}`.
   (`staleText`) and "Open results". Background runs keep their rows under their saved scan, labelled "Phone run" /
   "Scheduled run" with the time. Offline: the manual section falls back to the existing `lastScan` snapshot part
   (options only), shown with its stored time through the existing `AsOfBanner`/`ScanAgeBanner`, **no** card links
-  (a card needs a connection). The snapshot parts are not changed (no migration of the IndexedDB record); offline
+  (a card needs a connection). Audit F4: that part stores the card's PRE-gate `status`, whereas online counts use
+  `finalStatus`, so the offline rows are labelled "pre-gate status" and show NO status counts; the two are never
+  presented as the same figure. The snapshot parts are not changed (no migration of the IndexedDB record); offline
   stocks manual runs and offline cards are stated limits and follow-ups.
 * `CandidateCard` gets an "Open trade card" link (all three sources). New `TradeCardScreen` renders the projection
   read-only: sections as in 3.1, every missing value a dash, a banner "Scan-time figures from <time> — not a live
