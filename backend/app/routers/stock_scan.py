@@ -740,6 +740,10 @@ _last_stock_request: StockScanRequest | None = None
 _last_stock_result: StockScanResult | None = None
 _last_stock_status: str = "idle"
 _last_stock_updated_at: str | None = None
+# MOBILE-SCAN-RESULTS-812: scan_id of the last result THIS process completed (never restored, never
+# persisted). The phone shows the held stocks result only while its scan_id equals this: a result restored
+# after a restart carries no version stamp and may predate current sizing, so it is "unavailable".
+_completed_scan_id: str | None = None
 
 
 async def _upsert_stock_session(
@@ -1920,6 +1924,7 @@ async def get_last_stock_scan_status() -> ScanSessionStatus:
 
 @router.post("/stock-scan")
 async def run_stock_scan(req: StockScanRequest, db: AsyncSession = Depends(get_db)) -> StockScanResult:
+    global _completed_scan_id
     _reject_unsupported_multi_variants(req)
     # NOTE: nothing serializes overlapping requests to this endpoint (unlike
     # scan.py's run_scan(), _SCAN_SEM above only throttles per-symbol work
@@ -1937,6 +1942,7 @@ async def run_stock_scan(req: StockScanRequest, db: AsyncSession = Depends(get_d
         result = await run_reported_scan(req, category=req.category, trigger="manual",
             callback=lambda: _execute_stock_scan_core(req, db, previous_result=_prev_result))
         await _upsert_stock_session(db, req, result, status="complete")
+        _completed_scan_id = result.scan_id
         return result
     except Exception:
         # Revert to the request/result/status that were current before THIS
