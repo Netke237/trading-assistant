@@ -33,7 +33,7 @@ const JOB_ID = /^[0-9a-f]{32}$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SYMBOL = /^[A-Z0-9^.=-]{1,15}$/;
 /** A card's symbol exactly as the server accepts it (upper case only). */
-const CARD_SYMBOL = /^[A-Z][A-Z0-9.-^]{0,14}$/;
+const CARD_SYMBOL = /^[A-Z][A-Z0-9.\-^]{0,14}$/;
 /** A manual scan id: options `YYYYMMDD-xxxxxxxx`, stocks `REC-YYYYMMDD-XXXXXXXX`. */
 const SCAN_ID = /^[A-Za-z0-9._-]{1,64}$/;
 const isMode = (v: string | undefined): v is ScanMode => v === 'options' || v === 'stocks';

@@ -46,7 +46,7 @@ middleware for HTTP and websockets.
 | Active, no edge secret, any other peer (for example a VPN client going straight to `<lan-ip>:8000`) | 403. |
 | Edge, `GET`/`HEAD /health`, anything under `/api/mobile-auth` | Passes without a session (the login ceremonies). |
 | Edge, no or expired session | 401 (websocket: closed with 4401). |
-| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade` | 403, any method. This is checked first, so nothing below can rescue a denied path. |
+| Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade`, `/api/stock-scan` | 403, any method. This is checked first, so nothing below can rescue a denied path. |
 | Edge, session, exactly `POST /api/scan-jobs`, `POST /api/scan-jobs/{id}/cancel` (id = 32 lowercase hex), `POST /api/push/subscribe`, `DELETE /api/push/subscribe` | Passes: the four phone writes (start or cancel a saved scan, turn push notifications on or off). Matched on the exact path as received, which must already be in normal form (no `//`, `.`, `..`, trailing slash, or `root_path` prefix), and on the exact method; a near miss is a 403 like any other write. |
 | Edge, session, any other method except GET/HEAD/OPTIONS | 403 read-only. |
 | Edge, session, GET on anything else (including `/ws/alerts`) | Passes. |
@@ -114,7 +114,7 @@ the log line is verified.
    this (values are yours):
 
    ```
-   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe; denied for any method: /settings/credentials, /broker, /auto-trade; passkey login mounted at /api/mobile-auth
+   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe; denied for any method: /settings/credentials, /broker, /auto-trade, /api/stock-scan; passkey login mounted at /api/mobile-auth
    ```
 
    - `passkey login NOT mounted (WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing)` at the
@@ -469,6 +469,16 @@ other write from outside (see "What the backend does").
 
 ### Scan tab
 
+- **Last runs on the PC:** the last manual options and stocks scan you ran at the
+  PC, with its time. **Open results** lists every candidate. A stocks run is shown
+  only until the backend restarts ("Result unavailable": run it again on the PC).
+  Pre-Breakout scans are not shown.
+- **Trade card:** every candidate (manual, phone or scheduled run) has **Open
+  trade card**. It is read-only, shows the figures from the time of the scan (not
+  a live quote) and has no way to place an order. Background runs do not store the
+  contract name or some text fields; those show as a dash.
+- **Offline:** only the last options scan is shown, without candidate links, and
+  its status is the one before the final checks. Trade cards need a connection.
 - **A saved scan is a schedule entry on the PC** (Settings > scan schedule). The
   phone only lists and starts entries that already exist there; a profile shows
   up on the phone only after you have a schedule entry for it. An entry that is
