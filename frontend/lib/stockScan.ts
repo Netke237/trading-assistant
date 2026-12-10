@@ -342,7 +342,7 @@ export async function runStockScanWithContinuation(
     const sizing = scanSizingFromRisk();
     const uStore = useUniverseStore.getState();
     const watch = useWatchlistStore.getState();
-    const activePick = context?.universe ?? uStore.pick;
+    const activePick = uStore.pick;
     const universeSymbols = resolveUniverseSymbols(activePick, uStore.customRaw, watch.added);
 
     if (universeSymbols.length === 0) {

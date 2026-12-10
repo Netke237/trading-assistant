@@ -54,7 +54,7 @@ export function RunScanButton() {
   const scanning    = scanState === 'SCANNING';
   const router = useRouter();
   const watchlistCount = useWatchlistStore((s) => s.added.length);
-  const activePick = context?.universe ?? pick;
+  const activePick = pick;
   const isEmpty = isUniverseEmpty(activePick, customRaw, watchlistCount);
 
   const [showRegimeConfirm, setShowRegimeConfirm] = useState(false);

@@ -62,7 +62,7 @@ export function StoreHydration() {
       await useScanStore.persist.rehydrate();
       const ctxUniverse = useScanStore.getState().context?.universe;
       if (ctxUniverse && isValidUniverse(ctxUniverse)) {
-        useUniverseStore.getState().setPick(ctxUniverse);
+        useUniverseStore.getState().restorePick(ctxUniverse);
       }
       const { scanResult, stockScanResult, setScanResult, setStockScanResult, setScanState } = useScanStore.getState();
 
@@ -103,7 +103,13 @@ export function StoreHydration() {
         const now = useScanStore.getState();
         if (now.context === null && now.screenerMode === 'options' && !now.stockScanResult) {
           const restored = contextFromScanRequest(last.request_context);
-          if (restored) useScanStore.setState({ context: restored });
+          // The caption follows a pick the user already made while this fetch
+          // was in flight; the pick (universeStore) is what the next scan
+          // reads either way, and is never touched here.
+          const uni = useUniverseStore.getState();
+          if (restored) {
+            useScanStore.setState({ context: uni.pickChosen ? { ...restored, universe: uni.pick } : restored });
+          }
         }
         // A recorded result must not appear under null/default context when
         // reconstruction was unsafe or its record was unusable. Leave the

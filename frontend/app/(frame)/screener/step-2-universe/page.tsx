@@ -13,6 +13,7 @@ import type { Universe } from '@/lib/universeStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useScanStore } from '@/lib/scanStore';
 import { parseSymbols, resolveUniverseSymbols } from '@/lib/universeResolution';
+import { selectUniversePick } from '@/lib/universeSelection';
 import { api, getLastDataRefresh } from '@/lib/api';
 import { applyRegimeResponse, beginRegimeFetch, fetchGateRegime } from '@/lib/regimeFetchOrder';
 import type { SectorTile, IndexChangeTile } from '@/types/domain';
@@ -57,7 +58,7 @@ function rangeSummary<T>(
 export default function Step2Page() {
   const {
     pick, customRaw, minPriceRaw, maxPriceRaw, minCapRaw, maxCapRaw, capUnit,
-    setPick, setCustomRaw, setMinPriceRaw, setMaxPriceRaw, setMinCapRaw, setMaxCapRaw,
+    setCustomRaw, setMinPriceRaw, setMaxPriceRaw, setMinCapRaw, setMaxCapRaw,
     setCapUnit, clearFilters,
   } = useUniverseStore();
 
@@ -129,12 +130,8 @@ export default function Step2Page() {
   }, []);
 
   const handleSelectPick = useCallback((key: Universe) => {
-    setPick(key);
-    const ctx = useScanStore.getState().context;
-    if (ctx && ctx.universe !== key) {
-      useScanStore.getState().setContext({ ...ctx, universe: key });
-    }
-  }, [setPick]);
+    selectUniversePick(key);
+  }, []);
 
   const updateCustomRaw = useCallback((newRaw: string) => {
     setCustomRaw(newRaw);

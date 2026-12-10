@@ -1,7 +1,11 @@
 /*
  * Universe store — Zustand (no persistence).
  *
- * Holds Step 1 universe selection and filter state so it survives
+ * The ONE source of truth for what the next scan covers is `pick` (plus
+ * customRaw for 'Custom'). scanStore.context.universe is only a caption of the
+ * last Step-3 context; no scan reader may use it to choose symbols.
+ *
+ * Holds Step 2 universe selection and filter state so it survives
  * navigation between screener steps.
  */
 
@@ -30,6 +34,9 @@ export type CapUnit = 'M' | 'B';
 
 interface UniverseState {
   pick:        Universe;
+  /** True once the user (or a loaded search profile) has set the pick this
+   *  session. A startup restore (restorePick) must never override it. */
+  pickChosen:  boolean;
   customRaw:   string;
   minPriceRaw: string;
   maxPriceRaw: string;
@@ -37,6 +44,9 @@ interface UniverseState {
   maxCapRaw:   string;
   capUnit:     CapUnit;
   setPick:        (v: Universe) => void;
+  /** Startup restore of the pick from a saved context: applied only while the
+   *  user has not picked anything. */
+  restorePick:    (v: Universe) => void;
   setCustomRaw:   (v: string)   => void;
   setMinPriceRaw: (v: string)   => void;
   setMaxPriceRaw: (v: string)   => void;
@@ -48,13 +58,15 @@ interface UniverseState {
 
 export const useUniverseStore = create<UniverseState>((set) => ({
   pick:        'SP500',
+  pickChosen:  false,
   customRaw:   '',
   minPriceRaw: '',
   maxPriceRaw: '',
   minCapRaw:   '',
   maxCapRaw:   '',
   capUnit:     'B',
-  setPick:        (v) => set({ pick: v }),
+  setPick:        (v) => set({ pick: v, pickChosen: true }),
+  restorePick:    (v) => set((s) => (s.pickChosen ? {} : { pick: v })),
   setCustomRaw:   (v) => set({ customRaw: v }),
   setMinPriceRaw: (v) => set({ minPriceRaw: v }),
   setMaxPriceRaw: (v) => set({ maxPriceRaw: v }),

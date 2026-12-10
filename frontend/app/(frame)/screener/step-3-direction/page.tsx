@@ -14,6 +14,8 @@ import { Title, Text, Data } from '@/components/primitives';
 import type { Direction } from '@/types/domain';
 import { useScanStore } from '@/lib/scanStore';
 import { useUniverseStore } from '@/lib/universeStore';
+import { scanCoverageLine } from '@/lib/universeResolution';
+import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { alignmentVerdict, descriptorFromState, type RegimeDescriptor } from '@/lib/regimeAlignment';
 import { applyRegimeResponse, beginRegimeFetch, fetchGateRegime } from '@/lib/regimeFetchOrder';
@@ -702,7 +704,7 @@ export default function Step3Page() {
     // resolves Custom dynamically and passes every other key through unchanged.
     const scoringHz = presetByKey(resolveParamsHorizon(newHz, newMax)).scoringHorizon;
     setContext({
-      universe:      context?.universe ?? useUniverseStore.getState().pick ?? 'SP500',
+      universe:      useUniverseStore.getState().pick,
       direction:     newDir,
       horizon:       horizonDisplayString(scoringHz, newMin, newMax),
       horizonPreset: newHz,
@@ -795,6 +797,12 @@ export default function Step3Page() {
   const stockSubGroups  = [...new Set(stocksDefs.map((d) => d.subGroup))];
   const optionSubGroups = [...new Set(optionsDefs.map((d) => d.subGroup))];
 
+  // What the next scan covers: the Step 2 pick resolved by the same function
+  // every scan request uses (lib/universeResolution.ts).
+  const coveragePick = useUniverseStore((s) => s.pick);
+  const coverageCustomRaw = useUniverseStore((s) => s.customRaw);
+  const coverageWatchlist = useWatchlistStore((s) => s.added);
+  const coverageLine = scanCoverageLine(coveragePick, coverageCustomRaw, coverageWatchlist);
   const legacyTargetPctDropped = useSearchProfilesStore((s) => s.legacyTargetPctDropped);
   const dismissLegacyTargetPctNotice = useSearchProfilesStore((s) => s.dismissLegacyTargetPctNotice);
   return (
@@ -803,6 +811,7 @@ export default function Step3Page() {
         <Text size={11} tone="dim" weight={500}>STEP 3 OF 7</Text>
         <Title as="h1" size={24}>Direction + Horizon</Title>
         <Text size={13} tone="secondary">Choose your directional bias and holding horizon.</Text>
+        <Text size={12} tone="accent" weight={500}>{coverageLine}</Text>
         {regime === 'REJECT' && (
           <div className={formStyles.regimeBadge}>
             <Text size={11} tone="reject" weight={500}>REGIME REJECT — confirm before scanning</Text>

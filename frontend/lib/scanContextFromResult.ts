@@ -10,14 +10,22 @@
  * same ScanContext Step 3's syncToStore would have written.
  */
 import type { Direction } from '@/types/domain';
+import { isValidUniverse } from './universeResolution';
 import type { ScanContext, ScanRequestContext } from './scanStore';
 import { HORIZON_PRESETS, horizonDisplayString, sanitizeHoldDays, type HorizonKey, type ScoringHorizon } from './horizonPresets';
 
 const SCORING: readonly ScoringHorizon[] = ['Intraday', 'Swing', 'Position'];
 
-/** The universe a null context resolves to at every scan reader
- *  (`context?.universe ?? 'SP500'`), and the one Step 3 writes. */
+/** Caption used when a record names no usable universe. */
 const DEFAULT_UNIVERSE = 'SP500';
+
+function universeCaptionFromRequest(u: unknown): string {
+  if (!Array.isArray(u) || u.length === 0) return DEFAULT_UNIVERSE;
+  if (u.length === 1 && typeof u[0] === 'string' && isValidUniverse(u[0]) && u[0] !== 'Custom' && u[0] !== 'Watchlist') {
+    return u[0];
+  }
+  return 'Custom';
+}
 
 function isWholeDay(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0;
@@ -44,15 +52,12 @@ export function contextFromScanRequest(rc: ScanRequestContext | null | undefined
   const holdMin = rc.hold_min_days;
   const holdMax = rc.hold_max_days;
 
-  // Never restored from the result. The context's universe is not a label
-  // only: the Stocks scan posts `[context.universe]`, so 'Custom' would scan
-  // a ticker called "Custom" (round 1), and a restored 'NDX100' would silently
-  // move every later Stocks scan in this browser to NDX100 (round 2) -- Step 2
-  // never writes it and Step 3's syncToStore keeps it. 'SP500' is what a null
-  // context already resolves to at every scan reader, and what Step 3 writes.
-  // Known, logged: TopBar / Dashboard then caption the restored scan "SP500"
-  // whatever was scanned, as they already do after any Step-3 edit.
-  const universe = DEFAULT_UNIVERSE;
+  // A caption of what the saved scan covered. Since UNIVERSE-PICK-STATE no
+  // scan reader uses context.universe (they read universeStore.pick), so
+  // restoring it can no longer move a later scan, and it need not claim SP500
+  // for a scan that was not SP500: one recorded preset key is reported as is;
+  // an explicit symbol list is reported as 'Custom'; anything else falls back.
+  const universe = universeCaptionFromRequest(rc.universe);
 
   return {
     universe,
@@ -66,9 +71,8 @@ export function contextFromScanRequest(rc: ScanRequestContext | null | undefined
 
 /** False when a context and a recorded request disagree on anything Steps
  *  5-7 read from the context: direction, preset, or hold days. The universe
- *  is deliberately not compared: Step 2 never writes context.universe (it
- *  stays 'SP500' from Step 3's syncToStore whatever was picked), so it is no
- *  record of what was scanned. Used to keep a
+ *  is deliberately not compared: context.universe is only a caption, the scan
+ *  universe is universeStore.pick (UNIVERSE-PICK-STATE). Used to keep a
  *  result restored from the backend from sitting under a context it was not
  *  produced for -- the rule setContext enforces by clearing the result. A
  *  result without a record (from before 2026-10-02) cannot be checked and

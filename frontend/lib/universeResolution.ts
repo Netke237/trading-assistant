@@ -128,3 +128,27 @@ export function universeCaption(
   const name = SECTOR_LABELS[pick] ?? pick;
   return `Scanning full ${name} universe for stock setups`;
 }
+
+/**
+ * One line saying what the NEXT scan will cover. Built from the same
+ * resolveUniverseSymbols() call the request builders use, so it cannot drift
+ * from what is sent. Preset universes are expanded by the backend, so no
+ * symbol count is claimed for them.
+ */
+export function scanCoverageLine(
+  pick: Universe | string,
+  customRaw: string,
+  watchlistSymbols: string[] = [],
+): string {
+  const resolved = resolveUniverseSymbols(pick, customRaw, watchlistSymbols);
+  if (pick === 'Custom') {
+    return `Will scan: ${resolved.length} custom ${resolved.length === 1 ? 'symbol' : 'symbols'}`;
+  }
+  if (pick === 'Watchlist') {
+    return `Will scan: ${resolved.length} watchlist ${resolved.length === 1 ? 'symbol' : 'symbols'}`;
+  }
+  const key = resolved[0] ?? pick;
+  const name = SECTOR_LABELS[key] ?? key;
+  if (key.startsWith('SECTOR:')) return `Will scan: ${name} sector (S&P 500 members)`;
+  return `Will scan: ${name}`;
+}
