@@ -68,11 +68,15 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
   const hasCellBlock = broker !== 'recommendation' && cards.some(c =>
     !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && !isBearishUnvalidated(c.direction) && cellOpenBlock(c) !== null);
   const firstCellBlock = cards.map(c => cellOpenBlock(c)).find((m) => m !== null) ?? null;
-  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window
-  // max(reject_days, hold), aged by the scan's age. Unknown never blocks; a
+  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window, aged by
+  // the scan's age. Unknown never blocks; a
   // research save (auto-send off) is not an order and stays available.
   const earningsVetoed = (c: PositionCardData) =>
-    stockEarningsGate(c, scan.stockScanResult?.timestamp, scan.stockScanResult?.veto_days).veto;
+    stockEarningsGate(c, scan.stockScanResult?.timestamp, {
+      rejectDays: scan.stockScanResult?.reject_days,
+      vetoDays: scan.stockScanResult?.veto_days,
+      holdCautionDays: scan.stockScanResult?.hold_caution_days,
+    }).veto;
   const hasEarningsVeto = broker !== 'recommendation' && cards.some(c =>
     !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && earningsVetoed(c));
 

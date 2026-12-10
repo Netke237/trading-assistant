@@ -400,6 +400,7 @@ export interface StockAnalysis {
    *  from before B6. */
   earnings_days?: number | null;
   earnings_veto?: boolean;
+  earnings_hold?: boolean;
   /** STOCKS-HORIZON-T2: as on PositionCardData. */
   cell_verdict?: import('@/types/stockDomain').CellVerdict | null;
   cell_grant?: string | null;

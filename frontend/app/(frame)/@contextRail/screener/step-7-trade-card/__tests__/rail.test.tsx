@@ -353,15 +353,15 @@ describe('P0B B7 — the earnings row uses the veto window over the hold', () =>
     expect(screen.getByText(/Earnings in 40d — veto <60d/)).toBeInTheDocument();
   });
 
-  it('without veto_days it falls back to max(reject_days, the scan hold): Custom 60-185 -> 185', () => {
-    scanWithWindow({ reject_days: 30, caution_days: 60 }, { horizonPreset: 'Custom', holdMin: 60, holdMax: 185 });
-    publish({ earningsDays: 120 });
+  it('without veto_days it falls back to max(reject_days, the scan hold): Custom 60-85 -> 85', () => {
+    scanWithWindow({ reject_days: 30, caution_days: 60 }, { horizonPreset: 'Custom', holdMin: 60, holdMax: 85 });
+    publish({ earningsDays: 70 });
     const first = render(<TradeCardContextRail />);
     expect(earningsStatus()).toBe('REJECT');
-    expect(screen.getByText(/Earnings in 120d — veto <185d/)).toBeInTheDocument();
+    expect(screen.getByText(/Earnings in 70d — veto <85d/)).toBeInTheDocument();
     first.unmount();
 
-    publish({ earningsDays: 190 });
+    publish({ earningsDays: 90 });
     render(<TradeCardContextRail />);
     expect(earningsStatus()).toBe('PASS');
   });

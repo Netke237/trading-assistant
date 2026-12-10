@@ -307,11 +307,15 @@ export function StockPositionCard({
   // Display label like "Swing (5–15d)"; _horizonEnum maps it to the backend enum.
   const scanHorizonLabel = useScanStore((s) => s.context?.horizon ?? null);
   const recordedRequest = useScanStore((s) => s.stockScanRequest);
-  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window
-  // max(reject_days, hold), aged by the scan's age. Unknown never blocks.
+  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window, aged by
+  // the scan's age. Unknown never blocks.
   const scanTimestamp = useScanStore((s) => s.stockScanResult?.timestamp);
-  const scanVetoDays  = useScanStore((s) => s.stockScanResult?.veto_days);
-  const earningsVeto  = stockEarningsGate(card, scanTimestamp, scanVetoDays).veto;
+  const scanRejectDays = useScanStore((s) => s.stockScanResult?.reject_days);
+  const scanVetoDays   = useScanStore((s) => s.stockScanResult?.veto_days);
+  const scanHoldCautionDays = useScanStore((s) => s.stockScanResult?.hold_caution_days);
+  const earningsVeto  = stockEarningsGate(card, scanTimestamp, {
+    rejectDays: scanRejectDays, vetoDays: scanVetoDays, holdCautionDays: scanHoldCautionDays,
+  }).veto;
   // STOCKS-HORIZON-T2: the backend's verdict says the cell is not Adopted -> no opening order (null otherwise).
   const cellBlock = cellOpenBlock(card);
   // STOCKS-HORIZON-T1 H6: the scan's hold, written on the position so a stock

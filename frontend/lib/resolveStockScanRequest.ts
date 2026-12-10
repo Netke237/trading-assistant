@@ -65,8 +65,8 @@ export interface ResolvedStockScanContext {
   /** The hold that produced the scan (ScanContext.holdMin/holdMax, or a
    *  schedule profile's), never the preset table, whose Custom row is a fixed
    *  15. Sent as `hold_max_days` through sanitizeHoldDays, exactly as the
-   *  options scan sends it: the backend's earnings veto window is
-   *  max(reject_days, hold_max_days) (STOCKS-HORIZON-P0B B6). Required keys;
+   *  options scan sends it: the backend's earnings windows depend on it
+   *  (STOCKS-HORIZON-P0B B6, EARNINGS-HOLD-TIERS). Required keys;
    *  `undefined` only when there is no scan context at all, and then no hold
    *  is sent and the backend uses the scoring horizon's preset hold. */
   holdMinDays: number | undefined;

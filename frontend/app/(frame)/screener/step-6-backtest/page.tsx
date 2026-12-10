@@ -19,7 +19,7 @@ import { splitStockRejected } from '@/lib/stockShortlist';
 import { computeStockDeltas } from '@/lib/stockDelta';
 import { stockScanGateTooltip, fundamentalScoreTooltip, winRateTooltip } from '@/lib/statusTooltips';
 import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
-import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
+import { stockEarningsGate, EARNINGS_VETO_MESSAGE, type EarningsWindow } from '@/lib/earningsGate';
 import type { PositionCardData } from '@/types/stockDomain';
 import styles from './page.module.css';
 
@@ -40,15 +40,15 @@ function _labelWithDate(iso: string): string {
   return sameYear ? `${mon} ${day} · ${timeStr}` : `${mon} ${day} ${scan.getFullYear()} · ${timeStr}`;
 }
 
-function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, vetoDays }: {
+function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, earningsWindow }: {
   card: PositionCardData;
   minTrades: number | null | undefined;
   minWinRate: number | null | undefined;
   scanTimestamp: string | null | undefined;
-  vetoDays: number | null | undefined;
+  earningsWindow: EarningsWindow;
 }) {
   const bt = card.backtest;
-  const earningsVeto = stockEarningsGate(card, scanTimestamp, vetoDays).veto;
+  const earningsVeto = stockEarningsGate(card, scanTimestamp, earningsWindow).veto;
   const thresholds = typeof minTrades === 'number' && typeof minWinRate === 'number'
     ? `Scan thresholds: ≥ ${minTrades} trades · ≥ ${(minWinRate * 100).toFixed(0)}% win rate · expectancy ≥ 0`
     : 'Threshold provenance unavailable for this scan';
@@ -305,7 +305,11 @@ export default function Step6BacktestPage() {
                       minTrades={minTrades}
                       minWinRate={minWinRate}
                       scanTimestamp={result?.timestamp}
-                      vetoDays={result?.veto_days}
+                      earningsWindow={{
+                        rejectDays: result?.reject_days,
+                        vetoDays: result?.veto_days,
+                        holdCautionDays: result?.hold_caution_days,
+                      }}
                     />
                   )}
                   {open && <CellVerdictPanel verdict={c.cell_verdict} profileOverridden={c.profile_overridden} label={c.symbol} />}

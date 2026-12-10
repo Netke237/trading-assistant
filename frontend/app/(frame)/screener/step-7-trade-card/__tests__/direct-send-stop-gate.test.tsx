@@ -629,10 +629,10 @@ describe('audit round 1 F4/F8 — the earnings gate is judged as of today', () =
     await expectVetoed();
   });
 
-  it('B7: without veto_days it falls back to max(reject_days, the scan hold) -- Custom 60-185 -> 185', async () => {
+  it('B7: without veto_days it falls back to max(reject_days, the scan hold) -- Custom 60-85 -> 85', async () => {
     mountWithWindow({ reject_days: 30, caution_days: 60 },
-      { horizonPreset: 'Custom', holdMin: 60, holdMax: 185 },
-      { earningsDays: 120, earningsVeto: false, isEtf: false });
+      { horizonPreset: 'Custom', holdMin: 60, holdMax: 85 },
+      { earningsDays: 70, earningsVeto: false, isEtf: false });
     await expectVetoed();
   });
 

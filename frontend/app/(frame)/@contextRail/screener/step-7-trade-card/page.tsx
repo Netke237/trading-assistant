@@ -23,7 +23,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
 import { statusForScore } from '@/lib/status';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
-import { earningsGateFor, scanVetoDays } from '@/lib/earningsGate';
+import { earningsGateFor, scanVetoDays, scanHoldCautionDays } from '@/lib/earningsGate';
 import {
   useIvThresholdsStore, getIvPassMax, getIvCautionMax, effectiveIvThresholds, ivOverrideFor,
   type HorizonIvThresholds,
@@ -55,9 +55,11 @@ function buildChecklist(
   /** Audit round 1, F4 — the scan's timestamp, to age `earningsDays` by. */
   scanTimestamp: string | undefined = undefined,
   rrStale: boolean = false,
-  /** STOCKS-HORIZON-P0B B7 — the scan's veto window, max(reject_days, hold)
-   *  (`scanVetoDays`), the same one Step 7's buttons read. */
+  /** STOCKS-HORIZON-P0B B7 — the scan's red threshold (`scanVetoDays`), the
+   *  same one Step 7's buttons read. */
   vetoDays: number | undefined = eventWindow?.reject_days,
+  /** EARNINGS-HOLD-TIERS — end of the yellow band (`scanHoldCautionDays`). */
+  holdCautionDays: number | null = null,
 ): Gate[] {
   const gates: Gate[] = [];
   if (isBearishUnvalidated(candidate.direction)) {
@@ -140,7 +142,9 @@ function buildChecklist(
   // helper Step 7's buttons read -- so a persisted scan reopened days later is
   // judged on today's distance, and a print that may have passed since the
   // scan is an unknown date.
-  const eg = earningsGateFor(candidate, scanTimestamp, vetoDays);
+  const eg = earningsGateFor(candidate, scanTimestamp, {
+    rejectDays: eventWindow?.reject_days, vetoDays, holdCautionDays,
+  });
   if (eg.passedSinceScan && !candidate.isEtf) {
     gates.push({
       label: 'Earnings date',
@@ -281,6 +285,7 @@ export default function TradeCardContextRail() {
     scanTimestamp,
     published?.rrStale ?? false,
     scanVetoDays(eventWindow, scanContext),
+    scanHoldCautionDays(eventWindow, scanContext),
   ) : [];
 
   return (
