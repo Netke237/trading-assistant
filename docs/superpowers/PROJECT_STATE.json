@@ -12538,7 +12538,7 @@
         "pattern": "useEarningsOverrideStore",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-12-10. E1-E7 (#820-#826) built on the branch, origin/main merged. Code audit clean in round 1. Moved pins: EventWindow echo gains hold_caution_days/hold_max_days (3 backend tests); auto-veto wording for hold 105; push-migration head test; three Custom 60-185 old-result fallbacks repointed to 60-85. No numeric score pin moved."
+      "note": "2026-12-11. SELF-MERGE PENDING, PR #840, audited head 84a310c3 (later commits: state-only records). Frontend 459/459 suites; local Windows backend 12395 passed, 11 failed + 1 error in untouched files, CI backend passed. E1-E7 (#820-#826) built on the branch, origin/main merged. Code audit clean in round 1. Moved pins: EventWindow echo gains hold_caution_days/hold_max_days (3 backend tests); auto-veto wording for hold 105; push-migration head test; three Custom 60-185 old-result fallbacks repointed to 60-85. No numeric score pin moved."
     }
   ],
   "already_shipped": [
