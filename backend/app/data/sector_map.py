@@ -45,8 +45,29 @@ def _symbol_to_raw_sector() -> dict[str, str]:
     return out
 
 
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+_seen_mtimes: tuple[float, float] | None = None
+
+
+def _drop_stale_cache() -> None:
+    """The daily sp500.csv updater rewrites the file while the backend runs; drop the
+    cache when either file changed so sector universes never serve a stale split."""
+    global _seen_mtimes
+    now = (_mtime(_SP500_CSV), _mtime(_OVERRIDES_CSV))
+    if now != _seen_mtimes:
+        _symbol_to_raw_sector.cache_clear()
+        _seen_mtimes = now
+
+
 def sector_for_symbol(symbol: str) -> tuple[str | None, str | None]:
     """Return (canonical_sector_name, sector_etf) or (None, None) if unknown."""
+    _drop_stale_cache()
     raw = _symbol_to_raw_sector().get(symbol.strip().upper())
     if not raw:
         return None, None
