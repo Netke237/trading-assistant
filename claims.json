@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "claude/universe-pick-state-8c02e8",
       "claimed_at": "2026-12-10T05:09:07Z",
-      "expires_at": "2026-12-10T08:09:07Z",
+      "expires_at": "2026-12-10T09:07:29Z",
       "note": "Step 2 universe pick must reach scan",
       "task": "UNIVERSE-PICK-STATE"
     }
