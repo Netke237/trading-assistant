@@ -15,6 +15,14 @@
       "expires_at": "2026-12-10T08:05:19Z",
       "note": "Build the three stages of the nightly live fixes (#413)",
       "task": "HISTORY-NIGHTLY-LIVE-FIXES"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/mobile-scan-results-812-98f00d",
+      "claimed_at": "2026-12-10T05:06:02Z",
+      "expires_at": "2026-12-10T08:06:02Z",
+      "note": "Phone: all last scans and read-only trade card, #812",
+      "task": "MOBILE-SCAN-RESULTS-812"
     }
   ]
 }
