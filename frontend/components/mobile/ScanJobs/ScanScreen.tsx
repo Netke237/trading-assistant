@@ -127,7 +127,7 @@ function ManualSection() {
   return (
     <section aria-label="Last runs on the PC" className={styles.card}>
       <Text size={14} weight={500}>Last runs on the PC</Text>
-      {result === null && <Text size={13} tone="dim">Loading…</Text>}
+      {result === null && <Text size={13} tone="dim">Loadingâ€¦</Text>}
       {runs && (['options', 'stocks'] as const).map((mode) => <ManualRow key={mode} mode={mode} run={runs[mode]} />)}
       {result && result.status !== 'ok' && (
         <>
