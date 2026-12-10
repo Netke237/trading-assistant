@@ -1,3 +1,4 @@
+import { universeScopeKey } from './universeResolution';
 import { useUniverseStore } from './universeStore';
 import { useScanStore } from './scanStore';
 import { useScanParamsStore, OVERRIDE_FIELDS } from './scanParamsStore';
@@ -74,8 +75,14 @@ export function applySearchProfile(profile: SearchProfile): void {
   }
 
   const u = useUniverseStore.getState();
+  const scopeBefore = universeScopeKey(u.pick, u.customRaw);
   u.setPick(profile.universe.pick);
   u.setCustomRaw(profile.universe.customRaw);
+  // A profile that changes what would be scanned discards the old results,
+  // the Pre-Breakout / Fib ones included.
+  if (scopeBefore !== universeScopeKey(profile.universe.pick, profile.universe.customRaw)) {
+    useScanStore.getState().clearScanResults();
+  }
   u.setMinPriceRaw(profile.universe.minPriceRaw);
   u.setMaxPriceRaw(profile.universe.maxPriceRaw);
   u.setMinCapRaw(profile.universe.minCapRaw);
@@ -84,11 +91,8 @@ export function applySearchProfile(profile: SearchProfile): void {
 
   const scoringHz = presetByKey(resolveParamsHorizon(profile.horizonPreset, profile.holdMax)).scoringHorizon;
   useScanStore.getState().setContext({
-    // stockScan.ts (runStockScan, which step-4-stocks runs) reads context.universe directly
-    // for the actual Stocks scan request (not useUniverseStore) — reusing the
-    // OLD context.universe here would silently leave a Stocks scan pointed at
-    // whatever universe was previously selected, defeating the whole point of
-    // restoring a profile. Use the profile's captured pick instead.
+    // Caption only: scans read universeStore.pick (set above). Keep the two
+    // in step; a changed universe here also clears the old results.
     universe:      profile.universe.pick,
     direction:     profile.direction,
     horizon:       horizonDisplayString(scoringHz, profile.holdMin, profile.holdMax),

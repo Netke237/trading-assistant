@@ -12411,6 +12411,29 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "note": "2026-12-03. SELF-MERGE PENDING, PR #772, audited head a4d2595c (later commits: state-only conflict merge of origin/main and this record). Plan clean after 2 rounds (round 1 finding resolved by a read-only query: closed_positions holds no stock row). Typecheck clean; full Jest 7170 passed, 26 failed in 10 untouched trade-card/screener suites under load, those 10 rerun alone 319/319; backend suite left to CI (no backend file changed)."
+    },
+    {
+      "id": "UNIVERSE-PICK-STATE",
+      "name": "The Step 2 universe pick is the universe that gets scanned",
+      "status": "built",
+      "branch": "claude/universe-pick-state-8c02e8",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor per round: a09bcaccb2791ae17 (round 1), abaee493f0368a9b6 (round 2), a9d4595e07fd20d71 (round 3)",
+        "reviewed": "round 1: git diff 0974ca14..08a531b7; round 2: git diff 08a531b7..c850aaab; round 3: git diff c850aaab..759f8767",
+        "closure_evidence": "Round 1: 4 gate findings (pick lost on reload, other-universe results restored, in-flight scan landed under new pick, Pre-Breakout/Fib results survived a pick change), fixed in c850aaab. Round 2: 3 gate findings in the startup restore, fixed in 759f8767. Round 3: 0 gate findings, none outstanding."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/universeSelection.ts",
+        "pattern": "selectUniversePick",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "note": "2026-12-10. No separate plan stage. Every scan reads universeStore.pick (now persisted); scanStore.context.universe is a caption. Typecheck clean; full Jest 7862/7862 at 759f8767. Not checked in the running app."
     }
   ],
   "already_shipped": [
