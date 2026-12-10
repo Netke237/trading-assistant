@@ -9,3 +9,12 @@ export function ScanProblem({ status, what }: { status: 'offline' | 'unavailable
     </div>
   );
 }
+
+/** A run or card the server says is gone (a 404): a fixed text, then a way back. */
+export function GoneNotice({ text }: { text: string }) {
+  return (
+    <div className={styles.notice} role="status">
+      <Text size={13} tone="caution">{text}</Text>
+    </div>
+  );
+}

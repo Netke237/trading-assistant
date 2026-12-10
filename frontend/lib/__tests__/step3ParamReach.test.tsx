@@ -44,13 +44,14 @@ describe('contextFromScanRequest', () => {
     });
   });
 
-  // Never from the result: the Stocks scan posts [context.universe], so
-  // 'Custom' would be scanned as a ticker (round 1) and 'NDX100' would move
-  // every later Stocks scan to NDX100 (round 2). Always the null default.
-  it.each([[['AAPL', 'MSFT']], [['AAPL']], [[]], [['Custom']], [['NDX100']], [['SECTOR:XLE']]])(
-    'universe %j restores as SP500', (universe) => {
-      expect(contextFromScanRequest({ ...RC, universe })?.universe).toBe('SP500');
-    });
+  // UNIVERSE-PICK-STATE: context.universe is only a caption (every scan reads
+  // universeStore.pick), so it reports what the saved scan covered.
+  it.each([
+    [['AAPL', 'MSFT'], 'Custom'], [['AAPL'], 'Custom'], [['Custom'], 'Custom'], [[], 'SP500'],
+    [['NDX100'], 'NDX100'], [['SECTOR:XLE'], 'SECTOR:XLE'],
+  ])('universe %j restores as %s', (universe, caption) => {
+    expect(contextFromScanRequest({ ...RC, universe })?.universe).toBe(caption);
+  });
 
   it('a Custom preset keeps its own hold days', () => {
     expect(contextFromScanRequest({ ...RC, horizon_preset: 'Custom', hold_min_days: 30, hold_max_days: 70 }))
@@ -198,6 +199,10 @@ describe('StoreHydration restores the context of a recovered options result', ()
     m(api.getLastScan).mockResolvedValue(result);
     if (opts.stockDelay) m(api.getLastStockScan).mockReturnValue(opts.stockDelay);
     else m(api.getLastStockScan).mockResolvedValue(opts.stock ?? null);
+    // A stock result is only restored with the record of what it scanned.
+    m(api.getLastStockScanRequest).mockResolvedValue(
+      opts.stock ? { scan_id: (opts.stock as { scan_id: string }).scan_id, request: { universe: ['SP500'] } } : null,
+    );
     m(api.getLastScanStatus).mockResolvedValue({ status: 'idle', updated_at: null });
     m(api.getLastStockScanStatus).mockResolvedValue({ status: 'idle', updated_at: null, strategy: null });
     render(<StoreHydration />);
@@ -233,8 +238,16 @@ describe('StoreHydration restores the context of a recovered options result', ()
     expect(useScanStore.getState().context).toEqual(ctx);
   });
 
-  it('a persisted context the result matches → restored, context untouched', async () => {
+  // UNIVERSE-PICK-STATE: the result must also have covered the saved universe.
+  it('a persisted universe the result did not cover → the result is not restored', async () => {
     const ctx = { universe: 'DOW30', direction: 'Bearish', horizon: 'Position (45–60d)',
+      horizonPreset: 'Quarterly', holdMin: 45, holdMax: 60 };
+    await hydrate(RESULT(RC), ctx);
+    expect(useScanStore.getState().scanResult).toBeNull();
+  });
+
+  it('a persisted context the result matches → restored, context untouched', async () => {
+    const ctx = { universe: 'SP500', direction: 'Bearish', horizon: 'Position (45–60d)',
       horizonPreset: 'Quarterly', holdMin: 45, holdMax: 60 };
     await hydrate(RESULT(RC), ctx);
     expect(useScanStore.getState().scanResult?.scan_id).toBe('S');

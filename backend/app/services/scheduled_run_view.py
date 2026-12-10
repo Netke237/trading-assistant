@@ -78,6 +78,11 @@ def trusted_result(result_json, mode) -> dict | None:
         result = json.loads(result_json)
     except (ValueError, TypeError, RecursionError):
         return None
+    return trusted_parsed(result, mode)
+
+
+def trusted_parsed(result, mode) -> dict | None:
+    """`trusted_result` for an already-parsed result dict (rules (a)-(c) above)."""
     if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
         return None
     if mode == "options":

@@ -27,7 +27,7 @@ Rules, checked in this order (an edge request is judged after the direct ones):
   edge, GET /health or /api/mobile-auth/* ................ passes, no session
   edge, no/invalid/expired session ....................... 401 (websocket: close 4401, before accept)
   edge, session, path under /settings/credentials,
-       /broker, /auto-trade (any method) ................. 403
+       /broker, /auto-trade, /api/stock-scan (any method) . 403
   edge, session, one of the four phone writes (below) .... passes
   edge, session, method not GET/HEAD/OPTIONS ............. 403 read-only
   edge, session, anything else ........................... passes
@@ -69,7 +69,9 @@ from app.config import MIN_EDGE_SECRET_LENGTH, MobileConfigError, Settings, mobi
 EDGE_HEADER = b"x-bamendjou-edge"
 FORWARDED_HEADERS = frozenset({b"x-forwarded-for", b"x-forwarded-host", b"forwarded", b"x-real-ip"})
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-DENIED_PREFIXES = ("/settings/credentials", "/broker", "/auto-trade")
+# /api/stock-scan serves the stocks results with `cell_grant` (the token an open stock order must present)
+# verbatim; the phone reads stocks cards only through the whitelist projection under /api/scan-jobs.
+DENIED_PREFIXES = ("/settings/credentials", "/broker", "/auto-trade", "/api/stock-scan")
 OPEN_HEALTH = "/health"
 OPEN_PREFIX = "/api/mobile-auth"
 # The four phone writes, exact (method, path) pairs; the cancel id is matched by PHONE_CANCEL.

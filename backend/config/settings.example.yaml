@@ -32,15 +32,19 @@ scheduled_scan_run_retention_days: 90
 # change is an edit here. Windows: requests_per_hour = last 60 min,
 # requests_per_day = rolling 24 h, symbols/bytes_per_month = rolling 31 days.
 # The nightly ingestion stops at limit - nightly_reserve, leaving the reserve
-# for daytime scans. If the whole block is absent these defaults apply; if it
-# is present every key is required (an invalid value refuses Tiingo requests
-# and names the key in the log and the Data sources panel).
+# for daytime scans. nightly_bytes_per_day is a further nightly-only limit: the
+# nightly is refused once its own response bytes in the last 24 h reach it
+# (on-demand callers are unaffected); it is optional, 25000000 when left out.
+# If the whole block is absent these defaults apply; if it is present every
+# other key is required (an invalid value refuses Tiingo requests and names
+# the key in the log and the Data sources panel).
 data_providers:
   tiingo:
     requests_per_hour: 50
     requests_per_day: 1000
     symbols_per_month: 500
     bytes_per_month: 1000000000
+    nightly_bytes_per_day: 25000000
     nightly_reserve:
       requests_per_day: 100
       symbols_per_month: 25
@@ -54,8 +58,12 @@ data_providers:
 #   provider_lag_days: 5        # L, trading days a provider may lag an adjustment event
 #   revalidate_days: 90         # a kept prefix older than this is due for revalidation
 #   revalidate_per_night: 10    # at most this many (oldest first), while the Tiingo budget has room
+#   rejoin_per_night: 3         # at most this many single-source symbols a night retry a Tiingo prefix (0 = off), while the Tiingo budget has room
 #   confirm: true               # true = D1-a (re-fetch L trading days after an event); false = D1-b
 #   adj_tol: 0.000001           # factor tolerance (write it as a decimal, not 1e-6)
+#   adj_close_half_tick: 0.005  # half the cent Alpaca closes are rounded to (factor rounding bound)
+#   adj_event_floor: 0.00001    # common ratio this close to 1 with no new event = unchanged
+#   raw_close_tol: 0.005        # relative change of a reference raw close that is still accepted
 #   anchor_overlap_days: 21     # Tiingo-only: calendar days re-fetched before the window anchor
 #   anchor_max_age_days: 45     # Tiingo-only: an older anchor takes the full-window path
 

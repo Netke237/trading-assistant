@@ -17,18 +17,32 @@ import { resetMobileData } from '@/lib/mobile/mobileData';
 import { reloadPage } from '@/lib/mobile/reloadPage';
 import { fixture, installAuthenticator } from '../__mocks__/mobileAuthFakes';
 import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
-import { ENTRY_ID, JOB_ID, RUN_ID, job, scanDetail, scanEntries, scanJobs, scheduledRun } from '../__mocks__/mobileScanFakes';
+import {
+  ENTRY_ID, JOB_ID, MANUAL_ID, RUN_ID, cardBody, job, manualDetail, manualRuns, optionsCardWire, scanDetail, scanEntries,
+  scanJobs, scheduledRun,
+} from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
 jest.mock('@/lib/mobile/reloadPage', () => ({ reloadPage: jest.fn() }));
-// The walk over every control is long, more so on a loaded machine.
-jest.setTimeout(120_000);
+// The walk over every control is long (the trade-card links added more), more so on a loaded machine.
+jest.setTimeout(600_000);
 
 const AUTH = '/api/mobile-auth/';
 const CEREMONIES = ['register/begin', 'register/finish', 'login/begin', 'login/finish', 'logout']
   .map((step) => `POST ${API}${AUTH}${step}`);
 const SCAN = '/api/scan-jobs';
-const SCAN_PATHS = [`${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`, `${SCAN}/scheduled/${RUN_ID}`];
+const SCAN_PATHS = [
+  `${SCAN}/entries`, SCAN, `${SCAN}/${JOB_ID}`, `${SCAN}/scheduled/${RUN_ID}`,
+  // The PC's manual runs (MOBILE-SCAN-RESULTS-812): the Scan tab's section and the manual run screen.
+  `${SCAN}/manual`, `${SCAN}/manual/options`,
+];
+/** The read-only trade card of the first candidate, from each of the three sources. */
+const CARD_PATHS = [
+  `${SCAN}/${JOB_ID}/card/AAPL`, `${SCAN}/scheduled/${RUN_ID}/card/AAPL`,
+  `${SCAN}/manual/options/${MANUAL_ID}/card/AAPL`,
+];
+/** The other candidates' card links are the same link again: found, but not walked (the walk is slow). */
+const SAME_CARD_LINKS = ['Open trade card for MSFT', 'Open trade card for TSLA'];
 /** The two scan writes: Start, and Cancel of a live job. Nothing else may be posted. */
 const SCAN_WRITES = [`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`];
 /** The labels of the controls that write: pressed only by the dedicated scan test. */
@@ -58,6 +72,9 @@ const BODIES: Record<string, unknown> = {
   [SCAN_PATHS[1]]: scanJobs(),
   [SCAN_PATHS[2]]: scanDetail(),
   [SCAN_PATHS[3]]: scanDetail({ ...scheduledRun() }),
+  [SCAN_PATHS[4]]: manualRuns(),
+  [SCAN_PATHS[5]]: manualDetail(),
+  ...Object.fromEntries(CARD_PATHS.map((path) => [path, cardBody('options', optionsCardWire())])),
   [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
   [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
   [`${PUSH}/subscribe`]: { ok: true },
@@ -273,9 +290,10 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   const pressed: Record<string, string[]> = {};
   // Start and Cancel are real writes: the scan test below presses them and checks what is sent.
   for (const hash of [
-    '#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, `#/scan/scheduled/${RUN_ID}`, '#/more', '#/chart/AAPL',
+    '#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, `#/scan/scheduled/${RUN_ID}`,
+    '#/scan/manual/options', '#/more', '#/chart/AAPL',
   ]) {
-    pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS]);
+    pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS, ...SAME_CARD_LINKS]);
   }
 
   // The controls that need data were really there.
@@ -288,6 +306,12 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(pressed['#/scan']).toEqual(expect.arrayContaining(['Start Swing options', 'Start Stock pullbacks', 'Open results']));
   expect(pressed[`#/scan/${JOB_ID}`]).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
   expect(pressed[`#/scan/scheduled/${RUN_ID}`]).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
+  expect(pressed['#/scan/manual/options']).toEqual(expect.arrayContaining(['Saved scans', 'row AAPL']));
+  expect(pressed['#/scan']).toContain('Open manual options results');
+  // Every candidate links to its read-only trade card, and the card is only a reading screen.
+  for (const hash of [`#/scan/${JOB_ID}`, `#/scan/scheduled/${RUN_ID}`, '#/scan/manual/options']) {
+    expect(pressed[hash]).toEqual(expect.arrayContaining(['Open trade card for AAPL', 'Open trade card for TSLA', 'Back to the results']));
+  }
   // A scheduled run has nothing to cancel: it only reads.
   expect(pressed[`#/scan/scheduled/${RUN_ID}`]).not.toContain('Cancel');
 
@@ -306,7 +330,7 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(control('Unlock')).toBeInTheDocument();
 
   expect(requested('POST')).toEqual([`${AUTH}logout`]);
-  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS].sort());
+  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS, ...CARD_PATHS].sort());
   expectOnlyReading();
   expectOnlyPhoneStorage();
 });
@@ -336,6 +360,7 @@ it('offline unlock and the offline screens send nothing but GETs', async () => {
   await go('#/scan');
   expect(screen.getByText('Scans need a connection')).toBeInTheDocument();
   expect(controls().map(label)).not.toContain('Start Swing options');
+  expect(controls().map(label)).not.toContain('Open manual options results');
 
   await go('#/more');
   await press('Lock now'); // the logout cannot get through; it is still the only POST

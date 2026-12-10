@@ -13,13 +13,16 @@
  */
 
 import { useRef, useState } from 'react';
+import { AsOfBanner } from '@/components/mobile/AsOfBanner';
+import { ScanAgeBanner } from '@/components/mobile/ScanAgeBanner';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
-import { scanJobHash, scanRunHash } from '@/lib/mobile/router';
+import { useMobileData } from '@/lib/mobile/useMobileData';
+import { scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
-  cancelJob, fetchEntries, fetchJobs, isLive, startJob,
-  type ScanEntry, type ScanJob, type ScanResult, type WriteResult,
+  cancelJob, fetchEntries, fetchJobs, fetchManualRuns, isLive, startJob,
+  type ManualRuns, type ScanEntry, type ScanMode, type ScanJob, type ScanResult, type WriteResult,
 } from '@/lib/mobile/scanJobs';
 import { ScanProblem } from './Notices';
 import {
@@ -35,7 +38,12 @@ const writeProblem = (result: WriteResult, did: string): string | null => {
   return result.status === 'unavailable' ? `Could not ${did}` : null;
 };
 
-const runHash = (run: ScanJob): string => (run.origin === 'schedule' ? scanRunHash(run.id) : scanJobHash(run.id));
+const runHash = (run: ScanJob): string => {
+  if (run.origin === 'manual') return scanManualHash(run.mode);
+  return run.origin === 'schedule' ? scanRunHash(run.id) : scanJobHash(run.id);
+};
+
+const MODE_LABEL: Record<ScanMode, string> = { options: 'Options', stocks: 'Stocks' };
 
 function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
   const origin = originLabel(job);
@@ -44,10 +52,12 @@ function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
   const counts = countsText(job);
   const error = errorText(job.error);
   const stale = staleText(job);
+  const manual = job.origin === 'manual';
   return (
-    <div role="group" aria-label={`${origin} run`} className={styles.run}>
+    <div role="group" aria-label={manual ? `${origin} ${job.mode}` : origin} className={styles.run}>
       <div className={styles.runHead}>
         <Text size={12} weight={500}>{origin}</Text>
+        {manual && <Text size={12} tone="secondary">{MODE_LABEL[job.mode]}</Text>}
         {latest && <Text size={12} tone="accent">Latest</Text>}
       </div>
       <Text size={13}>{stateLabel(job.status)}</Text>
@@ -58,8 +68,76 @@ function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
       {counts && <Text size={12} tone="secondary">{counts}</Text>}
       {result && job.regime && <Text size={12} tone="secondary">{`Regime ${job.regime}`}</Text>}
       {error && job.status !== 'succeeded' && <Text size={12} tone="caution">{error}</Text>}
-      <a className={styles.link} href={runHash(job)}>Open results</a>
+      <a className={styles.link} href={runHash(job)} {...(manual ? { 'aria-label': `Open manual ${job.mode} results` } : {})}>
+        Open results
+      </a>
     </div>
+  );
+}
+
+const neverLive = () => false;
+
+/** One mode of the PC's manual runs: its last run, or "Never run". */
+function ManualRow({ mode, run }: { mode: ScanMode; run: ScanJob | null }) {
+  if (run === null) {
+    return (
+      <div role="group" aria-label={`Manual run on the PC ${mode}`} className={styles.run}>
+        <div className={styles.runHead}>
+          <Text size={12} weight={500}>Manual run on the PC</Text>
+          <Text size={12} tone="secondary">{MODE_LABEL[mode]}</Text>
+        </div>
+        <Text size={12} tone="dim">Never run</Text>
+      </div>
+    );
+  }
+  return <RunLine job={run} latest={false} />;
+}
+
+/**
+ * Offline or unreachable: the last scan the phone stored (options only). It keeps the card's
+ * PRE-gate status, which is not the final status the online counts use (plan audit F4), so it is
+ * labelled so, carries no status counts and no link (a card needs a connection).
+ */
+function StoredScan() {
+  const stored = useMobileData('lastScan');
+  if (stored.data === null) return null;
+  const at = Date.parse(stored.data.timestamp);
+  return (
+    <div role="group" aria-label="Manual run on the PC options (stored on this phone)" className={styles.run}>
+      <div className={styles.runHead}>
+        <Text size={12} weight={500}>Manual run on the PC</Text>
+        <Text size={12} tone="secondary">Options</Text>
+      </div>
+      <AsOfBanner part="lastScan" source={stored.source} asOf={stored.asOf} />
+      <ScanAgeBanner timestamp={stored.data.timestamp} />
+      <Text size={12} tone="secondary">{`Finished ${formatLocalTime(at)}`}</Text>
+      <Text size={12} tone="secondary">{`${stored.data.candidates.length} candidates`}</Text>
+      <Text size={12} tone="dim">Candidates by pre-gate status</Text>
+      {stored.data.candidates.map((c) => (
+        <Text key={c.symbol} size={12}>{`${c.symbol} ${c.status} (pre-gate status)`}</Text>
+      ))}
+    </div>
+  );
+}
+
+/** "Last runs on the PC": the manual runs, above the saved scans. */
+function ManualSection() {
+  const { result } = useScanData<ManualRuns>(fetchManualRuns, neverLive);
+  const runs = result?.status === 'ok' ? result.data : null;
+  return (
+    <section aria-label="Last runs on the PC" className={styles.card}>
+      <Text size={14} weight={500}>Last runs on the PC</Text>
+      {result === null && <Text size={13} tone="dim">Loading…</Text>}
+      {runs && (['options', 'stocks'] as const).map((mode) => <ManualRow key={mode} mode={mode} run={runs[mode]} />)}
+      {result && result.status !== 'ok' && (
+        <>
+          <Text size={13} tone="caution">
+            {result.status === 'offline' ? 'Manual runs need a connection' : 'Manual runs unavailable'}
+          </Text>
+          <StoredScan />
+        </>
+      )}
+    </section>
   );
 }
 
@@ -128,6 +206,7 @@ export function ScanScreen() {
 
   return (
     <ScreenFrame title="Scan">
+      <ManualSection />
       {result === null && <Text size={13} tone="dim">Loading…</Text>}
       {result && result.status !== 'ok' && <ScanProblem status={result.status} what="Scans unavailable" />}
       {result?.status === 'ok' && (

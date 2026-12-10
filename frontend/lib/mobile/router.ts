@@ -2,6 +2,8 @@
  * The phone app's hash routes (MOBILE-P1b B2, #760). One server route, `/m`,
  * so one cached document is enough offline.
  */
+import type { CardSource, ScanMode } from './scanJobs';
+
 export type TabScreen = 'home' | 'portfolio' | 'watch' | 'scan' | 'more';
 
 export type MobileRoute =
@@ -10,7 +12,11 @@ export type MobileRoute =
   /** `#/scan/<jobId>`: one scan job and its results (MOBILE-P2-SCAN-JOBS T6). */
   | { screen: 'scan-job'; jobId: string }
   /** `#/scan/scheduled/<runId>`: one scheduled run and its results (MOBILE-SCHEDULED-RESULTS). */
-  | { screen: 'scan-run'; runId: string };
+  | { screen: 'scan-run'; runId: string }
+  /** `#/scan/manual/<mode>`: the PC's last manual run of that mode (MOBILE-SCAN-RESULTS-812). */
+  | { screen: 'scan-manual'; mode: ScanMode }
+  /** One candidate's read-only trade card, from a manual run, a phone job or a scheduled run. */
+  | { screen: 'scan-card'; source: CardSource };
 
 /** The tab bar, in order. */
 export const TABS: ReadonlyArray<{ screen: TabScreen; label: string; hash: string }> = [
@@ -26,6 +32,42 @@ const JOB_ID = /^[0-9a-f]{32}$/;
 /** A scheduled run's id is the server's str(uuid4()): canonical lowercase text. */
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SYMBOL = /^[A-Z0-9^.=-]{1,15}$/;
+/** A card's symbol exactly as the server accepts it (upper case only). */
+const CARD_SYMBOL = /^[A-Z][A-Z0-9.\-^]{0,14}$/;
+/** A manual scan id: options `YYYYMMDD-xxxxxxxx`, stocks `REC-YYYYMMDD-XXXXXXXX`. */
+const SCAN_ID = /^[A-Za-z0-9._-]{1,64}$/;
+const isMode = (v: string | undefined): v is ScanMode => v === 'options' || v === 'stocks';
+
+function readCardSymbol(part: string): string | null {
+  try {
+    const symbol = decodeURIComponent(part);
+    return CARD_SYMBOL.test(symbol) ? symbol : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The routes under `#/scan/` beyond the plain list; null = malformed. `parts` follow "scan". */
+function parseScan(parts: string[]): MobileRoute | null {
+  const [first, a, b, c, d] = parts;
+  if (first === 'manual') {
+    if (!isMode(a)) return null;
+    if (b === undefined) return { screen: 'scan-manual', mode: a };
+    const symbol = c !== undefined && d === undefined ? readCardSymbol(c) : null;
+    if (!SCAN_ID.test(b) || symbol === null) return null;
+    return { screen: 'scan-card', source: { kind: 'manual', mode: a, scanId: b, symbol } };
+  }
+  if (first === 'scheduled') {
+    if (a === undefined || !RUN_ID.test(a)) return null;
+    if (b === undefined) return { screen: 'scan-run', runId: a };
+    const symbol = c === undefined ? readCardSymbol(b) : null;
+    return symbol === null ? null : { screen: 'scan-card', source: { kind: 'scheduled', runId: a, symbol } };
+  }
+  if (!JOB_ID.test(first)) return null;
+  if (a === undefined) return { screen: 'scan-job', jobId: first };
+  const symbol = b === undefined ? readCardSymbol(a) : null;
+  return symbol === null ? null : { screen: 'scan-card', source: { kind: 'job', jobId: first, symbol } };
+}
 
 function readSymbol(part: string): string | null {
   try {
@@ -38,13 +80,13 @@ function readSymbol(part: string): string | null {
 
 /** Anything unknown or malformed is Home. */
 export function parseRoute(hash: string): MobileRoute {
-  const [screen, argument, extra, rest] = hash.replace(/^#\/?/, '').split('/');
-  if (screen === 'scan' && argument === 'scheduled' && extra !== undefined && rest === undefined) {
-    if (RUN_ID.test(extra)) return { screen: 'scan-run', runId: extra };
-  } else if (extra === undefined) {
-    if (screen === 'scan' && argument !== undefined) {
-      if (JOB_ID.test(argument)) return { screen: 'scan-job', jobId: argument };
-    } else if (screen === 'chart') {
+  const parts = hash.replace(/^#\/?/, '').split('/');
+  const [screen, argument, extra] = parts;
+  if (screen === 'scan' && argument !== undefined) {
+    return parseScan(parts.slice(1)) ?? { screen: 'home' };
+  }
+  if (extra === undefined) {
+    if (screen === 'chart') {
       const symbol = argument ? readSymbol(argument) : null;
       if (symbol) return { screen: 'chart', symbol };
     } else if (argument === undefined) {
@@ -66,4 +108,18 @@ export function scanJobHash(jobId: string): string {
 
 export function scanRunHash(runId: string): string {
   return `#/scan/scheduled/${runId}`;
+}
+
+export function scanManualHash(mode: ScanMode): string {
+  return `#/scan/manual/${mode}`;
+}
+
+/** The hash of one candidate's trade card; the symbol is URL-encoded. */
+export function cardHash(source: CardSource): string {
+  const symbol = encodeURIComponent(source.symbol);
+  switch (source.kind) {
+    case 'manual': return `#/scan/manual/${source.mode}/${source.scanId}/${symbol}`;
+    case 'job': return `#/scan/${source.jobId}/${symbol}`;
+    case 'scheduled': return `#/scan/scheduled/${source.runId}/${symbol}`;
+  }
 }

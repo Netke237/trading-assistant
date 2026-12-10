@@ -43,7 +43,7 @@ BACKEND = Path(__file__).resolve().parent.parent
 EDGE_PEER = ("127.0.0.1", 40000)        # Caddy on the mini PC
 VPN_PEER = ("10.8.0.2", 40000)
 READ = {"GET", "HEAD", "OPTIONS"}
-DENIED = ("/settings/credentials", "/broker", "/auto-trade")
+DENIED = ("/settings/credentials", "/broker", "/auto-trade", "/api/stock-scan")
 # MOBILE-P2-SCAN-JOBS T4: the ONE pinned exemption list, route templates with `{id}` for any path parameter.
 # These are the only non-read routes an edge session may reach. All four are registered (the two
 # /api/push/subscribe routes by T5), and `test_the_four_phone_writes_pass_the_guard_*` pins all four pairs
@@ -353,3 +353,45 @@ async def test_enrol_register_login_read_write_refused_reset_read_refused(db_tab
 
     async with database.AsyncSessionLocal() as db:
         assert await svc.count_all(db) == {"passkeys": 0, "sessions": 0, "codes": 0}
+
+
+NEW_READS = ("/api/scan-jobs/manual", "/api/scan-jobs/manual/options", "/api/scan-jobs/manual/stocks",
+             "/api/scan-jobs/manual/options/20261209-a1b2c3d4/card/AAPL",
+             f"/api/scan-jobs/{ID32}/card/AAPL",
+             "/api/scan-jobs/scheduled/0123abcd-4567-489a-8bcd-0123456789ab/card/AAPL")
+
+
+@pytest.mark.asyncio
+async def test_stock_scan_results_are_denied_and_the_manual_run_reads_pass_the_guard(db_tables):
+    """MOBILE-SCAN-RESULTS-812 T2 (F1): `cell_grant` rides on GET /api/stock-scan/last, so an edge session
+    is refused the whole prefix; the new GETs pass as plain reads and no write on them is exempt."""
+    app = _app()
+    await _seed_session()
+    headers = {"X-Bamendjou-Edge": SECRET, "Cookie": f"{svc.SESSION_COOKIE}={TOKEN}", "Origin": ORIGIN}
+    registered = {(m, p) for m, p in _http_leaves(app)}
+    assert ("GET", "/api/stock-scan/last") in registered
+    for tpl in ("/api/scan-jobs/manual", "/api/scan-jobs/manual/{mode}",
+                "/api/scan-jobs/manual/{mode}/{scan_id}/card/{symbol}",
+                "/api/scan-jobs/{job_id}/card/{symbol}", "/api/scan-jobs/scheduled/{run_id}/card/{symbol}"):
+        assert ("GET", tpl) in registered, tpl
+    async with _client(app, EDGE_PEER, headers) as client:
+        for path in ("/api/stock-scan/last", "/api/stock-scan/last-request", "/api/stock-scan/last-run"):
+            r = await client.get(path)
+            assert r.status_code == 403, (path, r.status_code)
+        assert (await client.post("/api/stock-scan", json={})).status_code == 403
+        assert (await client.get("/api/stock-scan")).status_code == 403
+        for path in NEW_READS:
+            r = await client.get(path)
+            assert r.status_code not in (401, 403), (path, r.status_code, r.text[:200])
+            for method in ("POST", "PUT", "PATCH", "DELETE"):
+                if method == "POST" and path == "/api/scan-jobs":
+                    continue
+                assert (await client.request(method, path)).status_code == 403, (method, path)
+        # the unchanged writes and the broker deny still behave as before
+        r = await client.post(f"/api/scan-jobs/{ID32}/cancel")
+        assert r.status_code not in (401, 403), r.status_code
+        assert (await client.post("/api/scan-jobs", json={})).status_code not in (401, 403)
+        assert (await client.post("/broker/stock-order", json={})).status_code == 403
+    async with _client(app, EDGE_PEER, {"X-Bamendjou-Edge": SECRET}) as no_session:
+        for path in NEW_READS:
+            assert (await no_session.get(path)).status_code == 401, path
