@@ -157,8 +157,14 @@ describe('audit round 1', () => {
     [['MSFT', 'AAPL'], 'Custom', 'AAPL MSFT', true],
     [['AAPL'], 'Custom', 'AAPL MSFT', false],
     [['SP500'], 'Watchlist', '', false],
+    [['TSLA', 'NVDA'], 'Watchlist', '', false],
     [undefined, 'SECTOR:XLK', '', true],
   ])('G2: record %j against pick %s', (recorded, pick, raw, covered) => {
     expect(recordedUniverseMatchesPick(recorded, pick, raw)).toBe(covered);
+  });
+
+  it('R2-3: a Watchlist pick accepts only a scan of exactly the watchlist', () => {
+    expect(recordedUniverseMatchesPick(['PEP', 'KO'], 'Watchlist', '', ['KO', 'PEP'])).toBe(true);
+    expect(recordedUniverseMatchesPick(['TSLA', 'NVDA'], 'Watchlist', '', ['KO', 'PEP'])).toBe(false);
   });
 });

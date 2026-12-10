@@ -199,6 +199,10 @@ describe('StoreHydration restores the context of a recovered options result', ()
     m(api.getLastScan).mockResolvedValue(result);
     if (opts.stockDelay) m(api.getLastStockScan).mockReturnValue(opts.stockDelay);
     else m(api.getLastStockScan).mockResolvedValue(opts.stock ?? null);
+    // A stock result is only restored with the record of what it scanned.
+    m(api.getLastStockScanRequest).mockResolvedValue(
+      opts.stock ? { scan_id: (opts.stock as { scan_id: string }).scan_id, request: { universe: ['SP500'] } } : null,
+    );
     m(api.getLastScanStatus).mockResolvedValue({ status: 'idle', updated_at: null });
     m(api.getLastStockScanStatus).mockResolvedValue({ status: 'idle', updated_at: null, strategy: null });
     render(<StoreHydration />);

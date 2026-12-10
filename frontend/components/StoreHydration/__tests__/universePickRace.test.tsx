@@ -81,3 +81,26 @@ it('a restored symbol-list scan restores the symbols too', async () => {
   await waitFor(() => expect(useUniverseStore.getState().pick).toBe('Custom'));
   expect(useUniverseStore.getState().customRaw).toBe('AAPL, MSFT');
 });
+
+const STOCK = { scan_id: 'ST', timestamp: '2026-12-09T10:00:00+00:00', candidates: [], rejected: [] };
+
+async function hydrateStock() {
+  lastStock = STOCK;
+  render(<StoreHydration />);
+  await waitFor(() => expect(answerLastScan).toBeDefined());
+  await act(async () => { answerLastScan(null); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+it('R2-1: a stock result with no request record is not restored', async () => {
+  selectUniversePick('DOW30');
+  await hydrateStock();
+  expect(useScanStore.getState().stockScanResult).toBeNull();
+});
+
+it('R2-2: in a fresh browser the pick follows a restored stock scan', async () => {
+  lastStockRequest = { scan_id: 'ST', request: { universe: ['NDX100'] } };
+  await hydrateStock();
+  await waitFor(() => expect(useScanStore.getState().stockScanResult?.scan_id).toBe('ST'));
+  expect(useUniverseStore.getState().pick).toBe('NDX100');
+});

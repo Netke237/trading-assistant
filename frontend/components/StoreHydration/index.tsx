@@ -15,7 +15,7 @@ import { useRiskStore } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useAlertStore } from '@/lib/alertStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
-import { contextFromScanRequest, resultMatchesContext } from '@/lib/scanContextFromResult';
+import { contextFromScanRequest, resultMatchesContext, universeCaptionFromRequest } from '@/lib/scanContextFromResult';
 import { api } from '@/lib/api';
 import { useUniverseStore } from '@/lib/universeStore';
 import { isValidUniverse, recordedUniverseMatchesPick } from '@/lib/universeResolution';
@@ -65,10 +65,22 @@ export function StoreHydration() {
       const hadContext = useScanStore.getState().context !== null;
       // A saved scan may only come back if it covered what is picked now.
       // With no pick ever made and no saved context there is nothing to
-      // contradict, and the pick follows the restored scan below.
+      // contradict, and the pick follows the first restored scan -- after
+      // which the other restore must match it too.
+      let followed = false;
+      let watchlist: string[] = [];
+      const pickIsSet = () => useUniverseStore.getState().pickChosen || hadContext || followed;
       const coversPick = (recorded: readonly string[] | null | undefined) => {
         const u = useUniverseStore.getState();
-        return !(u.pickChosen || hadContext) || recordedUniverseMatchesPick(recorded, u.pick, u.customRaw);
+        return !pickIsSet() || recordedUniverseMatchesPick(recorded, u.pick, u.customRaw, watchlist);
+      };
+      const followScan = (recorded: string[]) => {
+        const u = useUniverseStore.getState();
+        const key = universeCaptionFromRequest(recorded);
+        if (!isValidUniverse(key)) return;
+        if (key === 'Custom') u.setCustomRaw(recorded.join(', '));
+        u.restorePick(key);
+        followed = true;
       };
       const ctxUniverse = useScanStore.getState().context?.universe;
       if (ctxUniverse && isValidUniverse(ctxUniverse)) {
@@ -88,7 +100,18 @@ export function StoreHydration() {
         stockScanResult ? null : api.getLastStockScan().catch(() => null),
       ]);
 
+      // Needed to check a saved scan against a Watchlist pick; unreadable
+      // means nothing matches it.
+      if (last || lastStock) {
+        watchlist = await Promise.resolve()
+          .then(() => api.getWatchlist())
+          .then((rows) => rows.map((r) => String(r.symbol)))
+          .catch(() => []);
+      }
+
       // The stock result carries no universe itself; its request record does.
+      // No record for THIS result (a scan still running, a restarted backend,
+      // a failed read) means it cannot be checked, so it is not restored.
       const lastStockRecord = lastStock
         ? await Promise.resolve().then(() => api.getLastStockScanRequest()).catch(() => null)
         : null;
@@ -96,7 +119,8 @@ export function StoreHydration() {
         ? lastStockRecord.request?.universe
         : null;
 
-      if (lastStock && coversPick(stockUniverse)) {
+      if (lastStock && stockUniverse?.length && coversPick(stockUniverse)) {
+        if (!pickIsSet()) followScan(stockUniverse);
         setStockScanResult(lastStock);
         // setStockScanResult()'s own auto-stamp (frontend/lib/scanStore.ts:186-190)
         // uses local wall-clock time too — correct for "now", wrong here specifically,
@@ -122,16 +146,13 @@ export function StoreHydration() {
         const now = useScanStore.getState();
         if (now.context === null && now.screenerMode === 'options' && !now.stockScanResult) {
           const restored = contextFromScanRequest(last.request_context);
-          // Caption and pick must agree. A pick the user made wins (the
+          // Caption and pick must agree. A pick already set wins (the
           // record was checked against it above); otherwise the pick follows
           // the restored scan, its symbol list included.
-          const uni = useUniverseStore.getState();
           if (restored) {
-            useScanStore.setState({ context: uni.pickChosen ? { ...restored, universe: uni.pick } : restored });
-            if (!uni.pickChosen && isValidUniverse(restored.universe)) {
-              if (restored.universe === 'Custom') uni.setCustomRaw(last.request_context?.universe.join(', ') ?? '');
-              uni.restorePick(restored.universe);
-            }
+            if (!pickIsSet() && last.request_context?.universe.length) followScan(last.request_context.universe);
+            const uni = useUniverseStore.getState();
+            useScanStore.setState({ context: pickIsSet() ? { ...restored, universe: uni.pick } : restored });
           }
         }
         // A recorded result must not appear under null/default context when

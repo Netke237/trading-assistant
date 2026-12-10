@@ -164,19 +164,20 @@ export function universeScopeKey(pick: Universe | string, customRaw: string): st
 
 /**
  * Did a saved scan (its recorded request universe) cover the current pick?
- * No record cannot be checked and counts as covered. A Watchlist pick can only
- * be checked for "was a symbol list", since the watchlist may have changed.
+ * No record cannot be checked and counts as covered (legacy options results;
+ * the stock restore requires a record before asking). Symbol lists must match
+ * exactly; an unknown or empty watchlist matches nothing.
  */
 export function recordedUniverseMatchesPick(
   recorded: readonly string[] | null | undefined,
   pick: Universe | string,
   customRaw: string,
+  watchlistSymbols: string[] = [],
 ): boolean {
   if (!Array.isArray(recorded) || recorded.length === 0) return true;
-  if (pick === 'Custom') {
-    const wanted = parseSymbols(customRaw);
+  if (pick === 'Custom' || pick === 'Watchlist') {
+    const wanted = resolveUniverseSymbols(pick, customRaw, watchlistSymbols);
     return wanted.length === recorded.length && wanted.every((x) => recorded.includes(x));
   }
-  if (pick === 'Watchlist') return recorded.every((x) => !isValidUniverse(x));
   return recorded.length === 1 && recorded[0] === pick;
 }

@@ -19,7 +19,7 @@ const SCORING: readonly ScoringHorizon[] = ['Intraday', 'Swing', 'Position'];
 /** Caption used when a record names no usable universe. */
 const DEFAULT_UNIVERSE = 'SP500';
 
-function universeCaptionFromRequest(u: unknown): string {
+export function universeCaptionFromRequest(u: unknown): string {
   if (!Array.isArray(u) || u.length === 0) return DEFAULT_UNIVERSE;
   if (u.length === 1 && typeof u[0] === 'string' && isValidUniverse(u[0]) && u[0] !== 'Custom' && u[0] !== 'Watchlist') {
     return u[0];
