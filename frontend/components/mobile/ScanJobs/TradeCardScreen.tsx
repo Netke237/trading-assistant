@@ -87,16 +87,22 @@ function Head({ symbol, company, price, direction, status, score }: {
   );
 }
 
+const SINGLE_ONLY = 'Selected single contract only - not the spread';
+
 /** Long and short are how the stored leg sides read; any other stored value is shown as it is. */
 const SIDE: Record<string, string> = { BUY: 'Long', SELL: 'Short' };
 
 function OptionsBody({ c, background }: { c: OptionsCard; background: boolean }) {
   const d = c.contractDetails;
   const e = c.exit;
+  // The contract, entry, exit and reward/risk figures are the one selected option's, even on a spread card.
+  const spread = c.spreadType !== null && c.spreadType !== 'single';
+  const single = spread ? <Note>{SINGLE_ONLY}</Note> : null;
   return (
     <>
       <Head symbol={c.symbol} company={c.company} price={c.price} direction={c.direction} status={c.finalStatus} score={c.stockScore} />
       <Section name="Contract">
+        {single}
         <Field label="Contract" value={show(c.contract)} />
         {background && c.contract === null && <Note>Contract name not stored for background runs</Note>}
         <Field label="Strike" value={show(d?.strike)} />
@@ -111,15 +117,17 @@ function OptionsBody({ c, background }: { c: OptionsCard; background: boolean })
         <Field label="IV percentile" value={show(d?.ivPercentile)} />
       </Section>
       <Section name="Entry">
+        {single}
         <Field label="Limit" value={show(c.entry?.limit)} />
         <Field label="Max fill" value={show(c.entry?.maxFill)} />
         <Field label="Limit type" value={show(c.entry?.orderType)} />
       </Section>
       <Section name="Exit and targets">
-        <Field label="Invalidation" value={show(e?.invalidation)} />
-        <Field label="Stock stop" value={show(e?.stockStopLoss)} />
-        <Field label="Premium stop" value={show(e?.premiumStop)} />
-        <Field label="Time stop days" value={show(e?.timeStopDays)} />
+        {single}
+        <Field label="Stock stop price" value={show(e?.invalidation)} />
+        <Field label="Option loss at stock stop (per share)" value={show(e?.stockStopLoss)} />
+        <Field label="Premium stop (loss per share)" value={show(e?.premiumStop)} />
+        <Note>Time exit alert: 3 days to expiry or fewer</Note>
         <Field label="Target" value={show(e?.target)} />
         <Field label="Target source" value={show(e?.targetSource)} />
         <Field label="Risk basis" value={show(e?.rrRiskBasis)} />
@@ -132,6 +140,7 @@ function OptionsBody({ c, background }: { c: OptionsCard; background: boolean })
         <Field label="Stop cost status" value={show(c.stopCostStatus)} />
       </Section>
       <Section name="Reward and risk">
+        {single}
         <Field label="Reward/risk" value={show(c.rrRatio)} />
       </Section>
       <Section name="Event">

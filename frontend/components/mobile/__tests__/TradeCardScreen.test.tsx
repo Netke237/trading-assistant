@@ -77,7 +77,7 @@ describe('an options card', () => {
     for (const part of ['195', '2027-01-16', '30', '3.2', '0.4', '-0.05', '40', '45', 'C']) expect(section('Contract').textContent).toContain(part);
     expect(within(section('Entry')).getByText('Limit type').nextElementSibling?.textContent).toBe('LIMIT');
     for (const part of ['3.3']) expect(section('Entry').textContent).toContain(part);
-    for (const part of ['180', '181', '1.6', '10', '210', '211', 'atr', 'premium']) expect(section('Exit and targets').textContent).toContain(part);
+    for (const part of ['180', '1.24', '1.6', '210', '211', 'atr', 'premium']) expect(section('Exit and targets').textContent).toContain(part);
     expect(section('Reward and risk').textContent).toContain('2.123456');
     for (const part of ['FOMC', '30', '45']) expect(section('Event').textContent).toContain(part);
     expect(section('Spread').textContent).toMatch(/call debit spread/);
@@ -95,6 +95,28 @@ describe('an options card', () => {
     expect(within(flags).getByText('ETF').nextElementSibling?.textContent).toBe('No');
     expect(within(flags).getByText('No live quote').nextElementSibling?.textContent).toBe('Yes');
     expect(flags.textContent).toContain('Chain was stale');
+  });
+
+  it('labels the stops as the numbers mean: a stock price, two losses per share, and the fixed time exit', async () => {
+    await open();
+    expect(value('Stock stop price')).toBe('180');
+    expect(value('Option loss at stock stop (per share)')).toBe('1.24');
+    expect(value('Premium stop (loss per share)')).toBe('1.6');
+    expect(section('Exit and targets').textContent).toContain('Time exit alert: 3 days to expiry or fewer');
+    expect(page()).not.toContain('Time stop days');
+  });
+
+  it('says on a spread card that the contract, entry, exit and reward/risk are one contract only', async () => {
+    await open();
+    for (const name of ['Contract', 'Entry', 'Exit and targets', 'Reward and risk']) {
+      expect(section(name).textContent).toContain('Selected single contract only - not the spread');
+    }
+  });
+
+  it.each(['single', null])('has no spread warning when the spread type is %s', async (spreadType) => {
+    answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire({ spreadType })) };
+    await open();
+    expect(page()).not.toContain('not the spread');
   });
 
   it('shows the spread legs as long and short', async () => {

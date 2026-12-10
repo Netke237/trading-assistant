@@ -34,7 +34,7 @@ def _options_card() -> TradeCardData:
         contractDetails=ContractDetails(strike=200, expiry="2027-01-15", right="C", mid=4.2, delta=0.45,
                                         theta=-0.05, ivRank=42, iv=0.3, dte=37),
         entry=TradeEntry(limit=4.2, maxFill=4.3, orderType="Limit"),
-        exit=TradeExit(invalidation=180.0, premiumStop=2.1, timeStopDays=10, target=210.0, stockStopLoss=181.0,
+        exit=TradeExit(invalidation=180.0, premiumStop=2.1, timeStopDays=10, target=210.0, stockStopLoss=1.24,
                        rrRiskBasis="stock_stop", targetSource="arithmetic"),
         nextEventDays=30, nextEventLabel="earnings", rrRatio=2.4, rrModel="BS repriced (IV-derived)",
         finalStatus="CAUTION", unvalidatedReason=None, earningsDays=30, alternativesCount=2,

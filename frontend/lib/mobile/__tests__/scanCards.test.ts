@@ -35,7 +35,7 @@ const optionsCard = () => ({
   status: 'PASS', stockConfidence: 'PASS', contractConfidence: 'CAUTION', spreadType: 'single', stopCostStatus: 'PASS',
   contractDetails: { strike: 195, mid: 3.2, delta: 0.4, theta: -0.05, ivRank: 40, iv: 0.3, ivPercentile: 45, dte: 30, expiry: null, right: 'C' },
   entry: { limit: 3.2, maxFill: 3.3, orderType: 'LIMIT' },
-  exit: { invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 181, rrRiskBasis: null, targetSource: 'atr', targets: [{ targetPrice: 210, stockPrice: 210, estimatedOptionPrice: 6 }] },
+  exit: { invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: null, targetSource: 'atr', targets: [{ targetPrice: 210, stockPrice: 210, estimatedOptionPrice: 6 }] },
   legs: [{ strike: 195, qty: 1, bid: 3.1, ask: 3.3, right: 'C', expiry: null, action: 'BUY' }],
   sentiment: { conviction_pct: 60, state: 'bull', conviction_label: 'Medium', interpretation: null },
   stockBreakdown: { trend: 1, pullback: 2, trigger: 3, event: 4, volatility: 5 },

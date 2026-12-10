@@ -72,7 +72,7 @@ export const optionsCardWire = (over: Record<string, unknown> = {}) => ({
   contractDetails: { strike: 195, mid: 3.2, delta: 0.4, theta: -0.05, ivRank: 40, iv: 0.3, ivPercentile: 45, dte: 30, expiry: '2027-01-16', right: 'C' },
   entry: { limit: 3.2, maxFill: 3.3, orderType: 'LIMIT' },
   exit: {
-    invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 181, rrRiskBasis: 'premium', targetSource: 'atr',
+    invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: 'premium', targetSource: 'atr',
     targets: [{ targetPrice: 210, stockPrice: 211, estimatedOptionPrice: 6 }],
   },
   legs: [
