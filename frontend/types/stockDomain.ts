@@ -66,6 +66,9 @@ export interface PositionCardData extends BacktestArtifactReference {
    *  has neither. Unknown earnings is never a block on stocks. */
   earnings_days?: number | null;
   earnings_veto?: boolean;
+  /** EARNINGS-HOLD-TIERS: earnings fall after the veto window but inside a
+   *  hold of 90d or more (a warning, not a veto). Absent = not holding. */
+  earnings_hold?: boolean;
   sentiment?: SentimentData | null;
   fundamentals?: FundamentalsOut | null;
   /** STOCK-PRES-P1: the scorer's evidence for stock_score — exactly the
