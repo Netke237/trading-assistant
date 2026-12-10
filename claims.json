@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/earnings-hold-tiers-7c81963f",
+      "claimed_at": "2026-12-10T22:03:55Z",
+      "expires_at": "2026-12-11T01:03:55Z",
+      "note": "Two-tier earnings gate for holds >= 90d",
+      "task": "EARNINGS-HOLD-TIERS"
+    }
+  ]
 }
