@@ -234,8 +234,16 @@ describe('StoreHydration restores the context of a recovered options result', ()
     expect(useScanStore.getState().context).toEqual(ctx);
   });
 
-  it('a persisted context the result matches → restored, context untouched', async () => {
+  // UNIVERSE-PICK-STATE: the result must also have covered the saved universe.
+  it('a persisted universe the result did not cover → the result is not restored', async () => {
     const ctx = { universe: 'DOW30', direction: 'Bearish', horizon: 'Position (45–60d)',
+      horizonPreset: 'Quarterly', holdMin: 45, holdMax: 60 };
+    await hydrate(RESULT(RC), ctx);
+    expect(useScanStore.getState().scanResult).toBeNull();
+  });
+
+  it('a persisted context the result matches → restored, context untouched', async () => {
+    const ctx = { universe: 'SP500', direction: 'Bearish', horizon: 'Position (45–60d)',
       horizonPreset: 'Quarterly', holdMin: 45, holdMax: 60 };
     await hydrate(RESULT(RC), ctx);
     expect(useScanStore.getState().scanResult?.scan_id).toBe('S');

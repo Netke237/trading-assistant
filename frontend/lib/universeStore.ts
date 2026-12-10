@@ -1,5 +1,7 @@
 /*
- * Universe store — Zustand (no persistence).
+ * Universe store — Zustand. `pick`, `pickChosen` and `customRaw` are persisted
+ * ('bamendjou:universe', rehydrated by StoreHydration) so a reload cannot fall
+ * back to SP500; the price/cap filters stay session-only.
  *
  * The ONE source of truth for what the next scan covers is `pick` (plus
  * customRaw for 'Custom'). scanStore.context.universe is only a caption of the
@@ -10,6 +12,7 @@
  */
 
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type Universe =
   | 'SP500'
@@ -34,8 +37,7 @@ export type CapUnit = 'M' | 'B';
 
 interface UniverseState {
   pick:        Universe;
-  /** True once the user (or a loaded search profile) has set the pick this
-   *  session. A startup restore (restorePick) must never override it. */
+  /** True once the user (or a loaded search profile) has set the pick. A startup restore (restorePick) must never override it. */
   pickChosen:  boolean;
   customRaw:   string;
   minPriceRaw: string;
@@ -56,7 +58,7 @@ interface UniverseState {
   clearFilters:   ()            => void;
 }
 
-export const useUniverseStore = create<UniverseState>((set) => ({
+export const useUniverseStore = create<UniverseState>()(persist((set) => ({
   pick:        'SP500',
   pickChosen:  false,
   customRaw:   '',
@@ -74,4 +76,10 @@ export const useUniverseStore = create<UniverseState>((set) => ({
   setMaxCapRaw:   (v) => set({ maxCapRaw: v }),
   setCapUnit:     (v) => set({ capUnit: v }),
   clearFilters:   ()  => set({ minPriceRaw: '', maxPriceRaw: '', minCapRaw: '', maxCapRaw: '' }),
+}), {
+  name: 'bamendjou:universe',
+  version: 1,
+  storage: createJSONStorage(() => localStorage),
+  skipHydration: true,
+  partialize: (s) => ({ pick: s.pick, pickChosen: s.pickChosen, customRaw: s.customRaw }),
 }));

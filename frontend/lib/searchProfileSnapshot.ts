@@ -1,3 +1,4 @@
+import { universeScopeKey } from './universeResolution';
 import { useUniverseStore } from './universeStore';
 import { useScanStore } from './scanStore';
 import { useScanParamsStore, OVERRIDE_FIELDS } from './scanParamsStore';
@@ -74,8 +75,14 @@ export function applySearchProfile(profile: SearchProfile): void {
   }
 
   const u = useUniverseStore.getState();
+  const scopeBefore = universeScopeKey(u.pick, u.customRaw);
   u.setPick(profile.universe.pick);
   u.setCustomRaw(profile.universe.customRaw);
+  // A profile that changes what would be scanned discards the old results,
+  // the Pre-Breakout / Fib ones included.
+  if (scopeBefore !== universeScopeKey(profile.universe.pick, profile.universe.customRaw)) {
+    useScanStore.getState().clearScanResults();
+  }
   u.setMinPriceRaw(profile.universe.minPriceRaw);
   u.setMaxPriceRaw(profile.universe.maxPriceRaw);
   u.setMinCapRaw(profile.universe.minCapRaw);

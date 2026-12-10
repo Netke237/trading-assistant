@@ -12,7 +12,7 @@ import { tunedParamsHorizon } from '@/lib/horizonPresets';
 import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useUniverseStore } from '@/lib/universeStore';
 import { useWatchlistStore } from './watchlistStore';
-import { resolveUniverseSymbols, universeEmptyReason } from '@/lib/universeResolution';
+import { resolveUniverseSymbols, universeEmptyReason, universeScopeKey, UNIVERSE_CHANGED_MESSAGE } from '@/lib/universeResolution';
 import type { StockScanResult, PositionCardData } from '@/types/stockDomain';
 
 /**
@@ -382,6 +382,14 @@ export async function runStockScanWithContinuation(
     reachedRequest = true;
     const result = await api.postStockScan(requestBody);
     if (!current()) return { kind: 'obsolete', token };
+    // The pick changed while the request ran: these candidates belong to a
+    // universe the user left. Show nothing and auto-save nothing.
+    const now = useUniverseStore.getState();
+    if (universeScopeKey(now.pick, now.customRaw) !== universeScopeKey(activePick, uStore.customRaw)) {
+      store.setStockScanError(UNIVERSE_CHANGED_MESSAGE);
+      store.setScanState('FAILED');
+      return { kind: 'failure', reason: UNIVERSE_CHANGED_MESSAGE, token };
+    }
     // A5: the request travels with its result, so Analysis replays this run.
     store.setStockScanResult(result, requestBody);
     if (!current()) return { kind: 'obsolete', token };

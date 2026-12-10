@@ -705,6 +705,8 @@ export const useScanStore = create<ScanStoreState>()(
       })),
       clearStockBasket:      () => set({ stockBasket: [], stockBasketSources: {} }),
       clearScanResults:      () => set({
+        preBreakoutResults:      [],
+        fibPullbackResults:      [],
         previousRun:             null,
         previousStockScanResult: null,
         scanResult:              null,

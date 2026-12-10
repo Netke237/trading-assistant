@@ -152,3 +152,31 @@ export function scanCoverageLine(
   if (key.startsWith('SECTOR:')) return `Will scan: ${name} sector (S&P 500 members)`;
   return `Will scan: ${name}`;
 }
+
+export const UNIVERSE_CHANGED_MESSAGE =
+  'The universe was changed while the scan was running, so its results were discarded. Run the scan again.';
+
+/** Identity of what a pick would scan. A scan response whose key no longer
+ *  matches was produced for a universe the user has since changed. */
+export function universeScopeKey(pick: Universe | string, customRaw: string): string {
+  return pick === 'Custom' ? `Custom:${parseSymbols(customRaw).join(',')}` : pick;
+}
+
+/**
+ * Did a saved scan (its recorded request universe) cover the current pick?
+ * No record cannot be checked and counts as covered. A Watchlist pick can only
+ * be checked for "was a symbol list", since the watchlist may have changed.
+ */
+export function recordedUniverseMatchesPick(
+  recorded: readonly string[] | null | undefined,
+  pick: Universe | string,
+  customRaw: string,
+): boolean {
+  if (!Array.isArray(recorded) || recorded.length === 0) return true;
+  if (pick === 'Custom') {
+    const wanted = parseSymbols(customRaw);
+    return wanted.length === recorded.length && wanted.every((x) => recorded.includes(x));
+  }
+  if (pick === 'Watchlist') return recorded.every((x) => !isValidUniverse(x));
+  return recorded.length === 1 && recorded[0] === pick;
+}

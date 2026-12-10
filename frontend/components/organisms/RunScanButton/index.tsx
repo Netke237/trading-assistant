@@ -23,7 +23,7 @@ import { api } from '@/lib/api';
 import { runStockScanWithContinuation, isStockManualScanCurrent, stockScanFailureReason } from '@/lib/stockScan';
 import { presetByKey, resolveParamsHorizon } from '@/lib/horizonPresets';
 import { buildOptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
-import { parseSymbols, resolveUniverseSymbols, isUniverseEmpty, universeEmptyReason } from '@/lib/universeResolution';
+import { parseSymbols, resolveUniverseSymbols, isUniverseEmpty, universeEmptyReason, universeScopeKey, UNIVERSE_CHANGED_MESSAGE } from '@/lib/universeResolution';
 import styles from './index.module.css';
 
 function nowLocalISO(): string {
@@ -175,8 +175,23 @@ export function RunScanButton() {
     const startISO = nowLocalISO();        // capture start time before the async call
     setScanState('SCANNING', startISO);   // scanAt = START time (not end)
     useScanStore.getState().setRejectedLog([]);
+    const scope = universeScopeKey(activePick, customRaw);
     api.postScanBody(requestBody)
       .then((result) => {
+        // The pick changed while the request ran: do not show these
+        // candidates under the new universe.
+        const now = useUniverseStore.getState();
+        if (universeScopeKey(now.pick, now.customRaw) !== scope) {
+          setScanState('FAILED', startISO, Date.now() - t0);
+          useAlertStore.getState().addToast({
+            kind: 'Critical',
+            symbol: 'SYSTEM',
+            reason: UNIVERSE_CHANGED_MESSAGE,
+            recId: 'SCAN-FAILED',
+            alertType: 'SCAN_FAILED',
+          });
+          return;
+        }
         setScanResult(result);
         useScanStore.getState().setRejectedLog(result.rejected ?? []);
         const portfolioSymbols = new Set(usePortfolioStore.getState().positions.map((p) => p.symbol));

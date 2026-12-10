@@ -135,7 +135,7 @@ export default function Step2Page() {
 
   const updateCustomRaw = useCallback((newRaw: string) => {
     setCustomRaw(newRaw);
-    if (pick === 'Custom' && (useScanStore.getState().stockScanResult || useScanStore.getState().scanResult)) {
+    if (pick === 'Custom') {
       useScanStore.getState().clearScanResults();
     }
   }, [setCustomRaw, pick]);

@@ -10,12 +10,17 @@ import { useUniverseStore } from '@/lib/universeStore';
 import { selectUniversePick } from '@/lib/universeSelection';
 
 let answerLastScan: (v: unknown) => void;
+let lastStock: unknown = null;
+let lastStockRequest: unknown = null;
 
 jest.mock('@/lib/api', () => ({
   api: new Proxy({}, {
-    get: (_t, name) => name === 'getLastScan'
-      ? () => new Promise((r) => { answerLastScan = r; })
-      : () => Promise.reject(new Error('off')),
+    get: (_t, name) => {
+      if (name === 'getLastScan') return () => new Promise((r) => { answerLastScan = r; });
+      if (name === 'getLastStockScan' && lastStock) return () => Promise.resolve(lastStock);
+      if (name === 'getLastStockScanRequest' && lastStockRequest) return () => Promise.resolve(lastStockRequest);
+      return () => Promise.reject(new Error('off'));
+    },
   }),
   getRiskSettings: jest.fn(),
 }));
@@ -30,19 +35,35 @@ const last = (universe: string[]) => ({
 
 beforeEach(() => {
   localStorage.clear();
+  answerLastScan = undefined as never;
+  lastStock = null;
+  lastStockRequest = null;
   useUniverseStore.setState({ pick: 'SP500', pickChosen: false });
   useScanStore.setState({ context: null, scanResult: null, stockScanResult: null, screenerMode: 'options' } as never);
 });
 afterEach(cleanup);
 
-it('a pick made while the last scan is loading survives the restore', async () => {
+it('a pick made while the last scan is loading survives, and the other universe is not restored under it', async () => {
   render(<StoreHydration />);
   await waitFor(() => expect(answerLastScan).toBeDefined());
   act(() => { selectUniversePick('SECTOR:XLK'); });
   await act(async () => { answerLastScan(last(['SP500'])); });
-  await waitFor(() => expect(useScanStore.getState().context).not.toBeNull());
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(useUniverseStore.getState().pick).toBe('SECTOR:XLK');
-  expect(useScanStore.getState().context?.universe).toBe('SECTOR:XLK');
+  expect(useScanStore.getState().scanResult).toBeNull();
+  expect(useScanStore.getState().context).toBeNull();
+});
+
+it('a saved pick brings back a result that covered it, not one that did not', async () => {
+  localStorage.setItem('bamendjou:universe', JSON.stringify({ state: { pick: 'SECTOR:XLK', pickChosen: true, customRaw: '' }, version: 1 }));
+  lastStock = { scan_id: 'ST', timestamp: '2026-12-09T10:00:00+00:00', candidates: [], rejected: [] };
+  lastStockRequest = { scan_id: 'ST', request: { universe: ['SP500'] } };
+  render(<StoreHydration />);
+  await waitFor(() => expect(answerLastScan).toBeDefined());
+  await act(async () => { answerLastScan(last(['SECTOR:XLK'])); });
+  await waitFor(() => expect(useScanStore.getState().scanResult).not.toBeNull());
+  expect(useUniverseStore.getState().pick).toBe('SECTOR:XLK');
+  expect(useScanStore.getState().stockScanResult).toBeNull();
 });
 
 it('with no pick made, the restored caption and the pick agree', async () => {
@@ -51,4 +72,12 @@ it('with no pick made, the restored caption and the pick agree', async () => {
   await act(async () => { answerLastScan(last(['NDX100'])); });
   await waitFor(() => expect(useScanStore.getState().context?.universe).toBe('NDX100'));
   expect(useUniverseStore.getState().pick).toBe('NDX100');
+});
+
+it('a restored symbol-list scan restores the symbols too', async () => {
+  render(<StoreHydration />);
+  await waitFor(() => expect(answerLastScan).toBeDefined());
+  await act(async () => { answerLastScan(last(['AAPL', 'MSFT'])); });
+  await waitFor(() => expect(useUniverseStore.getState().pick).toBe('Custom'));
+  expect(useUniverseStore.getState().customRaw).toBe('AAPL, MSFT');
 });

@@ -10,7 +10,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { useUniverseStore } from '@/lib/universeStore';
 import { selectUniversePick } from '@/lib/universeSelection';
 import { contextFromScanRequest } from '@/lib/scanContextFromResult';
-import { scanCoverageLine } from '@/lib/universeResolution';
+import { scanCoverageLine, recordedUniverseMatchesPick, UNIVERSE_CHANGED_MESSAGE } from '@/lib/universeResolution';
 import { useRiskStore } from '@/lib/riskStore';
 import { api } from '@/lib/api';
 
@@ -116,5 +116,49 @@ describe('scanCoverageLine', () => {
   });
   it('counts watchlist symbols', () => {
     expect(scanCoverageLine('Watchlist', '', ['AAPL'])).toBe('Will scan: 1 watchlist symbol');
+  });
+});
+
+describe('audit round 1', () => {
+  it('G1: a pick with no context survives a reload', async () => {
+    selectUniversePick('SECTOR:XLK');
+    const saved = localStorage.getItem('bamendjou:universe')!;
+    useUniverseStore.setState({ pick: 'SP500', pickChosen: false });
+    localStorage.setItem('bamendjou:universe', saved);
+    await useUniverseStore.persist.rehydrate();
+    expect(useUniverseStore.getState().pick).toBe('SECTOR:XLK');
+  });
+
+  it('G3: a scan that returns after the pick changed is discarded', async () => {
+    let answer: (v: unknown) => void = () => {};
+    (api.postStockScan as jest.Mock).mockReturnValue(new Promise((r) => { answer = r; }));
+    const run = runStockScan('pullback_ema');
+    selectUniversePick('SECTOR:XLK');
+    answer(OLD_RESULT);
+    await run;
+    expect(useScanStore.getState().stockScanResult).toBeNull();
+    expect(useScanStore.getState().stockScanError).toBe(UNIVERSE_CHANGED_MESSAGE);
+    expect(useScanStore.getState().scanState).toBe('FAILED');
+  });
+
+  it('G4: changing the pick clears Pre-Breakout and Fib results, with or without a context', () => {
+    for (const context of [null, CTX]) {
+      useUniverseStore.setState({ pick: 'SP500' });
+      useScanStore.setState({ context, preBreakoutResults: [{ symbol: 'JPM' }], fibPullbackResults: [{ symbol: 'JPM' }] } as never);
+      selectUniversePick('SECTOR:XLK');
+      expect(useScanStore.getState().preBreakoutResults).toEqual([]);
+      expect(useScanStore.getState().fibPullbackResults).toEqual([]);
+    }
+  });
+
+  it.each([
+    [['SP500'], 'SECTOR:XLK', '', false],
+    [['SECTOR:XLK'], 'SECTOR:XLK', '', true],
+    [['MSFT', 'AAPL'], 'Custom', 'AAPL MSFT', true],
+    [['AAPL'], 'Custom', 'AAPL MSFT', false],
+    [['SP500'], 'Watchlist', '', false],
+    [undefined, 'SECTOR:XLK', '', true],
+  ])('G2: record %j against pick %s', (recorded, pick, raw, covered) => {
+    expect(recordedUniverseMatchesPick(recorded, pick, raw)).toBe(covered);
   });
 });

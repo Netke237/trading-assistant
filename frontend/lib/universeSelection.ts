@@ -13,10 +13,7 @@ export function selectUniversePick(key: Universe): void {
   useUniverseStore.getState().setPick(key);
   const scan = useScanStore.getState();
   const ctx = scan.context;
-  if (ctx && ctx.universe !== key) {
-    // Keeps the caption in step; setContext also clears results (universe changed).
-    scan.setContext({ ...ctx, universe: key });
-  } else if (changed) {
-    scan.clearScanResults();
-  }
+  // Keeps the caption in step.
+  if (ctx && ctx.universe !== key) scan.setContext({ ...ctx, universe: key });
+  if (changed) useScanStore.getState().clearScanResults();
 }
