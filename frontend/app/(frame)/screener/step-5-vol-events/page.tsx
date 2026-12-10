@@ -8,6 +8,10 @@
  * header comment for why this can't be a locally hardcoded constant.
  * Gate = worst of (IV status, event proximity status).
  *
+ * EARNINGS-HOLD-TIERS: the event side also carries Step 7's earnings verdict
+ * (`earningsGateFor`, same inputs): red -> REJECT, yellow -> CAUTION, with the
+ * same sentence under the row.
+ *
  * NO THRESHOLDS, NO VERDICT (decision DOCC-3-THRESHOLD-STORES-REFUSE-2026-09-29).
  * Both threshold stores hold only validated backend values and are fetched on
  * mount. Until both records are in hand (`avail === 'ready'`) the page grades
@@ -31,6 +35,7 @@ import { resolveIv, ivColumnLabel, type IvBasis } from '@/lib/ivBasis';
 import {
   useEventThresholdsStore, getEventWindow, type ThresholdHorizon,
 } from '@/lib/eventThresholdsStore';
+import { earningsGateFor, scanVetoDays, scanHoldCautionDays } from '@/lib/earningsGate';
 import type { WatchlistRow, TradeCardData } from '@/types/domain';
 import {
   MISSING_READING_CLAIM, ivThresholdSentence, eventWindowSentence,
@@ -143,6 +148,12 @@ export default function Step5Page() {
     : scanEventWindow ? { ...baseWindow, ...scanEventWindow } : baseWindow;
   const evReject  = eventWindow?.reject_days ?? null;
   const evCaution = eventWindow?.caution_days ?? null;
+  // The earnings window as Step 7 builds it: from the RESULT's echo (and the
+  // scan's hold), never the YAML fallback.
+  const scanTimestamp   = useScanStore((s) => s.scanResult?.timestamp);
+  const earningsReject  = scanEventWindow?.reject_days;
+  const vetoDays        = scanVetoDays(scanEventWindow, context);
+  const holdCautionDays = scanHoldCautionDays(scanEventWindow, context);
   const ivOverride = avail === 'ready' ? ivOverrideFor(horizonKey, ivFetched, ivOverrides) : null;
 
   // The volatility figure behind each row is EITHER an IV rank
@@ -201,7 +212,7 @@ export default function Step5Page() {
     // No thresholds in hand: no verdict on either side, and none combined.
     if (avail !== 'ready' || evReject === null || evCaution === null) {
       const none: Status = avail === 'failed' ? 'NO_DATA' : 'PENDING';
-      return { r, c, iv, hasIv, ivSt: none, proxStatus: none, gate: none, drivers: NO_DRIVERS };
+      return { r, c, iv, hasIv, ivSt: none, proxStatus: none, gate: none, drivers: NO_DRIVERS, earnings: null };
     }
     // Unknown IV must not be treated as better than a clean read — this page's
     // own copy states "Gate = worst of IV and event proximity," so an unknown
@@ -230,11 +241,22 @@ export default function Step5Page() {
     // Strict `<` (not `<=`) matches backend stock_scorer.py's _rule_event exactly
     // (`worst_days < ec["reject_days"]` / `< ec["caution_days"]`) — an event landing
     // exactly on the boundary day scores CAUTION/PASS server-side, not REJECT/CAUTION.
-    const proxStatus: Status =
+    const nextEventStatus: Status =
       r.nextEventDays == null       ? 'PASS'
       : r.nextEventDays < evReject  ? 'REJECT'
       : r.nextEventDays < evCaution ? 'CAUTION'
       : 'PASS';
+    // EARNINGS-HOLD-TIERS: the reject window alone does not decide earnings.
+    // Aged to today and judged against the scan's hold, as on Step 7; it can
+    // only make the event side worse.
+    const earnings = earningsGateFor(c, scanTimestamp, {
+      rejectDays: earningsReject, vetoDays, holdCautionDays,
+    });
+    const earningsStatus: Status =
+      earnings.veto ? 'REJECT'
+      : earnings.hold || (earnings.daysNow != null && earnings.daysNow < evCaution) ? 'CAUTION'
+      : 'PASS';
+    const proxStatus: Status = worstStatus(nextEventStatus, earningsStatus);
     const gate: Status = worstStatus(ivSt, proxStatus);
     // WHY this row is not PASS, in the banner's vocabulary. `hasIv === false` is
     // called out separately from a genuine IV verdict because they are different
@@ -257,8 +279,9 @@ export default function Step5Page() {
     const drivers: GateDrivers = gateDrivers({
       ivStatus: ivSt, proxStatus, gate, hasIv, ivGated: !gateDisabled,
     });
-    return { r, c, iv, hasIv, ivSt, proxStatus, gate, drivers };
-  }), [watchlist, candidateMap, ivStatusFor, evReject, evCaution, gateDisabled, avail]);
+    return { r, c, iv, hasIv, ivSt, proxStatus, gate, drivers, earnings };
+  }), [watchlist, candidateMap, ivStatusFor, evReject, evCaution, gateDisabled, avail,
+       scanTimestamp, earningsReject, vetoDays, holdCautionDays]);
 
 
   // DERIVED FROM gatedRows rather than looping the watchlist and calling
@@ -291,8 +314,10 @@ export default function Step5Page() {
       hasScanResult,
       ivOverride,
       basesPresent,
+      earnings: { vetoDays, holdCautionDays },
     });
-  }, [avail, horizonKey, ivThresholds, eventWindow, scanEventWindow, hasScanResult, ivOverride, basesPresent]);
+  }, [avail, horizonKey, ivThresholds, eventWindow, scanEventWindow, hasScanResult, ivOverride, basesPresent,
+      vetoDays, holdCautionDays]);
 
   const ivBands: IvBand[] = avail !== 'ready' || ivThresholds === null ? [] : basesPresent
     .map((b) => {
@@ -467,7 +492,7 @@ export default function Step5Page() {
               </>
             )}
             {' '}
-            <span data-part="event-window">{eventWindow !== null && eventWindowSentence(eventWindow)}</span>
+            <span data-part="event-window">{eventWindow !== null && eventWindowSentence(eventWindow, { vetoDays, holdCautionDays })}</span>
             {' '}
             <span data-part="gate-rule">Gate = worst of IV and event proximity.</span>
             </>)}
@@ -567,7 +592,8 @@ export default function Step5Page() {
           <Text size={11} tone="dim">DETAILS</Text>
         </div>
 
-        {gatedRows.map(({ r, c, iv, hasIv, ivSt, proxStatus, gate, drivers }) => {
+        {gatedRows.map(({ r, c, iv, hasIv, ivSt, proxStatus, gate, drivers, earnings }) => {
+          const earningsReason = earnings?.reason ?? null;
           const pctl = c?.contractDetails?.ivPercentile;
           const shownIv = formatGateIv(iv, r.symbol);
           const isExpanded = expandedSymbols.has(r.symbol);
@@ -586,6 +612,7 @@ export default function Step5Page() {
             gateDisabled,
             pctl,
             avail,
+            earningsReason,
           });
 
           return (
@@ -657,7 +684,8 @@ export default function Step5Page() {
                     <Text size={11} tone="dim">—</Text>
                   )}
                   {proxStatus === 'REJECT' && r.nextEventLabel === 'Dividend'
-                    && !(c?.earningsDays != null && evReject != null && c.earningsDays < evReject) && (
+                    && !(earnings?.veto
+                      || (earnings?.daysNow != null && evReject != null && earnings.daysNow < evReject)) && (
                     <Text size={10} tone="dim">Dividend — score penalty, not a send veto</Text>
                   )}
                 </span>
@@ -690,6 +718,7 @@ export default function Step5Page() {
                         evCaution,
                         gate,
                         drivers,
+                        earningsReason,
                       })}
                 />
               </span>
@@ -716,6 +745,13 @@ export default function Step5Page() {
                     {avail === 'ready' ? rowExplanation.decidingReason : '—'}
                   </Text>
                 </div>
+                {earnings !== null && earnings.zone !== 'none' && (
+                  <span data-cell="earnings-reason" data-zone={earnings.zone} data-days={earnings.daysNow ?? ''}>
+                    <Text size={11} weight={500} tone={earnings.veto ? 'reject' : 'caution'}>
+                      {`Earnings: ${earnings.reason}`}
+                    </Text>
+                  </span>
+                )}
                 <div className={pageStyles.pctlCell}>
                   <span data-cell="pctl-context">
                     <Text size={11} tone="dim">IV PCTL (Context only):</Text>

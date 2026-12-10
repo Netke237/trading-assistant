@@ -397,3 +397,11 @@
   gap: var(--space-3);
   align-items: flex-start;
 }
+
+/* NEXT column: the event flag with the earnings flag beside it. */
+.nextCell {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
