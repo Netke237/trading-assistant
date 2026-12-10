@@ -216,3 +216,14 @@ it('says threshold provenance is unavailable inside the quick summary when minim
   expect(section.getByText('Threshold provenance unavailable for this scan')).toBeInTheDocument();
   expect(section.queryByText(/Scan thresholds:/)).not.toBeInTheDocument();
 });
+
+it('E7 names a yellow card as held through earnings, without the veto message', () => {
+  load(
+    [candidate({ symbol: 'AAPL', earnings_days: 63, earnings_veto: false, earnings_hold: true })],
+    { strategy: 'pullback_ema', bt_min_trades: 10, bt_min_win_rate: 0.4 },
+    { timestamp: new Date().toISOString(), reject_days: 21, veto_days: 21, hold_caution_days: 105 },
+  );
+  const section = within(openSummary('AAPL'));
+  expect(section.getByText('You will hold through earnings')).toBeInTheDocument();
+  expect(section.queryByText(EARNINGS)).not.toBeInTheDocument();
+});

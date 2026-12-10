@@ -14,7 +14,7 @@ import { buildPaperStockPosition, stockCardSnapshotOf, invalidTargetRungs, stock
 import { checkMethodPick, MISSING_METHOD_PICK_TITLE, MISSING_METHOD_PICK_MESSAGE } from '@/lib/risk';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
 import { cellOpenBlock } from '@/lib/cellVerdict';
-import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
+import { stockEarningsGate, EARNINGS_HOLD_TEXT, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
 import { api } from '@/lib/api';
 import { buildCandidateChartHref } from '@/lib/candidateChart';
 import { useStockExecutionField, useStockExecutionIdentity } from '@/lib/useStockExecutionField';
@@ -313,9 +313,12 @@ export function StockPositionCard({
   const scanRejectDays = useScanStore((s) => s.stockScanResult?.reject_days);
   const scanVetoDays   = useScanStore((s) => s.stockScanResult?.veto_days);
   const scanHoldCautionDays = useScanStore((s) => s.stockScanResult?.hold_caution_days);
-  const earningsVeto  = stockEarningsGate(card, scanTimestamp, {
+  const earningsGate  = stockEarningsGate(card, scanTimestamp, {
     rejectDays: scanRejectDays, vetoDays: scanVetoDays, holdCautionDays: scanHoldCautionDays,
-  }).veto;
+  });
+  const earningsVeto  = earningsGate.veto;
+  // EARNINGS-HOLD-TIERS: yellow warns, it never blocks a send.
+  const earningsHold  = earningsGate.hold;
   // STOCKS-HORIZON-T2: the backend's verdict says the cell is not Adopted -> no opening order (null otherwise).
   const cellBlock = cellOpenBlock(card);
   // STOCKS-HORIZON-T1 H6: the scan's hold, written on the position so a stock
@@ -985,7 +988,7 @@ export function StockPositionCard({
         </button>
 </div>
         </header>
-      {position && <PositionEvidence card={card} pickMissing={pickMissing} earningsVeto={earningsVeto} ownership={orderOwnership?.status} />}
+      {position && <PositionEvidence card={card} pickMissing={pickMissing} earningsVeto={earningsVeto} earningsHold={earningsHold} ownership={orderOwnership?.status} />}
         <nav aria-label="Position sections" className={styles.sectionLinks}>
           <a href="#initial-targets">Initial strategy targets</a><a href="#order-exits">Order &amp; exits</a><a href="#calculations">Calculations</a><a href="#qualification">Qualification</a><a href="#decision">Your decision</a><a href="#race">Which comes first</a><a href="#market-sentiment">Market sentiment</a><a href="#fundamentals">Fundamentals</a>
         </nav>
@@ -994,6 +997,7 @@ export function StockPositionCard({
       <PositionGroup active={position} className={styles.workspaceNotes}>
       <Text size={12} tone="caution">{bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : stockExecutionBlock()}</Text>
       {earningsVeto && <Text size={12} tone="reject">{EARNINGS_VETO_MESSAGE}</Text>}
+      {earningsHold && <Text size={12} tone="caution">{EARNINGS_HOLD_TEXT}</Text>}
       {!position && <Text size={12} tone="secondary">Now: {fetchingSpot ? 'Loading…' : spotPrice != null ? `$${spotPrice.toFixed(2)}` : '—'}</Text>}
 
       {orderOwnership && !added && !queued && !warning && <Text size={12} tone="caution">{orderOwnership.message ?? `${card.symbol}: stock send in flight — do not resend.`}</Text>}
@@ -1658,7 +1662,7 @@ export function StockPositionCard({
         onAfterScanToggle={onAfterScanToggle ?? toggleAfterScanIntent}
       />
       </PositionDisclosure>
-      {position && <PositionEvidence checklistOnly card={card} pickMissing={pickMissing} earningsVeto={earningsVeto} ownership={orderOwnership?.status} />}
+      {position && <PositionEvidence checklistOnly card={card} pickMissing={pickMissing} earningsVeto={earningsVeto} earningsHold={earningsHold} ownership={orderOwnership?.status} />}
       </PositionGroup>
       </PositionGroup>
     </div>

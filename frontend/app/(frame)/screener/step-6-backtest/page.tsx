@@ -19,7 +19,7 @@ import { splitStockRejected } from '@/lib/stockShortlist';
 import { computeStockDeltas } from '@/lib/stockDelta';
 import { stockScanGateTooltip, fundamentalScoreTooltip, winRateTooltip } from '@/lib/statusTooltips';
 import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
-import { stockEarningsGate, EARNINGS_VETO_MESSAGE, type EarningsWindow } from '@/lib/earningsGate';
+import { stockEarningsGate, EARNINGS_HOLD_TEXT, EARNINGS_VETO_MESSAGE, type EarningsWindow } from '@/lib/earningsGate';
 import type { PositionCardData } from '@/types/stockDomain';
 import styles from './page.module.css';
 
@@ -48,7 +48,7 @@ function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, earningsWind
   earningsWindow: EarningsWindow;
 }) {
   const bt = card.backtest;
-  const earningsVeto = stockEarningsGate(card, scanTimestamp, earningsWindow).veto;
+  const earningsGate = stockEarningsGate(card, scanTimestamp, earningsWindow);
   const thresholds = typeof minTrades === 'number' && typeof minWinRate === 'number'
     ? `Scan thresholds: ≥ ${minTrades} trades · ≥ ${(minWinRate * 100).toFixed(0)}% win rate · expectancy ≥ 0`
     : 'Threshold provenance unavailable for this scan';
@@ -98,7 +98,8 @@ function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, earningsWind
       </div>
       <Text size={12}>{thresholds}</Text>
       <Text size={12}>{bt.passes_gate ? 'Backtest gate PASS' : 'Backtest gate REJECT'}</Text>
-      {earningsVeto && <Text size={12}>{EARNINGS_VETO_MESSAGE}</Text>}
+      {earningsGate.veto && <Text size={12}>{EARNINGS_VETO_MESSAGE}</Text>}
+      {earningsGate.hold && <Text size={12} tone="caution">{EARNINGS_HOLD_TEXT}</Text>}
       <Text size={12}>{fundamentals}</Text>
       {card.gate_flags?.length
         ? card.gate_flags.map((flag, index) => (

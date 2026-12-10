@@ -3,6 +3,7 @@ import { useStockOrderOwnershipStore } from '@/lib/stockExecutionSession';
 import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { sendStockSaveFirst, removeNoteRow, stockSendLabel } from '@/lib/stockDirectSend';
+import { stockEarningsGate } from '@/lib/earningsGate';
 import { brokerLabelFor } from '@/lib/directOrder';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
@@ -353,4 +354,17 @@ it('B7 refuses an earnings-vetoed send before validation, save or ownership clai
   expect(notes()).toEqual([]);
   expect(positions()).toEqual([]);
   claim.mockRestore();
+});
+
+it('E7 a yellow (hold through earnings) card is not refused by the earnings gate', async () => {
+  const gate = stockEarningsGate(
+    { earnings_days: 63, earnings_veto: false, earnings_hold: true }, new Date().toISOString(),
+    { rejectDays: 21, vetoDays: 21, holdCautionDays: 105 });
+  expect(gate.zone).toBe('yellow');
+  const out = await sendStockSaveFirst({
+    pos: pos(), broker: 'ibkr_paper', orderType: 'LMT', limitPrice: 200, action: 'BUY',
+    addPosition: usePortfolioStore.getState().addPosition, earningsVeto: gate.veto,
+  });
+  expect(out.message).not.toBe('Earnings inside the reject window — no send');
+  expect(api.postStockOrder).toHaveBeenCalled();
 });

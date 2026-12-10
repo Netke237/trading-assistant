@@ -267,3 +267,18 @@ it('B7 control: unknown earnings never blocks a stock send', async () => {
   expect(screen.queryByText(EARNINGS_VETO_REASON)).not.toBeInTheDocument();
   await act(async () => {});
 });
+
+/* EARNINGS-HOLD-TIERS E7 — yellow warns and never blocks a send. */
+it('E7 shows the hold-through warning on a yellow card and leaves both sends unblocked', async () => {
+  const selected = vetoed({ earnings_days: 63, earnings_veto: false, earnings_hold: true });
+  useScanStore.getState().setStockScanResult(
+    { ...scan([selected]), veto_days: 21, reject_days: 21, hold_caution_days: 105 } as StockScanResult);
+  render(<StockPositionCard card={selected} strategyKey="pullback_ema" />);
+  fireEvent.click(screen.getByRole('button', { name: /ibkr paper/i }));
+  for (const name of [/limit @/i, /market order/i]) {
+    expect(screen.getByRole('button', { name })).not.toHaveAttribute('title', EARNINGS_VETO_REASON);
+  }
+  expect(screen.getAllByText(/You will hold through earnings/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(EARNINGS_VETO_REASON)).not.toBeInTheDocument();
+  await act(async () => {});
+});
