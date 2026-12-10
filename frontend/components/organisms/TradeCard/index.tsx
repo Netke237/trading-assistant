@@ -321,6 +321,12 @@ interface TradeCardProps {
    *  retains standalone placement; null waits for the page DOM anchor. All
    *  method state and effects remain owned by this single TradeCard. */
   decisionTarget?: HTMLElement | null;
+  /** EARNINGS-HOLD-TIERS -- the page's as-of-today earnings zone and sentence,
+   *  so the Final Status tooltip can name earnings when it rejects or caps. */
+  earningsZone?: 'red' | 'yellow' | 'none';
+  earningsReason?: string | null;
+  /** Rendered directly under Final Status (the reason line and override). */
+  finalStatusNote?: ReactNode;
   recId?: string;
   onSendToBroker?: () => void;
   sendLabel?: string;
@@ -536,8 +542,28 @@ function isRealFailure(controller: AbortController, deadline: RequestDeadline): 
   return !controller.signal.aborted || deadline.timedOut;
 }
 
+const FINAL_STATUS_TOOLTIP =
+  "Overall recommendation for this trade, combining the stock signal's historical accuracy and the contract's quality verdict — see the Stock Scorecard and Contract panels.";
+
+/** EARNINGS-HOLD-TIERS -- names earnings when it rejects or caps the card. The
+ *  badge is the scan-day verdict; the zone is as of today, so when ageing has
+ *  made earnings worse than the badge, the tooltip says which is which. */
+function finalStatusTooltip(
+  status: TradeCardData['finalStatus'],
+  zone: 'red' | 'yellow' | 'none',
+  reason: string | null,
+): string {
+  if (zone === 'none' || (zone === 'yellow' && status === 'REJECT')) return FINAL_STATUS_TOOLTIP;
+  const behind = zone === 'red' ? status !== 'REJECT' : status === 'PASS';
+  const effect = zone === 'red' ? 'rejects this trade' : 'caps it at CAUTION';
+  return `${FINAL_STATUS_TOOLTIP} ${behind ? `This badge is the scan's verdict; as of today earnings ${effect}` : `Earnings ${effect}`}: ${reason}.`;
+}
+
 export function TradeCard({
   data,
+  earningsZone = 'none',
+  earningsReason = null,
+  finalStatusNote,
   showMarketSentiment = true,
   showFundamentalHealth = true,
   decisionTarget,
@@ -2581,9 +2607,10 @@ export function TradeCard({
               <LabeledStatusBadge
                 label="Final Status"
                 status={data.finalStatus}
-                tooltip="Overall recommendation for this trade, combining the stock signal's historical accuracy and the contract's quality verdict — see the Stock Scorecard and Contract panels."
+                tooltip={finalStatusTooltip(data.finalStatus, earningsZone, earningsReason)}
               />
             </div>
+            {finalStatusNote}
           </div>
           {/* #577 — the contract, readable at a glance beside the symbol:
               strike, call/put and an expiry that carries its year. A

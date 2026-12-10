@@ -19,7 +19,7 @@ import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthC
 import { TradeCard, type EditOverlay, type TouchedFields } from '@/components/organisms/TradeCard';
 import { CandidateNav } from '@/components/molecules/CandidateNav';
 import { quoteWarning } from '@/lib/quoteWarning';
-import { SendToBrokerDialog } from '@/components/organisms/SendToBrokerDialog';
+import { SendToBrokerDialog, type TrackingEarningsNote } from '@/components/organisms/SendToBrokerDialog';
 import type { ReviewedTrackingOrder, TrackingPreview, TrackingSubmitResult } from '@/lib/trackingReview';
 import { changedSince, differenceFor, reasonText, reviewLines } from '@/lib/trackingReview';
 import { SubmissionReview, SubmissionReviewWarnings } from '@/components/organisms/SubmissionReview';
@@ -70,7 +70,11 @@ import toastStyles from './toast.module.css';
 import paperStyles from './page.module.css';
 import disclosure from '@/styles/disclosure.module.css';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
-import { earningsGateFor, scanVetoDays, scanHoldCautionDays, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
+import {
+  earningsGateFor, earningsActionsFor, scanVetoDays, scanHoldCautionDays,
+  EARNINGS_VETO_MESSAGE, EARNINGS_HOLD_TEXT,
+} from '@/lib/earningsGate';
+import { useEarningsOverrideStore } from '@/lib/earningsOverrideStore';
 
 // Fix #3 (review) / audit round 1 F4+F8: the veto, its sentence and the
 // unknown-earnings arm refusal live in lib/earningsGate.ts, shared with the
@@ -568,6 +572,23 @@ export default function Step7Page() {
     rejectDays:      scanResult?.event_window?.reject_days,
     vetoDays:        scanVetoDays(scanResult?.event_window, scanContext),
     holdCautionDays: scanHoldCautionDays(scanResult?.event_window, scanContext),
+  };
+  // EARNINGS-HOLD-TIERS: subscribed so a confirmed (or cleared) override
+  // re-renders every control it opens.
+  const earningsOverrides   = useEarningsOverrideStore((s) => s.overrides);
+  /** One card's earnings verdict and what it leaves enabled. The active card,
+   *  every basket row and the submit all read this one helper. */
+  const earningsFor = (c: TradeCardData | null | undefined) => {
+    const gate = earningsGateFor(c, scanResult?.timestamp, earningsWindow);
+    // Judged against the scan result in the store NOW, not this render's.
+    const overrideActive = !!c && useEarningsOverrideStore.getState()
+      .isActive(c.symbol, useScanStore.getState().scanResult?.timestamp);
+    const override = overrideActive ? earningsOverrides[c.symbol] ?? null : null;
+    // The yellow warning, shown beside Place and in the Track dialog.
+    const holdWarning = gate.hold
+      ? `${EARNINGS_HOLD_TEXT}${gate.daysNow != null ? ` (earnings in ${gate.daysNow}d)` : ''}`
+      : null;
+    return { gate, override, holdWarning, actions: earningsActionsFor(gate, overrideActive) };
   };
   const setSelectedSymbol   = useScanStore((s) => s.setSelectedSymbol);
   const pickedContracts     = useScanStore((s) => s.pickedContracts);
@@ -1434,9 +1455,11 @@ export default function Step7Page() {
   // helper.
   // STOCKS-HORIZON-P0B B7: the window is the scan's own (`scanVetoDays`,
   // `scanHoldCautionDays`); the yellow zone also refuses the Arm.
-  const earningsGate = earningsGateFor(
-    effectiveCard, scanResult?.timestamp, earningsWindow,
-  );
+  // EARNINGS-HOLD-TIERS: a per-symbol override opens Pin and Track on a red
+  // card and nothing else -- the direct sends keep reading `earningsVeto`.
+  const {
+    gate: earningsGate, override: earningsOverride, holdWarning, actions: earningsActions,
+  } = earningsFor(effectiveCard);
   const earningsVeto = earningsGate.veto;
   const bearishUnvalidated = isBearishUnvalidated(effectiveCard?.direction);
 
@@ -1446,8 +1469,9 @@ export default function Step7Page() {
   const goNext = () => { if (idx >= 0 && idx < symbols.length - 1) setActive(symbols[idx + 1]!); };
 
   const togglePin = () => {
-    // Fix #3 (review). A vetoed card never enters the basket (un-pinning is fine).
-    if (earningsVeto && !basket.includes(active)) return;
+    // Fix #3 (review). A vetoed card enters the basket only under an earnings
+    // override (un-pinning is always fine).
+    if (!earningsActions.canPin && !basket.includes(active)) return;
     setBasket((b) => (b.includes(active) ? b.filter((s) => s !== active) : [...b, active]));
   };
   const removePin = (sym: string) => setBasket((b) => b.filter((s) => s !== sym));
@@ -1456,10 +1480,35 @@ export default function Step7Page() {
    * quantity: the SAME draft builder the review renders. ROUND 10 finding 7 --
    * the LIVE mid, for the active symbol only; the rest legitimately fall back
    * to their scan mid. The dialog has the server review exactly this request. */
-  const trackingDraftFor = (card: TradeCardData, contracts: number) => buildSubmissionDraft(
-    submissionInputsFor(card, contracts, card.symbol === effectiveCard?.symbol ? liveQuoteForCard?.price ?? null : null),
-    { broker: null, globalPremiumStopPct },
-  );
+  const trackingDraftFor = (card: TradeCardData, contracts: number) => {
+    const draft = buildSubmissionDraft(
+      submissionInputsFor(card, contracts, card.symbol === effectiveCard?.symbol ? liveQuoteForCard?.price ?? null : null),
+      { broker: null, globalPremiumStopPct },
+    );
+    // EARNINGS-HOLD-TIERS: the mark goes on exactly the rows that need the
+    // override to be tracked. It is part of the fingerprint, so a change of
+    // override is a new request and a new server review.
+    const { gate, override } = earningsFor(card);
+    if (gate.zone !== 'red' || !override) return draft;
+    const earningsOverrideReason = override.reason.slice(0, 300);
+    return {
+      ...draft,
+      fingerprint: `${draft.fingerprint}|earningsOverride:${earningsOverrideReason}`,
+      tracking: { ...draft.tracking, earningsOverride: true, earningsOverrideReason },
+    };
+  };
+  /* What the Track dialog says about each row's earnings, and whether the row
+   * may be tracked at all. */
+  const trackingEarningsNote = (card: TradeCardData): TrackingEarningsNote | null => {
+    const { gate, override, holdWarning, actions } = earningsFor(card);
+    if (!actions.canTrack) {
+      return { tone: 'reject', blocked: true, text: `${gate.reason}. Confirm the earnings override on its card, or remove it from the basket.` };
+    }
+    if (gate.zone === 'red' && override) {
+      return { tone: 'reject', blocked: false, text: `Earnings override confirmed: ${override.reason}. Saved with an earnings override mark.` };
+    }
+    return holdWarning ? { tone: 'caution', blocked: false, text: holdWarning } : null;
+  };
   /* One canonical recId per symbol (recIdMap): a reviewed row keeps it from
    * review to confirmation and through any retry, so an ambiguous save is
    * resolved by recId, never by its contract alone. */
@@ -1494,6 +1543,13 @@ export default function Step7Page() {
     const remaining: string[] = [];
 
     for (const o of orders) {
+      // EARNINGS-HOLD-TIERS: a row pinned under an override is saved only
+      // while that override is still active. The dialog's button is disabled
+      // for it; this protects the SAVE.
+      if (!earningsFor(o.card).actions.canTrack) {
+        failures.push(`${o.card.symbol}: earnings override not confirmed`);
+        continue;
+      }
       // #582 — the request the SERVER REVIEWED (the #581 draft at this row's
       // basket quantity, stamped with this symbol's canonical recId), posted
       // unchanged with the reviewed fingerprint. Its `scanStockPrice` (ROUND 10
@@ -1625,7 +1681,41 @@ export default function Step7Page() {
             </button>
           </div>
       )}
+      {selectedBroker && holdWarning && <Text size={11} tone="caution">{holdWarning}</Text>}
   </> : null;
+
+  /* EARNINGS-HOLD-TIERS -- the reason line under the card's Final Status, and
+   * on a red card the override control. */
+  const earningsNote = effectiveCard && earningsGate.zone !== 'none' ? (
+    <div className={paperStyles.earningsNote} data-earnings-zone={earningsGate.zone}>
+      <Text size={12} weight={500} tone={earningsVeto ? 'reject' : 'caution'}>
+        {`${earningsVeto ? 'REJECT' : 'CAUTION'} — ${earningsGate.reason}`}
+      </Text>
+      {earningsVeto && (earningsOverride ? (
+        <Text size={11} tone="caution">
+          {`Earnings override confirmed for ${effectiveCard.symbol} — Pin to basket and Track basket are open until the next scan. Sending and auto-trade stay blocked.`}
+        </Text>
+      ) : (
+        <>
+          <button
+            type="button"
+            className={paperStyles.earningsOverrideBtn}
+            onClick={() => {
+              if (scanResult?.timestamp) {
+                useEarningsOverrideStore.getState().confirm(effectiveCard.symbol, earningsGate.reason!, scanResult.timestamp);
+              }
+            }}
+            disabled={!scanResult?.timestamp}
+          >
+            {`Confirm earnings override: ${earningsGate.reason}`}
+          </button>
+          <Text size={11} tone="secondary">
+            {`Opens Pin to basket and Track basket for ${effectiveCard.symbol} only. Sending and auto-trade stay blocked.`}
+          </Text>
+        </>
+      ))}
+    </div>
+  ) : null;
 
   const executionPanel = effectiveCard ? (
     <div className={paperStyles.paperSection} role="group" aria-label="Broker execution and auto-trade">
@@ -1866,7 +1956,7 @@ export default function Step7Page() {
         onSelect={setActive}
         onTogglePin={togglePin}
         onRemovePin={removePin}
-        pinDisabled={earningsVeto}
+        pinDisabled={!earningsActions.canPin}
         pinDisabledReason={EARNINGS_VETO_MESSAGE}
       />
 
@@ -1904,6 +1994,9 @@ export default function Step7Page() {
           ) : (
             <TradeCard
               showMarketSentiment={false}
+              earningsZone={earningsGate.zone}
+              earningsReason={earningsGate.reason}
+              finalStatusNote={earningsNote}
               showFundamentalHealth={false}
               onRrStaleChange={onRrStaleChange}
               data={cardForDisplay ?? effectiveCard}
@@ -1996,6 +2089,7 @@ export default function Step7Page() {
             basketCards.map((c) => [c.symbol, methodPickFor(c)]),
           )}
           trackingDraftFor={trackingDraftFor}
+          earningsNotesBySymbol={Object.fromEntries(basketCards.map((c) => [c.symbol, trackingEarningsNote(c)]))}
           stampsFor={trackingStampsFor}
           globalPremiumStopPct={globalPremiumStopPct}
           onClose={() => setDialogOpen(false)}
