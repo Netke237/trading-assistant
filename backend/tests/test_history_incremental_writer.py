@@ -266,7 +266,7 @@ def assert_prefix_is_reply(rowmap, reply: list[dict]):
 
 
 def expected_r_a(stored: dict, tonight: list[dict]) -> Decimal:
-    """r_A as the classifier computes it: the mean of f_new / f_stored over R."""
+    """The common ratio f_new / f_stored, read over R (uniform in these fixtures)."""
     new = {date.fromisoformat(b["time"]): b["adj_factor"] for b in tonight}
     ratios = [Decimal(str(new[d])) / Decimal(str(stored[d].adj_factor)) for d in R]
     return sum(ratios, Decimal(0)) / len(ratios)
@@ -715,12 +715,19 @@ async def _t4(env, bars):
 
 
 async def _t5_raw(env, bars):
-    bars[1]["close"] = round(bars[1]["close"] + 0.1, 4)
+    # The stored raw close is 1 % off tonight's (beyond raw_close_tol); tonight's reply and
+    # the providers agree, so the full path still passes its seam check.
+    async def fn(db):
+        row = await db.get(M, (SYMBOL, R[1]))
+        row.close = row.close * Decimal("1.01")
+    await env.mutate(fn)
     return bars
 
 
 async def _t5_non_uniform(env, bars):
-    bars[0]["adj_factor"] = round(bars[0]["adj_factor"] * 0.999, 8)
+    # A drift under every step's rounding bound but not under one common ratio.
+    for i, b in enumerate(bars):
+        b["adj_factor"] = round(b["adj_factor"] * (1 + i * 3e-5), 8)
     return bars
 
 

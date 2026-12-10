@@ -3,12 +3,18 @@
 Data API endpoint is always https://data.alpaca.markets (same for paper and live).
 Credentials are read from the credential store (alpaca_live preferred, alpaca_paper fallback).
 All calls pass through the Governor so the 200 req/min bucket is enforced.
+
+Daily bars come from the full-market SIP feed. The free plan refuses a SIP window
+that reaches the last 15 minutes, so `fetch_daily_bars_batch` holds the end back;
+there is no fallback to the single-exchange IEX feed.
 """
 from __future__ import annotations
 
 import logging
 import math
-from datetime import date
+import re
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -19,6 +25,41 @@ logger = logging.getLogger(__name__)
 
 _DATA_BASE = "https://data.alpaca.markets"
 _BARS_ENDPOINT = f"{_DATA_BASE}/v2/stocks/bars"
+
+# Where the stored IEX history began, so no stored seam moves (SIP reaches further back).
+ALPACA_HISTORY_START = date(2020, 7, 27)
+_SIP_DELAY = timedelta(minutes=20)
+_NEW_YORK = ZoneInfo("America/New_York")
+# Below the governor's breaker threshold of 5 consecutive failures.
+_MAX_INVALID_SYMBOL_DROPS = 4
+_INVALID_SYMBOL = re.compile(r"invalid symbol:\s*(\S+)")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _sip_window(start: date, end: date) -> tuple[date, date | datetime] | None:
+    """The window a SIP daily request may ask for, or None when it is empty.
+
+    An `end` on or after the New York date of now - 20 min becomes that instant.
+    """
+    start = max(start, ALPACA_HISTORY_START)
+    cutoff = _utcnow() - _SIP_DELAY
+    cutoff_date = cutoff.astimezone(_NEW_YORK).date()
+    if end >= cutoff_date:
+        return None if start > cutoff_date else (start, cutoff)
+    return None if start > end else (start, end)
+
+
+def _invalid_symbol(response: httpx.Response) -> str | None:
+    """X from an `invalid symbol: X` error body (JSON `message` or plain text)."""
+    try:
+        message = response.json()["message"]
+    except (ValueError, KeyError, TypeError):
+        message = response.text
+    match = _INVALID_SYMBOL.fullmatch(str(message).strip())
+    return match.group(1) if match else None
 
 
 class AlpacaClient:
@@ -36,13 +77,16 @@ class AlpacaClient:
         symbols: list[str],
         adjustment: str,
         start: date,
-        end: date,
+        end: date | datetime,
         page_token: str | None,
         feed: str | None = None,
     ) -> dict:
         target_feed = feed if feed is not None else self.feed
         start_str = start.strftime("%Y-%m-%d") if hasattr(start, "strftime") else str(start)[:10]
-        end_str = end.strftime("%Y-%m-%d") if hasattr(end, "strftime") else str(end)[:10]
+        if isinstance(end, datetime):  # the SIP cutoff, as RFC 3339
+            end_str = end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        else:
+            end_str = end.strftime("%Y-%m-%d") if hasattr(end, "strftime") else str(end)[:10]
         params: dict = {
             "symbols": ",".join(symbols),
             "timeframe": "1Day",
@@ -56,15 +100,6 @@ class AlpacaClient:
             params["page_token"] = page_token
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.get(_BARS_ENDPOINT, headers=self._headers, params=params)
-        if resp.status_code == 403 and params.get("feed") == "sip":
-            logger.warning(
-                "Alpaca SIP feed returned 403 Forbidden (subscription does not permit SIP); falling back to IEX: %s",
-                resp.text,
-            )
-            params["feed"] = "iex"
-            self.feed = "iex"
-            async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.get(_BARS_ENDPOINT, headers=self._headers, params=params)
         if resp.status_code == 429:
             retry_after = float(resp.headers.get("Retry-After", 1.0))
             raise RateLimited("429 from Alpaca", retry_after=retry_after)
@@ -188,19 +223,47 @@ async def fetch_daily_bars_batch(
     Returns symbol -> list of multi-basis bars. Symbols not returned by Alpaca
     are absent from the result dict. Strict mode also omits symbols with
     incomplete or invalid adjustment data.
+
+    For the SIP feed the window is computed once (see `_sip_window`) and used for
+    both the raw and the adjusted request. A symbol Alpaca calls invalid is
+    dropped and the request retried; any other failure returns {}.
     """
     if client is None:
         client = await get_alpaca_client(feed=feed or "sip")
     if client is None:
         return {}
-    try:
-        kwargs = {"feed": feed} if feed is not None else {}
-        raw_bars = await client.fetch_raw(symbols, start, end, **kwargs)
-        adj_bars = await client.fetch_adj(symbols, start, end, **kwargs)
-        return _normalize_bars(raw_bars, adj_bars, strict_adjustments=strict_adjustments)
-    except Exception as exc:
-        logger.warning("Alpaca batch fetch failed: %s", exc)
-        return {}
+    target_feed = feed if feed is not None else getattr(client, "feed", "sip")
+    if target_feed == "sip":
+        window = _sip_window(start, end)
+        if window is None:
+            return {}
+        start, end = window
+    kwargs = {"feed": feed} if feed is not None else {}
+    requested = list(symbols)
+    dropped = 0
+    while requested:
+        try:
+            raw_bars = await client.fetch_raw(requested, start, end, **kwargs)
+            adj_bars = await client.fetch_adj(requested, start, end, **kwargs)
+            return _normalize_bars(raw_bars, adj_bars, strict_adjustments=strict_adjustments)
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            bad = _invalid_symbol(exc.response) if status == 400 else None
+            if bad in requested and dropped < _MAX_INVALID_SYMBOL_DROPS:
+                logger.warning("Alpaca rejects symbol %s; retrying without it", bad)
+                requested = [s for s in requested if s != bad]
+                dropped += 1
+                continue
+            if status == 403:
+                logger.error("Alpaca %s feed returned 403, no bars from Alpaca: %s",
+                             target_feed, exc.response.text)
+            else:
+                logger.warning("Alpaca batch fetch failed: %s", exc)
+            return {}
+        except Exception as exc:
+            logger.warning("Alpaca batch fetch failed: %s", exc)
+            return {}
+    return {}
 
 
 async def fetch_daily_bars_single(

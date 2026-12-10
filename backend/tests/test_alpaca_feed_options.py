@@ -1,7 +1,6 @@
 """Tests for Alpaca client feed parameter and SIP default behavior (#558)."""
 from __future__ import annotations
 
-import logging
 from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -94,24 +93,21 @@ async def test_get_bars_page_override_feed_parameter():
 
 
 @pytest.mark.asyncio
-async def test_sip_403_forbidden_logs_warning_and_falls_back_to_iex(caplog):
+async def test_sip_403_forbidden_raises_and_never_asks_iex():
     client = AlpacaClient("test_key", "test_secret", feed="sip")
     requests_made = []
 
     async def mock_get(url, headers=None, params=None):
         requests_made.append(dict(params or {}))
-        if len(requests_made) == 1:
-            req = httpx.Request("GET", url)
-            return httpx.Response(
-                403,
-                json={"message": "subscription does not permit querying SIP data"},
-                request=req,
-            )
-        return _make_bars_resp({"AAPL": [{"t": "2022-03-08T05:00:00Z", "c": 150.0}]})
+        return httpx.Response(
+            403,
+            json={"message": "subscription does not permit querying SIP data"},
+            request=httpx.Request("GET", url),
+        )
 
-    with caplog.at_level(logging.WARNING):
-        with patch("httpx.AsyncClient.get", side_effect=mock_get):
-            data = await client._get_bars_page(
+    with patch("httpx.AsyncClient.get", side_effect=mock_get):
+        with pytest.raises(httpx.HTTPStatusError):
+            await client._get_bars_page(
                 symbols=["AAPL"],
                 adjustment="raw",
                 start=date(2022, 3, 7),
@@ -119,12 +115,8 @@ async def test_sip_403_forbidden_logs_warning_and_falls_back_to_iex(caplog):
                 page_token=None,
             )
 
-    assert len(requests_made) == 2
-    assert requests_made[0]["feed"] == "sip"
-    assert requests_made[1]["feed"] == "iex"
-    assert "AAPL" in (data.get("bars") or {})
-    # Warning should be logged about 403 / falling back to IEX
-    assert any("403" in record.message and "falling back" in record.message.lower() for record in caplog.records)
+    assert [p["feed"] for p in requests_made] == ["sip"]
+    assert client.feed == "sip"
 
 
 @pytest.mark.asyncio

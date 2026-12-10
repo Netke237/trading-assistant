@@ -12432,6 +12432,73 @@
       "note": "2026-12-03. SELF-MERGE PENDING, PR #772, audited head a4d2595c (later commits: state-only conflict merge of origin/main and this record). Plan clean after 2 rounds (round 1 finding resolved by a read-only query: closed_positions holds no stock row). Typecheck clean; full Jest 7170 passed, 26 failed in 10 untouched trade-card/screener suites under load, those 10 rerun alone 319/319; backend suite left to CI (no backend file changed)."
     },
     {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "name": "Make the incremental nightly work on live data: rounding-aware dividend rule, full-market feed, bad ticker, way back from single-provider (#413)",
+      "status": "built",
+      "owner": "agent",
+      "tracking_issue": 413,
+      "branch": "claude/suspicious-lichterman-55adde",
+      "size": "L",
+      "complexity": 5,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
+      "audit_rounds": 6,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a8c97e8946b6c434f (round 1, 2 findings, fixed); a24a8fa64d3329280 (round 2, 1 finding, fixed); ab9f2754135d5ff2f (round 3, 0 gate findings)",
+        "reviewed": "round 1: plan at 329e4d91; round 2: diff 329e4d91..5fe63e2e; round 3: diff 5fe63e2e..4831fefc"
+      },
+      "depends_on": [
+        "HISTORY-INCREMENTAL-NIGHTLY-B",
+        "OHLCV-ALPACA-DAY-HOLES"
+      ],
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/ingestion_job.py",
+        "pattern": "rebuild_deferred_budget",
+        "note": "Last item of stage 3 (all three stages built). Presence only."
+      },
+      "summary": "Built 2026-12-08/09, unmerged: stage 1 (rounding-aware dividend rule), stage 2 (full-market feed, bad ticker, omitted day, non-index stocks), stage 3 (way back, deferral, daily share); each stage code-audit clean at its round 1. Frontend typecheck clean. Full backend suite on Python 3.11 (Windows): 20 failed + 1 error; 11 + 1 also fail in the full run of the base commit 0974ca14, 8 more fail on that base commit when run on their own, 1 timing test passed on rerun. Measurements under docs/superpowers/measurements/2026-12-08-history-nightly-live-fixes/. PR Refs #413; merge and the live run (plan section 7) are Kenneth's go.",
+      "code_stages": [
+        {
+          "stage": 1,
+          "ticket": 803,
+          "rounds": 1,
+          "clean": true,
+          "round_1": "fresh gate-auditor a452c96f6871f94a6 (bmad-review-adversarial-general), reviewed 744e428b..1f0273eb: 0 gate findings; amendment A1 judged, no path to a wrong RESCALE"
+        },
+        {
+          "stage": 2,
+          "tickets": [
+            804,
+            805,
+            806
+          ],
+          "rounds": 1,
+          "clean": true,
+          "round_1": "fresh gate-auditor a24fc3ded8a08d773 (bmad-review-adversarial-general), reviewed ded9631f..83cc9f18: 0 gate findings. Left out as not gate-level: five or more invalid tickers in one chunk open the shared alpaca breaker for 60 s (symbols take the existing empty_alpaca path)"
+        },
+        {
+          "stage": 3,
+          "tickets": [
+            807,
+            808,
+            809
+          ],
+          "rounds": 1,
+          "clean": true,
+          "round_1": "fresh gate-auditor a3a2afa3799e83ad2 (bmad-review-adversarial-general), reviewed a3412d00..8687495f: 0 gate findings"
+        }
+      ],
+      "plan_amendments": [
+        "A1 (2026-12-08, during build): a pair after the last stored common date is also read for new events; no separate plan round (plan stage closed at its third); covered by stage 1 code round 1"
+      ]
+    },
+    {
       "id": "UNIVERSE-PICK-STATE",
       "name": "The Step 2 universe pick is the universe that gets scanned",
       "status": "built",
@@ -14341,6 +14408,16 @@
       "id": "T2-NULL-FINAL-PARAMS-2026-12-04",
       "target": "T2-IMPORT-NULL-FINAL-PARAMS",
       "decision": "Kenneth in chat 2026-12-04 ('Import as null'): a tuning cell with no final parameters is imported with final_params and final_params_hash both null, allowed only when it does not pass the bar. Leaving the cell out (49 of 50) was rejected."
+    },
+    {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08",
+      "target": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "decision": "Kenneth in chat 2026-12-08 ('Yes, include it'): the #413 fix includes switching stored Alpaca daily bars to the full-market (SIP) feed, which the nightly never actually used since OHLCV-ALPACA-DAY-HOLES-DECISION-2026-10-25."
+    },
+    {
+      "id": "HISTORY-NIGHTLY-LIVE-FIXES-BUILD-2026-12-08",
+      "target": "HISTORY-NIGHTLY-LIVE-FIXES",
+      "decision": "Kenneth in chat 2026-12-08, after reading the plain-language plan summary (incl. the one-night delay instead of 'never' on an empty Tiingo allowance): 'start the build in a nwe session with fresh context'. Build approved; merge and the live run are not."
     }
   ],
   "pending_kenneth": [
