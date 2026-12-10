@@ -23,9 +23,11 @@ export const finishedAt = (job: ScanJob): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
-const ORIGIN_LABEL: Record<RunOrigin, string> = { phone: 'Phone', schedule: 'Scheduled', manual: 'Manual' };
+const ORIGIN_LABEL: Record<RunOrigin, string> = {
+  phone: 'Phone run', schedule: 'Scheduled run', manual: 'Manual run on the PC',
+};
 
-/** Who started the run: "Phone" or "Scheduled" (the PC's scan schedule). */
+/** Who started the run: "Phone run", "Scheduled run" (the PC's scan schedule) or "Manual run on the PC". */
 export const originLabel = (job: ScanJob): string => ORIGIN_LABEL[job.origin];
 
 /**

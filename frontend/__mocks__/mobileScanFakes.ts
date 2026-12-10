@@ -43,3 +43,67 @@ export const scanDetail = (over: Record<string, unknown> = {}) => ({
   ],
   ...over,
 });
+
+/** A manual run's scan id (options: YYYYMMDD-xxxxxxxx). Its job id IS the scan id. */
+export const MANUAL_ID = '20261202-ab12cd34';
+
+/** The PC's last manual run of one mode (MOBILE-SCAN-RESULTS-812): origin "manual", no saved scan. */
+export const manualRun = (over: Record<string, unknown> = {}) => job({
+  id: MANUAL_ID, entry_id: null, origin: 'manual', profile_id: null, profile_name: null, created_at: null, started_at: null,
+  summary: null, ...over,
+});
+
+export const manualRuns = (over: { options?: unknown; stocks?: unknown } = {}) => ({
+  options: manualRun(), stocks: null, ...over,
+});
+
+export const manualDetail = (over: Record<string, unknown> = {}) => scanDetail({
+  ...manualRun(), ...over,
+});
+
+/** The server's read-only options trade card (wire shape, MOBILE-SCAN-RESULTS-812). Nothing here may read as an action. */
+export const optionsCardWire = (over: Record<string, unknown> = {}) => ({
+  symbol: 'AAPL', company: 'Apple Inc', price: 190.5, direction: 'Bullish', finalStatus: 'PASS',
+  stockScore: 71.25, contractScore: 66, rrRatio: 2.123456, nextEventDays: 30, earningsDays: 45, netDebitCredit: 3.2,
+  maxProfit: 480, maxLoss: 320, breakeven: 198.2, alternativesCount: 2, stopCostPct: 0.3,
+  contract: 'AAPL 195C 01/16', nextEventLabel: 'FOMC', unvalidatedReason: 'Chain was stale',
+  earningsVeto: true, earningsUnknown: false, isEtf: false, noLiveQuote: true,
+  status: 'CAUTION', stockConfidence: 'PASS', contractConfidence: 'CAUTION', spreadType: 'call debit spread', stopCostStatus: 'PASS',
+  contractDetails: { strike: 195, mid: 3.2, delta: 0.4, theta: -0.05, ivRank: 40, iv: 0.3, ivPercentile: 45, dte: 30, expiry: '2027-01-16', right: 'C' },
+  entry: { limit: 3.2, maxFill: 3.3, orderType: 'LIMIT' },
+  exit: {
+    invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 181, rrRiskBasis: 'premium', targetSource: 'atr',
+    targets: [{ targetPrice: 210, stockPrice: 211, estimatedOptionPrice: 6 }],
+  },
+  legs: [
+    { strike: 195, qty: 1, bid: 3.1, ask: 3.3, right: 'C', expiry: '2027-01-16', action: 'BUY' },
+    { strike: 200, qty: 1, bid: 1.1, ask: 1.3, right: 'C', expiry: '2027-01-16', action: 'SELL' },
+  ],
+  sentiment: { conviction_pct: 60, state: 'bull', conviction_label: 'Medium', interpretation: 'Trend is up' },
+  stockBreakdown: { trend: 11, pullback: 12, trigger: 13, event: 14, volatility: 15 },
+  contractBreakdown: { dteFit: 21, delta: 22, ivAttractiveness: 23, liquidity: 24, spread: 25 },
+  ...over,
+});
+
+export const stockCardWire = (over: Record<string, unknown> = {}) => ({
+  symbol: 'MSFT', company: 'Microsoft', price: 400, direction: 'Bullish', stock_status: 'PASS',
+  stock_score: 80, shares: 10, dollar_risk: 100, dollar_size: 4000, confidence: 0.7, sector_rs_pct: 3.5,
+  next_event_days: 12, earnings_days: 40, sizing_basis: 'risk', confidence_text: 'Backtest supports it', next_event_label: 'CPI',
+  params_horizon: 'swing', params_source: 'default', earnings_veto: false, profile_overridden: false,
+  strategy: { entry_price: 400, stop_price: 390, target_price: 430, rr_ratio: 3, atr: 5, strategy: 'pullback_ema', targets: [420, 430] },
+  backtest: {
+    n_trades: 30, win_rate: 0.6, total_return_pct: 12, max_drawdown_pct: 5, expectancy: 0.4, sharpe: 1.1, confidence: 0.8,
+    n_time_exits: 2, hold_max_days: 10, summary_text: '30 trades, 60% won', passes_gate: true,
+  },
+  gate_flags: [{ gate: 'fundamentals', status: 'PASS', detail: 'Healthy' }],
+  cell_verdict: { state: 'ok', reason: 'Cell is fine', failed_criteria: ['sample size'] },
+  sentiment: { conviction_pct: 55, state: 'bull', conviction_label: 'Medium', interpretation: 'Steady' },
+  ...over,
+});
+
+/** The wire body of one card: `origin` and `id` say where it came from. */
+export const cardBody = (
+  mode: 'options' | 'stocks', card: unknown, over: Record<string, unknown> = {},
+) => ({
+  mode, origin: 'manual', id: MANUAL_ID, scan_id: MANUAL_ID, finished_at: '2026-12-02T14:55:00+00:00', card, ...over,
+});
