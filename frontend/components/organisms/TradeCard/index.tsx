@@ -16,6 +16,7 @@ import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthC
 import { InlineChartPanel } from '@/components/organisms/InlineChartPanel';
 import BarrierRaceCard from '@/components/organisms/BarrierRaceCard';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
+import { worstStatus } from '@/lib/status';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { LabeledStatusBadge } from '@/components/molecules/LabeledStatusBadge';
 import { stopJustification, targetCompareState, targetCompareLabel } from '@/lib/exitPlanLabels';
@@ -545,18 +546,26 @@ function isRealFailure(controller: AbortController, deadline: RequestDeadline): 
 const FINAL_STATUS_TOOLTIP =
   "Overall recommendation for this trade, combining the stock signal's historical accuracy and the contract's quality verdict — see the Stock Scorecard and Contract panels.";
 
-/** EARNINGS-HOLD-TIERS -- names earnings when it rejects or caps the card. The
- *  badge is the scan-day verdict; the zone is as of today, so when ageing has
- *  made earnings worse than the badge, the tooltip says which is which. */
+/** EARNINGS-HOLD-TIERS -- the Final Status shown: the worst of the scan's
+ *  verdict and today's earnings zone (red REJECT, yellow CAUTION), so the badge
+ *  cannot disagree with the reason under it. Display only: `data` is unchanged. */
+function shownFinalStatus(status: TradeCardData['finalStatus'], zone: 'red' | 'yellow' | 'none') {
+  if (zone === 'none') return status;
+  return worstStatus(status, zone === 'red' ? 'REJECT' : 'CAUTION');
+}
+
+/** Names earnings when it rejects or caps the card, and the scan's own verdict
+ *  when ageing has made earnings worse than it. */
 function finalStatusTooltip(
   status: TradeCardData['finalStatus'],
   zone: 'red' | 'yellow' | 'none',
   reason: string | null,
 ): string {
   if (zone === 'none' || (zone === 'yellow' && status === 'REJECT')) return FINAL_STATUS_TOOLTIP;
-  const behind = zone === 'red' ? status !== 'REJECT' : status === 'PASS';
   const effect = zone === 'red' ? 'rejects this trade' : 'caps it at CAUTION';
-  return `${FINAL_STATUS_TOOLTIP} ${behind ? `This badge is the scan's verdict; as of today earnings ${effect}` : `Earnings ${effect}`}: ${reason}.`;
+  return shownFinalStatus(status, zone) === status
+    ? `${FINAL_STATUS_TOOLTIP} Earnings ${effect}: ${reason}.`
+    : `${FINAL_STATUS_TOOLTIP} The scan said ${status}; as of today earnings ${effect}: ${reason}.`;
 }
 
 export function TradeCard({
@@ -2606,7 +2615,7 @@ export function TradeCard({
             <div className={styles.identityStatus} data-identity="final-status">
               <LabeledStatusBadge
                 label="Final Status"
-                status={data.finalStatus}
+                status={shownFinalStatus(data.finalStatus, earningsZone)}
                 tooltip={finalStatusTooltip(data.finalStatus, earningsZone, earningsReason)}
               />
             </div>

@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import Step7TradeCardPage from '../page';
 import { useScanStore } from '@/lib/scanStore';
 import { emptyCardEdits } from '@/lib/cardEdits';
@@ -13,6 +13,7 @@ import {
   confirmReview, decisionRegion, findInDecision, profitTargetMethods,
 } from '../../../../../test-utils/tradeCardQueries';
 import { useRiskStore } from '@/lib/riskStore';
+import { STATUS_LABEL, type Status } from '@/lib/status';
 import { useEarningsOverrideStore } from '@/lib/earningsOverrideStore';
 import { RED_EARNINGS, YELLOW_EARNINGS, scannedToday } from '../../../../../test-utils/earningsTierFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
@@ -776,6 +777,50 @@ describe('EARNINGS-HOLD-TIERS -- red override and yellow warning on Step 7', () 
     fireEvent.click(arm);
     await act(async () => {});
     expect(api.armAutoTrade).not.toHaveBeenCalled();
+  });
+
+  /* The badge is judged as of today, like the reason line under it and the
+   * rail: the worst of the scan's finalStatus and the aged zone. */
+  async function mountAged(daysOld: number, extra: Partial<TradeCardData>) {
+    const d = new Date();
+    d.setDate(d.getDate() - daysOld);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timestamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T10:00:00`;
+    mount(140, { extra: { isEtf: false, ...extra } });
+    act(() => {
+      useScanStore.setState((s: any) => ({
+        scanResult: { ...s.scanResult, timestamp, event_window: YELLOW_EARNINGS.eventWindow },
+      }));
+    });
+    await waitFor(() => expect(screen.getByLabelText('Edit Limit')).toBeInTheDocument());
+  }
+  const expectBadge = (status: Status) => {
+    expect(within(finalStatus()).getByText(STATUS_LABEL[status])).toBeInTheDocument();
+    for (const other of (['PASS', 'CAUTION', 'REJECT'] as Status[]).filter((s) => s !== status)) {
+      expect(within(finalStatus()).queryByText(STATUS_LABEL[other])).not.toBeInTheDocument();
+    }
+  };
+  const storedStatus = () => useScanStore.getState().scanResult!.candidates[0]!.finalStatus;
+
+  it('a PASS card aged into yellow shows CAUTION, without changing the stored card', async () => {
+    await mountAged(3, { earningsDays: 107, earningsVeto: false, earningsHold: false, finalStatus: 'PASS' });
+    expect(screen.getByText(`CAUTION — ${YELLOW_EARNINGS.reason}`)).toBeInTheDocument();
+    expectBadge('CAUTION');
+    expect(finalStatus().querySelector('[role="tooltip"]')?.textContent)
+      .toContain(`The scan said PASS; as of today earnings caps it at CAUTION: ${YELLOW_EARNINGS.reason}.`);
+    expect(storedStatus()).toBe('PASS');
+  });
+
+  it('a yellow card aged into red shows REJECT', async () => {
+    await mountAged(3, { earningsDays: 23, earningsVeto: false, earningsHold: true, finalStatus: 'CAUTION' });
+    expect(screen.getByText('REJECT — Earnings in 20d, inside the 21d reject window')).toBeInTheDocument();
+    expectBadge('REJECT');
+    expect(storedStatus()).toBe('CAUTION');
+  });
+
+  it('a yellow zone never upgrades a REJECT card', async () => {
+    await mountAged(0, { ...YELLOW_EARNINGS.card, finalStatus: 'REJECT' });
+    expectBadge('REJECT');
   });
 
   it('no earnings zone: no reason line, no override control, the plain tooltip', async () => {
