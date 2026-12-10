@@ -2,27 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "claude/suspicious-lichterman-55adde",
-      "claimed_at": "2026-12-09T18:16:27Z",
-      "expires_at": "2026-12-09T21:46:41Z",
-      "note": "Build the three stages of the nightly live fixes (#413)",
-      "task": "HISTORY-NIGHTLY-LIVE-FIXES"
-    },
-    {
-      "agent": "claude",
-      "branch": "chart-levels-atr-a8eab780",
-      "claimed_at": "2026-12-09T18:23:36Z",
-      "expires_at": "2026-12-09T21:28:24Z",
-      "note": "Chart page: support/resistance zones and ATR/target lines",
-      "task": "CHART-LEVELS-ATR"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/universe-pick-state-8c02e8",
-      "claimed_at": "2026-12-09T18:40:42Z",
-      "expires_at": "2026-12-09T21:40:42Z",
-      "note": "Step 2 universe pick must reach scan",
-      "task": "UNIVERSE-PICK-STATE"
+      "branch": "board/earnings-hold-tiers-7c81963f",
+      "claimed_at": "2026-12-10T05:05:09Z",
+      "expires_at": "2026-12-10T08:05:09Z",
+      "note": "Two-tier earnings gate for holds >= 90d",
+      "task": "EARNINGS-HOLD-TIERS"
     }
   ]
 }
