@@ -816,6 +816,12 @@ class TradeCardData(BaseModel):
     unvalidatedReason: Optional[str] = None
     # Fix #3: earnings inside the reject window -> finalStatus REJECT and no send.
     earningsVeto: bool = False
+    # EARNINGS-HOLD-TIERS yellow: a hold >= 90d runs through earnings that are
+    # past the reject window. finalStatus is capped at CAUTION; scores unchanged.
+    earningsHold: bool = False
+    # The sentence a client shows for red or yellow (None when neither). A
+    # fallback only: clients derive it from the live numbers.
+    earningsReason: Optional[str] = None
     # Unknown earnings (none on file, or only a past date). D4 amended
     # 2026-10-03: on a single stock (isEtf False) finalStatus is capped at
     # CAUTION; an ETF is unaffected. The cap is display/ranking only -- the
@@ -1088,6 +1094,12 @@ class EventWindow(BaseModel):
     caution_days: int
     # Separate earnings gate; absent on results saved before hold-aware vetoes.
     veto_days: Optional[int] = None
+    # EARNINGS-HOLD-TIERS: end of the yellow "hold through earnings" band
+    # (yellow is veto_days <= d < hold_caution_days); None = no band, and on
+    # results saved before this change.
+    hold_caution_days: Optional[int] = None
+    # The hold the scan applied (display only).
+    hold_max_days: Optional[int] = None
 
 
 class DteWindow(BaseModel):

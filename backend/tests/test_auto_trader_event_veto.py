@@ -326,10 +326,8 @@ def test_unknown_earnings_alert_says_unknown_not_inside_the_window(mocker, monke
 
 
 @pytest.mark.parametrize("horizon, hold, days, veto, reject, effective_hold", [
-    ("Position", 105, 90, 105, 30, 105),
     ("Position", None, 40, 45, 30, 45),
     (None, None, 40, 45, 30, 45),
-    (None, 105, 90, 105, 30, 105),
 ])
 def test_p0b_auto_veto_covers_hold(monkeypatch, horizon, hold, days, veto, reject, effective_hold):
     monkeypatch.setattr(at, "_fetch_earnings_date", lambda s: date.today() + timedelta(days=days))
@@ -338,6 +336,18 @@ def test_p0b_auto_veto_covers_hold(monkeypatch, horizon, hold, days, veto, rejec
         at._apply_event_veto(strategy)
     assert str(info.value) == (f"earnings in {days}d is inside the hold window "
                                f"(<{veto}d: max(reject {reject}d, hold {effective_hold}d))")
+    assert info.value.unknown is False
+
+
+@pytest.mark.parametrize("horizon, hold, days", [("Position", 105, 90), (None, 105, 90)])
+def test_p0b_auto_veto_covers_long_hold_with_holding_wording(monkeypatch, horizon, hold, days):
+    """EARNINGS-HOLD-TIERS: still refuses (window max(reject, hold)); only the wording moved."""
+    monkeypatch.setattr(at, "_fetch_earnings_date", lambda s: date.today() + timedelta(days=days))
+    strategy = replace(_armed(), horizon=horizon, hold_max_days=hold)
+    with pytest.raises(at.EventVetoError) as info:
+        at._apply_event_veto(strategy)
+    assert str(info.value) == (f"holding through earnings: earnings in {days}d, inside your "
+                               f"{hold}d hold -- auto-trade will not fire")
     assert info.value.unknown is False
 
 

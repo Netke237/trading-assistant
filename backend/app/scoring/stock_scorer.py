@@ -110,10 +110,37 @@ def effective_event_window(horizon: Horizon, overrides: dict | None) -> tuple[in
 DEFAULT_HOLD_MAX: dict[Horizon, int] = {"Intraday": 2, "Swing": 15, "Position": 45}
 
 
+# EARNINGS-HOLD-TIERS: a hold of at least this many days splits the earnings gate
+# in two (red inside reject_days, yellow from there to the end of the hold).
+LONG_HOLD_DAYS = 90
+
+
+def _effective_hold(horizon: Horizon, hold_max_days: int | None) -> int:
+    return hold_max_days if hold_max_days is not None else DEFAULT_HOLD_MAX[horizon]
+
+
 def effective_veto_days(horizon: Horizon, overrides: dict | None, hold_max_days: int | None) -> int:
-    """Earnings gate over the hold; the event rule's grading stays unchanged."""
-    hold = hold_max_days if hold_max_days is not None else DEFAULT_HOLD_MAX[horizon]
-    return max(effective_event_window(horizon, overrides)[0], hold)
+    """The RED earnings threshold: earnings with 0 <= d < this is a veto.
+
+    hold < LONG_HOLD_DAYS: max(reject, hold), as before. hold >= LONG_HOLD_DAYS:
+    reject alone; the rest of the hold is the yellow band
+    (`effective_hold_caution_days`). The event rule's grading stays unchanged."""
+    hold = _effective_hold(horizon, hold_max_days)
+    reject = effective_event_window(horizon, overrides)[0]
+    if hold >= LONG_HOLD_DAYS:
+        return reject
+    return max(reject, hold)
+
+
+def effective_hold_caution_days(horizon: Horizon, overrides: dict | None,
+                                hold_max_days: int | None) -> int | None:
+    """End of the YELLOW band ("holding through earnings"): the hold itself when
+    it is a long hold and longer than the red threshold, else None (no band).
+    Yellow is `veto_days <= d < this`."""
+    hold = _effective_hold(horizon, hold_max_days)
+    if hold >= LONG_HOLD_DAYS and hold > effective_veto_days(horizon, overrides, hold_max_days):
+        return hold
+    return None
 
 
 def _thresholds() -> dict:
