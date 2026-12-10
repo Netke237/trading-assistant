@@ -1,7 +1,7 @@
 # HISTORY-NIGHTLY-LIVE-FIXES: make the incremental nightly work on live data
 
 **Tracking issue:** #413 (stays open until section 7 passes) · **Phase id:** `HISTORY-NIGHTLY-LIVE-FIXES`
-**Branch:** `claude/suspicious-lichterman-55adde` (plan written on `claude/musing-pascal-9c86bc`) · **Status:** plan audit clean (round 3, 0 gate findings); approved by Kenneth in chat 2026-12-08; build started 2026-12-08
+**Branch:** `claude/suspicious-lichterman-55adde` (plan written on `claude/musing-pascal-9c86bc`) · **Status:** plan audit clean (round 3, 0 gate findings); approved by Kenneth in chat 2026-12-08; built 2026-12-09, all three code stages audit clean; not merged, live run (section 7) not done
 **Builds on:** `2026-10-19-history-incremental-nightly-plan.md` ("the base plan"); `OHLCV-ALPACA-DAY-HOLES` (#535)
 **Decision:** `HISTORY-NIGHTLY-LIVE-FIXES-SIP-2026-12-08` (Kenneth, in chat): the switch to the full-market (SIP) feed is part of this fix.
 

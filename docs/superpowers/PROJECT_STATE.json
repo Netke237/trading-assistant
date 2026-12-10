@@ -12414,16 +12414,16 @@
     {
       "id": "HISTORY-NIGHTLY-LIVE-FIXES",
       "name": "Make the incremental nightly work on live data: rounding-aware dividend rule, full-market feed, bad ticker, way back from single-provider (#413)",
-      "status": "in_progress",
+      "status": "built",
       "owner": "agent",
       "tracking_issue": 413,
       "branch": "claude/suspicious-lichterman-55adde",
       "size": "L",
       "complexity": 5,
-      "completion_pct": 20,
+      "completion_pct": 85,
       "plan": "docs/superpowers/plans/2026-12-08-history-nightly-live-fixes-plan.md",
-      "audit_rounds": 5,
-      "audit_clean": false,
+      "audit_rounds": 6,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
         "rounds": 3,
@@ -12440,9 +12440,9 @@
         "kind": "present",
         "path": "backend/app/services/ingestion_job.py",
         "pattern": "rebuild_deferred_budget",
-        "note": "Last item of stage 3; absent until the whole phase is built. Presence only."
+        "note": "Last item of stage 3 (all three stages built). Presence only."
       },
-      "summary": "Build started 2026-12-08. Stages 1 and 2 built and code-audit clean at their round 1 (1f0273eb; e41ff7b6, fac26959, 83cc9f18). Stage 3 in progress; no PR, not merged.",
+      "summary": "Built 2026-12-08/09, unmerged: stage 1 (rounding-aware dividend rule), stage 2 (full-market feed, bad ticker, omitted day, non-index stocks), stage 3 (way back, deferral, daily share); each stage code-audit clean at its round 1. Frontend typecheck clean. Full backend suite on Python 3.11 (Windows): 20 failed + 1 error; 11 + 1 also fail in the full run of the base commit 0974ca14, 8 more fail on that base commit when run on their own, 1 timing test passed on rerun. Measurements under docs/superpowers/measurements/2026-12-08-history-nightly-live-fixes/. PR Refs #413; merge and the live run (plan section 7) are Kenneth's go.",
       "code_stages": [
         {
           "stage": 1,
@@ -12461,6 +12461,17 @@
           "rounds": 1,
           "clean": true,
           "round_1": "fresh gate-auditor a24fc3ded8a08d773 (bmad-review-adversarial-general), reviewed ded9631f..83cc9f18: 0 gate findings. Left out as not gate-level: five or more invalid tickers in one chunk open the shared alpaca breaker for 60 s (symbols take the existing empty_alpaca path)"
+        },
+        {
+          "stage": 3,
+          "tickets": [
+            807,
+            808,
+            809
+          ],
+          "rounds": 1,
+          "clean": true,
+          "round_1": "fresh gate-auditor a3a2afa3799e83ad2 (bmad-review-adversarial-general), reviewed a3412d00..8687495f: 0 gate findings"
         }
       ],
       "plan_amendments": [

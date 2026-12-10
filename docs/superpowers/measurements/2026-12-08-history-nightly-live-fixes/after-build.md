@@ -27,4 +27,7 @@ Measured before the build and unchanged by it (the feed is the only difference):
 
 ## Tests
 - Frontend `npm run typecheck`: clean.
-- Backend full suite, Python 3.11, at 8687495f: see the PR description.
+- Backend full suite, Python 3.11 on Windows, at 8687495f (three parallel parts): 12238 passed, 16 skipped, 20 failed, 1 error.
+  - 11 failures and the error also happen in a full run of the base commit 0974ca14.
+  - 8 more also fail on the base commit when run on their own (`test_data_sources` Tradier probe x2, `test_heston_perf` x1, `test_tradier_governor_market` x2, `test_tradier_governor_sites` x3).
+  - 1 timing test (`test_governor_sync_admission::test_fifo_across_sync_and_async_with_bounded_wait`) passed when rerun.
