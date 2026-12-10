@@ -293,10 +293,12 @@ def _global_premium_stop_pct() -> Optional[float]:
 
 
 # Request fields that cannot change trading semantics: the ids and stamps of
-# the submission, the record-only card snapshot and the deprecated, ignored
-# portfolio value. Everything else in the request is material.
+# the submission, the record-only card snapshot and earnings override mark, and
+# the deprecated, ignored portfolio value. Everything else in the request is
+# material.
 _NON_MATERIAL_REQUEST = frozenset({
     "recId", "entryDate", "pickedAt", "tradeCardSnapshot", "portfolioValue",
+    "earningsOverride", "earningsOverrideReason",
 })
 
 
@@ -1014,6 +1016,10 @@ async def _resolve_and_book(
             picked_at=body.pickedAt,
             # STOCKS-HORIZON-T1 H6 -- the scan's hold; NULL = no time stop.
             hold_max_days=body.holdMaxDays,
+            # EARNINGS-HOLD-TIERS -- the override record; a reason never
+            # travels without the mark.
+            earnings_override=body.earningsOverride,
+            earnings_override_reason=body.earningsOverrideReason if body.earningsOverride else None,
             active_tp_method=active_tp_method,
             resolved_tp_price=resolved_tp_price,
             # Stamped ONLY when a price was actually seeded. The drawer's writer

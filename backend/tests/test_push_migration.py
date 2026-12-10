@@ -48,9 +48,11 @@ class _DatabaseUrl:
         get_settings.cache_clear()
 
 
-def test_revision_is_the_single_head_and_follows_scan_jobs():
+def test_revision_is_on_the_single_head_and_follows_scan_jobs():
     script = ScriptDirectory.from_config(_alembic_config())
-    assert script.get_heads() == [_REVISION]
+    heads = script.get_heads()
+    assert len(heads) == 1
+    assert _REVISION in {rev.revision for rev in script.iterate_revisions(heads[0], "base")}
     assert script.get_revision(_REVISION).down_revision == _PREV_HEAD
 
 

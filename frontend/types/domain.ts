@@ -556,6 +556,11 @@ export interface PortfolioPosition {
    *  position raises TIME_STOP once held this many days. `null`/absent = no
    *  hold (options rows, rows opened before H6), never a stock time stop. */
   holdMaxDays?: number | null;
+  /** EARNINGS-HOLD-TIERS -- true when the row was tracked through a confirmed
+   *  override of a red earnings gate; the reason is the sentence shown then.
+   *  Set at creation only. Absent = not overridden. */
+  earningsOverride?: boolean;
+  earningsOverrideReason?: string | null;
   /** Per-position alert-type overrides — absent key inherits the global
    *  `AlertConfig.enabledTypes` decision (Feature D). */
   alertOverrides?: AlertOverrides;

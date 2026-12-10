@@ -1355,6 +1355,10 @@ class PortfolioPositionCreate(BaseModel):
     # STOCKS-HORIZON-T1 H6 -- the scan's hold in calendar days, sent by the
     # stock sends. None (options, older clients) = no hold, no time stop.
     holdMaxDays: Optional[int] = Field(alias="hold_max_days", default=None, ge=0)
+    # EARNINGS-HOLD-TIERS -- Step 7's Track basket after a confirmed override
+    # of a red earnings gate. The reason is stored only with the mark.
+    earningsOverride: bool = Field(alias="earnings_override", default=False)
+    earningsOverrideReason: Optional[str] = Field(alias="earnings_override_reason", default=None, max_length=300)
     # Audit round 1, F1 -- the order this save is about to place, so the D5
     # premium cap is judged at the price the order can FILL at
     # (`portfolio_risk.premium_cap_basis`): max(mid, limit) for LMT, the ask
@@ -1398,6 +1402,8 @@ class PortfolioPositionCreate(BaseModel):
             "picked_stop_basis": "pickedStopBasis",
             "picked_at": "pickedAt",
             "hold_max_days": "holdMaxDays",
+            "earnings_override": "earningsOverride",
+            "earnings_override_reason": "earningsOverrideReason",
         }
         for k, v in data.items():
             mapped[aliases.get(k, k)] = v
@@ -1530,6 +1536,9 @@ class PortfolioPositionSchema(BaseModel):
     pickedAt: Optional[str] = None
     # STOCKS-HORIZON-T1 H6 -- None = no hold (never a stock time stop).
     holdMaxDays: Optional[int] = None
+    # EARNINGS-HOLD-TIERS -- rows from before the column read false / None.
+    earningsOverride: bool = False
+    earningsOverrideReason: Optional[str] = None
 
     @classmethod
     def from_orm_model(cls, obj) -> "PortfolioPositionSchema":
@@ -1566,6 +1575,8 @@ class PortfolioPositionSchema(BaseModel):
             pickedStopBasis=obj.picked_stop_basis,
             pickedAt=obj.picked_at,
             holdMaxDays=getattr(obj, "hold_max_days", None),
+            earningsOverride=bool(getattr(obj, "earnings_override", False)),
+            earningsOverrideReason=getattr(obj, "earnings_override_reason", None),
         )
 
 
