@@ -22,7 +22,7 @@ export function useCurrentScanReportInputs(category: ScanReportCategory): Record
     // Comparison is read-only: malformed saved settings must not prevent
     // durable report inspection or bypass the scan path's own refusal.
     try {
-        const activePick = context?.universe ?? universe.pick;
+        const activePick = universe.pick;
         const symbols = resolveUniverseSymbols(activePick, universe.customRaw, watch.added);
         if (category === 'options') {
             const preset = context?.horizonPreset ?? 'Swing';

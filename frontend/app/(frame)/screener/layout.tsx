@@ -31,7 +31,7 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
   useEffect(() => {
     const ctxUniverse = useScanStore.getState().context?.universe;
     if (ctxUniverse && isValidUniverse(ctxUniverse)) {
-      useUniverseStore.getState().setPick(ctxUniverse);
+      useUniverseStore.getState().restorePick(ctxUniverse);
     }
   }, []);
   return (
