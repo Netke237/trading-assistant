@@ -10,19 +10,21 @@
     {
       "id": "MOBILE-SCAN-RESULTS-812",
       "name": "Phone: all last scans (manual PC options+stocks, phone jobs, scheduled runs) and a read-only trade card (#812)",
-      "status": "planned",
+      "status": "built",
       "tracking_issue": 812,
       "branch": "claude/mobile-scan-results-812-98f00d",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 20,
+      "completion_pct": 85,
       "plan": "docs/superpowers/plans/2026-12-09-mobile-scan-results-812-plan.md",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 4,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "round_1": "fresh gate-auditor, whole plan af6ec773: 5 gate findings (F1 cell_grant reachable via raw GET /api/stock-scan/last, F2 stocks manual trust rule undefined, F3 phone-job card skipped trusted_result, F4 offline fallback pre-gate status vs finalStatus, F5 persisted_result blanks free text), all fixed in plan draft 2 (6df835c4)", "round_2": "fresh gate-auditor, git diff af6ec773..6df835c4 (round-1 fixes only): 0 gate findings"},
       "verify": {"kind": "present", "path": "backend/app/services/phone_trade_card.py", "pattern": "def options_card_view", "note": "Presence only; not proof of behaviour."},
-      "note": "2026-12-09. Plan clean (2 rounds, 0 gate findings at round 2). Tickets T1-T6 not yet built; code audit pending; read-only, no order control; adds /api/stock-scan to the mobile guard deny list (narrows access)."
+      "tickets": {"T1": 814, "T2": 815, "T3": 816, "T4": 817, "T5": 818, "T6": 819},
+      "code_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "round_1": "fresh gate-auditor, whole target git diff origin/main..2911ffd6: 4 gate findings (F1 stockStopLoss labelled as a stock stop, F2 premium stop read as a price, F3 unused timeStopDays shown, F4 spread cards showed single-leg figures unlabelled), fixed in 62c022b9", "round_2": "fresh gate-auditor, git diff 2911ffd6..62c022b9 (round-1 fixes only): 0 gate findings", "outstanding": "none"},
+      "note": "2026-12-10. Built (T1-T6) on the branch, code round 2 clean; not merged. Read-only, no order control; /api/stock-scan added to the mobile guard deny list (narrows access). Not checked on a real phone. Stocks manual run is unavailable after a backend restart; background cards do not store contract name or some text."
     },
     {
       "id": "MOBILE-SCHEDULED-RESULTS",
