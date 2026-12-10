@@ -103,12 +103,16 @@ export function StoreHydration() {
         const now = useScanStore.getState();
         if (now.context === null && now.screenerMode === 'options' && !now.stockScanResult) {
           const restored = contextFromScanRequest(last.request_context);
-          // The caption follows a pick the user already made while this fetch
-          // was in flight; the pick (universeStore) is what the next scan
-          // reads either way, and is never touched here.
+          // Caption and pick must agree. A pick the user made while this
+          // fetch was in flight wins; otherwise the pick follows the restored
+          // scan's preset. A restored symbol list ('Custom') is not applied:
+          // the symbols themselves are not restored.
           const uni = useUniverseStore.getState();
           if (restored) {
             useScanStore.setState({ context: uni.pickChosen ? { ...restored, universe: uni.pick } : restored });
+            if (restored.universe !== 'Custom' && isValidUniverse(restored.universe)) {
+              uni.restorePick(restored.universe);
+            }
           }
         }
         // A recorded result must not appear under null/default context when

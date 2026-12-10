@@ -44,13 +44,14 @@ describe('contextFromScanRequest', () => {
     });
   });
 
-  // Never from the result: the Stocks scan posts [context.universe], so
-  // 'Custom' would be scanned as a ticker (round 1) and 'NDX100' would move
-  // every later Stocks scan to NDX100 (round 2). Always the null default.
-  it.each([[['AAPL', 'MSFT']], [['AAPL']], [[]], [['Custom']], [['NDX100']], [['SECTOR:XLE']]])(
-    'universe %j restores as SP500', (universe) => {
-      expect(contextFromScanRequest({ ...RC, universe })?.universe).toBe('SP500');
-    });
+  // UNIVERSE-PICK-STATE: context.universe is only a caption (every scan reads
+  // universeStore.pick), so it reports what the saved scan covered.
+  it.each([
+    [['AAPL', 'MSFT'], 'Custom'], [['AAPL'], 'Custom'], [['Custom'], 'Custom'], [[], 'SP500'],
+    [['NDX100'], 'NDX100'], [['SECTOR:XLE'], 'SECTOR:XLE'],
+  ])('universe %j restores as %s', (universe, caption) => {
+    expect(contextFromScanRequest({ ...RC, universe })?.universe).toBe(caption);
+  });
 
   it('a Custom preset keeps its own hold days', () => {
     expect(contextFromScanRequest({ ...RC, horizon_preset: 'Custom', hold_min_days: 30, hold_max_days: 70 }))
