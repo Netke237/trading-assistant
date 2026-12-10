@@ -6,6 +6,7 @@
  * its tests import from here.
  */
 import type { Status } from '@/lib/status';
+import type { EarningsGate } from '@/lib/earningsGate';
 import { formatIv, type IvBasis, type ResolvedIv } from '@/lib/ivBasis';
 import type { HorizonEventThresholds, ThresholdHorizon } from '@/lib/eventThresholdsStore';
 import type { HorizonIvThresholds } from '@/lib/ivThresholdsStore';
@@ -154,6 +155,20 @@ export function eventWindowSentence(w: HorizonEventThresholds, earnings?: Earnin
   const caution = Math.max(w.caution_days, earnings?.holdCautionDays ?? 0);
   if (reject === w.reject_days && caution === w.caution_days) return `Earnings ${eventInterval(w)}.`;
   return `Earnings ${eventInterval({ reject_days: reject, caution_days: caution })}. Other events ${eventInterval(w)}.`;
+}
+
+/** What Step 5 says about earnings on one row: the gate's sentence, else why a
+ *  single stock with no known date is capped at CAUTION (an ETF has none). The
+ *  cap is the Step 7 rail's. Null when there is nothing to say. */
+export function earningsRowNote(
+  gate: Pick<EarningsGate, 'reason' | 'unknown' | 'passedSinceScan'>,
+  isEtf: boolean | undefined,
+): string | null {
+  if (gate.reason !== null) return gate.reason;
+  if (!gate.unknown || isEtf === true) return null;
+  return gate.passedSinceScan
+    ? 'date unknown — the print may already have passed since the scan; re-run the scan'
+    : 'date unknown — no earnings date on file';
 }
 
 /** The scan's earnings thresholds (`scanVetoDays`, `scanHoldCautionDays`). */
@@ -385,7 +400,7 @@ export function formatRowExplanation(args: {
   gateDisabled: boolean;
   pctl: number | null | undefined;
   avail?: ThresholdsAvail;
-  /** `earningsGateFor(...).reason`: set when earnings are in the red or yellow zone. */
+  /** `earningsRowNote(...)`: a red or yellow zone, or an unknown date. */
   earningsReason?: string | null;
 }): RowExplanation {
   const {

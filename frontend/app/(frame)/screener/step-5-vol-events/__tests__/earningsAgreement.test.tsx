@@ -257,3 +257,53 @@ describe('Steps 4 and 6 change nothing but the flag', () => {
     expect(rows()).toEqual(before);
   });
 });
+
+/* A print that passed since the scan, and a date that was never known: Step 5
+ * gives the rail's verdict -- CAUTION for a single stock, nothing for an ETF. */
+const PASSED_NOTE = 'Earnings: date unknown — the print may already have passed since the scan; re-run the scan';
+const UNKNOWN_NOTE = 'Earnings: date unknown — no earnings date on file';
+
+const passed = (card: Partial<TradeCardData>) => ({
+  card: { earningsDays: 5, earningsVeto: true, nextEventDays: 5, isEtf: false, ...card },
+  timestamp: daysAgo(10),
+});
+const unknown = (card: Partial<TradeCardData>) => ({
+  card: { earningsDays: null, earningsUnknown: true, nextEventDays: null, nextEventLabel: null, isEtf: false, ...card },
+  timestamp: scannedToday(),
+});
+
+describe.each([
+  { name: 'passed since the scan, single stock', ...passed({}), rail: 'CAUTION', side: 'CAUTION', note: PASSED_NOTE },
+  { name: 'passed since the scan, ETF', ...passed({ isEtf: true }), rail: 'PASS', side: 'PASS', note: null },
+  { name: 'unknown date, single stock', ...unknown({}), rail: 'CAUTION', side: 'CAUTION', note: UNKNOWN_NOTE },
+  { name: 'unknown date, ETF', ...unknown({ isEtf: true }), rail: 'PASS', side: 'PASS', note: null },
+])('$name', ({ card, timestamp, rail, side, note }) => {
+  const c = { ...CASES[0], card, timestamp };
+
+  it('the Step 7 rail', () => {
+    seed(c);
+    render(<TradeCardContextRail />);
+    expect(document.querySelector('[data-gate-label="Earnings date"]')!.getAttribute('data-status')).toBe(rail);
+    expect(document.querySelector('[data-gate-label="Earnings outside reject window"]')).toBeNull();
+  });
+
+  it('Step 5 agrees and says why', () => {
+    seed(c);
+    render(<Step5Page />);
+    expect(sideVerdict('TST', 'event')).toBe(side);
+    expect(gateOf('TST')).toBe(side);
+    expect(document.querySelector('[data-cell="earnings-reason"]')?.textContent ?? null).toBe(note);
+    // An unknown date is not "an event inside this horizon's window".
+    expect(screen.queryByText(/on an event inside this horizon's window/)).toBeNull();
+    expectPageCopy();
+  });
+});
+
+describe('a dividend is still graded on its own when the earnings print has passed', () => {
+  it('dividend 3d out: Step 5 stays REJECT', () => {
+    seed({ ...CASES[0], ...passed({ nextEventDays: 3, nextEventLabel: 'Dividend' }) });
+    render(<Step5Page />);
+    expect(sideVerdict('TST', 'event')).toBe('REJECT');
+    expect(screen.getByText(/Dividend — score penalty, not a send veto/)).toBeInTheDocument();
+  });
+});

@@ -9,7 +9,7 @@
 import { screen } from '@testing-library/react';
 import {
   missingReadingClause, headSentence, causesSentence, ivThresholdSentence,
-  eventWindowSentence, thresholdsUnavailableSentence, ivOverrideSentence,
+  eventWindowSentence, thresholdsUnavailableSentence, ivOverrideSentence, earningsRowNote,
   MISSING_READING_CLAIM, rowDecidingReason, rowCombinationPhrase, formatRulesStripData,
   type MissingReadingClaim, type GateCause, type GateCounts, type IvBand, type ThresholdsAvail,
 } from '../gateSummary';
@@ -48,6 +48,15 @@ function earningsOf(symbol: string | null | undefined) {
     scanResult?.timestamp,
     { rejectDays: scanResult?.event_window?.reject_days, ...earningsThresholds() },
   );
+}
+
+function cardOf(symbol: string | null | undefined) {
+  return useScanStore.getState().scanResult?.candidates.find((x) => x.symbol === symbol);
+}
+
+/** What the page SHOULD say about this row's earnings. */
+function earningsNoteOf(symbol: string | null | undefined): string | null {
+  return earningsRowNote(earningsOf(symbol), cardOf(symbol)?.isEtf);
 }
 
 /** What the page SHOULD publish as `data-avail`, derived from the stores
@@ -214,11 +223,16 @@ export const PART_PINS: Record<string, (el: HTMLElement) => void> = {
       const raw = row.querySelector('[data-cell="event"]')?.getAttribute('data-days') ?? '';
       if (raw === '') continue;
       const days = Number(raw);
-      const eg = earningsOf(row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value'));
+      const sym = row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value');
+      const eg = earningsOf(sym);
       const earningsSide: Status = eg.veto ? 'REJECT'
-        : eg.hold || (eg.daysNow != null && eg.daysNow < w.caution_days) ? 'CAUTION'
+        : eg.hold || (eg.unknown && cardOf(sym)?.isEtf !== true)
+          || (eg.daysNow != null && eg.daysNow < w.caution_days) ? 'CAUTION'
         : 'PASS';
-      const eventSide: Status = days < w.reject_days ? 'REJECT'
+      const printPassed = eg.passedSinceScan
+        && row.querySelector('[data-cell="event"]')?.getAttribute('data-label') !== 'Dividend';
+      const eventSide: Status = printPassed ? 'PASS'
+        : days < w.reject_days ? 'REJECT'
         : days < w.caution_days ? 'CAUTION'
         : 'PASS';
       expect([raw, row.querySelector('[data-cell="gate"]')?.getAttribute('data-side-event')])
@@ -390,7 +404,7 @@ export const CELL_PINS: Record<string, (el: HTMLElement, row: HTMLElement) => vo
         hasIv: basis !== 'none',
         ivGated: root.getAttribute('data-iv-gated') === 'true',
       }),
-      earningsReason: earningsOf(row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value')).reason,
+      earningsReason: earningsNoteOf(row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value')),
     }));
 
     // The badge's own word, beside the verdict it was given.
@@ -453,11 +467,12 @@ export const CELL_PINS: Record<string, (el: HTMLElement, row: HTMLElement) => vo
   },
 
   'earnings-reason': (el, row) => {
-    const eg = earningsOf(row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value'));
-    expect(eg.zone).not.toBe('none');
+    const sym = row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value');
+    const eg = earningsOf(sym);
+    expect(earningsNoteOf(sym)).not.toBeNull();
     expect([el.getAttribute('data-zone'), el.getAttribute('data-days')])
       .toEqual([eg.zone, eg.daysNow === null ? '' : String(eg.daysNow)]);
-    expect(el.textContent).toBe(`Earnings: ${eg.reason}`);
+    expect(el.textContent).toBe(`Earnings: ${earningsNoteOf(sym)}`);
   },
 
   'pctl-context': (el) => {
