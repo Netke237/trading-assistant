@@ -8,14 +8,15 @@
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { parseRoute, type TabScreen } from '@/lib/mobile/router';
+import { cardHash, parseRoute, type TabScreen } from '@/lib/mobile/router';
+import type { CardSource, ScanMode } from '@/lib/mobile/scanJobs';
 import { registerMobileServiceWorker } from '@/lib/mobile/registerServiceWorker';
 import { TabBar } from '@/components/mobile/TabBar';
 import { HomeScreen } from '@/components/mobile/HomeScreen';
 import { PortfolioScreen } from '@/components/mobile/PortfolioScreen';
 import { WatchScreen } from '@/components/mobile/WatchScreen';
 import { MoreScreen } from '@/components/mobile/MoreScreen';
-import { ScanJobScreen, ScanRunScreen, ScanScreen } from '@/components/mobile/ScanJobs';
+import { ManualRunScreen, ScanJobScreen, ScanRunScreen, ScanScreen, TradeCardScreen } from '@/components/mobile/ScanJobs';
 import { ChartScreen } from '@/components/mobile/ChartScreen';
 import { EnrolScreen } from '@/components/mobile/EnrolScreen';
 import { MobileHydration } from '@/components/mobile/MobileHydration';
@@ -32,7 +33,9 @@ type UnlockedRoute =
   | { screen: TabScreen }
   | { screen: 'chart'; symbol: string }
   | { screen: 'scan-job'; jobId: string }
-  | { screen: 'scan-run'; runId: string };
+  | { screen: 'scan-run'; runId: string }
+  | { screen: 'scan-manual'; mode: ScanMode }
+  | { screen: 'scan-card'; source: CardSource };
 
 function renderScreen(route: UnlockedRoute): React.ReactElement {
   switch (route.screen) {
@@ -42,6 +45,8 @@ function renderScreen(route: UnlockedRoute): React.ReactElement {
     case 'scan': return <ScanScreen />;
     case 'scan-job': return <ScanJobScreen key={route.jobId} jobId={route.jobId} />;
     case 'scan-run': return <ScanRunScreen key={route.runId} runId={route.runId} />;
+    case 'scan-manual': return <ManualRunScreen key={route.mode} mode={route.mode} />;
+    case 'scan-card': return <TradeCardScreen key={cardHash(route.source)} source={route.source} />;
     case 'more': return <MoreScreen />;
     case 'chart': return <ChartScreen key={route.symbol} symbol={route.symbol} />;
   }
@@ -64,7 +69,7 @@ export function MobileApp() {
       <MobileHydration />
       <div className={styles.app}>
         <main className={styles.main}>{renderScreen(shown)}</main>
-        <TabBar current={shown.screen === 'scan-job' || shown.screen === 'scan-run' ? 'scan' : shown.screen} />
+        <TabBar current={shown.screen.startsWith('scan-') ? 'scan' : shown.screen} />
       </div>
     </UnlockGate>
   );

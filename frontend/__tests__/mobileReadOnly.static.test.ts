@@ -234,7 +234,7 @@ describe('the scan-job writer module', () => {
     expect(writePrimitives(file)).toEqual(["method: 'POST'"]);
   });
 
-  it('asks for exactly five suffixes, and writes to exactly two of them', () => {
+  it('asks for exactly nine read suffixes, and writes to exactly two of them', () => {
     const reads: string[] = [];
     const writes: string[] = [];
     visit(compiled(file), (node) => {
@@ -242,8 +242,15 @@ describe('the scan-job writer module', () => {
         (node.arguments.length > 1 ? writes : reads).push(node.arguments[0].getText());
       }
     });
-    // MOBILE-SCHEDULED-RESULTS adds one read: a scheduled run, `/scheduled/${id}`.
-    expect(reads.sort()).toEqual(["''", "'/entries'", '`/${id}`', '`/scheduled/${id}`'].sort());
+    // MOBILE-SCHEDULED-RESULTS adds a scheduled run, `/scheduled/${id}`. MOBILE-SCAN-RESULTS-812 adds the
+    // PC's manual runs and the three trade cards: GETs only, every one a plain read.
+    expect(reads.sort()).toEqual([
+      "''", "'/entries'", '`/${id}`', '`/scheduled/${id}`',
+      "'/manual'", '`/manual/${mode}`',
+      '`/manual/${source.mode}/${source.scanId}/card/${symbol}`',
+      '`/${source.jobId}/card/${symbol}`',
+      '`/scheduled/${source.runId}/card/${symbol}`',
+    ].sort());
     expect(writes.sort()).toEqual(["''", '`/${id}/cancel`'].sort());
   });
 

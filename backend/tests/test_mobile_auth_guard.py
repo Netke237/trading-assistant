@@ -332,7 +332,9 @@ async def test_edge_open_list_post_is_not_blocked_by_the_read_only_rule():
 @pytest.mark.parametrize("method", ["GET", "HEAD", "OPTIONS", "POST", "PUT", "DELETE"])
 @pytest.mark.parametrize("path", ["/settings/credentials", "/broker/status", "/auto-trade/status",
                                   "/broker", "/auto-trade", "/broker/attempts/1/verify",
-                                  "/settings/credentials/", "/settings/credentials/x"])
+                                  "/settings/credentials/", "/settings/credentials/x",
+                                  "/api/stock-scan", "/api/stock-scan/last", "/api/stock-scan/last-request",
+                                  "/api/stock-scan/last-run"])
 async def test_edge_valid_session_denied_prefixes_are_403_for_any_method(method, path):
     guard, inner = make_guard()
     assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403

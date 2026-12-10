@@ -26,8 +26,10 @@ function eventText(card: ScanCandidate): string {
 /**
  * One scan candidate. It prints the fields the server stored and works nothing
  * out; a field the scan did not store is a dash. The status is always shown.
+ * `cardHref` is the read-only trade card of this candidate; without it no link
+ * is shown (a candidate with no usable symbol has none).
  */
-export function CandidateCard({ card }: { card: ScanCandidate }) {
+export function CandidateCard({ card, cardHref = null }: { card: ScanCandidate; cardHref?: string | null }) {
   const status = card.status ?? DASH;
   const tone = TONE[status];
   const box = tone ? `${styles.status} ${styles[`status${status}` as 'statusPASS']}` : styles.status;
@@ -44,6 +46,9 @@ export function CandidateCard({ card }: { card: ScanCandidate }) {
       <Field label="Event" value={eventText(card)} />
       {card.event_veto === true && <Text size={12} tone="reject">Event veto</Text>}
       <Field label="Reward/risk" value={show(card.reward_risk)} />
+      {cardHref !== null && (
+        <a className={styles.link} href={cardHref} aria-label={`Open trade card for ${card.symbol}`}>Open trade card</a>
+      )}
     </article>
   );
 }

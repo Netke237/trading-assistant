@@ -9,6 +9,12 @@ MOBILE-SCHEDULED-RESULTS T1: the list also carries each saved scan's latest
 scheduled run next to its last phone job (`runsByEntry`, newest first), and
 `GET /scheduled/{run_id}` opens one scheduled run; services/scheduled_run_view.py
 decides the order, the error code and whether a stored result may be shown.
+
+MOBILE-SCAN-RESULTS-812 T2 (all GET): the PC's last manual scans (`/manual`,
+`/manual/{mode}`; services/manual_run_view.py) and one whitelisted trade card
+per candidate (`/manual/{mode}/{scan_id}/card/{symbol}`, `/{job_id}/card/{symbol}`,
+`/scheduled/{run_id}/card/{symbol}`; services/phone_trade_card.py). A card is
+served only from a trusted result; every error is a fixed message.
 """
 from __future__ import annotations
 
@@ -21,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.services import scan_job_runner as runner
 from app.services import scan_job_store as store
+from app.services import manual_run_view as manual
 from app.services import scheduled_run_view as run_view
 from app.services.scan_schedule_store import (
     get_scheduled_scan_run, latest_scheduled_scan_runs, scan_schedule_store,
@@ -87,6 +94,83 @@ async def list_jobs(db: AsyncSession = Depends(get_db)) -> dict:
         scheduled = run_view.run_summary(row, entry) if row is not None else None
         runs_by_entry[entry_id] = run_view.order_runs(last.get(entry_id), scheduled)
     return {"jobs": jobs, "lastByEntry": last, "runsByEntry": runs_by_entry}
+
+
+def _manual_held(mode: str):
+    """(held result object or None, stocks marker matches) read at call time from the PC's globals."""
+    if mode == "options":
+        from app.routers import scan as scan_mod
+        return scan_mod._last_result, False
+    from app.routers import stock_scan as stock_mod
+    held = stock_mod._last_stock_result
+    return held, held is not None and held.scan_id == stock_mod._completed_scan_id
+
+
+def _manual_view(mode: str):
+    held, marker_ok = _manual_held(mode)
+    return manual.manual_view(held, mode, stocks_marker_ok=marker_ok)
+
+
+def _card_response(mode: str, origin: str, run_id: str, finished_at, result, symbol: str, **extra) -> dict:
+    if not manual.SYMBOL.fullmatch(symbol):
+        raise HTTPException(404, "Candidate not found")
+    found = manual.find_card(result, symbol)
+    if found is None:
+        raise HTTPException(404, "Candidate not found")
+    view = manual.card_for_mode(found, mode)
+    if view is None:
+        raise HTTPException(404, "Trade card not available")
+    return {"mode": mode, "origin": origin, "id": run_id, **extra, "finished_at": finished_at, "card": view}
+
+
+@router.get("/manual")
+async def get_manual_runs() -> dict:
+    out = {}
+    for mode in manual.MODES:
+        view = _manual_view(mode)
+        out[mode] = view[0] if view is not None else None
+    return out
+
+
+@router.get("/manual/{mode}")
+async def get_manual_run(mode: str) -> dict:
+    view = _manual_view(mode) if mode in manual.MODES else None
+    if view is None:
+        raise HTTPException(404, "No manual run")
+    return manual.manual_detail(*view)
+
+
+@router.get("/manual/{mode}/{scan_id}/card/{symbol}")
+async def get_manual_card(mode: str, scan_id: str, symbol: str) -> dict:
+    view = _manual_view(mode) if mode in manual.MODES and manual.SCAN_ID.fullmatch(scan_id) else None
+    if view is None:
+        raise HTTPException(404, "No manual run")
+    summary, trusted = view
+    if summary["id"] != scan_id:
+        raise HTTPException(404, "Scan replaced by a newer run")
+    if trusted is None:
+        raise HTTPException(404, "Result unavailable")
+    return _card_response(mode, "manual", scan_id, summary["finished_at"], trusted, symbol, scan_id=scan_id)
+
+
+@router.get("/scheduled/{run_id}/card/{symbol}")
+async def get_scheduled_card(run_id: str, symbol: str, db: AsyncSession = Depends(get_db)) -> dict:
+    row = await get_scheduled_scan_run(db, run_id) if _RUN_ID.fullmatch(run_id) else None
+    entry = scan_schedule_store.get(row.schedule_entry_id) if row is not None else None
+    summary = run_view.run_summary(row, entry) if isinstance(entry, dict) else None
+    if summary is None or summary["status"] != "succeeded" or summary["result_unavailable"]:
+        raise HTTPException(404, "Run not found")
+    result = run_view.trusted_result(row.result_json, summary["mode"])
+    return _card_response(summary["mode"], "schedule", run_id, summary["finished_at"], result, symbol)
+
+
+@router.get("/{job_id}/card/{symbol}")
+async def get_job_card(job_id: str, symbol: str, db: AsyncSession = Depends(get_db)) -> dict:
+    job = await store.get_job(db, job_id, include_result=True) if _ID.fullmatch(job_id) else None
+    result = run_view.trusted_parsed(job.get("result"), job["mode"])         if job is not None and job["status"] == "succeeded" else None
+    if result is None:
+        raise HTTPException(404, "Job not found")
+    return _card_response(job["mode"], "phone", job_id, job["finished_at"], result, symbol)
 
 
 @router.get("/scheduled/{run_id}")
