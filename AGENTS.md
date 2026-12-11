@@ -23,7 +23,7 @@ The one instruction file for every agent (Claude, Codex, others) in this repo. `
 | GitHub issues: commands, labels, ratings, ticket-cutting, status comments | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/task-ratings.md` |
 | Multi-ticket builds and audit records | `docs/agents/ticket-orchestration.md`, `docs/agents/agent-briefs.md` |
 | Audit procedure (plain files, for agents without Kenneth's account skills) | `docs/agents/audit/` |
-| Domain words and decisions | `GLOSSARY.md` + `docs/adr/` (created lazily; see `docs/agents/domain.md`) |
+| Domain words and decisions | `GLOSSARY.md` (repo root) + `docs/adr/` (see `docs/agents/domain.md`) |
 | Phone app setup | `docs/mobile/SETUP.md` |
 | Risk rules | `docs/architecture.md` "Risk rules", `backend/config/risk_rules.yaml` |
 
@@ -95,7 +95,7 @@ Pocock's five triage roles mapped to this repo's labels, plus `blocked`, `door:o
 
 ### Domain docs
 
-Single-context (`GLOSSARY.md` + `docs/adr/` at the root, created lazily; neither exists yet). See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` at the repo root and decision records in `docs/adr/` (both exist; add to them when a term or decision is settled). See `docs/agents/domain.md`.
 
 ### Ticket orchestration (multi-ticket builds)
 
