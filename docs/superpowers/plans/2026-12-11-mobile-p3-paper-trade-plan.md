@@ -177,7 +177,9 @@ Re-posting a consumed draft never places a second order (the draft is gone; the 
     reaches this branch, so a run that failed after the first transaction is repaired by the next one (`resolve` is
     idempotent for a released attempt; a "not reserved" error is ignored as `broker.py:834` does).
   - `0 < exec_quantity < ordered`: row still linked with the ordered quantity → set `qty = exec_quantity` and, if
-    `avg_fill_price` is finite and > 0, `entry_price` to it, and delete the hold. Row already adjusted to
+    `avg_fill_price` is finite and > 0, `entry_price` to it, cap the take-profit rungs to the new quantity
+    (`targets = _cap_rungs_to_qty(targets, exec_quantity)`, `routers/portfolio.py:300`, as every quantity edit does at
+    `:469-473`), and delete the hold. Row already adjusted to
     `exec_quantity` or gone → delete the hold. The daily reservation is kept (over-counts for today, never under).
   - A row that exists but was edited to anything else is left alone, nothing is released, and the answer says so.
   Running it twice is harmless. A filled order is never touched.
@@ -242,6 +244,7 @@ new calls are allowed). Screens under `components/mobile/Order/`, hash routes
   money budget, daily count, quantity above maximum), whatever the request body says; extra body fields are rejected.
 - Portfolio row and order request agree (contract, quantity, limit, order type) for LMT and MKT.
 - Each classification outcome leaves the right row/hold/reservation state.
+- A partial reconcile leaves rung shares summing to no more than the new quantity.
 - Reconcile: unfilled, partial, filled, non-terminal, broker unreadable, row edited on PC, row already deleted on PC
   (hold still released), run twice, daily release failing after the row/hold commit and repaired by a rerun.
 - Status while confirm is blocked before `create_position`, and again between the row commit and the claim: `sending`.
