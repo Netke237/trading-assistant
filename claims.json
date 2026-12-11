@@ -7,6 +7,14 @@
       "expires_at": "2026-12-12T00:11:50Z",
       "note": "resume T6",
       "task": "MOBILE-P3-PAPER-TRADE"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/options-confidence-852-5e1c",
+      "claimed_at": "2026-12-11T21:36:53Z",
+      "expires_at": "2026-12-12T00:36:53Z",
+      "note": "#852: 5y confidence history, nightly job, badge colours",
+      "task": "OPTIONS-CONFIDENCE-NIGHTLY"
     }
   ]
 }
