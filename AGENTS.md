@@ -27,6 +27,12 @@ The one instruction file for every agent (Claude, Codex, others) in this repo. `
 | Phone app setup | `docs/mobile/SETUP.md` |
 | Risk rules | `docs/architecture.md` "Risk rules", `backend/config/risk_rules.yaml` |
 
+## Before changing code (all agents)
+
+- Read `CODING_STANDARDS.md` first: the gate, the number rules, the saved-data rules, the test rules.
+- Before touching a store in `frontend/lib/`, read its row in `docs/architecture.md` "Zustand stores" and the store file's header.
+- A new persisted field means bumping the store's `version` and adding a `migrate()` branch. Never rename an existing storage key: it silently wipes users' saved data on the next load.
+
 ## Backend runtime (all agents)
 
 Python 3.11 is pinned by `.python-version`, Docker and CI. Verify the interpreter is 3.11 before installing backend dependencies, running tests or starting the backend; activate the prepared Python 3.11 virtual environment in cloud tasks. Python 3.12 changes float summation and can alter alert readings. A runtime upgrade requires exact browser/backend parity validation and an independent audit; never regenerate numerical golden pins just to accommodate an unintended runtime.
