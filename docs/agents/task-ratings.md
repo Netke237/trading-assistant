@@ -28,6 +28,18 @@ Complexity measures technical difficulty and uncertainty independently of effort
 
 Add a one-sentence rationale covering the relevant scope and risks. Recheck estimates after a clean plan review and whenever scope materially changes. A blocker alone does not increase size or complexity.
 
+## Priority (added 2026-12-11)
+
+Every spec and every ticket also carries exactly one priority label, with a one-line reason. The agent proposes it; Kenneth overrules by changing the label. Priority decides what the board worker picks first; it does not change size, complexity, claims or merge gates.
+
+| Label | Meaning |
+| --- | --- |
+| `P1` | Broken or risky: a wrong number shown or sent, money or data at risk, `main` red. A spec proposed as P1 waits for Kenneth's ok before its tickets are cut |
+| `P2` | Normal work; the default |
+| `P3` | Nice to have |
+
+A spec sized `size:XL` also waits for Kenneth's ok before tickets are cut, as does a spec labelled `door:one-way` (`issue-tracker.md` "From spec to tickets").
+
 ## Completion percentage
 
 Report the highest fully evidenced milestone below. Percentages are fixed workflow markers, not estimates of code written or time spent, and they are not additive. Do not credit the original discovery audit as remediation work. If evidence is missing, report the last verifiable milestone and the missing record. Do not reset or repeat completed audit rounds to reconstruct progress.
@@ -43,7 +55,7 @@ Report the highest fully evidenced milestone below. Percentages are fixed workfl
 | 95% | Exact PR head passes CI and all pre-merge conditions |
 | 100% | Merge verified and required integrated/post-merge regression retests recorded |
 
-Every issue update and stop report includes completion, size, complexity, current milestone, evidence and next unmet milestone. If later changes or failures invalidate a milestone, lower the percentage with a reason. For a phase split into build tickets, credit implementation/testing only once all required tickets meet that milestone. For an audit-only or documentation-only task, define applicable milestones and N/A reasons in its plan before reporting progress; never infer successful implementation or retests from N/A stages.
+Every issue update and stop report includes completion, size, complexity, priority, current milestone, evidence and next unmet milestone, in the status-comment shape of `issue-tracker.md`. If later changes or failures invalidate a milestone, lower the percentage with a reason. For a phase split into build tickets, credit implementation/testing only once all required tickets meet that milestone. For an audit-only or documentation-only task, define applicable milestones and N/A reasons in its plan before reporting progress; never infer successful implementation or retests from N/A stages.
 
 Report completed/total tasks separately from percentage. Do not average differently sized tasks into an overall percentage without an explicit weighting model. `100%` does not replace the authoritative shipped/audit/merge state.
 

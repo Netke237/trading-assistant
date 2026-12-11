@@ -11,7 +11,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
 
-The repo is `Netke237/trading-assistant` (private); `gh` infers it inside a clone. On Windows the account is already authenticated; in a cloud container check `gh auth status` first and, if it fails, use the GitHub MCP tools or stop and tell Kenneth (do not fall back to a local tracker).
+The repo is `Netke237/trading-assistant` (public); `gh` infers it inside a clone. On Windows the account is already authenticated; in a cloud container check `gh auth status` first and, if it fails, use the GitHub MCP tools or stop and tell Kenneth (do not fall back to a local tracker).
 
 ## Pull requests as a triage surface
 
@@ -29,22 +29,45 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 Multi-ticket builds are coordinated by the user-level `k-ticket-coordinator` skill under one **tracking issue**. Repo-specific rules: `docs/agents/ticket-orchestration.md`.
 
-Labels:
-
-| Label | Meaning |
-|---|---|
-| `tracking` | The one coordination issue for a phase. Kenneth reads this; only the coordinator edits it. |
-| `ready-for-agent` | Child ticket with every blocker closed, waiting for an implementer. |
-| `agent-in-progress` | An implementer subagent is working it. |
-| `blocked` | Stopped; the reason is in a comment and under "Needs Kenneth" in the tracking issue. |
-| `<phase-id-kebab>` | Groups every issue of one phase, e.g. `stocks-step-merge-s1`. |
-| `size:XS` / `size:S` / `size:M` / `size:L` / `size:XL` | Exactly one required effort estimate per phase/defect/build ticket; see `task-ratings.md`. |
-| `complexity:1` through `complexity:5` | Exactly one required technical-difficulty rating per task, independent of priority/severity. |
+Every label, who sets it and who clears it: `triage-labels.md`.
 
 - **Sub-issue link** (child under the tracking issue): `gh api --method POST repos/Netke237/trading-assistant/issues/<tracker>/sub_issues -F sub_issue_id=<child-db-id>`.
 - **Blocked-by edge**: `gh api --method POST repos/Netke237/trading-assistant/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>`.
 - `<…-db-id>` is the numeric database id: `gh api repos/Netke237/trading-assistant/issues/<n> --jq .id` (not the `#number`, not `node_id`).
 - If either endpoint is refused, the `Part of #<tracker>` / `Blocked by: #…` lines at the top of each child body are the record; note the fallback in the tracking issue.
+
+## Ratings on every spec and ticket
+
+Each spec and each ticket carries exactly one `size:*`, one `complexity:*` and one priority label (`P1` / `P2` / `P3`), each with a one-line reason in the status comment. Definitions and the procedure: `task-ratings.md`. The agent proposes the priority; Kenneth overrules by changing the label.
+
+## From spec to tickets: automatic, with three exceptions
+
+Decided by Kenneth on 2026-12-09. His input per idea is the grilling and a "go" at its end; after that ticket-cutting runs without him.
+
+1. **The spec issue is the tracking issue.** `/to-spec` publishes the spec as one GitHub issue. Label it `ready-for-tickets` and `tracking`, **not** `ready-for-agent` (this file overrides the label `/to-spec` applies by default). Kenneth looks only at this issue; every ticket, audit record and question is linked from it. When the spec is a board item, the board item is that issue (`board.md`).
+2. **Plan audit first.** The spec gets a clean plan audit (`docs/agents/audit/`, fresh auditor per round, cap 3 rounds) before any ticket is cut.
+3. **Tickets are cut automatically.** On its next run the board worker runs `/to-tickets` on the spec, unattended. A fresh reviewer subagent approves the breakdown in Kenneth's place: thin end-to-end tickets, real blockers, sensible sizes. Tickets are **sub-issues of the spec** with native blocked-by links (commands above); each gets its ratings, and `ready-for-agent` once every blocker is closed. Remove `ready-for-tickets` from the spec when the tickets are cut.
+4. **Kenneth is told, silence means go.** Notify (`scripts/board_notify.py` and a Board comment) with the link and the proposed priority. He overrules by changing the priority label or adding `hold`.
+5. **Three exceptions wait for his explicit ok before tickets are cut:** a spec proposed as **P1**, a spec that touches a **one-way door** (label it `door:one-way`; the list is in `board.md` "The door rule"), or a spec sized **XL**. Post a numbered question, add `needs-kenneth`, and wait. His ok is an untagged comment after the question, and only once he has removed `needs-kenneth` (same rule as `board.md` step 4).
+6. **`hold` stops everything** on that spec: no ticket-cutting, no build, no merge. Only Kenneth removes it.
+
+Until the board worker is rewired to Pocock's skills (Phase 4 of the workflow proposal), any session that cuts tickets follows these same rules.
+
+## Source tag and status comments
+
+Every issue body, comment, PR body and PR comment an agent writes starts with its source tag, `[claude]` or `[codex]`, optionally with the role (`[claude · coordinator]`). Untagged text is Kenneth's. Details: `ticket-orchestration.md` "Source tag".
+
+Every status update on a spec or ticket uses this shape:
+
+```text
+[claude · <role>] <one-line status>
+Ratings:   <completion>% (<verified milestone>) · size:<XS–XL>: <reason> · complexity:<1–5>: <reason> · <P1–P3>: <reason>
+Door:      two-way | one-way (<money / broker orders / deleting data / schema / messages to people / safety rules>)
+Done:      <what changed since the last update, with links>
+Evidence:  <commits, CI run, audit record>
+Next:      <next unmet milestone>
+Needs Kenneth: <nothing | numbered questions>
+```
 
 ## When a skill says "publish to the issue tracker"
 
