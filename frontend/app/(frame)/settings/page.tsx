@@ -26,7 +26,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { resolveProfileToScanRequest, scheduleRiskIgnored } from '@/lib/scanScheduleResolve';
-import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
+import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getConfidenceSchedule, saveConfidenceSchedule, triggerConfidenceRun, getConfidenceStatus, type ConfidenceSchedule, type ConfidenceStatus, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
 import type { RiskLimits } from '@/types/domain';
 import { PREMIUM_STOP_MAX_PCT, premiumStopMinWholeCentEntry, premiumStopPctLabel } from '@/lib/premiumStop';
 import type { SearchProfile } from '@/types/searchProfile';
@@ -2560,6 +2560,7 @@ function DataForm() {
 
       <EdgarScheduleSection />
       <Sp500ScheduleSection />
+      <ConfidenceScheduleSection />
     </>
   );
 }
@@ -2578,6 +2579,7 @@ function ScheduleSection({
   onTrigger,
   triggerLabel = 'Run now',
   showDaysOfWeek = false,
+  showEt = false,
 }: {
   channel: string;
   saveLabel: string;
@@ -2593,11 +2595,15 @@ function ScheduleSection({
    * (Part 0/Part 1, §2a); the other three schedulers (ingestion/EDGAR/
    * S&P 500) stay nightly-every-day and don't need a picker. */
   showDaysOfWeek?: boolean;
+  /** Options confidence only: also show the New York time (ET) of the run time and of the
+   * next run, and format the next run in the zone the response names. */
+  showEt?: boolean;
 }) {
   const [enabled, setEnabled] = useState(false);
   const [time, setTime] = useState(defaultTime);
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([5]);
   const [nextRun, setNextRun] = useState<string | null>(null);
+  const [etInfo, setEtInfo] = useState<Pick<ConfidenceSchedule, 'timezone' | 'next_run_et' | 'time_et'> | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState('');
   const [triggering, setTriggering] = useState(false);
@@ -2613,6 +2619,7 @@ function ScheduleSection({
         if (cancelled) return;
         setBaseline(JSON.stringify([s.enabled, s.time, ...(showDaysOfWeek ? [(s as IngestionSchedule & { days_of_week?: number[] }).days_of_week ?? [5]] : [])]));
         setEnabled(s.enabled); setTime(s.time); setNextRun(s.next_run);
+        if (showEt) setEtInfo(pickEtInfo(s));
         const dow = (s as IngestionSchedule & { days_of_week?: number[] }).days_of_week;
         if (Array.isArray(dow)) setDaysOfWeek(dow);
       })
@@ -2620,12 +2627,19 @@ function ScheduleSection({
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function formatNextRun(iso: string | null) {
+  function pickEtInfo(s: IngestionSchedule) {
+    const c = s as Partial<ConfidenceSchedule>;
+    return { timezone: c.timezone ?? '', next_run_et: c.next_run_et ?? null, time_et: c.time_et ?? null };
+  }
+
+  function formatNextRun(iso: string | null, opts?: { timeZone?: string; timeZoneName?: 'short'; locale?: string }) {
     if (!iso) return '—';
     try {
-      return new Date(iso).toLocaleString(undefined, {
+      return new Date(iso).toLocaleString(opts?.locale, {
         weekday: 'short', month: 'short', day: 'numeric',
         hour: '2-digit', minute: '2-digit',
+        ...(opts?.timeZone ? { timeZone: opts.timeZone } : {}),
+        ...(opts?.timeZoneName ? { timeZoneName: opts.timeZoneName } : {}),
       });
     } catch { return iso; }
   }
@@ -2637,6 +2651,7 @@ function ScheduleSection({
       if (!mounted.current) return;
       setBaseline(JSON.stringify([r.enabled, r.time, ...(showDaysOfWeek ? [(r as IngestionSchedule & { days_of_week?: number[] }).days_of_week ?? daysOfWeek] : [])]));
       setNextRun(r.next_run);
+      if (showEt) setEtInfo(pickEtInfo(r));
       setSaveResult('Saved');
     } catch { setSaveResult('Save failed'); }
     finally { setSaving(false); setTimeout(() => setSaveResult(''), 2500); }
@@ -2657,6 +2672,9 @@ function ScheduleSection({
       </Row>
       <Row label="Run time (HH:MM)" hint="24-hour operator timezone (see Scan → Operator timezone)" defaultValue={defaultTime}>
         <input type="time" className={styles.input} disabled={!enabled} value={time} onChange={(e) => setTime(e.target.value)} />
+        {showEt && etInfo?.time_et && (
+          <Text as="p" size={12} tone="dim">New York time (ET): {etInfo.time_et}</Text>
+        )}
       </Row>
       {showDaysOfWeek && (
         <Row label="Active days" hint="Which weekdays this runs on" defaultValue="Saturday">
@@ -2664,7 +2682,12 @@ function ScheduleSection({
         </Row>
       )}
       <Row label="Next scheduled run" hint="Calculated after saving">
-        <Text size={13} tone="secondary">{formatNextRun(nextRun)}</Text>
+        <Text size={13} tone="secondary">{formatNextRun(nextRun, showEt && etInfo?.timezone ? { timeZone: etInfo.timezone } : undefined)}</Text>
+        {showEt && etInfo?.next_run_et && (
+          <Text as="p" size={12} tone="dim">
+            New York time (ET): {formatNextRun(etInfo.next_run_et, { timeZone: 'America/New_York', timeZoneName: 'short', locale: 'en-US' })}
+          </Text>
+        )}
       </Row>
       <div className={styles.row}>
         <div className={styles.rowLabel} />
@@ -2722,6 +2745,58 @@ function Sp500ScheduleSection() {
       onTrigger={triggerSp500Update}
       triggerLabel="Run now"
     />
+  );
+}
+
+function confidenceStatusLine(s: ConfidenceStatus): string | null {
+  const counts = `${s.done} of ${s.total}`;
+  switch (s.status) {
+    case 'waiting': return 'Waiting for the nightly price update to finish';
+    case 'running': return `Running: ${counts}${s.current_symbol ? ` (${s.current_symbol})` : ''}`;
+    case 'completed': return `Last run completed: ${counts}, ${s.failed} failed, ${s.no_data} without data`;
+    case 'skipped': return 'Last run skipped';
+    case 'failed': return 'Last run failed';
+    default: return null;
+  }
+}
+
+function ConfidenceScheduleSection() {
+  const [status, setStatus] = useState<ConfidenceStatus | null>(null);
+  const mounted = useRef(true);
+  const loadStatus = useCallback(async () => {
+    try {
+      const s = await getConfidenceStatus();
+      if (mounted.current) setStatus(s);
+    } catch { if (mounted.current) setStatus(null); }
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    void loadStatus();
+    return () => { mounted.current = false; };
+  }, [loadStatus]);
+  const active = status?.status === 'waiting' || status?.status === 'running';
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => { void loadStatus(); }, 5000);
+    return () => clearInterval(id);
+  }, [active, loadStatus]);
+  const line = status ? confidenceStatusLine(status) : null;
+  return (
+    <div data-testid="confidence-schedule">
+      <ScheduleSection
+        channel="schedule:confidence" saveLabel="Options confidence"
+        title="Options confidence"
+        blurb="Computes the backtest confidence for every Options scan symbol each night, after the price update, so the Options badge has fresh numbers. Uses the stored daily price history; it never starts a scan."
+        manualBlurb="Start the confidence run now. It waits for a running price update to finish first."
+        defaultTime="05:30"
+        loadSchedule={getConfidenceSchedule}
+        saveSchedule={saveConfidenceSchedule}
+        onTrigger={async () => { await triggerConfidenceRun(); await loadStatus(); }}
+        triggerLabel="Run now"
+        showEt
+      />
+      {line && <Text as="p" size={12} tone="secondary">{line}</Text>}
+    </div>
   );
 }
 
