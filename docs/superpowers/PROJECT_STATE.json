@@ -18,7 +18,7 @@
       "completion_pct": 20,
       "completion_pct_note": "20: plan independently approved",
       "plan": "docs/superpowers/plans/2026-12-11-mobile-p3-paper-trade-plan.md",
-      "audit_rounds": 4, "plan_audit_clean": true, "plan_stage": {"rounds": 4, "clean": true, "closed_by": "clean", "cap_extension": "Kenneth opened one extra round in chat on 2026-12-11 after the 3-round cap", "reviewer": "fresh gate-auditors: a8e3d052e00eda1f0 (round 1, whole plan at df8636e3, 2 findings), a56829f4251c8cb08 (round 2, df8636e3..b106541c, 1 finding), a076e3c501ed288d5 (round 3, b106541c..82f694bf, 1 finding)", "round_4": "fresh gate-auditor a5176fea457453bf5 reviewed 82f694bf..4a7a47ae (the round-3 fix): 0 gate findings."},
+      "audit_rounds": 4, "plan_audit_clean": true, "plan_stages": [{"rounds": 3, "closed_by": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11", "original_closure": "cap, nonclean", "reviewer": "fresh gate-auditors: a8e3d052e00eda1f0 (round 1, whole plan at df8636e3, 2 findings), a56829f4251c8cb08 (round 2, df8636e3..b106541c, 1 finding), a076e3c501ed288d5 (round 3, b106541c..82f694bf, 1 finding)"}, {"rounds": 1, "opened_by": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11", "closed_by": "clean", "reviewer": "fresh gate-auditor a5176fea457453bf5 reviewed 82f694bf..4a7a47ae (the round-3 fix): 0 gate findings."}],
       "audit_clean": false,
       "verify": {
         "kind": "present",
@@ -61,6 +61,7 @@
       "audit_clean": true,
       "plan_audit_clean": true,
       "decisions": [
+            {"id": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11", "q": "MOBILE-P3-PAPER-TRADE used its three plan rounds without a clean one. Allow one more review round, clear the label and build if it passes?", "a": "Kenneth answered 'Yes, one more round' in chat on 2026-12-11. MOBILE-P3-PAPER-TRADE opens a new plan stage covering plan rounds 4-6. Kenneth asked for one round only, limited to the round-3 fix. Round 4 came back clean and closed the stage."},
         "MOBILE-SCHEDULED-RESULTS-PUSH-2026-12-08: Kenneth (session chat, 2026-12-08) answered the item's open question 1: yes, a finished scheduled run also sends a Web Push that opens its result on the phone."
       ],
       "verify": {
