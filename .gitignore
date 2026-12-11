@@ -47,9 +47,9 @@ Thumbs.db
 *.swo
 *~
 
-# Session / tool metadata (local settings/cache) — but track project-scoped skills so they travel with the repo
+# Session / tool metadata (local settings/cache). Skills come from Kenneth's claude.ai account,
+# not this repo; the audit procedure is plain files in docs/agents/audit/.
 .claude/*
-!.claude/skills/
 # The SessionStart hook and its registration MUST be tracked: they are how every
 # future session (and Kenneth's second account) gets the project-state check and
 # the dependency install. Ignored, they exist only in whichever container made
