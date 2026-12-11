@@ -44,17 +44,22 @@ EDGE_PEER = ("127.0.0.1", 40000)        # Caddy on the mini PC
 VPN_PEER = ("10.8.0.2", 40000)
 READ = {"GET", "HEAD", "OPTIONS"}
 DENIED = ("/settings/credentials", "/broker", "/auto-trade", "/api/stock-scan")
-# MOBILE-P2-SCAN-JOBS T4: the ONE pinned exemption list, route templates with `{id}` for any path parameter.
-# These are the only non-read routes an edge session may reach. All four are registered (the two
-# /api/push/subscribe routes by T5), and `test_the_four_phone_writes_pass_the_guard_*` pins all four pairs
-# against the app.
+# MOBILE-P2-SCAN-JOBS T4 and MOBILE-P3-PAPER-TRADE T5: the ONE pinned exemption list, route templates with
+# `{id}` for any path parameter. These are the only non-read routes an edge session may reach. All are
+# registered, and `test_the_phone_writes_pass_the_guard_*` pins every pair against the app.
 PHONE_WRITES = frozenset({
     ("POST", "/api/scan-jobs"),
     ("POST", "/api/scan-jobs/{id}/cancel"),
     ("POST", "/api/push/subscribe"),
     ("DELETE", "/api/push/subscribe"),
+    ("POST", "/api/phone-orders/exit-methods"),
+    ("POST", "/api/phone-orders/preview"),
+    ("POST", "/api/phone-orders/confirm"),
+    ("POST", "/api/phone-orders/{id}/cancel"),
+    ("POST", "/api/phone-orders/{id}/reconcile"),
 })
 ID32 = "0123456789abcdef0123456789abcdef"
+REC_ID = "REC-1700000000000-A9ZZ"
 
 
 def _template(path: str) -> str:
@@ -62,8 +67,8 @@ def _template(path: str) -> str:
 
 
 def _phone_path(path: str) -> str:
-    """concrete_path, but with a valid 32-hex id where the route has one."""
-    return re.sub(r"\{[^}]+\}", ID32, path)
+    """concrete_path, but with a valid id of the route's own shape where it has one."""
+    return re.sub(r"\{[^}]+\}", REC_ID if path.startswith("/api/phone-orders/") else ID32, path)
 
 
 @pytest.fixture(autouse=True)
@@ -177,12 +182,15 @@ async def test_every_non_read_route_and_every_denied_prefix_route_is_refused_for
             assert r.status_code == 403, (method, path, r.status_code, r.text[:200])
             assert "detail" in r.json()
             refused += 1
-        # the exemption list is exact: every registered exempt route is one of the four pinned pairs and the
-        # scan-jobs pair that exists since T3 is really registered (so the exemption is not vacuous)
+        # the exemption list is exact: every registered exempt route is one of the pinned pairs, and the
+        # scan-jobs and phone-order routes are really registered (so the exemption is not vacuous)
         assert exempt_seen <= PHONE_WRITES
         assert {("POST", "/api/scan-jobs"), ("POST", "/api/scan-jobs/{id}/cancel")} <= exempt_seen
+        assert {pair for pair in PHONE_WRITES if pair[1].startswith("/api/phone-orders")} <= exempt_seen
         # the exempt routes pass the guard (an empty body is a 422, an unknown id a 404 - never 401/403)
         for method, template in sorted(exempt_seen):
+            if template.startswith("/api/phone-orders/{"):
+                continue    # they read the order tables: the guard unit tests cover them
             r = await client.request(method, _phone_path(template))
             assert r.status_code not in (401, 403), (method, template, r.status_code, r.text[:200])
         # the same routes with a non-matching id are still refused: the id is exactly 32 lowercase hex
@@ -194,25 +202,27 @@ async def test_every_non_read_route_and_every_denied_prefix_route_is_refused_for
             for path in ("/broker/status/", "/auto-trade/status/", "/settings/credentials/",
                          "/x/../settings/credentials"):
                 assert (await client.request(method, path)).status_code == 403, (method, path)
-    # every non-read route except the four pinned phone writes, plus every route under a denied prefix:
-    # the four exemptions leave this well above the floor of 50 (a truncated walk still fails).
+    # every non-read route except the pinned phone writes, plus every route under a denied prefix:
+    # the exemptions leave this well above the floor of 50 (a truncated walk still fails).
     assert probed == refused >= 50
 
 
 @pytest.mark.asyncio
-async def test_the_four_phone_writes_pass_the_guard_with_a_session_and_are_401_without_one(db_tables):
+async def test_the_phone_writes_pass_the_guard_with_a_session_and_are_401_without_one(db_tables):
     app = _app()
     await _seed_session()
     headers = {"X-Bamendjou-Edge": SECRET, "Cookie": f"{svc.SESSION_COOKIE}={TOKEN}", "Origin": ORIGIN}
     registered = {(m, _template(p)) for m, p in _http_leaves(app)}
     async with _client(app, EDGE_PEER, headers) as client:
         for method, template in sorted(PHONE_WRITES):
+            if template.startswith("/api/phone-orders/{"):
+                continue    # they read the order tables, which this module database does not have
             r = await client.request(method, _phone_path(template))
             # registered -> the handler's own answer (422/404/...), not yet registered -> 404; never the guard
             assert r.status_code not in (401, 403), (method, template, r.status_code)
             if (method, template) not in registered:
                 assert r.status_code == 404, (method, template)
-        # other methods on the four paths stay read-only 403
+        # other methods on the same paths stay read-only 403
         for method in ("PUT", "PATCH"):
             for _, template in sorted(PHONE_WRITES):
                 assert (await client.request(method, _phone_path(template))).status_code == 403

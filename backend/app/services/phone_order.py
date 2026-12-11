@@ -1,20 +1,28 @@
-"""Phone paper orders: card loading, gates, exit methods and the order draft
-(MOBILE-P3-PAPER-TRADE T4, plan 2026-12-11 sections 1, 2, 3.1-3.4).
+"""Phone paper orders: card loading, gates, exit methods, the order draft, and
+the confirm, status, cancel and reconcile of an order
+(MOBILE-P3-PAPER-TRADE T4/T5, plan 2026-12-11 sections 1, 2, 3.1-3.7).
 
 THE SAFETY RULE: the phone sends references and choices, never a number that
 reaches a broker or the database. Every figure here comes from the stored scan
 card, a live fetch or the server's own configuration.
 
-`run_gates` is the ONE gate function: the preview runs it, and the confirm (T5)
-runs it again. Nothing in this module writes to the database or calls a broker.
+`run_gates` is the ONE gate function: the preview runs it, and the confirm runs
+it again. Card loading, gates, exit methods and the preview write nothing and
+call no broker. The confirm writes only through the two existing paths,
+`position_writer.create_position` and `routers.broker._submit`. The status read
+changes nothing; only `reconcile_order` (also the second half of a cancel)
+changes the books, and only on the broker's own evidence.
 
-Drafts and exit-method results live in memory only (single backend process): a
-restart drops them, and the phone starts the review again.
+Drafts, exit-method results and the "sending" markers live in memory only
+(single backend process): a restart drops them, and the phone starts the review
+again.
 """
 from __future__ import annotations
 
 import asyncio
 import copy
+import json
+import logging
 import math
 import secrets
 import string
@@ -29,23 +37,31 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from fastapi.responses import JSONResponse
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data import market
 from app.data.etfs import is_etf
+from app.data.ibkr_paper import BrokerOrder
 from app.data.market import fetch_contract_quote_async, fetch_price_async
 from app.data.strike import format_strike
+from app.models.audit_event import AuditEventModel
+from app.models.broker_attempt import BrokerAttempt, ExposureHold
 from app.models.portfolio import PortfolioPositionModel
 from app.routers import contracts as contract_routes
 from app.schemas import PortfolioPositionCreate, PricingMethod
-from app.services import auto_trader, daily_risk, portfolio_risk
+from app.services import auto_trader, daily_risk, mobile_auth, portfolio_risk
 from app.services import manual_run_view as manual
 from app.services import phone_trade_card, position_writer
 from app.services import scan_job_store, scheduled_run_view as run_view
+from app.services.audit import log_approval
 from app.services.daily_risk_hooks import opening_price
+from app.services.portfolio_exposure import lock_exposure, restart_read
 from app.services.scan_job_results import is_stale
 from app.services.scan_schedule_store import get_scheduled_scan_run, scan_schedule_store
+
+_log = logging.getLogger(__name__)
 
 METHODS = ("ladder", "arithmetic", "monte_carlo", "barrier_race")
 BROKER_LABEL = "Tradier paper"
@@ -534,11 +550,14 @@ class MethodResult:
 
 drafts = DraftStore()
 method_results = _Store()
+# rec_ids whose confirm is running right now (status "sending").
+sending: set[str] = set()
 
 
 def reset_runtime_state() -> None:
     drafts.clear()
     method_results.clear()
+    sending.clear()
 
 
 # ── exit methods (plan 3.3) ──────────────────────────────────────────────────
@@ -839,3 +858,382 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
     )
     drafts.put(draft_id, draft)
     return draft
+
+
+# ── confirm (plan 3.6) ───────────────────────────────────────────────────────
+
+def attempt_id_for(rec_id: str) -> str:
+    return f"phone-{rec_id}"
+
+
+# frontend/lib/directOrder.ts:70-116, ported. A row is deleted ONLY when the
+# failure provably happened before the broker received the order.
+_TERMINAL_KEEP = frozenset(
+    {"inactive", "error", "canceled", "cancelled", "expired", "removed", "partially removed"})
+_UNUSABLE_ORDER_IDS = frozenset({"", "unknown", "none", "null"})
+
+
+def classify_failure(status: int, detail: str) -> tuple[str, str, str | None]:
+    """("delete" | "keep", why, None) for an error answer of the order send."""
+    pre_submit = (
+        status == 422
+        or (status == 503 and detail.startswith("Broker credentials unavailable"))
+        or (status == 400 and detail.startswith(("live trading via", "Unknown broker")))
+        # A PREFIX match: other adapters echo broker text into their 502s.
+        or (status == 502 and detail.startswith("IBKR did not place the order:"))
+    )
+    return ("delete" if pre_submit else "keep"), detail, None
+
+
+def classify_reply(body) -> tuple[str, str | None, str | None]:
+    """("placed" | "delete" | "keep", why, order id) for a 200 answer."""
+    reply = body if isinstance(body, dict) else {}
+    raw = reply.get("status")
+    raw = "" if raw is None else str(raw)
+    status = raw.strip().lower().removeprefix("orderstatus.")
+    given = reply.get("order_id")
+    order_id = given.strip() if isinstance(given, str) else ""
+    usable = None if order_id.lower() in _UNUSABLE_ORDER_IDS else order_id
+    if status == "rejected":
+        return "delete", f"broker status {raw}", None
+    if status in _TERMINAL_KEEP:
+        return "keep", f"broker status {raw}", usable
+    if usable is None:
+        return "keep", "broker reply had no usable order ID" + (f" (status {raw})" if raw else ""), None
+    return "placed", None, usable
+
+
+def _confirm_answer(draft: OrderDraft, result: str, quantity: int, *, order_id: str | None = None,
+                    reason: str | None = None) -> dict:
+    return {
+        "result": result, "rec_id": draft.rec_id, "action": draft.action,
+        "contract": draft.option_symbol, "quantity": quantity, "order_type": draft.order_type,
+        "limit_price": draft.limit_price, "order_id": order_id, "reason": reason,
+    }
+
+
+_UNCONFIRMED = "The outcome could not be confirmed."
+
+
+async def confirm_order(db: AsyncSession, draft_id: str, assertion: dict, credential_id: str, *,
+                        rp_id: str, origin: str, source: str) -> dict:
+    """Spend the draft, verify the passkey, run the gates again, save the row and
+    (for an order) send it. The draft is single use: whatever happens after it is
+    consumed, a failed passkey included, it can never send a second order."""
+    try:
+        mobile_auth.step_up_limiter.check(source)
+    except mobile_auth.MobileAuthError as exc:
+        raise PhoneOrderRefused("too_many_attempts", exc.detail, exc.status_code) from None
+    gone = PhoneOrderRefused(
+        "draft_gone", "This review has expired or was already used. Review the order again.", 409)
+    pending = drafts.get(draft_id)
+    if pending is None or pending.credential_id != credential_id:
+        raise gone
+    # Set BEFORE the draft is consumed (no await in between), so the status read
+    # never finds neither of the two while an order can still be sent.
+    sending.add(pending.rec_id)
+    try:
+        draft = drafts.consume(draft_id, credential_id)
+        if draft is None:
+            raise gone
+        try:
+            await mobile_auth.finish_step_up(
+                db, assertion, credential_id, draft.draft_id, rp_id=rp_id, origin=origin)
+        except mobile_auth.StepUpError as exc:
+            mobile_auth.step_up_limiter.fail(source)
+            raise PhoneOrderRefused(exc.code, exc.detail, exc.status_code) from None
+        await run_gates(db, draft.ref, draft.contract, confirm_reject=draft.confirm_reject,
+                        planned_card=draft.card)
+        quantity = await _save_row(db, draft)
+        if quantity is None:
+            return _confirm_answer(draft, "unknown", draft.quantity, reason=_UNCONFIRMED)
+        if draft.action == "track":
+            return _confirm_answer(draft, "tracked", quantity)
+        try:
+            return await _send(db, draft, quantity)
+        except Exception:
+            # The row is saved: this is never "not sent".
+            _log.exception("phone order %s: unhandled error after the row was saved", draft.rec_id)
+            return _confirm_answer(draft, "unknown", quantity, reason=_UNCONFIRMED)
+    finally:
+        sending.discard(pending.rec_id)
+
+
+async def _save_row(db: AsyncSession, draft: OrderDraft) -> int | None:
+    """The saved quantity. None when the writer failed in a way that may have
+    left the row behind."""
+    await db.rollback()
+    try:
+        outcome = await position_writer.create_position(
+            PortfolioPositionCreate(**draft.body), db,
+            quote_fetcher=fetch_contract_quote_async, price_fetcher=fetch_price_async,
+            review_fingerprint=draft.fingerprint)
+    except position_writer.ReviewRequired:
+        raise PhoneOrderRefused(
+            "review_changed", "The values changed since you reviewed them. Nothing was saved or sent. "
+                              "Review the order again.", 412) from None
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            raise PhoneOrderRefused("duplicate_contract", str(exc.detail), 409) from None
+        if exc.status_code == 422:
+            raise PhoneOrderRefused("over_limit", str(exc.detail)) from None
+        raise
+    except Exception:
+        try:
+            await db.rollback()
+            saved = await _saved_row(db, draft.rec_id) is not None
+        except Exception:
+            saved = True
+        if not saved:
+            raise
+        _log.exception("phone order %s: the writer failed after saving", draft.rec_id)
+        return None
+    quantity = int(outcome.position.qty)
+    # As POST /api/portfolio does after the create; never fatal.
+    try:
+        await log_approval(draft.rec_id, draft.body["tradeCardSnapshot"], db)
+    except Exception:
+        _log.error("log_approval failed for %s", draft.rec_id, exc_info=True)
+    return quantity
+
+
+async def _send(db: AsyncSession, draft: OrderDraft, quantity: int) -> dict:
+    from app.routers import broker, portfolio
+
+    request = broker.OptionOrderRequest(
+        broker="tradier_paper", action="BUY", effect="OPEN", quantity=quantity,
+        order_type=draft.order_type, limit_price=draft.limit_price if draft.order_type == "LMT" else None,
+        tif="DAY", symbol=draft.symbol, option_symbol=draft.option_symbol,
+        attempt_id=attempt_id_for(draft.rec_id), saved_rec_id=draft.rec_id)
+    order = BrokerOrder(
+        symbol=request.symbol, action=request.action, effect=request.effect, quantity=request.quantity,
+        order_type=request.order_type, limit_price=request.limit_price, tif=request.tif,
+        conid=request.conid, sec_type="OPT", option_symbol=request.option_symbol)
+    await db.rollback()             # the durable attempt opens its own transactions
+    try:
+        reply = await broker._submit("option", request, order, db)
+    except HTTPException as exc:
+        verdict, why, order_id = classify_failure(exc.status_code, str(exc.detail))
+    else:
+        if isinstance(reply, JSONResponse):
+            detail = json.loads(reply.body).get("detail")
+            verdict, why, order_id = classify_failure(reply.status_code, str(detail or ""))
+        else:
+            verdict, why, order_id = classify_reply(reply)
+    if verdict == "placed":
+        return _confirm_answer(draft, "sent", quantity, order_id=order_id)
+    if verdict == "keep":
+        return _confirm_answer(draft, "unknown", quantity, order_id=order_id, reason=why)
+    await db.rollback()
+    try:
+        await portfolio.delete_position(draft.rec_id, db)
+    except HTTPException as exc:
+        if exc.status_code != 404:          # already removed on the PC
+            raise
+    return _confirm_answer(draft, "not_sent", quantity, reason=why)
+
+
+# ── status, list, cancel and reconcile (plan 3.7) ────────────────────────────
+
+# Tradier's order status words. Anything else is "unreadable", never terminal.
+_BROKER_STATUS = {
+    "open": "working", "pending": "working", "partially_filled": "partially_filled",
+    "filled": "filled", "canceled": "canceled", "rejected": "rejected", "expired": "expired",
+}
+_ENDED = frozenset({"canceled", "rejected", "expired"})
+_LIST_WINDOW = timedelta(days=7)
+_BOOK_MESSAGES = {
+    "removed": "Nothing was filled. The position was removed from your Portfolio.",
+    "reduced": "Partly filled. The Portfolio position now holds the filled quantity.",
+    "released": "Your Portfolio already matches this order.",
+    "left_alone": "The position was changed on the PC, so it was left as it is and nothing was "
+                  "released. Check it there.",
+    "unchanged": None,
+}
+
+
+async def _saved_row(db: AsyncSession, rec_id: str) -> PortfolioPositionModel | None:
+    return (await db.execute(select(PortfolioPositionModel).where(
+        PortfolioPositionModel.rec_id == rec_id))).scalar_one_or_none()
+
+
+def _limit_number(payload: dict) -> float | None:
+    return None if payload.get("limit") is None else float(payload["limit"])
+
+
+def _broker_adapter():
+    from app.routers import broker
+
+    return broker.build_router_from_credentials().resolve("tradier_paper")
+
+
+async def _read_order(db: AsyncSession, rec_id: str) -> tuple[dict, str | None]:
+    """(status answer, broker order id). The id is set only when the broker was
+    asked, i.e. there is an order that can be cancelled or reconciled. Writes
+    nothing."""
+    answer = {"rec_id": rec_id, "status": "sending", "contract": None, "quantity": None,
+              "order_type": None, "limit_price": None, "filled_quantity": None, "avg_fill_price": None}
+    # Rules 1 and 2: never report "no order" while one can still be sent.
+    if rec_id in sending or drafts.holds_rec(rec_id):
+        return answer, None
+    await db.rollback()             # a fresh read
+    attempt = await db.get(BrokerAttempt, attempt_id_for(rec_id), populate_existing=True)
+    if attempt is None:
+        row = await _saved_row(db, rec_id)
+        if row is None:
+            answer["status"] = "not_sent"                                   # rule 6
+        else:
+            answer.update(status="unknown" if row.prepared_order else "tracked",    # rules 4, 5
+                          contract=row.contract, quantity=row.qty)
+        await db.rollback()
+        return answer, None
+    payload = json.loads(attempt.payload_canonical)                         # rule 3
+    state, order_id = attempt.state, str(attempt.broker_order_id or "").strip()
+    await db.rollback()             # no transaction is held across the broker call
+    answer.update(contract=payload["instrument"], quantity=payload["quantity"],
+                  order_type=payload["order_type"], limit_price=_limit_number(payload))
+    if state == "proven-not-submitted":
+        answer["status"] = "not_sent"
+        return answer, None
+    if state not in ("submitted", "filled") or order_id.lower() in _UNUSABLE_ORDER_IDS:
+        answer["status"] = "unknown"
+        return answer, None
+    answer["status"] = "unreadable"
+    try:
+        found = await asyncio.to_thread(lambda: _broker_adapter().get_order(order_id))
+        status = _BROKER_STATUS.get(str(found["status"]).strip().lower())
+        filled = float(found["exec_quantity"])
+        price = _positive(found.get("avg_fill_price"))
+    except Exception:
+        _log.warning("phone order %s: the broker status could not be read", rec_id, exc_info=True)
+        return answer, order_id
+    # Tradier sends quantities as decimals: only a whole number is usable.
+    if status is not None and filled.is_integer():
+        answer.update(status=status, filled_quantity=int(filled), avg_fill_price=price)
+    return answer, order_id
+
+
+async def order_status(db: AsyncSession, rec_id: str) -> dict:
+    return (await _read_order(db, rec_id))[0]
+
+
+async def list_orders(db: AsyncSession, *, now: datetime | None = None) -> list[dict]:
+    """The phone's orders of the last 7 days, newest first. No broker calls."""
+    attempts = (await db.execute(
+        select(BrokerAttempt)
+        .where(BrokerAttempt.id.like("phone-REC-%"),
+               BrokerAttempt.created_at >= _now(now) - _LIST_WINDOW)
+        .order_by(BrokerAttempt.created_at.desc(), BrokerAttempt.id))).scalars().all()
+    out = []
+    for attempt in attempts:
+        payload = json.loads(attempt.payload_canonical)
+        created = attempt.created_at
+        if created.tzinfo is None:          # SQLite hands UTC columns back naive
+            created = created.replace(tzinfo=timezone.utc)
+        out.append({
+            "rec_id": attempt.id.removeprefix("phone-"), "label": _label(payload["instrument"]),
+            "quantity": payload["quantity"], "order_type": payload["order_type"],
+            "limit_price": _limit_number(payload), "created_at": created.isoformat(),
+        })
+    return out
+
+
+def _label(instrument: str) -> str:
+    """frontend/types/domain.ts contractLabel: "AAPL 190C 05/16/26"."""
+    parts = instrument.split("|")
+    if len(parts) != 4 or len(parts[2].split("-")) != 3:
+        return instrument
+    symbol, strike, expiry, right = parts
+    year, month, day = expiry.split("-")
+    return f"{symbol} {strike}{right} {month}/{day}/{year[2:]}"
+
+
+async def _apply_books(db: AsyncSession, rec_id: str, ordered: int, filled: int,
+                       price: float | None) -> str:
+    """The row change and the hold delete, in ONE transaction under the exposure
+    lock. `filled` is the broker's proof that the order ended with that many."""
+    attempt_id = attempt_id_for(rec_id)
+    await restart_read(db)
+    try:
+        await lock_exposure(db)
+        db.expire_all()
+        row = await _saved_row(db, rec_id)
+        linked = row is not None and row.order_attempt_id == attempt_id and row.qty == ordered
+        if row is None or (filled > 0 and not linked and row.qty == filled):
+            done = "released"
+        elif not linked:
+            await db.rollback()
+            return "left_alone"
+        elif filled == 0:
+            # As the delete route does: the approval record goes with the row.
+            await db.execute(delete(AuditEventModel).where(AuditEventModel.rec_id == rec_id))
+            await db.delete(row)
+            done = "removed"
+        else:
+            from app.routers.portfolio import _cap_rungs_to_qty
+
+            row.qty = filled
+            if price is not None:
+                row.entry_price = price
+            row.targets = _cap_rungs_to_qty(row.targets, filled)
+            done = "reduced"
+        await db.execute(delete(ExposureHold).where(ExposureHold.attempt_id == attempt_id))
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    return done
+
+
+async def reconcile_order(db: AsyncSession, rec_id: str) -> dict:
+    """Re-read the order and apply the books. Acts only on an order the broker
+    says has ended with less than the ordered quantity filled; running it twice
+    is harmless."""
+    answer, order_id = await _read_order(db, rec_id)
+    done = "unchanged"
+    filled, ordered = answer["filled_quantity"], answer["quantity"]
+    if order_id is not None and answer["status"] in _ENDED and 0 <= filled < ordered:
+        done = await _apply_books(db, rec_id, ordered, filled, answer["avg_fill_price"])
+        if filled == 0 and done != "left_alone":
+            # On EVERY run that gets here, so a run that failed after the commit
+            # above is repaired by the next one.
+            await _release_daily(rec_id)
+    return {**answer, "books": done, "message": _BOOK_MESSAGES[done]}
+
+
+async def _release_daily(rec_id: str) -> None:
+    failed = PhoneOrderRefused(
+        "release_failed", "The position was updated, but today's risk budget could not be released. "
+                          "Try again.", 503)
+    try:
+        await daily_risk.resolve(
+            attempt_id_for(rec_id), definitely_not_submitted=True, outcome="canceled-unfilled")
+    except daily_risk.DailyRiskError as exc:
+        if "not reserved" not in str(exc):
+            _log.exception("daily risk release failed for %s", rec_id)
+            raise failed from None
+    except Exception:
+        _log.exception("daily risk release failed for %s", rec_id)
+        raise failed from None
+
+
+async def cancel_order(db: AsyncSession, rec_id: str) -> dict:
+    """Ask the broker to cancel, then reconcile. An order that has not ended yet
+    answers "cancel_requested" and nothing changes."""
+    answer, order_id = await _read_order(db, rec_id)
+    if order_id is None:
+        return {**answer, "books": "unchanged", "message": None}
+    acknowledged = True
+    try:
+        await asyncio.to_thread(lambda: _broker_adapter().cancel_order(order_id))
+    except Exception:
+        _log.warning("phone order %s: the cancel request failed", rec_id, exc_info=True)
+        acknowledged = False
+    result = await reconcile_order(db, rec_id)
+    if result["status"] in _ENDED or result["status"] == "filled":
+        return result
+    if not acknowledged:
+        raise PhoneOrderRefused(
+            "cancel_failed", "The broker did not accept the cancel request. Check the order status "
+                             "and try again.", 502)
+    return {**result, "status": "cancel_requested"}

@@ -125,6 +125,11 @@ def test_full_configuration_mounts_exactly_the_contract_and_nothing_else_changes
         # MOBILE-P3-PAPER-TRADE: mounted with mobile login.
         ("/api/phone-orders/exit-methods", ("POST",)),
         ("/api/phone-orders/preview", ("POST",)),
+        ("/api/phone-orders/confirm", ("POST",)),
+        ("/api/phone-orders", ("GET",)),
+        ("/api/phone-orders/{rec_id}", ("GET",)),
+        ("/api/phone-orders/{rec_id}/cancel", ("POST",)),
+        ("/api/phone-orders/{rec_id}/reconcile", ("POST",)),
     }
     added = set(_inventory(app)) - set(_inventory(baseline))
     assert added == expected

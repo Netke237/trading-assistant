@@ -1,4 +1,4 @@
-"""/api/phone-orders: paper orders from the phone (MOBILE-P3-PAPER-TRADE T4,
+"""/api/phone-orders: paper orders from the phone (MOBILE-P3-PAPER-TRADE T4/T5,
 plan 2026-12-11 section 3). Mounted by create_app() together with mobile auth.
 
 Every route resolves the passkey session itself, so a direct request from the PC
@@ -6,12 +6,15 @@ or the LAN without one is refused too, and every POST checks the Origin header.
 The bodies take references and choices only: any other field is a 422.
 
 A refusal is `{"detail": <plain message>, "code": <stable code>}`.
-Services: app/services/phone_order.py (nothing here writes or calls a broker).
+Services: app/services/phone_order.py. Only /confirm places an order, and only
+after a passkey confirmation; /{rec_id}/cancel and /reconcile need the session
+alone, because they only remove risk.
 """
 from __future__ import annotations
 
 import json
-from typing import Annotated, Literal, Optional, Union
+import re
+from typing import Annotated, Any, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -28,6 +31,7 @@ router = APIRouter(prefix="/api/phone-orders", tags=["phone-orders"])
 
 Method = Literal["ladder", "arithmetic", "monte_carlo", "barrier_race"]
 ContractChoice = Union[Literal["auto"], Annotated[StrictInt, Field(ge=0, le=19)]]
+_REC_ID = re.compile(r"REC-[0-9]{13}-[A-Z0-9]{4}")     # the shape the preview mints
 
 
 class _Strict(BaseModel):
@@ -61,6 +65,11 @@ class PreviewBody(_Strict):
     pick: Optional[PickIn] = None
     confirm_reject: StrictBool = False
     action: Literal["order", "track"]
+
+
+class ConfirmBody(_Strict):
+    draft_id: str = Field(min_length=1, max_length=64)
+    assertion: dict[str, Any]
 
 
 async def _session(
@@ -113,3 +122,63 @@ async def preview(
         return _refusal(exc)
     options = await mobile_auth.begin_step_up(session, draft.draft_id, rp_id=settings.WEBAUTHN_RP_ID)
     return {**draft.review, "passkey": json.loads(options)}
+
+
+@router.post("/confirm")
+async def confirm(
+    body: ConfirmBody, request: Request, session=Depends(_session), db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    if isinstance(session, JSONResponse):
+        return session
+    try:
+        return await orders.confirm_order(
+            db, body.draft_id, body.assertion, session, rp_id=settings.WEBAUTHN_RP_ID,
+            origin=settings.WEBAUTHN_ORIGIN,
+            source=request.client.host if request.client else "unknown")
+    except orders.PhoneOrderRefused as exc:
+        return _refusal(exc)
+
+
+@router.get("")
+async def list_orders(session=Depends(_session), db: AsyncSession = Depends(get_db)):
+    if isinstance(session, JSONResponse):
+        return session
+    return {"orders": await orders.list_orders(db)}
+
+
+def _unknown_rec_id() -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": "No such order.", "code": "not_found"})
+
+
+@router.get("/{rec_id}")
+async def order_status(rec_id: str, session=Depends(_session), db: AsyncSession = Depends(get_db)):
+    if isinstance(session, JSONResponse):
+        return session
+    if not _REC_ID.fullmatch(rec_id):
+        return _unknown_rec_id()
+    return await orders.order_status(db, rec_id)
+
+
+@router.post("/{rec_id}/cancel")
+async def cancel(rec_id: str, session=Depends(_session), db: AsyncSession = Depends(get_db)):
+    if isinstance(session, JSONResponse):
+        return session
+    if not _REC_ID.fullmatch(rec_id):
+        return _unknown_rec_id()
+    try:
+        return await orders.cancel_order(db, rec_id)
+    except orders.PhoneOrderRefused as exc:
+        return _refusal(exc)
+
+
+@router.post("/{rec_id}/reconcile")
+async def reconcile(rec_id: str, session=Depends(_session), db: AsyncSession = Depends(get_db)):
+    if isinstance(session, JSONResponse):
+        return session
+    if not _REC_ID.fullmatch(rec_id):
+        return _unknown_rec_id()
+    try:
+        return await orders.reconcile_order(db, rec_id)
+    except orders.PhoneOrderRefused as exc:
+        return _refusal(exc)
