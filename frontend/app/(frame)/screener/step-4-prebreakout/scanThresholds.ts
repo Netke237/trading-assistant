@@ -45,7 +45,9 @@ export type ScanMode = 'prebreakout' | 'pullback' | 'fib';
 export interface ScanScope { mode: ScanMode; direction: string; horizon: string | undefined; symbols: readonly string[]; universe: readonly string[] | undefined; runId: string | null; }
 export interface ScanSnapshot { scope: Readonly<ScanScope>; pre?: PreBreakoutParams; fib?: FibPullbackParams; pullback?: { emaPeriod: number; trendEma: number };
   /** EARNINGS-HOLD-TIERS: the Pullback scan's earnings window and time; the rows alone do not carry them. */
-  earningsWindow?: EarningsWindow; scanTimestamp?: string; }
+  earningsWindow?: EarningsWindow; scanTimestamp?: string;
+  /** The hold set in Step 3 when the scan ran; the separately fetched stock context judges earnings over it. */
+  holdMaxDays?: number; }
 const snapshots = new WeakMap<object, ScanSnapshot>();
 export function rememberScan(rows: object, snapshot: ScanSnapshot): void { snapshots.set(rows, snapshot); }
 export function scanSnapshot(rows: object): ScanSnapshot | undefined { return snapshots.get(rows); }

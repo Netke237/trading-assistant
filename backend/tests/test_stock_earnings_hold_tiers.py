@@ -18,8 +18,10 @@ from tests.test_stock_scan_earnings_veto import (  # noqa: F401 -- client/lookup
 
 
 def _red(days: int, veto: int) -> dict:
+    # Position reject_days is 30: inside it the sentence names it, else the hold.
+    window = "the 30d reject window" if days < 30 else f"your {veto}d hold"
     return {"gate": "earnings", "status": "CAUTION",
-            "detail": f"earnings in {days}d is inside the hold window (<{veto}d)"}
+            "detail": f"earnings in {days}d is inside {window}"}
 
 
 def _yellow(days: int) -> dict:

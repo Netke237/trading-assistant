@@ -108,7 +108,7 @@ def test_earnings_inside_the_hold_caps_at_caution_and_flags(client, lookups, end
     assert card["earnings_days"] == 40
     assert _earnings_flags(card) == [{
         "gate": "earnings", "status": "CAUTION",
-        "detail": "earnings in 40d is inside the hold window (<60d)",
+        "detail": "earnings in 40d is inside your 60d hold",
     }]
     assert card["stock_score"] == 75
     if endpoint == "stock-scan":
@@ -160,7 +160,7 @@ def test_no_hold_falls_back_to_the_horizon_preset_hold(client, lookups, endpoint
     state["answer"] = _in(40)
     card, data = _post(client, endpoint)
     assert card["earnings_veto"] is True
-    assert _earnings_flags(card)[0]["detail"] == "earnings in 40d is inside the hold window (<45d)"
+    assert _earnings_flags(card)[0]["detail"] == "earnings in 40d is inside your 45d hold"
     if endpoint == "stock-scan":
         assert data["veto_days"] == 45
     state["answer"] = _in(50)
