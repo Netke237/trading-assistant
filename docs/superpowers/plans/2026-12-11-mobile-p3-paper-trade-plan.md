@@ -166,6 +166,9 @@ Re-posting a consumed draft never places a second order (the draft is gone; the 
 - `POST /api/phone-orders/{rec_id}/cancel`: requires the session, no passkey (it only removes risk). Calls
   `cancel_order`, then `get_order`. If the order is not yet terminal → `cancel_requested`, nothing changed.
 - `POST /api/phone-orders/{rec_id}/reconcile`: re-reads the order and applies the books. Cancel calls the same function.
+  Tradier sends quantities as decimals. `exec_quantity` must be a whole number (`float(x).is_integer()`, else the
+  order is `unreadable` and nothing changes) and is converted with `int()` **before** it is compared, stored in `qty`
+  or passed to `_cap_rungs_to_qty` (a float there raises `TypeError`).
   It acts **only** on a terminal broker status (`canceled|expired|rejected`) with a finite `exec_quantity` in
   `[0, ordered)`. What is released depends on that **broker evidence**, not on the row still existing. The row change
   and the `ExposureHold` delete happen **in one transaction under the exposure lock** (`lock_exposure`, deleting the
@@ -244,7 +247,8 @@ new calls are allowed). Screens under `components/mobile/Order/`, hash routes
   money budget, daily count, quantity above maximum), whatever the request body says; extra body fields are rejected.
 - Portfolio row and order request agree (contract, quantity, limit, order type) for LMT and MKT.
 - Each classification outcome leaves the right row/hold/reservation state.
-- A partial reconcile leaves rung shares summing to no more than the new quantity.
+- A partial reconcile fed the broker value as a float (`2.0`) leaves an integer `qty` and integer rung shares summing
+  to no more than it; a fractional value changes nothing.
 - Reconcile: unfilled, partial, filled, non-terminal, broker unreadable, row edited on PC, row already deleted on PC
   (hold still released), run twice, daily release failing after the row/hold commit and repaired by a rerun.
 - Status while confirm is blocked before `create_position`, and again between the row commit and the claim: `sending`.

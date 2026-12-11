@@ -18,7 +18,7 @@
       "completion_pct": 10,
       "completion_pct_note": "10: plan drafted",
       "plan": "docs/superpowers/plans/2026-12-11-mobile-p3-paper-trade-plan.md",
-      "audit_rounds": 0,
+      "audit_rounds": 3, "plan_audit_clean": false, "plan_stage": {"rounds": 3, "clean": false, "closed_by": "cap", "reviewer": "fresh gate-auditors: a8e3d052e00eda1f0 (round 1, whole plan at df8636e3, 2 findings), a56829f4251c8cb08 (round 2, df8636e3..b106541c, 1 finding), a076e3c501ed288d5 (round 3, b106541c..82f694bf, 1 finding)", "outstanding": "R3-1 (decimal exec_quantity crashes the rung cap) is fixed in the plan but not independently re-reviewed. No tickets cut, no code."},
       "audit_clean": false,
       "verify": {
         "kind": "present",
