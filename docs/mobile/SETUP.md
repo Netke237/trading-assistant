@@ -1,8 +1,9 @@
 # Mobile access - setup guide
 
 This guide puts the backend behind a passkey so a phone on your own VPN can
-read it from outside the mini PC. The phone is read-only except four writes (start or
-cancel a saved scan, turn push notifications on or off). Steps 1-6 cover the mini PC side
+read it from outside the mini PC. The phone is read-only except nine writes (start or
+cancel a saved scan, turn push notifications on or off, and the five paper-order calls
+under `/api/phone-orders`). Steps 1-6 cover the mini PC side
 (backend, Caddy, DNS, Firewalla, enrolment codes). Steps 7-10 cover the phone
 app (the `/m` page of the frontend, installed from Chrome), followed by what it
 shows, how it behaves offline and what it cannot do.
@@ -29,7 +30,7 @@ phone --WireGuard--> Firewalla Purple --> mini PC :443  (Caddy, HTTPS)
   IP. They are reachable only from the LAN or through the VPN.
 - Caddy sets `X-Bamendjou-Edge` on every request it proxies to the backend. The
   backend treats a request carrying the right secret as an **edge request** and
-  lets it through only with a passkey session, read-only except the four phone writes below.
+  lets it through only with a passkey session, read-only except the nine phone writes below.
 - Anything else reaching the backend directly is either the desktop/LAN (as
   before) or refused.
 
@@ -47,7 +48,8 @@ middleware for HTTP and websockets.
 | Edge, `GET`/`HEAD /health`, anything under `/api/mobile-auth` | Passes without a session (the login ceremonies). |
 | Edge, no or expired session | 401 (websocket: closed with 4401). |
 | Edge, session, path under `/settings/credentials`, `/broker`, `/auto-trade`, `/api/stock-scan` | 403, any method. This is checked first, so nothing below can rescue a denied path. |
-| Edge, session, exactly `POST /api/scan-jobs`, `POST /api/scan-jobs/{id}/cancel` (id = 32 lowercase hex), `POST /api/push/subscribe`, `DELETE /api/push/subscribe` | Passes: the four phone writes (start or cancel a saved scan, turn push notifications on or off). Matched on the exact path as received, which must already be in normal form (no `//`, `.`, `..`, trailing slash, or `root_path` prefix), and on the exact method; a near miss is a 403 like any other write. |
+| Edge, session, exactly `POST /api/scan-jobs`, `POST /api/scan-jobs/{id}/cancel` (id = 32 lowercase hex), `POST /api/push/subscribe`, `DELETE /api/push/subscribe` | Passes: the four scan and push writes (start or cancel a saved scan, turn push notifications on or off). Matched on the exact path as received, which must already be in normal form (no `//`, `.`, `..`, trailing slash, or `root_path` prefix), and on the exact method; a near miss is a 403 like any other write. |
+| Edge, session, exactly `POST /api/phone-orders/exit-methods`, `/api/phone-orders/preview`, `/api/phone-orders/confirm`, `POST /api/phone-orders/{rec_id}/cancel`, `POST /api/phone-orders/{rec_id}/reconcile` (rec_id = `REC-` + 13 digits + `-` + 4 of A-Z0-9) | Passes: the five paper-order writes (see "Paper orders"), same exact-path and exact-method matching. The router checks the session and the `Origin` again, and `/confirm` needs a fresh passkey check. `/broker` stays denied. |
 | Edge, session, any other method except GET/HEAD/OPTIONS | 403 read-only. |
 | Edge, session, GET on anything else (including `/ws/alerts`) | Passes. |
 
@@ -114,7 +116,7 @@ the log line is verified.
    this (values are yours):
 
    ```
-   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe; denied for any method: /settings/credentials, /broker, /auto-trade, /api/stock-scan; passkey login mounted at /api/mobile-auth
+   mobile access policy: active; edge secret set; api host api.<domain>; trusted direct networks 127.0.0.0/8, ::1/128, <lan-subnet>; edge requests need a passkey session (14 days), read-only (GET/HEAD/OPTIONS only) except exactly POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe, POST /api/phone-orders/exit-methods, POST /api/phone-orders/preview, POST /api/phone-orders/confirm, POST /api/phone-orders/{rec_id}/cancel, POST /api/phone-orders/{rec_id}/reconcile; denied for any method: /settings/credentials, /broker, /auto-trade, /api/stock-scan; passkey login mounted at /api/mobile-auth
    ```
 
    - `passkey login NOT mounted (WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing)` at the
@@ -452,7 +454,7 @@ shows two.
 | Home | Regime; portfolio totals (deployed, open P&L, return, number of positions, and a note counting positions without a quote); active alerts; whether the backend answers; the config-health verdict. |
 | Portfolio | Open positions: symbol, contract, side, size, entry, last, P&L, stop. Tap one for the structural level, the entry date and **Open chart**. A position without a quote reads "no quote" instead of a price and P&L. |
 | Watch | Watchlist; watched contracts with the grading stored when they were starred (no quotes); the last 50 alerts. |
-| Scan | The saved scans you can start (see "Scan tab"), the last phone run and the latest scheduled run of each, running and finished jobs, and a run's candidates. |
+| Scan | The saved scans you can start (see "Scan tab"), the last phone run and the latest scheduled run of each, running and finished jobs, a run's candidates, and **My phone orders** (see "Paper orders"). |
 | More | Risk limits, alert delivery, config health with its findings, data sources, passkeys, **Turn on notifications**, **Lock now**. |
 | Chart | Reached from a position's **Open chart**. Daily (1D) or hourly (1H, last 60 days, times in UTC) candles, with the last candle's time and the request time. No drawing tools, no alerts. |
 
@@ -461,11 +463,14 @@ scan, labelled "from the scan of ..."; a symbol the scan did not contain shows
 its price alone, labelled "price at ..."; otherwise it shows dashes. A warning
 appears when the last scan is more than 24 hours old.
 
-**It writes in exactly four places.** There is no control to add, edit, close
-or order anything or to change a setting. The only writes are `POST
-/api/scan-jobs` (Start), `POST /api/scan-jobs/{id}/cancel` (Cancel), and `POST` /
-`DELETE /api/push/subscribe` (notifications on / off). The backend refuses every
-other write from outside (see "What the backend does").
+**It writes in exactly nine places.** There is no control to add, edit or close a
+position, change a setting or order anything but a paper option (see "Paper
+orders"). The writes are `POST /api/scan-jobs` (Start), `POST
+/api/scan-jobs/{id}/cancel` (Cancel), `POST` / `DELETE /api/push/subscribe`
+(notifications on / off), and the five paper-order calls `POST
+/api/phone-orders/exit-methods`, `/preview`, `/confirm`, `/{rec_id}/cancel` and
+`/{rec_id}/reconcile`. The backend refuses every other write from outside (see
+"What the backend does").
 
 ### Scan tab
 
@@ -475,7 +480,8 @@ other write from outside (see "What the backend does").
   Pre-Breakout scans are not shown.
 - **Trade card:** every candidate (manual, phone or scheduled run) has **Open
   trade card**. It is read-only, shows the figures from the time of the scan (not
-  a live quote) and has no way to place an order. Background runs do not store the
+  a live quote) and has no order control of its own; a bullish options card has one
+  button, **Prepare paper order**, that opens the order screens ("Paper orders"). Background runs do not store the
   contract name or some text fields; those show as a dash.
 - **Offline:** only the last options scan is shown, without candidate links, and
   its status is the one before the final checks. Trade cards need a connection.
@@ -506,7 +512,7 @@ other write from outside (see "What the backend does").
   or the legacy cap-units message), never raw error text.
 - Jobs and results are **not stored for offline use**: starting and reviewing
   need a connection, and the screen says so when offline.
-- Pre-Breakout scans, placing orders and editing profiles are not on the phone.
+- Pre-Breakout scans, stock orders and editing profiles are not on the phone.
 
 **Scheduled runs.** Each saved scan also shows its latest run by the PC's scan
 schedule (a timed run or **Run now** on the PC), next to its last phone job:
@@ -526,7 +532,7 @@ schedule (a timed run or **Run now** on the PC), next to its last phone job:
   cap-units message), never the stored error text.
 - Scheduled runs are kept 90 days (each saved scan's latest successful run is
   always kept); deleting a saved scan on the PC deletes its runs.
-- This adds no phone write: the four writes above are unchanged, and Start,
+- This adds no phone write: the scan and push writes above are unchanged, and Start,
   Cancel and the 5-second refresh still follow the phone job only.
 
 ### Web Push
@@ -561,6 +567,96 @@ with 503 and More shows notifications as unavailable.
    that run: `#/scan/<id>` for a phone job, `#/scan/scheduled/<id>` for a
    scheduled run. The Telegram and Gmail notices of scheduled runs are
    unchanged.
+
+## Paper orders
+
+A bullish options card can be sent to **Tradier paper** from the phone. Nothing else
+can be ordered: no stocks, spreads, live accounts, other brokers, closing of
+positions, changes of stops, auto-trade or basket. All routes are under
+`/api/phone-orders` (router `backend/app/routers/phone_orders.py`, logic
+`backend/app/services/phone_order.py`, mounted only when mobile access is on).
+
+**Safety rule.** The phone sends references and choices only: which stored run and
+symbol, which contract of that card, a quantity at or below the server's maximum,
+limit or market, which computed exit-method row, and a passkey assertion. The
+server reads or computes every price, stop, target, contract name and limit
+itself, and reuses the PC's save-time caps and the broker order path. Extra
+fields in a request are refused (422). **No stop-loss order is sent to the broker.**
+The stop is an alert only.
+
+### The flow
+
+1. **Card.** On a bullish options card tap **Prepare paper order** (route
+   `#/order/<origin>/<id>/<SYM>`; origin is `manual`, `phone` or `schedule`). The
+   screen shows the contract, delta, IV rank, event checks and the exit method.
+   Limit, stock stop, quantity and max loss are "set on review" where the phone
+   does not have them: it works out no money value. **Market order** is a toggle
+   (limit is the default). **Details** opens the read-only card.
+2. **Exit method** (`#/.../exit`). Four methods (Ladder, Arithmetic, Monte Carlo,
+   Barrier race), each with a **Calculate** button; the server builds the rows and
+   keeps the result 15 minutes. Pick one (a row, or the method alone) and what it
+   is judged on (stock or premium stop). A pick is required for an order and for
+   Track only.
+3. **Contract** (`#/.../contract`). The card's own contract or an alternative from
+   the card; choosing another contract clears the pick. The server recomputes
+   the plan for an alternative.
+4. **Review** (`#/.../review`). The server re-checks every gate and prices the
+   order: broker Tradier paper, buy to open, limit price, quantity, "Up to N
+   contracts", stock stop, max loss, option and stock price now against the scan,
+   earnings state, warnings. The quantity can only go down, by one (**-1**); a
+   larger quantity is refused, never resized. A REJECT card shows a checkbox to
+   confirm. **Confirm with fingerprint** asks the passkey for this one review
+   (valid 5 minutes, single use; a passkey failure is a 403 `passkey_failed` and
+   does not wipe the saved data). Nothing is saved before it succeeds.
+5. **Confirm.** The server checks the gates again, saves the Portfolio row with
+   the PC's own writer, then sends the order. **Track only (no order)** saves
+   the row and sends nothing.
+6. **Status** (`#/order/status/<recId>`) and **My phone orders** (`#/order/list`,
+   linked from the Scan tab, last 7 days, no broker call).
+
+### Gates
+
+Each refusal has a stable code and a plain message; the gates run at the review and
+again at the confirm. `stale_run` (scan from an earlier New York trading day),
+`bearish` (not a bullish single call), `no_contract` (missing or expired),
+`earnings_red` (blocks the order **and** Track only; no override on the phone),
+`earnings_unverifiable`, `no_stop`, `no_live_quote`, `reject_unconfirmed` (REJECT
+needs the checkbox), `daily_count` (rows created today at or above
+`max_daily_recommendations`), and `over_limit` (the risk limits, the daily risk
+budget or the quantity above the maximum). Others: `pick_required`,
+`duplicate_contract`, `draft_gone` (409: review expired or already used),
+`review_changed` (412: values changed since the review; nothing saved or sent,
+review again). Runs stored before this feature carry no expiry: the screen says
+"Run the scan again".
+
+### Statuses
+
+| Status | Meaning |
+|---|---|
+| Still sending | The order is being sent. The screen asks again every 5 seconds; there is no resend. |
+| Working / Partly filled | The broker has it. **Cancel order** is offered (session only, no passkey). |
+| Filled | Completely filled. Never touched afterwards. |
+| Cancelled / Expired / Rejected | Ended. If nothing filled the Portfolio row is removed and today's risk budget released; if part filled the row is cut to the filled quantity. |
+| Not sent | Provably not sent; the row is removed. |
+| Unknown | "Order status unknown - check your broker before sending again". The phone offers **no resend**. |
+| Tracked | Track only: row, no order. |
+| Unreadable | The broker did not answer; check again. |
+
+Cancel asks the broker, then re-reads the order; if it has not ended yet the answer
+is "Cancel requested". An order that ended unfilled is reconciled once per visit
+(`/reconcile`, which cancel also uses): it acts only on the broker's own terminal
+status and a whole-number filled quantity, changes the row and the exposure hold
+in one step, and a row you changed on the PC is left alone ("left as it is").
+Running it twice is harmless. Known limit, as on the PC: a DAY order that expires
+while nobody opens the phone leaves its row until the status screen is opened or
+the row is removed on the PC.
+
+### Offline
+
+Every order control is disabled and nothing is queued or retried. A lost answer to
+**Confirm** sends the phone to the status screen of that order; it never posts it
+again. Orders, their status and the list need a connection and are not saved on the
+phone.
 
 ## Offline behaviour
 
@@ -707,8 +803,8 @@ None of these has been done: they need your domain, VPN, Caddy and phone.
 - [ ] The passkey registers and unlocks with the fingerprint; the spare is
       registered and `list` shows two.
 - [ ] Home, Portfolio, Watch, More and a chart show the same figures as the
-      desktop, and there is nothing to edit or order (the only writes are the
-      scan Start/Cancel and the notification switch).
+      desktop, and there is nothing to edit (the only writes are the scan
+      Start/Cancel, the notification switch and the paper orders).
 - [ ] VPN off, app closed and reopened: **Unlock offline** works with the
       fingerprint, the saved sections show "as of" times, nothing unsaved is
       shown as current, and the chart says it needs a connection.
@@ -746,3 +842,14 @@ None of these has been done; the build was tested with fakes only.
 - [ ] **Run now** on the PC: a "Scheduled scan done" notification arrives with
       the phone locked, and tapping it opens that run's candidate cards.
 - [ ] A scheduled run's cards match the same run's results on the desktop.
+
+### Real-phone checks for MOBILE-P3-PAPER-TRADE (Kenneth's, not done)
+
+None of these has been done; the build was tested with fakes only. Use the Tradier
+sandbox.
+
+- [ ] Send a limit order well below the market: the status reads **Working**.
+- [ ] **Cancel order**: the status reads Cancelled and the Portfolio row disappears.
+- [ ] Send one that fills: quantity and price match the Portfolio row.
+- [ ] The fingerprint prompt appears on the real phone at **Confirm with
+      fingerprint**, and a cancelled prompt sends nothing.
