@@ -191,3 +191,29 @@ async def test_interrupted_recovery(lifecycle):
     assert await lc.recover_interrupted() == 1
     async with factory() as db:
         assert (await get_latest(db, 'options'))['latest_attempt']['status'] == 'interrupted'
+
+
+@pytest.mark.parametrize('key,value', [
+    ('expiry', '2027-01-15'),
+    ('contract', 'AAPL|200|2027-01-15|C'),
+    ('contract', 'BRK.B|22.5|2027-01-15|P'),
+])
+def test_projection_keeps_strict_expiry_and_contract_label(key, value):
+    from app.services.scan_report_lifecycle import project
+    assert project({key: value}) == {key: value}
+
+
+@pytest.mark.parametrize('key,value', [
+    ('expiry', ''), ('expiry', 'TBD'), ('expiry', '2027-1-15'), ('expiry', '2027-13-01'),
+    ('expiry', '2027-02-30'), ('expiry', '20270115'), ('expiry', '2027-01-15T00:00:00'),
+    ('expiry', '2027-01-15\n'), ('expiry', '2027-01-15 token=abc'), ('expiry', '٢027-01-15'),
+    ('contract', 'AAPL 200C 01/15'), ('contract', 'my password is hunter2'),
+    ('contract', 'AAPL|200|TBD|C'), ('contract', 'AAPL|200|2027-02-30|C'),
+    ('contract', 'aapl|200|2027-01-15|C'), ('contract', 'AAPL|200|2027-01-15|X'),
+    ('contract', 'AAPL|-200|2027-01-15|C'), ('contract', 'AAPL|2e2|2027-01-15|C'),
+    ('contract', 'AAPL|200|2027-01-15|C|extra'), ('contract', 'AAPL|200|2027-01-15|C\n'),
+    ('contract', 'AAPL|200|2027-01-15'),
+])
+def test_projection_drops_any_other_expiry_or_contract_text(key, value):
+    from app.services.scan_report_lifecycle import project
+    assert project({key: value}) == {key + '_unavailable': True}

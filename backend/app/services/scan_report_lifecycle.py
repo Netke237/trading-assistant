@@ -9,6 +9,7 @@ import asyncio
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field, asdict, is_dataclass
+from datetime import date
 import logging
 import math
 import re
@@ -22,6 +23,8 @@ HEADERS = ('X-Scan-Report-Run-Id', 'X-Scan-Report-Generation', 'X-Scan-Report-Pe
 _TICKER = re.compile(r'[A-Z][A-Z0-9.\-^]{0,14}\Z')
 _KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,80}\Z')
 _NUMBER = r'-?\d+(?:\.\d+)?'
+_EXPIRY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+_STRIKE = re.compile(r'[0-9]{1,5}(?:\.[0-9]{1,3})?')
 _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_multi'}
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
@@ -96,6 +99,23 @@ def _safe_key(key):
     return isinstance(key, str) and bool(_KEY.fullmatch(key)) and key.lower() not in scan_reports.FORBIDDEN_KEYS and not any(p in key.lower() for p in ('password', 'token', 'secret', 'credential', 'api_key', 'authorization'))
 
 
+def _is_expiry(value):
+    """A real calendar date written exactly YYYY-MM-DD."""
+    if not _EXPIRY.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _is_contract_label(value):
+    """The scan's contract id, exactly SYMBOL|STRIKE|YYYY-MM-DD|C or P."""
+    parts = value.split('|')
+    return len(parts) == 4 and bool(_TICKER.fullmatch(parts[0]) and _STRIKE.fullmatch(parts[1])) and _is_expiry(parts[2]) and parts[3] in {'C', 'P'}
+
+
 def _safe_string(key, value):
     if key in _DOMAINS:
         return value in _DOMAINS[key]
@@ -108,6 +128,10 @@ def _safe_string(key, value):
         return bool(re.fullmatch(r'[a-fA-F0-9\-]{8,64}', value))
     if key == 'backtest_artifact_id':
         return bool(re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', value))
+    if key == 'expiry':
+        return _is_expiry(value)
+    if key == 'contract':
+        return _is_contract_label(value)
     if key == 'timestamp':
         return bool(re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.+Z\-]{8,30}', value))
     if key in {'reason', 'detail'}:

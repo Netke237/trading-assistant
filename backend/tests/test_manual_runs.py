@@ -271,7 +271,7 @@ async def test_job_card_found_for_both_modes(env, held):
     b = r.json()
     assert b["origin"] == "phone" and b["id"] == jid and b["mode"] == "options"
     assert b["finished_at"] and b["card"]["symbol"] == "AAPL"
-    assert b["card"]["contract"] is None      # persisted text is blank: a dash, never ''
+    assert b["card"]["contract"] == "AAPL|200|2027-01-15|C"   # a stored run keeps the contract label (#721 T1)
     sid = await env.add_job(_persisted(_stk_result()), mode="stocks")
     r = await env.client.get(f"/api/scan-jobs/{sid}/card/MSFT")
     assert r.status_code == 200 and r.json()["card"]["shares"] == 10
