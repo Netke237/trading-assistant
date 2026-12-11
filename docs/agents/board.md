@@ -73,7 +73,7 @@ The order on the build route, after the tickets are built:
 
 ## The loop (what an agent does when told "work the board")
 
-1. **Bootstrap.** Read `CLAUDE.md`/`AGENTS.md`, this file, `ticket-orchestration.md`, `agent-briefs.md`. `gh auth status` must succeed — if not, stop: "GH_TOKEN missing". Run `python3 scripts/state.py` (Windows: `python`): non-zero → list the drift lines in your report; stop only if they concern the item you are about to work (this rule wins over the coordinator's "must pass").
+1. **Bootstrap.** Read `AGENTS.md`, this file, `ticket-orchestration.md`, `agent-briefs.md`. `gh auth status` must succeed — if not, stop: "GH_TOKEN missing". Run `python3 scripts/state.py` (Windows: `python`): non-zero → list the drift lines in your report; stop only if they concern the item you are about to work (this rule wins over the coordinator's "must pass").
 2. **Resume before new work.** For each item from `gh issue list --label board-item --label agent-in-progress` whose Phase id has **no live claim**:
    - its `**Branch:**` exists on origin → cut your new branch **from it** (`git switch -c board/<phase>-<suffix> origin/<that branch>`), then the take steps above, then k-ticket-coordinator **RESUME** mode with the recorded audit counters;
    - no branch on origin (the agent died before its first push) → treat it as a fresh pick: cut from `origin/main`, do the take steps, then comment "abandoned before first push; taken over" and continue as its owner (it keeps `agent-in-progress`).
