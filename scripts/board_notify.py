@@ -17,11 +17,29 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.request
 
 API = "https://api.telegram.org"
 MAX_LEN = 4096  # Telegram's limit for one message
+REPO_URL = "https://github.com/Netke237/trading-assistant"
+BOARD_ISSUE = 151  # the pinned Board
+
+
+def with_link(text: str) -> str:
+    """Make sure the message can be tapped through to GitHub.
+
+    A line that already carries a GitHub link is left alone. Otherwise every
+    `#N` it mentions is linked (first three; GitHub redirects /issues/N to the
+    pull request when N is one), and a line naming no number links the Board.
+    Links are never cut off by Telegram's length limit.
+    """
+    if "https://github.com/" in text:
+        return text[:MAX_LEN]
+    numbers = list(dict.fromkeys(re.findall(r"#(\d+)", text)))[:3] or [str(BOARD_ISSUE)]
+    links = "".join(f"\n{REPO_URL}/issues/{n}" for n in numbers)
+    return text[:MAX_LEN - len(links)] + links
 
 
 def _post(url: str, payload: dict, timeout: float) -> int:
@@ -41,7 +59,7 @@ def main(argv: list[str]) -> int:
     if not token or not chat:
         print(f"[board-notify] Telegram not configured; message: {text}")
         return 0
-    payload = {"chat_id": chat, "text": text[:MAX_LEN], "disable_web_page_preview": True}
+    payload = {"chat_id": chat, "text": with_link(text), "disable_web_page_preview": True}
     try:
         status = _post(f"{API}/bot{token}/sendMessage", payload, timeout=10)
     except Exception as exc:  # network, DNS, HTTP error: report the kind, never the URL
