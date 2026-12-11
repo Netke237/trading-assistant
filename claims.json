@@ -2,11 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/earnings-hold-tiers-7c81963f",
-      "claimed_at": "2026-12-10T22:03:55Z",
-      "expires_at": "2026-12-11T02:31:20Z",
-      "note": "Two-tier earnings gate for holds >= 90d",
-      "task": "EARNINGS-HOLD-TIERS"
+      "branch": "main",
+      "claimed_at": "2026-12-11T06:09:15Z",
+      "expires_at": "2026-12-11T09:09:15Z",
+      "note": "Telegram board messages always carry a GitHub link",
+      "task": "BOARD-NOTIFY-LINKS"
     }
   ]
 }
