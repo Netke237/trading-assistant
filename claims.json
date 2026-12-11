@@ -7,6 +7,14 @@
       "expires_at": "2026-12-11T09:09:15Z",
       "note": "Telegram board messages always carry a GitHub link",
       "task": "BOARD-NOTIFY-LINKS"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/mobile-p3-paper-trade-0876aee4",
+      "claimed_at": "2026-12-11T06:17:17Z",
+      "expires_at": "2026-12-11T09:17:17Z",
+      "note": "Board #721: phone paper orders, options (plan stage)",
+      "task": "MOBILE-P3-PAPER-TRADE"
     }
   ]
 }
