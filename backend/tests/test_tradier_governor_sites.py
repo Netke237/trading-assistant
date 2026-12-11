@@ -698,6 +698,8 @@ RATCHET_ALLOWLIST = {
         "site G2: sandbox account, admitted on `tradier_paper` just before (D4)",
     ("app/data/tradier_paper.py", "TradierPaperAdapter.place_order"):
         "site H: sandbox orders, admitted on `tradier_paper` just before (D4)",
+    ("app/data/tradier_paper.py", "TradierPaperAdapter._order_call"):
+        "sandbox order status/cancel, admitted on `tradier_paper` just before (D4)",
 }
 
 

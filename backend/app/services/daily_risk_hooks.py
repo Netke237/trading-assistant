@@ -4,10 +4,33 @@ import asyncio
 import logging
 import math
 import re
+from datetime import date
 import httpx
+from app.data.option_symbol import to_occ
+from app.data.strike import parse_strike_text
 from app.services import daily_risk
 
 _log = logging.getLogger(__name__)
+
+
+def _quotable_symbol(instrument: str) -> str:
+    """The OSI symbol of exactly the contract named, in OSI or SYMBOL|STRIKE|YYYY-MM-DD|C form."""
+    refusal = 'Daily risk budget requires an identifiable option for a server quote'
+    if '|' in instrument:
+        # to_occ alone would name a different contract for some inputs: it rounds
+        # a strike finer than 0.001 and keeps only two digits of the year.
+        try:
+            _, strike, expiry, right = instrument.split('|')
+            parse_strike_text(strike)
+            if right not in ('C', 'P') or not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}', expiry):
+                raise ValueError(refusal)
+            date.fromisoformat(expiry)
+            instrument = to_occ(instrument)
+        except ValueError as exc:
+            raise daily_risk.DailyRiskError(refusal) from exc
+    if not re.fullmatch(r'[A-Z.]+\d{6}[CP]\d{8}', instrument):
+        raise daily_risk.DailyRiskError(refusal)
+    return instrument
 
 
 async def opening_price(instrument: str, order_type: str, limit_price: float | None) -> float:
@@ -25,16 +48,15 @@ async def opening_price(instrument: str, order_type: str, limit_price: float | N
                     quote = await fetch_contract_quote_async(client, instrument)
                     value = quote.get('price') if isinstance(quote, dict) else None
                 else:
-                    if not re.fullmatch(r'[A-Z.]+\d{6}[CP]\d{8}', instrument):
-                        raise daily_risk.DailyRiskError('Daily risk budget requires an identifiable option for a server quote')
+                    symbol = _quotable_symbol(instrument)
                     # Quote the exact OSI identifier. Generic chain helpers truncate
                     # fractional strikes, so they cannot authorize monetary risk.
                     response = await market._tradier_get_async(
                         client, f'{_tradier_base()}/v1/markets/quotes',
-                        headers=_headers(), params={'symbols': instrument}, retries=0)
+                        headers=_headers(), params={'symbols': symbol}, retries=0)
                     response.raise_for_status()
                     quote = response.json().get('quotes', {}).get('quote')
-                    if not isinstance(quote, dict) or quote.get('symbol') != instrument:
+                    if not isinstance(quote, dict) or quote.get('symbol') != symbol:
                         raise daily_risk.DailyRiskError('Server quote did not identify the requested option')
                     value = quote.get('ask') or quote.get('last')
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
