@@ -44,6 +44,7 @@ export function useSelectedStockContext(row: Row | null, mode: ScanMode, scope: 
   if (!riskReady) return {reason:RISK_UNAVAILABLE_MESSAGE,request:null};
   if (!Number.isFinite(limits.portfolioValue) || limits.portfolioValue <= 0 || !Number.isFinite(limits.maxLossPerTradePct) || limits.maxLossPerTradePct <= 0) return {reason:'Live context unavailable — positive account size and risk must be supplied.',request:null};
   const request:AnalyzeStockRequest={symbol:row.symbol,direction:row.direction,horizon,strategy:'pullback_ema',account_size:limits.portfolioValue,risk_pct:limits.maxLossPerTradePct};
+  if (snapshot.holdMaxDays!=null) request.hold_max_days=snapshot.holdMaxDays;
   if (mode==='pullback' && snapshot.pullback) {request.pullback_ema_period=snapshot.pullback.emaPeriod;request.pullback_trend_ema=snapshot.pullback.trendEma;}
   return {request,reason:'Loading separately fetched stock context…'};
  },[riskReady,row?.symbol,row?.direction,mode,scope,snapshot,limits.portfolioValue,limits.maxLossPerTradePct]);
