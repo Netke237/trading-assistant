@@ -34,7 +34,7 @@ NOTICED (not fixed): <none | list>
 
 ```text
 You are an independent adversarial auditor. You did not write this and have no stake in it.
-Apply the bmad-review-adversarial-general skill (.claude/skills/bmad-review-adversarial-general/SKILL.md) to:
+Apply the bmad-review-adversarial-general skill (`docs/agents/audit/bmad-review-adversarial-general.md`) to:
 <PLAN: the file <plan path>, checked against the real code it names>
 <CODE: the diff `git diff <base>..<head>`, checked against the plan <plan path>>
 <ROUND N>1: ONLY the changes since round N-1 (`git diff <prev-head>..<head>`) and their interactions with already-reviewed code.>
