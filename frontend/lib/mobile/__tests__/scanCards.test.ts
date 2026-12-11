@@ -32,10 +32,17 @@ const optionsCard = () => ({
   maxProfit: null, maxLoss: null, breakeven: null, alternativesCount: 2, stopCostPct: 0.3,
   contract: null, nextEventLabel: 'FOMC', unvalidatedReason: null,
   earningsVeto: false, earningsUnknown: null, isEtf: false, noLiveQuote: null,
+  earningsHold: true, earningsReason: 'You will hold through earnings',
+  alternatives: [{
+    strike: 190, expiry: '2027-01-15', right: 'C', dte: 45, mid: 9.1, delta: 0.67, score: 70, contractConfidence: 'PASS',
+    rrRatio: 1.8, reason: 'Higher delta',
+  }],
   status: 'PASS', stockConfidence: 'PASS', contractConfidence: 'CAUTION', spreadType: 'single', stopCostStatus: 'PASS',
   contractDetails: { strike: 195, mid: 3.2, delta: 0.4, theta: -0.05, ivRank: 40, iv: 0.3, ivPercentile: 45, dte: 30, expiry: null, right: 'C' },
   entry: { limit: 3.2, maxFill: 3.3, orderType: 'LIMIT' },
-  exit: { invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: null, targetSource: 'atr', targets: [{ targetPrice: 210, stockPrice: 210, estimatedOptionPrice: 6 }] },
+  exit: { invalidation: 180, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: null, targetSource: 'atr', targets: [{ targetPrice: 210, stockPrice: 210, estimatedOptionPrice: 6 }],
+    finalStop: { price: 180, structuralPrice: 181, atrFloorPrice: null, distanceDollar: 2, atr: 3, source: 'structural', stopSource: null, structuralSource: 'swing_low', computedAt: '2026-12-01T20:00:00Z' },
+  },
   legs: [{ strike: 195, qty: 1, bid: 3.1, ask: 3.3, right: 'C', expiry: null, action: 'BUY' }],
   sentiment: { conviction_pct: 60, state: 'bull', conviction_label: 'Medium', interpretation: null },
   stockBreakdown: { trend: 1, pullback: 2, trigger: 3, event: 4, volatility: 5 },
@@ -163,6 +170,32 @@ describe('fetchCard answers', () => {
     expect(s.status === 'ok' && s.data.mode === 'options' && s.data.card).toMatchObject({
       symbol: 'AAPL', price: null, stockScore: null, contractDetails: null, exit: null, legs: null, sentiment: null,
     });
+  });
+
+  it('reads the order fields: earnings hold and reason, the alternatives in order, the final stop', async () => {
+    const sent = optionsCard();
+    const two = [sent.alternatives[0], { ...sent.alternatives[0], strike: 205, expiry: null, cell_grant: 'SECRET' }];
+    reply = { status: 200, body: body('options', { ...sent, alternatives: two }) };
+    const r = await fetchCard(src);
+    const card = r.status === 'ok' && r.data.mode === 'options' ? r.data.card : null;
+    expect(card?.earningsHold).toBe(true);
+    expect(card?.earningsReason).toBe('You will hold through earnings');
+    // The index is what the server is told, so nothing may be dropped or reordered.
+    expect(card?.alternatives?.map((a) => [a.strike, a.expiry])).toEqual([[190, '2027-01-15'], [205, null]]);
+    expect(card?.exit?.finalStop).toEqual(sent.exit.finalStop);
+    expect(JSON.stringify(r)).not.toContain('SECRET');
+  });
+
+  it('rejects an alternative or a final stop of the wrong shape', async () => {
+    for (const bad of [
+      { ...optionsCard(), alternatives: {} },
+      { ...optionsCard(), alternatives: [3] },
+      { ...optionsCard(), alternatives: [{ strike: '190' }] },
+      { ...optionsCard(), exit: { ...optionsCard().exit, finalStop: 'x' } },
+    ]) {
+      reply = { status: 200, body: body('options', bad) };
+      expect(await fetchCard(src)).toEqual({ status: 'unavailable' });
+    }
   });
 
   it('returns a stocks card and a job card without scan_id', async () => {

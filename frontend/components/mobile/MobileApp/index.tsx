@@ -8,7 +8,8 @@
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-import { cardHash, parseRoute, type TabScreen } from '@/lib/mobile/router';
+import { cardHash, orderHash, parseRoute, type OrderStep, type TabScreen } from '@/lib/mobile/router';
+import type { OrderRef } from '@/lib/mobile/phoneOrders';
 import type { CardSource, ScanMode } from '@/lib/mobile/scanJobs';
 import { registerMobileServiceWorker } from '@/lib/mobile/registerServiceWorker';
 import { TabBar } from '@/components/mobile/TabBar';
@@ -17,6 +18,7 @@ import { PortfolioScreen } from '@/components/mobile/PortfolioScreen';
 import { WatchScreen } from '@/components/mobile/WatchScreen';
 import { MoreScreen } from '@/components/mobile/MoreScreen';
 import { ManualRunScreen, ScanJobScreen, ScanRunScreen, ScanScreen, TradeCardScreen } from '@/components/mobile/ScanJobs';
+import { OrderScreen, StatusPlaceholder } from '@/components/mobile/Order';
 import { ChartScreen } from '@/components/mobile/ChartScreen';
 import { EnrolScreen } from '@/components/mobile/EnrolScreen';
 import { MobileHydration } from '@/components/mobile/MobileHydration';
@@ -35,7 +37,9 @@ type UnlockedRoute =
   | { screen: 'scan-job'; jobId: string }
   | { screen: 'scan-run'; runId: string }
   | { screen: 'scan-manual'; mode: ScanMode }
-  | { screen: 'scan-card'; source: CardSource };
+  | { screen: 'scan-card'; source: CardSource }
+  | { screen: 'order'; order: OrderRef; step: OrderStep }
+  | { screen: 'order-status'; recId: string };
 
 function renderScreen(route: UnlockedRoute): React.ReactElement {
   switch (route.screen) {
@@ -47,6 +51,8 @@ function renderScreen(route: UnlockedRoute): React.ReactElement {
     case 'scan-run': return <ScanRunScreen key={route.runId} runId={route.runId} />;
     case 'scan-manual': return <ManualRunScreen key={route.mode} mode={route.mode} />;
     case 'scan-card': return <TradeCardScreen key={cardHash(route.source)} source={route.source} />;
+    case 'order': return <OrderScreen key={`${orderHash(route.order)}${route.step}`} order={route.order} step={route.step} />;
+    case 'order-status': return <StatusPlaceholder key={route.recId} />;
     case 'more': return <MoreScreen />;
     case 'chart': return <ChartScreen key={route.symbol} symbol={route.symbol} />;
   }
@@ -69,7 +75,7 @@ export function MobileApp() {
       <MobileHydration />
       <div className={styles.app}>
         <main className={styles.main}>{renderScreen(shown)}</main>
-        <TabBar current={shown.screen.startsWith('scan-') ? 'scan' : shown.screen} />
+        <TabBar current={shown.screen.startsWith('scan-') || shown.screen.startsWith('order') ? 'scan' : shown.screen} />
       </div>
     </UnlockGate>
   );

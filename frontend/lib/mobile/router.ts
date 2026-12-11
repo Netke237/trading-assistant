@@ -2,6 +2,7 @@
  * The phone app's hash routes (MOBILE-P1b B2, #760). One server route, `/m`,
  * so one cached document is enough offline.
  */
+import type { OrderOrigin, OrderRef } from './phoneOrders';
 import type { CardSource, ScanMode } from './scanJobs';
 
 export type TabScreen = 'home' | 'portfolio' | 'watch' | 'scan' | 'more';
@@ -16,7 +17,14 @@ export type MobileRoute =
   /** `#/scan/manual/<mode>`: the PC's last manual run of that mode (MOBILE-SCAN-RESULTS-812). */
   | { screen: 'scan-manual'; mode: ScanMode }
   /** One candidate's read-only trade card, from a manual run, a phone job or a scheduled run. */
-  | { screen: 'scan-card'; source: CardSource };
+  | { screen: 'scan-card'; source: CardSource }
+  /** `#/order/<origin>/<id>/<SYM>[/exit|/contract|/review]`: a paper order for one card (MOBILE-P3-PAPER-TRADE). */
+  | { screen: 'order'; order: OrderRef; step: OrderStep }
+  /** `#/order/status/<recId>`: one phone order's status. */
+  | { screen: 'order-status'; recId: string };
+
+/** card = screen C, exit = C2, contract = C3, review = D. */
+export type OrderStep = 'card' | 'exit' | 'contract' | 'review';
 
 /** The tab bar, in order. */
 export const TABS: ReadonlyArray<{ screen: TabScreen; label: string; hash: string }> = [
@@ -69,6 +77,23 @@ function parseScan(parts: string[]): MobileRoute | null {
   return symbol === null ? null : { screen: 'scan-card', source: { kind: 'job', jobId: first, symbol } };
 }
 
+const REC_ID = /^REC-[0-9]{13}-[A-Z0-9]{4}$/;
+const ORDER_ID: Record<OrderOrigin, RegExp> = { manual: SCAN_ID, phone: JOB_ID, schedule: RUN_ID };
+const ORDER_STEPS: Record<string, OrderStep> = { exit: 'exit', contract: 'contract', review: 'review' };
+
+/** The routes under `#/order/`; null = malformed. `parts` follow "order". */
+function parseOrder(parts: string[]): MobileRoute | null {
+  const [first, a, b, c, d] = parts;
+  if (first === 'status') {
+    return a !== undefined && b === undefined && REC_ID.test(a) ? { screen: 'order-status', recId: a } : null;
+  }
+  if (first !== 'manual' && first !== 'phone' && first !== 'schedule') return null;
+  const symbol = b === undefined ? null : readCardSymbol(b);
+  const step = c === undefined ? 'card' : ORDER_STEPS[c];
+  if (a === undefined || !ORDER_ID[first].test(a) || symbol === null || step === undefined || d !== undefined) return null;
+  return { screen: 'order', order: { origin: first, id: a, symbol }, step };
+}
+
 function readSymbol(part: string): string | null {
   try {
     const symbol = decodeURIComponent(part).toUpperCase();
@@ -84,6 +109,9 @@ export function parseRoute(hash: string): MobileRoute {
   const [screen, argument, extra] = parts;
   if (screen === 'scan' && argument !== undefined) {
     return parseScan(parts.slice(1)) ?? { screen: 'home' };
+  }
+  if (screen === 'order' && argument !== undefined) {
+    return parseOrder(parts.slice(1)) ?? { screen: 'home' };
   }
   if (extra === undefined) {
     if (screen === 'chart') {
@@ -121,5 +149,42 @@ export function cardHash(source: CardSource): string {
     case 'manual': return `#/scan/manual/${source.mode}/${source.scanId}/${symbol}`;
     case 'job': return `#/scan/${source.jobId}/${symbol}`;
     case 'scheduled': return `#/scan/scheduled/${source.runId}/${symbol}`;
+  }
+}
+
+/** The hash of one paper order's screen; the symbol is URL-encoded. */
+export function orderHash(order: OrderRef, step: OrderStep = 'card'): string {
+  const base = `#/order/${order.origin}/${order.id}/${encodeURIComponent(order.symbol)}`;
+  return step === 'card' ? base : `${base}/${step}`;
+}
+
+export function orderStatusHash(recId: string): string {
+  return `#/order/status/${recId}`;
+}
+
+/** The paper order of an options card; null for a card that has none (a stocks run). */
+export function orderRefOf(source: CardSource): OrderRef | null {
+  switch (source.kind) {
+    case 'manual': return source.mode === 'options' ? { origin: 'manual', id: source.scanId, symbol: source.symbol } : null;
+    case 'job': return { origin: 'phone', id: source.jobId, symbol: source.symbol };
+    case 'scheduled': return { origin: 'schedule', id: source.runId, symbol: source.symbol };
+  }
+}
+
+/** The card an order was made from. */
+export function cardSourceOf(order: OrderRef): CardSource {
+  switch (order.origin) {
+    case 'manual': return { kind: 'manual', mode: 'options', scanId: order.id, symbol: order.symbol };
+    case 'phone': return { kind: 'job', jobId: order.id, symbol: order.symbol };
+    case 'schedule': return { kind: 'scheduled', runId: order.id, symbol: order.symbol };
+  }
+}
+
+/** The list of results the order's card is in. */
+export function orderResultsHash(order: OrderRef): string {
+  switch (order.origin) {
+    case 'manual': return scanManualHash('options');
+    case 'phone': return scanJobHash(order.id);
+    case 'schedule': return scanRunHash(order.id);
   }
 }

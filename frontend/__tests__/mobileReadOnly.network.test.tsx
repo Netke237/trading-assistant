@@ -5,7 +5,8 @@
  *
  * - requests: GET, plus the allowed writes (the /api/mobile-auth ceremonies,
  *   and the scan Start and Cancel, MOBILE-P2-SCAN-JOBS T6, and the notification subscribe POST and
- *   DELETE, T7), and nothing else;
+ *   DELETE, T7, and the exit-method calculation of a paper order, MOBILE-P3-PAPER-TRADE T6), and
+ *   nothing else;
  * - browser storage: only the phone's own `bamendjou:mobile*` entries.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -19,7 +20,7 @@ import { fixture, installAuthenticator } from '../__mocks__/mobileAuthFakes';
 import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
 import {
   ENTRY_ID, JOB_ID, MANUAL_ID, RUN_ID, cardBody, job, manualDetail, manualRuns, optionsCardWire, scanDetail, scanEntries,
-  scanJobs, scheduledRun,
+  scanJobs, scheduledRun, exitMethodsWire, orderCardWire,
 } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
@@ -50,6 +51,9 @@ const SCAN_WRITE_CONTROLS = ['Start Swing options', 'Start Stock pullbacks', 'Ca
 const PUSH = '/api/push';
 /** The two push writes: subscribe and unsubscribe, both to the one path. */
 const PUSH_WRITES = [`POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`];
+const ORDERS = '/api/phone-orders';
+/** The one order write the screens built so far can make: calculating an exit method. */
+const ORDER_WRITES = [`POST ${API}${ORDERS}/exit-methods`];
 /** Every write the phone may make; `expectOnlyReading` takes the subset a test allows. */
 const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES, ...PUSH_WRITES];
 const CHART_PATHS = ['/api/candles/AAPL', '/chart/history?symbol=AAPL&interval=1h&days=60'];
@@ -78,6 +82,7 @@ const BODIES: Record<string, unknown> = {
   [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
   [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
   [`${PUSH}/subscribe`]: { ok: true },
+  [`${ORDERS}/exit-methods`]: exitMethodsWire(),
   [`${AUTH}session`]: { ok: true, credentialCount: 1 },
   [`${AUTH}register/begin`]: fixture.registration.options,
   [`${AUTH}register/finish`]: { ok: true },
@@ -432,5 +437,51 @@ it('notifications: one permission prompt, one subscribe POST, one unsubscribe DE
     delete (navigator as unknown as Record<string, unknown>).serviceWorker;
     delete (window as unknown as Record<string, unknown>).PushManager;
     delete (window as unknown as Record<string, unknown>).Notification;
+  }
+});
+
+it('a paper order: preparing it posts the exit-method calculation and nothing else; offline, nothing', async () => {
+  const card = BODIES[CARD_PATHS[0]];
+  BODIES[CARD_PATHS[0]] = cardBody('options', orderCardWire(), { origin: 'phone', id: JOB_ID });
+  const order = `#/order/phone/${JOB_ID}/AAPL`;
+  let online = true;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+  try {
+    await open(`#/scan/${JOB_ID}/AAPL`);
+    requests = [];
+    bodies = [];
+    await press('Prepare paper order');
+    expect(window.location.hash).toBe(order);
+    await go(`${order}/contract`);
+    await go(`${order}/exit`);
+    fireEvent.click(controls().find((el) => label(el).startsWith('Ladder'))!);
+    await settle();
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
+    await press('Show ladder targets');
+    await press('Use this method');
+    await go(order);
+    await press('Place paper order');
+    expect(window.location.hash).toBe(`${order}/review`);
+    await go(order);
+    await press('Track only (no order)');
+
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual(ORDER_WRITES);
+    expect(bodies.filter((b) => b.request.startsWith('POST ')).map((b) => JSON.parse(String(b.body)))).toEqual([
+      { ref: { origin: 'phone', id: JOB_ID, symbol: 'AAPL' }, contract: 'auto', method: 'ladder' },
+    ]);
+
+    // Offline: the controls are disabled, so pressing them sends nothing, then or later.
+    await go(`${order}/exit`);
+    await act(async () => { online = false; window.dispatchEvent(new Event('offline')); });
+    await go(order);
+    for (const name of ['Place paper order', 'Track only (no order)']) await press(name);
+    await act(async () => { online = true; window.dispatchEvent(new Event('online')); });
+    await settle();
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual(ORDER_WRITES);
+    expectOnlyReading(ORDER_WRITES);
+    expectOnlyPhoneStorage();
+  } finally {
+    BODIES[CARD_PATHS[0]] = card;
+    delete (navigator as unknown as Record<string, unknown>).onLine;
   }
 });

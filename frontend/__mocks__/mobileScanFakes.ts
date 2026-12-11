@@ -107,3 +107,37 @@ export const cardBody = (
 ) => ({
   mode, origin: 'manual', id: MANUAL_ID, scan_id: MANUAL_ID, finished_at: '2026-12-02T14:55:00+00:00', card, ...over,
 });
+
+/** A single-leg bullish call card with what the order screens read (MOBILE-P3-PAPER-TRADE T6). */
+export const orderCardWire = (over: Record<string, unknown> = {}) => optionsCardWire({
+  spreadType: 'single', legs: null, earningsVeto: false, earningsHold: false, earningsReason: null, noLiveQuote: false,
+  contractDetails: { strike: 195, mid: 3.2, delta: 0.55, theta: -0.05, ivRank: 34, iv: 0.3, ivPercentile: 45, dte: 45, expiry: '2027-01-15', right: 'C' },
+  entry: { limit: 6.4, maxFill: 6.6, orderType: 'LIMIT' },
+  exit: {
+    invalidation: 188.5, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: 'premium', targetSource: 'atr',
+    targets: [{ targetPrice: 202, stockPrice: 202, estimatedOptionPrice: 9.1 }],
+    finalStop: {
+      price: 188.5, structuralPrice: 189, atrFloorPrice: 187, distanceDollar: 2, atr: 3.1, source: 'structural',
+      stopSource: 'structural', structuralSource: 'swing_low', computedAt: '2026-12-02T14:55:00Z',
+    },
+  },
+  alternatives: [
+    { strike: 190, expiry: '2027-01-15', right: 'C', dte: 45, mid: 9.1, delta: 0.67, score: 70, contractConfidence: 'PASS', rrRatio: 1.8, reason: 'Moves more with the stock, costs more.' },
+    // Not orderable: no expiry stored.
+    { strike: 200, expiry: null, right: 'C', dte: 45, mid: 5, delta: 0.5, score: 60, contractConfidence: 'CAUTION', rrRatio: 2, reason: 'No expiry' },
+    { strike: 205, expiry: '2027-01-15', right: 'C', dte: 45, mid: 4.2, delta: 0.42, score: 65, contractConfidence: 'CAUTION', rrRatio: 2.4, reason: 'Cheaper, needs a bigger move.' },
+  ],
+  ...over,
+});
+
+export const REC_ID = 'REC-1765450000000-AB12';
+
+/** POST /api/phone-orders/exit-methods, as the server answers it. */
+export const exitMethodsWire = (over: Record<string, unknown> = {}) => ({
+  result_id: 'result-1', method: 'ladder', contract: 'AAPL|195|2027-01-15|C', expires_at: '2099-01-01T00:00:00+00:00',
+  rows: [
+    { row: 0, label: 'T1', price: 202, stock_price: 202, option_price: null, estimated_option_price: 9.1, days: null },
+    { row: 1, label: 'T2', price: 208, stock_price: 208, option_price: null, estimated_option_price: 13.2, days: 12 },
+  ],
+  ...over,
+});

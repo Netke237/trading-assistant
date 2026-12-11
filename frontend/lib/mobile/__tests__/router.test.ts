@@ -1,4 +1,7 @@
-import { TABS, cardHash, chartHash, parseRoute, scanJobHash, scanManualHash, scanRunHash } from '../router';
+import {
+  TABS, cardHash, chartHash, orderHash, orderStatusHash, parseRoute, scanJobHash, scanManualHash, scanRunHash,
+} from '../router';
+import type { OrderRef } from '../phoneOrders';
 import type { CardSource } from '../scanJobs';
 
 const ID = 'a1'.repeat(16);
@@ -96,5 +99,37 @@ describe('manual runs and trade cards', () => {
     '#/scan/manual/options/..%2F/AAPL',
   ])('sends %s to Home', (hash) => {
     expect(parseRoute(hash)).toEqual(home);
+  });
+});
+
+describe('phone order routes (MOBILE-P3-PAPER-TRADE T6)', () => {
+  const SCAN = '20261201-ab12cd34';
+  const REC = 'REC-1765450000000-AB12';
+  const refs: OrderRef[] = [
+    { origin: 'manual', id: SCAN, symbol: 'AAPL' },
+    { origin: 'phone', id: ID, symbol: 'BRK.B' },
+    { origin: 'schedule', id: RUN, symbol: 'A^B' },
+  ];
+
+  it.each(refs)('round-trips every step of %j', (ref) => {
+    for (const step of ['card', 'exit', 'contract', 'review'] as const) {
+      expect(parseRoute(orderHash(ref, step))).toEqual({ screen: 'order', order: ref, step });
+    }
+  });
+
+  it('builds the hashes of the plan', () => {
+    expect(orderHash(refs[1])).toBe(`#/order/phone/${ID}/BRK.B`);
+    expect(orderHash(refs[2], 'exit')).toBe(`#/order/schedule/${RUN}/A%5EB/exit`);
+    expect(orderStatusHash(REC)).toBe(`#/order/status/${REC}`);
+    expect(parseRoute(orderStatusHash(REC))).toEqual({ screen: 'order-status', recId: REC });
+  });
+
+  it.each([
+    '#/order', '#/order/', '#/order/phone', `#/order/phone/${ID}`, `#/order/phone/${ID}/aapl`,
+    `#/order/phone/${RUN}/AAPL`, `#/order/schedule/${ID}/AAPL`, `#/order/manual/x y/AAPL`,
+    `#/order/other/${ID}/AAPL`, `#/order/phone/${ID}/AAPL/x`, `#/order/phone/${ID}/AAPL/card`,
+    `#/order/phone/${ID}/AAPL/exit/x`, '#/order/status', '#/order/status/REC-1-AB12', `#/order/status/${REC}/x`,
+  ])('sends %s to Home', (hash) => {
+    expect(parseRoute(hash)).toEqual({ screen: 'home' });
   });
 });
