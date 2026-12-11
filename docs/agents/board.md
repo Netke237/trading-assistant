@@ -32,7 +32,7 @@ The order on the build route, after the tickets are built:
 2. The **gate audit loop** runs: `docs/agents/audit/k-adversarial-audit-loop.md` with a fresh `gate-auditor` per round, at the gate in `audit_rule`, **cap 3 rounds**. It includes the sabotage check (break the change on purpose; the tests must go red).
 3. Only after a clean audit round: `/pr` writes the PR (evidence, door call), then the door rule above.
 
-**The single review is not the audit.** It does not count as an audit round and never sets `audit_clean`. Codex sessions, which cannot use Pocock's skills, skip step 1 and run steps 2 and 3 from `ticket-orchestration.md` and `agent-briefs.md`. Until the board worker is rewired to Pocock's skills (Phase 4), board items keep the k-ticket-coordinator route in "The loop" below, with this same order before the PR.
+**The single review is not the audit.** It does not count as an audit round and never sets `audit_clean`. Codex sessions run step 1 with the same `pocock-code-review`, loaded from the generated copies in `.agents/skills/`, and steps 2 and 3 from `ticket-orchestration.md` and `agent-briefs.md`. Until the board worker is rewired to Pocock's skills (Phase 4), board items keep the k-ticket-coordinator route in "The loop" below, with this same order before the PR.
 
 ## The pieces
 
