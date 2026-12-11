@@ -182,7 +182,8 @@ def test_p0b_position_scan_veto_covers_hold_and_echoes_it(client, hold, expected
     result = _scan_with_calendar(client, date.today() + timedelta(days=40),
                                  horizon="Position", hold_max_days=hold, return_result=True)
     assert result["event_window"] == {"reject_days": 30, "caution_days": 60,
-                                      "veto_days": expected}
+                                      "veto_days": expected, "hold_caution_days": None,
+                                      "hold_max_days": expected}
     for card in result["candidates"]:
         assert card["status"] == "CAUTION"  # unchanged Position conviction cap
         assert card["earningsDays"] == 40

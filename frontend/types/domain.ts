@@ -556,6 +556,11 @@ export interface PortfolioPosition {
    *  position raises TIME_STOP once held this many days. `null`/absent = no
    *  hold (options rows, rows opened before H6), never a stock time stop. */
   holdMaxDays?: number | null;
+  /** EARNINGS-HOLD-TIERS -- true when the row was tracked through a confirmed
+   *  override of a red earnings gate; the reason is the sentence shown then.
+   *  Set at creation only. Absent = not overridden. */
+  earningsOverride?: boolean;
+  earningsOverrideReason?: string | null;
   /** Per-position alert-type overrides — absent key inherits the global
    *  `AlertConfig.enabledTypes` decision (Feature D). */
   alertOverrides?: AlertOverrides;
@@ -727,8 +732,15 @@ export interface TradeCardData {
   rrRatio:  number;
   rrModel:  'Heston repriced' | 'BS repriced (IV-derived)' | 'Delta approximation';
   finalStatus: Status;
-  /** Fix #3: earnings inside the horizon reject window -> finalStatus REJECT, no send. */
+  /** Fix #3: earnings in the red zone (`d < event_window.veto_days`) ->
+   *  finalStatus REJECT, no send. */
   earningsVeto?: boolean;
+  /** EARNINGS-HOLD-TIERS yellow at scan time: a hold of 90d or more runs
+   *  through earnings; finalStatus capped at CAUTION. */
+  earningsHold?: boolean;
+  /** The scan-time sentence for red or yellow. A fallback only: surfaces use
+   *  `earningsGateFor(...).reason`. */
+  earningsReason?: string | null;
   /** No known next earnings date (none on file, or only a past one). D4
    *  amended 2026-10-03: on a single stock the backend caps finalStatus at
    *  CAUTION; an ETF is unaffected. The cap does not stop an auto-fire by

@@ -137,3 +137,20 @@ it('B7 disables an earnings-vetoed broker basket before saving, while leaving re
   fireEvent.click(screen.getByLabelText('Auto-send AAPL'));
   expect(button).toBeEnabled();
 });
+
+it('E7 warns on a yellow broker basket and keeps Submit enabled', async () => {
+  const yellow = { ...card, direction: 'Bullish', earnings_days: 63, earnings_veto: false, earnings_hold: true,
+    strategy: { ...card.strategy, stop_price: 145, target_price: 160, targets: [160, 165, 170] } } as PositionCardData;
+  useScanStore.setState({ stockExecutionGeneration: 0, stockExecution: {}, stockBasket: [], stockBasketSources: {} });
+  useScanStore.getState().setStockScanResult({ scan_id: 'scan-yellow', candidates: [yellow], rejected: [], timestamp: 'now',
+    veto_days: 21, reject_days: 21, hold_caution_days: 105 } as StockScanResult);
+  useScanStore.getState().setCardEdit('stocks', 'picks', yellow.symbol, pick);
+  useScanStore.getState().addToStockBasket(yellow);
+  useSettingsStore.setState({ ibkrPaper: { accountId: 'ACC', baseUrl: 'localhost' } });
+  render(<StockSendDialog cards={[yellow]} onClose={jest.fn()} onSubmit={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'IBKR Paper' }));
+  expect(screen.getByRole('button', { name: /submit 1 order/i })).toBeEnabled();
+  expect(screen.getByText('AAPL: You will hold through earnings')).toBeInTheDocument();
+  expect(screen.queryByText(EARNINGS_VETO_REASON)).not.toBeInTheDocument();
+  await act(async () => {});
+});

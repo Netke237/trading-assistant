@@ -23,7 +23,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
 import { statusForScore } from '@/lib/status';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
-import { earningsGateFor, scanVetoDays } from '@/lib/earningsGate';
+import { earningsGateFor, scanVetoDays, scanHoldCautionDays } from '@/lib/earningsGate';
 import {
   useIvThresholdsStore, getIvPassMax, getIvCautionMax, effectiveIvThresholds, ivOverrideFor,
   type HorizonIvThresholds,
@@ -41,6 +41,8 @@ interface Gate {
   /** Non-redundant hover detail — the actual value behind the gate, not a
    *  repeat of `label`. */
   detail: string;
+  /** Printed under the row: the earnings sentence Step 7 shows. */
+  note?: string;
 }
 
 function buildChecklist(
@@ -55,9 +57,11 @@ function buildChecklist(
   /** Audit round 1, F4 — the scan's timestamp, to age `earningsDays` by. */
   scanTimestamp: string | undefined = undefined,
   rrStale: boolean = false,
-  /** STOCKS-HORIZON-P0B B7 — the scan's veto window, max(reject_days, hold)
-   *  (`scanVetoDays`), the same one Step 7's buttons read. */
+  /** STOCKS-HORIZON-P0B B7 — the scan's red threshold (`scanVetoDays`), the
+   *  same one Step 7's buttons read. */
   vetoDays: number | undefined = eventWindow?.reject_days,
+  /** EARNINGS-HOLD-TIERS — end of the yellow band (`scanHoldCautionDays`). */
+  holdCautionDays: number | null = null,
 ): Gate[] {
   const gates: Gate[] = [];
   if (isBearishUnvalidated(candidate.direction)) {
@@ -140,7 +144,9 @@ function buildChecklist(
   // helper Step 7's buttons read -- so a persisted scan reopened days later is
   // judged on today's distance, and a print that may have passed since the
   // scan is an unknown date.
-  const eg = earningsGateFor(candidate, scanTimestamp, vetoDays);
+  const eg = earningsGateFor(candidate, scanTimestamp, {
+    rejectDays: eventWindow?.reject_days, vetoDays, holdCautionDays,
+  });
   if (eg.passedSinceScan && !candidate.isEtf) {
     gates.push({
       label: 'Earnings date',
@@ -164,24 +170,28 @@ function buildChecklist(
   // and dividend, and only earnings veto (D3): a dividend inside the window
   // must not read as an "Earnings" REJECT. Unknown earnings is the CAUTION
   // gate above.
+  // EARNINGS-HOLD-TIERS: the zone is the gate's -- red REJECT, yellow CAUTION,
+  // with the sentence Step 7 prints under Final Status.
   const days = eg.daysNow;
-  if (days != null) {
+  if (days != null || eg.zone !== 'none') {
     const aged = eg.ageDays > 0 ? ` (${eg.daysAtScan}d at the scan, ${eg.ageDays}d ago)` : '';
-    // P0B B7: REJECT inside the veto window (never narrower than reject_days).
-    const veto = Math.max(eventWindow?.reject_days ?? 0, vetoDays ?? 0);
-    gates.push(eventWindow
-      ? {
-          label: 'Earnings outside reject window',
-          status: days < veto ? 'REJECT' : days < eventWindow.caution_days ? 'CAUTION' : 'PASS',
-          detail: veto > eventWindow.reject_days
-            ? `Earnings in ${days}d${aged} — veto <${veto}d (reject ${eventWindow.reject_days}d widened to the scan's hold), caution <${eventWindow.caution_days}d (this scan's window).`
-            : `Earnings in ${days}d${aged} — reject <${eventWindow.reject_days}d, caution <${eventWindow.caution_days}d (this scan's window).`,
-        }
-      : {
-          label: 'Earnings outside reject window',
-          status: 'CAUTION',
-          detail: `Earnings in ${days}d${aged} — this scan carried no event window; re-run the scan.`,
-        });
+    const veto = vetoDays ?? 0;
+    const zoneStatus = eg.veto ? 'REJECT' : eg.hold ? 'CAUTION' : null;
+    let status: Gate['status'] = zoneStatus ?? 'CAUTION';
+    let detail: string;
+    if (days == null) {
+      detail = `${eg.reason}.`;
+    } else if (!eventWindow) {
+      detail = `Earnings in ${days}d${aged} — this scan carried no event window; re-run the scan.`;
+    } else {
+      status = zoneStatus ?? (days < eventWindow.caution_days ? 'CAUTION' : 'PASS');
+      detail = eg.hold
+        ? `Earnings in ${days}d${aged} — you will hold through it (${holdCautionDays != null ? `hold up to ${holdCautionDays}d, ` : ''}reject <${eventWindow.reject_days}d, this scan's window).`
+        : veto > eventWindow.reject_days
+          ? `Earnings in ${days}d${aged} — veto <${veto}d (reject ${eventWindow.reject_days}d widened to the scan's hold), caution <${eventWindow.caution_days}d (this scan's window).`
+          : `Earnings in ${days}d${aged} — reject <${eventWindow.reject_days}d, caution <${eventWindow.caution_days}d (this scan's window).`;
+    }
+    gates.push({ label: 'Earnings outside reject window', status, detail, note: eg.reason ?? undefined });
   }
 
   // Score ≥ 55 (both stock and contract) — thresholds from statusForScore()
@@ -281,6 +291,7 @@ export default function TradeCardContextRail() {
     scanTimestamp,
     published?.rrStale ?? false,
     scanVetoDays(eventWindow, scanContext),
+    scanHoldCautionDays(eventWindow, scanContext),
   ) : [];
 
   return (
@@ -298,9 +309,14 @@ export default function TradeCardContextRail() {
               {gates.map((g) => (
                 <div key={g.label} className={styles.checklistRow} data-gate-label={g.label} data-status={g.status}>
                   <StatusDot tone={g.status} size="sm" title={g.detail} />
-                  <Text size={12} tone={g.status === 'CAUTION' ? 'caution' : 'secondary'}>
-                    {g.label}
-                  </Text>
+                  <div>
+                    <Text size={12} tone={g.status === 'CAUTION' ? 'caution' : 'secondary'}>
+                      {g.label}
+                    </Text>
+                    {g.note && (
+                      <Text as="div" size={11} tone={g.status === 'REJECT' ? 'reject' : 'caution'}>{g.note}</Text>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

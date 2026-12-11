@@ -199,6 +199,9 @@ class PositionCardOut(BaseModel):
     # the scan's veto window (STOCKS-HORIZON-P0B B6).
     earnings_days: Optional[int] = None
     earnings_veto: bool = False
+    # EARNINGS-HOLD-TIERS: yellow, earnings after the red window but inside a
+    # hold of 90d or more. Default for a result persisted before it existed.
+    earnings_hold: bool = False
     sentiment: Optional[SentimentData] = None
     fundamentals: Optional[FundamentalsOut] = None
     # Which tuned horizon's parameters the signal used (None = the direction
@@ -312,6 +315,7 @@ class StockAnalysisOut(BaseModel):
     next_event_label: Optional[str] = None
     earnings_days: Optional[int] = None
     earnings_veto: bool = False
+    earnings_hold: bool = False
     # Analysis-specific additions
     rules: list[RuleContribution] = Field(default_factory=list)
     gate_flags: list[GateFlag] = Field(default_factory=list)
@@ -366,6 +370,11 @@ class StockScanResult(BaseModel):
     original_count:       int = 0
     shortlist_truncated:  bool = False
     direction_banner:     Optional[str] = None
-    # The earnings veto window this scan applied, max(reject_days, hold);
-    # None on a result persisted before it existed.
+    # The RED earnings threshold this scan applied (max(reject_days, hold) under
+    # a 90d hold, reject_days from 90d); None on a result persisted before it existed.
     veto_days:            Optional[int] = None
+    # End of the yellow band (yellow is veto_days <= d < hold_caution_days);
+    # None = no band, or a result persisted before it existed.
+    hold_caution_days:    Optional[int] = None
+    # The reject window the scan applied, for the client's red-zone sentence.
+    reject_days:          Optional[int] = None

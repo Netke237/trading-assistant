@@ -1,13 +1,14 @@
 import { Text, Data } from '@/components/primitives';
 import type { PositionCardData } from '@/types/stockDomain';
 import { useScanStore } from '@/lib/scanStore';
+import { EARNINGS_HOLD_TEXT } from '@/lib/earningsGate';
 import styles from './StockPositionCard.module.css';
 
 const number = (value: number | null | undefined, digits = 2, scale = 1, suffix = '') =>
   value != null && Number.isFinite(value) ? `${(value * scale).toFixed(digits)}${suffix}` : 'Unavailable';
 
-export function PositionEvidence({ card, pickMissing, earningsVeto, ownership, checklistOnly = false }: {
-  card: PositionCardData; pickMissing: boolean; earningsVeto: boolean; ownership?: string; checklistOnly?: boolean;
+export function PositionEvidence({ card, pickMissing, earningsVeto, earningsHold, ownership, checklistOnly = false }: {
+  card: PositionCardData; pickMissing: boolean; earningsVeto: boolean; earningsHold: boolean; ownership?: string; checklistOnly?: boolean;
 }) {
   const request = useScanStore(s => s.stockScanRequest);
   const bt = card.backtest;
@@ -52,7 +53,7 @@ export function PositionEvidence({ card, pickMissing, earningsVeto, ownership, c
       {!card.gate_flags?.length && <Text size={12} tone="dim">Recorded gates unavailable</Text>}
       <Text size={12}>Recorded backtest: {bt.passes_gate ? 'PASS' : 'REJECT'}</Text>
       <Text size={12}>Final stock verdict: {card.stock_status}</Text>
-      <Text size={12}>Earnings: {earningsVeto ? 'VETO' : card.earnings_days == null ? 'Unknown' : 'No current veto'}</Text>
+      <Text size={12}>Earnings: {earningsVeto ? 'VETO' : earningsHold ? EARNINGS_HOLD_TEXT : card.earnings_days == null ? 'Unknown' : 'No current veto'}</Text>
       <Text size={12}>Fundamentals: {card.fundamentals ? `score ${card.fundamentals.score}` : 'Unavailable'}</Text>
       <Text size={12}>Method: {pickMissing ? 'Pick required' : 'Selected'}</Text>
       <Text size={12}>Execution: Unvalidated — broker execution blocked</Text>

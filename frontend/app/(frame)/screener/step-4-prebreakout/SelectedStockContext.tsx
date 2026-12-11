@@ -9,6 +9,7 @@ import {Text, Data} from '@/components/primitives';
 import {StatusBadge} from '@/components/atoms/StatusBadge';
 import {safetyFlagTooltip} from '@/lib/statusTooltips';
 import {toneForStatus} from '@/lib/status';
+import {stockEarningsGate, EARNINGS_VETO_MESSAGE, type EarningsWindow} from '@/lib/earningsGate';
 import type {ScanSnapshot, ScanMode} from './scanThresholds';
 import styles from './page.module.css';
 import { RawEvidence } from './RawEvidence';
@@ -61,6 +62,17 @@ export function useSelectedStockContext(row: Row | null, mode: ScanMode, scope: 
  },[input]);
  return {row,mode,snapshot,live:state?.identity===input?state.live:null,reason:state?.identity===input?state.reason:input.reason};
 }
+const NO_EARNINGS_WINDOW:EarningsWindow={rejectDays:undefined,vetoDays:undefined,holdCautionDays:undefined};
+/** EARNINGS-HOLD-TIERS: "Earnings in Xd — <reason>" in a zone. A separately fetched
+ * analysis echoes no window, so only its own flags set the zone and no window number is named. */
+function earningsLine(source:PositionCardData|StockAnalysis, scanTimestamp:string|undefined, window:EarningsWindow):{text:string;tone:'reject'|'caution'|'primary'} {
+ const g=stockEarningsGate(source,scanTimestamp,window);
+ if (g.daysNow==null) return {text:'Earnings date not on file',tone:'primary'};
+ const days=`Earnings in ${g.daysNow}d`;
+ if (!g.reason) return {text:days,tone:'primary'};
+ const reason=g.reason===EARNINGS_VETO_MESSAGE?'inside the reject window':g.reason.replace(`${days}, `,'');
+ return {text:`${days} — ${reason}`,tone:g.veto?'reject':'caution'};
+}
 function LiveScope({live}: {live:Live}) {return <><Text size={11} tone="secondary">Separately fetched {live.data.symbol} stock context · {live.request.direction} · requested horizon {live.request.horizon} · supplementary strategy pullback_ema · fetched {live.fetchedAt}. Historical matched setup evidence unavailable from this live analysis.</Text><Raw label="Supplementary analysis request scope" value={live.request}/></>;}
 export function SelectedSentimentFundamentals({context:c}: {context:Context}) {
  const original=c.mode==='pullback' && c.row && 'stock_score' in c.row ? c.row : null;
@@ -96,14 +108,15 @@ export function SelectedStockScores({context:c, supplementary=false}: {context:C
  const horizon=original?horizonFor(c.snapshot?.scope.horizon):c.live?.request.horizon??null;
  const e=source?compatibleExplanation(source.stock_explanation,source.symbol,source.direction,horizon,source.stock_score):null;
  const signalKnown=original || c.live?.data.strategy?.strategy==='pullback_ema';
- const completeDisclosure=useMemo(()=>original??(source?{rules:c.live?.data.rules,gate_flags:source.gate_flags,backtest:signalKnown?source.backtest:null,confidence:signalKnown?source.confidence:null,confidence_text:signalKnown?source.confidence_text:null,earnings_days:source.earnings_days,earnings_veto:source.earnings_veto}:null),[original,source,signalKnown,c.live?.data.rules]);
+ const earnings=source?earningsLine(source,original?c.snapshot?.scanTimestamp:undefined,(original?c.snapshot?.earningsWindow:undefined)??NO_EARNINGS_WINDOW):null;
+ const completeDisclosure=useMemo(()=>original??(source?{rules:c.live?.data.rules,gate_flags:source.gate_flags,backtest:signalKnown?source.backtest:null,confidence:signalKnown?source.confidence:null,confidence_text:signalKnown?source.confidence_text:null,earnings_days:source.earnings_days,earnings_veto:source.earnings_veto,earnings_hold:source.earnings_hold}:null),[original,source,signalKnown,c.live?.data.rules]);
  return <section role="region" aria-label={supplementary?"Supplementary live stock score context":"Selected stock score context"} className={styles.contextSection}>
   <Text size={14} weight={500}>{c.row?.symbol??'Selected stock'} · {supplementary?'Supplementary live stock score context':'Stock score context'}</Text>
   {original?<Text size={11} tone="secondary">Original Pullback PositionCardData evidence · {original.direction} · {c.snapshot?.scope.horizon??'Captured horizon unavailable'}</Text>:c.live?<LiveScope live={c.live}/>:<Text size={12} tone="dim">{c.reason}</Text>}
   {source&&<><Text size={13}>{source.company||'Company unavailable'}</Text><Text size={12}>Price ${display(source.price)} · {source.direction}</Text><Data size={18}>Stock score: {source.stock_score} / 100</Data><StatusBadge status={source.stock_status}/><Text size={11}>Stock score is a filter score. Setup confidence and historical signal confidence are separate.</Text><Text size={12}>Historical signal confidence: {signalKnown?display(source.confidence):'Unavailable'}</Text>{signalKnown&&<Text size={11}>{source.confidence_text??'Historical confidence qualification unavailable'}</Text>}{!signalKnown&&<Text size={11}>Supplementary pullback_ema signal unavailable or incompatible; this does not qualify the selected setup.</Text>}
    {(source.gate_flags??[]).map((g,i)=><Text key={i} size={12} tone={toneForStatus(g.status)}>{g.gate}: {g.status} · {g.detail}</Text>)}
    {!source.gate_flags?.length&&<Text size={11} tone="dim">Recorded gate flags unavailable.</Text>}
-   <Text size={11}>Earnings days: {display(source.earnings_days)} · Veto: {display(source.earnings_veto)}</Text>
+   {earnings&&<Text size={11} tone={earnings.tone}>{earnings.text}</Text>}
   </>}
   {e?<><Text size={12}>Scorer status {e.status} · raw status {e.raw_status} · raw total {e.unrounded_score} · returned total {e.score}</Text><Text size={11}>Pass threshold {e.pass_threshold} · Caution threshold {e.caution_threshold} · rounding {e.rounding} · evaluated {e.evaluated_at}</Text></>:<Text size={12} tone="dim">Complete score evidence unavailable — missing or incompatible symbol, direction, horizon or total.</Text>}
   <div className={styles.scoreContextGrid}>{(['trend','pullback','trigger','event','vol'] as const).map(key=>{

@@ -16,6 +16,7 @@ import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthC
 import { InlineChartPanel } from '@/components/organisms/InlineChartPanel';
 import BarrierRaceCard from '@/components/organisms/BarrierRaceCard';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
+import { worstStatus } from '@/lib/status';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { LabeledStatusBadge } from '@/components/molecules/LabeledStatusBadge';
 import { stopJustification, targetCompareState, targetCompareLabel } from '@/lib/exitPlanLabels';
@@ -321,6 +322,12 @@ interface TradeCardProps {
    *  retains standalone placement; null waits for the page DOM anchor. All
    *  method state and effects remain owned by this single TradeCard. */
   decisionTarget?: HTMLElement | null;
+  /** EARNINGS-HOLD-TIERS -- the page's as-of-today earnings zone and sentence,
+   *  so the Final Status tooltip can name earnings when it rejects or caps. */
+  earningsZone?: 'red' | 'yellow' | 'none';
+  earningsReason?: string | null;
+  /** Rendered directly under Final Status (the reason line and override). */
+  finalStatusNote?: ReactNode;
   recId?: string;
   onSendToBroker?: () => void;
   sendLabel?: string;
@@ -536,8 +543,36 @@ function isRealFailure(controller: AbortController, deadline: RequestDeadline): 
   return !controller.signal.aborted || deadline.timedOut;
 }
 
+const FINAL_STATUS_TOOLTIP =
+  "Overall recommendation for this trade, combining the stock signal's historical accuracy and the contract's quality verdict — see the Stock Scorecard and Contract panels.";
+
+/** EARNINGS-HOLD-TIERS -- the Final Status shown: the worst of the scan's
+ *  verdict and today's earnings zone (red REJECT, yellow CAUTION), so the badge
+ *  cannot disagree with the reason under it. Display only: `data` is unchanged. */
+function shownFinalStatus(status: TradeCardData['finalStatus'], zone: 'red' | 'yellow' | 'none') {
+  if (zone === 'none') return status;
+  return worstStatus(status, zone === 'red' ? 'REJECT' : 'CAUTION');
+}
+
+/** Names earnings when it rejects or caps the card, and the scan's own verdict
+ *  when ageing has made earnings worse than it. */
+function finalStatusTooltip(
+  status: TradeCardData['finalStatus'],
+  zone: 'red' | 'yellow' | 'none',
+  reason: string | null,
+): string {
+  if (zone === 'none' || (zone === 'yellow' && status === 'REJECT')) return FINAL_STATUS_TOOLTIP;
+  const effect = zone === 'red' ? 'rejects this trade' : 'caps it at CAUTION';
+  return shownFinalStatus(status, zone) === status
+    ? `${FINAL_STATUS_TOOLTIP} Earnings ${effect}: ${reason}.`
+    : `${FINAL_STATUS_TOOLTIP} The scan said ${status}; as of today earnings ${effect}: ${reason}.`;
+}
+
 export function TradeCard({
   data,
+  earningsZone = 'none',
+  earningsReason = null,
+  finalStatusNote,
   showMarketSentiment = true,
   showFundamentalHealth = true,
   decisionTarget,
@@ -2580,10 +2615,11 @@ export function TradeCard({
             <div className={styles.identityStatus} data-identity="final-status">
               <LabeledStatusBadge
                 label="Final Status"
-                status={data.finalStatus}
-                tooltip="Overall recommendation for this trade, combining the stock signal's historical accuracy and the contract's quality verdict — see the Stock Scorecard and Contract panels."
+                status={shownFinalStatus(data.finalStatus, earningsZone)}
+                tooltip={finalStatusTooltip(data.finalStatus, earningsZone, earningsReason)}
               />
             </div>
+            {finalStatusNote}
           </div>
           {/* #577 — the contract, readable at a glance beside the symbol:
               strike, call/put and an expiry that carries its year. A

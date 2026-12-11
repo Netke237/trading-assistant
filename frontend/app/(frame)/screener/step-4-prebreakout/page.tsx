@@ -146,7 +146,7 @@ export default function Step4PreBreakoutPage() {
       pre: truncPreBreakoutInts(params), fib: truncFibInts(fibParams),
       pullback: {emaPeriod: Math.trunc(pullbackEmaParams.emaPeriod), trendEma: Math.trunc(pullbackEmaParams.trendEma)},
     };
-    const remember = (rows: object) => rememberScan(rows, {...snapshot, scope: Object.freeze({...snapshot.scope, runId})});
+    const remember = (rows: object, extra?: Pick<ScanSnapshot, 'earningsWindow' | 'scanTimestamp'>) => rememberScan(rows, {...snapshot, ...extra, scope: Object.freeze({...snapshot.scope, runId})});
     setError(null);
     setScanning(true);
     try {
@@ -169,7 +169,10 @@ export default function Step4PreBreakoutPage() {
         });
         if (token !== requestToken.current) return;
         runId = result.report_run_id ?? null;
-        remember(result.candidates);
+        remember(result.candidates, {
+          scanTimestamp: result.timestamp,
+          earningsWindow: {rejectDays: result.reject_days, vetoDays: result.veto_days, holdCautionDays: result.hold_caution_days},
+        });
         setTableRunIds(ids=>({...ids,pullback:result.report_run_id}));
         setPullbackResults(result.candidates);
       } else if (scanMode === 'fib') {

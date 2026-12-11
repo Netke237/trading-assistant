@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/atoms/StatusBadge';
 import { ConfidenceBadge } from '@/components/atoms/ConfidenceBadge';
 import { RankDelta } from '@/components/atoms/RankDelta';
 import { EventFlag } from '@/components/atoms/EventFlag';
+import { EarningsFlag } from '@/components/atoms/EarningsFlag';
 import { CandlestickChart } from '@/components/organisms/CandlestickChart';
 import { WatchStar } from '@/components/atoms/WatchStar';
 import { api } from '@/lib/api';
@@ -375,9 +376,12 @@ export default function Step4Page() {
                     ? <StatusBadge status={sc.status} label={sc.label} tooltip={sc.tooltip} />
                     : <Tooltip text={sc.tooltip}><Text size={11} tone="dim">{sc.label}</Text></Tooltip>;
                 })()}
-                {row.nextEventDays != null
-                  ? <EventFlag days={row.nextEventDays} title={row.nextEventLabel ?? undefined} />
-                  : <Text size={11} tone="dim">—</Text>}
+                <div className={styles.nextCell}>
+                  {row.nextEventDays != null
+                    ? <EventFlag days={row.nextEventDays} title={row.nextEventLabel ?? undefined} />
+                    : <Text size={11} tone="dim">—</Text>}
+                  <EarningsFlag card={candidates?.find((c) => c.symbol === row.symbol)} />
+                </div>
               </TableRow>
             ))}
           </div>

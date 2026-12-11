@@ -93,3 +93,37 @@ test('supplementary raw disclosure stays open for unchanged source and closes fo
 });
 
 function renderPage(){const view=render(<Page/>);fireEvent.click(screen.getByText('Stock Qualification'));return view;}
+
+/* EARNINGS-HOLD-TIERS E7 — the earnings line says what the zone means. */
+const WINDOW={rejectDays:21,vetoDays:21,holdCautionDays:105};
+const liveContext=(over:Partial<StockAnalysis>)=>({row:rows()[0],mode:'prebreakout' as const,snapshot,reason:'',live:{request:{symbol:'AAA',direction:'Bearish' as const,horizon:'Position' as const,strategy:'pullback_ema' as const},data:{...analysis(),...over},fetchedAt:new Date().toISOString()}});
+const pullbackContext=(over:object)=>({row:{...analysis(),shares:1,dollar_risk:1,dollar_size:1,...over} as never,mode:'pullback' as const,snapshot:{...snapshot,scope:{...snapshot.scope,mode:'pullback' as const},earningsWindow:WINDOW,scanTimestamp:new Date().toISOString()},reason:'',live:null});
+test.each([
+ [{earnings_days:5,earnings_veto:true},'Earnings in 5d — inside the 21d reject window'],
+ [{earnings_days:63,earnings_hold:true},'Earnings in 63d — You will hold through earnings'],
+ [{earnings_days:200},'Earnings in 200d'],
+ [{earnings_days:null},'Earnings date not on file'],
+])('original Pullback earnings line %j',(over,line)=>{
+ render(<SelectedStockScores context={pullbackContext(over)}/>);
+ expect(screen.getByText(line)).toBeInTheDocument();expect(screen.queryByText(/Earnings days:/)).not.toBeInTheDocument();
+});
+test.each([
+ [{earnings_days:5,earnings_veto:true},'Earnings in 5d — inside the reject window'],
+ [{earnings_days:63,earnings_hold:true},'Earnings in 63d — You will hold through earnings'],
+ [{earnings_days:63},'Earnings in 63d'],
+ [{},'Earnings date not on file'],
+])('live context without a scan window states no window number: %j',(over,line)=>{
+ render(<SelectedStockScores context={liveContext(over)}/>);
+ expect(screen.getByText(line)).toBeInTheDocument();
+});
+test('a Pullback scan keeps its earnings window for the selected row',async()=>{
+ const row={...analysis('AAA','Bearish'),earnings_days:63,earnings_veto:true,shares:1,dollar_risk:1,dollar_size:1,strategy:{strategy:'pullback_ema',stop_price:1,target_price:2,targets:[]},backtest:{passes_gate:false,win_rate:0,n_trades:0,expectancy:0,total_return_pct:0,max_drawdown_pct:0,sharpe:0},confidence:0};
+ (api as unknown as {postStockScan:jest.Mock}).postStockScan=jest.fn().mockResolvedValue({scan_id:'S',timestamp:new Date().toISOString(),candidates:[row],rejected:[],reject_days:21,veto_days:105});
+ useUniverseStore.setState({pick:'Custom',customRaw:'AAA'});
+ render(<Page/>);
+ fireEvent.click(screen.getByRole('button',{name:/^Pullback/}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run Scan'}));});
+ await act(async()=>select());
+ fireEvent.click(screen.getByText('Stock Qualification'));
+ expect(screen.getByText('Earnings in 63d — inside your 105d hold')).toBeInTheDocument();
+});

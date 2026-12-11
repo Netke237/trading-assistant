@@ -3,6 +3,7 @@
  * in memory across page remount, without changing the persisted scan store. */
 import type { PreBreakoutParams } from '@/components/organisms/PreBreakoutParamsPanel';
 import type { FibPullbackParams } from '@/components/organisms/FibPullbackParamsPanel';
+import type { EarningsWindow } from '@/lib/earningsGate';
 
 /** The Pre-Breakout params with the backend's integer keys truncated as `int()` does. */
 export function truncPreBreakoutInts(p: PreBreakoutParams): PreBreakoutParams {
@@ -42,7 +43,9 @@ export function fmtThreshold(x: number, minDecimals: number): string {
 // Snapshots follow the exact in-memory result array. Replaced/legacy arrays have no snapshot.
 export type ScanMode = 'prebreakout' | 'pullback' | 'fib';
 export interface ScanScope { mode: ScanMode; direction: string; horizon: string | undefined; symbols: readonly string[]; universe: readonly string[] | undefined; runId: string | null; }
-export interface ScanSnapshot { scope: Readonly<ScanScope>; pre?: PreBreakoutParams; fib?: FibPullbackParams; pullback?: { emaPeriod: number; trendEma: number }; }
+export interface ScanSnapshot { scope: Readonly<ScanScope>; pre?: PreBreakoutParams; fib?: FibPullbackParams; pullback?: { emaPeriod: number; trendEma: number };
+  /** EARNINGS-HOLD-TIERS: the Pullback scan's earnings window and time; the rows alone do not carry them. */
+  earningsWindow?: EarningsWindow; scanTimestamp?: string; }
 const snapshots = new WeakMap<object, ScanSnapshot>();
 export function rememberScan(rows: object, snapshot: ScanSnapshot): void { snapshots.set(rows, snapshot); }
 export function scanSnapshot(rows: object): ScanSnapshot | undefined { return snapshots.get(rows); }

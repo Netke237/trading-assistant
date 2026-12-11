@@ -12,7 +12,7 @@ import { pickedFieldsFrom } from '@/lib/cardEdits';
 import { buildPaperStockPosition, stockCardSnapshotOf, invalidTargetRungs } from '@/lib/paperTrade';
 import { BEARISH_UNVALIDATED_MESSAGE, isBearishUnvalidated } from '@/lib/unvalidated';
 import { cellOpenBlock } from '@/lib/cellVerdict';
-import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
+import { stockEarningsGate, EARNINGS_HOLD_TEXT, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
 import { api } from '@/lib/api';
 import { sendStockSaveFirst } from '@/lib/stockDirectSend';
 import { sanitizeHoldDays } from '@/lib/horizonPresets';
@@ -68,11 +68,18 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
   const hasCellBlock = broker !== 'recommendation' && cards.some(c =>
     !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && !isBearishUnvalidated(c.direction) && cellOpenBlock(c) !== null);
   const firstCellBlock = cards.map(c => cellOpenBlock(c)).find((m) => m !== null) ?? null;
-  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window
-  // max(reject_days, hold), aged by the scan's age. Unknown never blocks; a
+  // STOCKS-HORIZON-P0B B7: earnings inside the scan's veto window, aged by
+  // the scan's age. Unknown never blocks; a
   // research save (auto-send off) is not an order and stays available.
-  const earningsVetoed = (c: PositionCardData) =>
-    stockEarningsGate(c, scan.stockScanResult?.timestamp, scan.stockScanResult?.veto_days).veto;
+  const earningsGateOf = (c: PositionCardData) =>
+    stockEarningsGate(c, scan.stockScanResult?.timestamp, {
+      rejectDays: scan.stockScanResult?.reject_days,
+      vetoDays: scan.stockScanResult?.veto_days,
+      holdCautionDays: scan.stockScanResult?.hold_caution_days,
+    });
+  const earningsVetoed = (c: PositionCardData) => earningsGateOf(c).veto;
+  // EARNINGS-HOLD-TIERS: yellow warns, it never blocks Submit.
+  const heldThroughEarnings = cards.filter(c => !alreadyOwned(c) && earningsGateOf(c).hold).map(c => c.symbol);
   const hasEarningsVeto = broker !== 'recommendation' && cards.some(c =>
     !alreadyOwned(c) && (rows[c.symbol]?.autoSend ?? true) && earningsVetoed(c));
 
@@ -363,6 +370,9 @@ export function StockSendDialog({ cards, onClose, onSubmit }: Props) {
         {hasBearishOpening && <Text size={12} tone="reject">{BEARISH_UNVALIDATED_MESSAGE}</Text>}
         {hasCellBlock && firstCellBlock && <Text size={12} tone="reject">{firstCellBlock}</Text>}
         {hasEarningsVeto && <Text size={12} tone="reject">{EARNINGS_VETO_MESSAGE}</Text>}
+        {heldThroughEarnings.length > 0 && (
+          <Text size={12} tone="caution">{`${heldThroughEarnings.join(', ')}: ${EARNINGS_HOLD_TEXT}`}</Text>
+        )}
 
         <footer className={styles.footer}>
           <Text size={12} tone="secondary">

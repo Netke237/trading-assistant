@@ -52,8 +52,17 @@ type RowReview =
   | { status: 'ready'; key: string; request: PortfolioPosition; preview: TrackingPreview; changed: string[] | null }
   | { status: 'error'; key: string; detail: string };
 
+/** EARNINGS-HOLD-TIERS -- what a row says about its earnings; `blocked` = a
+ *  red row with no active override, which cannot be tracked. */
+export interface TrackingEarningsNote {
+  tone: 'reject' | 'caution';
+  text: string;
+  blocked: boolean;
+}
+
 interface Props {
   cards:    TradeCardData[];
+  earningsNotesBySymbol?: Record<string, TrackingEarningsNote | null>;
   quoteWarningsByContract?: Record<string, string | null>;
   /** Feature 7 — the page-level shared per-symbol contracts map (same one fed
    *  into TradeCard's `contracts` prop and read by the quick-order/auto-trade
@@ -106,7 +115,7 @@ interface RowState {
   contracts: number;
 }
 
-export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBySymbol, overridesBySymbol, invalidationBySymbol, methodPickBySymbol, trackingDraftFor, stampsFor, globalPremiumStopPct, onClose, onSubmit }: Props) {
+export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarningsByContract, contractsBySymbol, overridesBySymbol, invalidationBySymbol, methodPickBySymbol, trackingDraftFor, stampsFor, globalPremiumStopPct, onClose, onSubmit }: Props) {
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(cards.map((c) => [c.symbol, { contracts: contractsBySymbol[c.symbol] ?? 1 }])),
   );
@@ -233,8 +242,11 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
     setRows((r) => ({ ...r, [sym]: { ...(r[sym] ?? { contracts: 1 }), ...p } }));
   };
 
+  const earningsBlocked = cards.some((c) => earningsNotesBySymbol?.[c.symbol]?.blocked);
+
   const submit = async () => {
     if (!riskReady) return;
+    if (earningsBlocked) return;
     if (hasMissingInvalidation) return;
     if (hasMissingMethodPick) return;
     if (hasWarnings && !overrideReady) {
@@ -274,19 +286,26 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
     }
   };
 
-  const reviewBlock = (c: TradeCardData) => (
-    <TrackingReviewBlock
-      symbol={c.symbol}
-      review={trackingDraftFor ? reviewFor(c) : null}
-      draft={drafts[c.symbol] ?? null}
-      available={!!trackingDraftFor && !!stampsFor}
-      globalPremiumStopPct={globalPremiumStopPct ?? null}
-      onRetry={() => setRetries((r) => ({ ...r, [c.symbol]: (r[c.symbol] ?? 0) + 1 }))}
-    />
-  );
+  const reviewBlock = (c: TradeCardData) => {
+    const earnings = earningsNotesBySymbol?.[c.symbol];
+    return (
+      <>
+        {earnings && <Text size={12} tone={earnings.tone}>{earnings.text}</Text>}
+        <TrackingReviewBlock
+          symbol={c.symbol}
+          review={trackingDraftFor ? reviewFor(c) : null}
+          draft={drafts[c.symbol] ?? null}
+          available={!!trackingDraftFor && !!stampsFor}
+          globalPremiumStopPct={globalPremiumStopPct ?? null}
+          onRetry={() => setRetries((r) => ({ ...r, [c.symbol]: (r[c.symbol] ?? 0) + 1 }))}
+        />
+      </>
+    );
+  };
   const confirmTitle =
     hasMissingInvalidation ? MISSING_INVALIDATION_TITLE
     : hasMissingMethodPick ? MISSING_METHOD_PICK_TITLE
+    : earningsBlocked ? 'Earnings override not confirmed for every red row'
     : !allReviewed ? 'Waiting for the server review of every row'
     : undefined;
 
@@ -430,7 +449,7 @@ export function SendToBrokerDialog({ cards, quoteWarningsByContract, contractsBy
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submit}
-              disabled={!riskReady || cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || !allReviewed || submitting}
+              disabled={!riskReady || cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || earningsBlocked || !allReviewed || submitting}
               title={confirmTitle}
             >
               {overrideReady && hasWarnings
