@@ -1,0 +1,115 @@
+"""/api/phone-orders: paper orders from the phone (MOBILE-P3-PAPER-TRADE T4,
+plan 2026-12-11 section 3). Mounted by create_app() together with mobile auth.
+
+Every route resolves the passkey session itself, so a direct request from the PC
+or the LAN without one is refused too, and every POST checks the Origin header.
+The bodies take references and choices only: any other field is a 422.
+
+A refusal is `{"detail": <plain message>, "code": <stable code>}`.
+Services: app/services/phone_order.py (nothing here writes or calls a broker).
+"""
+from __future__ import annotations
+
+import json
+from typing import Annotated, Literal, Optional, Union
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import Settings, get_settings
+from app.database import get_db
+from app.routers.mobile_auth import _check_origin, _require_session
+from app.services import mobile_auth
+from app.services import phone_order as orders
+
+router = APIRouter(prefix="/api/phone-orders", tags=["phone-orders"])
+
+Method = Literal["ladder", "arithmetic", "monte_carlo", "barrier_race"]
+ContractChoice = Union[Literal["auto"], Annotated[StrictInt, Field(ge=0, le=19)]]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+
+class CardRefIn(_Strict):
+    origin: Literal["manual", "phone", "schedule"]
+    id: str = Field(min_length=1, max_length=64)
+    symbol: str = Field(min_length=1, max_length=15)
+
+
+class ExitMethodsBody(_Strict):
+    ref: CardRefIn
+    contract: ContractChoice
+    method: Method
+
+
+class PickIn(_Strict):
+    result_id: str = Field(min_length=1, max_length=64)
+    method: Method
+    row: Optional[Annotated[StrictInt, Field(ge=0)]]
+    stop_basis: Literal["stock", "premium"]
+
+
+class PreviewBody(_Strict):
+    ref: CardRefIn
+    contract: ContractChoice
+    order_type: Literal["LMT", "MKT"]
+    quantity: Optional[Annotated[StrictInt, Field(ge=1)]] = None
+    pick: Optional[PickIn] = None
+    confirm_reject: StrictBool = False
+    action: Literal["order", "track"]
+
+
+async def _session(
+    request: Request, db: AsyncSession = Depends(get_db), settings: Settings = Depends(get_settings),
+) -> str | JSONResponse:
+    """The session's credential id, or the refusal to send."""
+    try:
+        if request.method == "POST":
+            _check_origin(request, settings)
+        return await _require_session(request, db)
+    except mobile_auth.MobileAuthError as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+def _refusal(exc: orders.PhoneOrderRefused) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"detail": exc.message, "code": exc.code})
+
+
+@router.post("/exit-methods")
+async def exit_methods(
+    body: ExitMethodsBody, session=Depends(_session), db: AsyncSession = Depends(get_db),
+):
+    if isinstance(session, JSONResponse):
+        return session
+    try:
+        result = await orders.compute_exit_method(
+            db, body.ref.model_dump(), body.contract, body.method, session)
+    except orders.PhoneOrderRefused as exc:
+        return _refusal(exc)
+    return {
+        "result_id": result.result_id, "method": result.method, "contract": result.option_symbol,
+        "rows": result.rows, "expires_at": result.expires_at.isoformat(),
+    }
+
+
+@router.post("/preview")
+async def preview(
+    body: PreviewBody, session=Depends(_session), db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    if isinstance(session, JSONResponse):
+        return session
+    try:
+        draft = await orders.build_preview(
+            db, ref=body.ref.model_dump(), choice=body.contract, action=body.action,
+            order_type=body.order_type, quantity=body.quantity,
+            pick=body.pick.model_dump() if body.pick else None,
+            confirm_reject=body.confirm_reject, credential_id=session)
+    except orders.PhoneOrderRefused as exc:
+        return _refusal(exc)
+    options = await mobile_auth.begin_step_up(session, draft.draft_id, rp_id=settings.WEBAUTHN_RP_ID)
+    return {**draft.review, "passkey": json.loads(options)}

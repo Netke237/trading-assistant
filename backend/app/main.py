@@ -486,6 +486,10 @@ def create_app() -> FastAPI:
     if login_available:
         from app.routers.mobile_auth import router as mobile_auth_router
         app.include_router(mobile_auth_router)
+        # MOBILE-P3-PAPER-TRADE: phone paper orders need a passkey session.
+        from app.routers.phone_orders import router as phone_orders_router
+
+        app.include_router(phone_orders_router)
     policy_logger().info(describe_policy(
         mobile_policy, session_days=settings.MOBILE_SESSION_DAYS, login_available=login_available))
     if mobile_policy.active and not login_available:

@@ -28,6 +28,8 @@ _STRIKE = re.compile(r'[0-9]{1,5}(?:\.[0-9]{1,3})?')
 _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_multi'}
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
+    # app.schemas.PricingMethod values; a phone order's exit targets need it.
+    'pricingMethod': {'Heston repriced', 'BS repriced (IV-derived)', 'Delta approximation', 'Unavailable'},
     'horizon': {'Intraday', 'Swing', 'Position'},
     'horizon_preset': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual', 'Custom'},
     'params_horizon': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual'},
