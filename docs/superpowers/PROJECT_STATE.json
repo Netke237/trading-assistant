@@ -61,7 +61,6 @@
       "audit_clean": true,
       "plan_audit_clean": true,
       "decisions": [
-            {"id": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11", "q": "MOBILE-P3-PAPER-TRADE used its three plan rounds without a clean one. Allow one more review round, clear the label and build if it passes?", "a": "Kenneth answered 'Yes, one more round' in chat on 2026-12-11. MOBILE-P3-PAPER-TRADE opens a new plan stage covering plan rounds 4-6. Kenneth asked for one round only, limited to the round-3 fix. Round 4 came back clean and closed the stage."},
         "MOBILE-SCHEDULED-RESULTS-PUSH-2026-12-08: Kenneth (session chat, 2026-12-08) answered the item's open question 1: yes, a finished scheduled run also sends a Web Push that opens its result on the phone."
       ],
       "verify": {
@@ -12891,6 +12890,7 @@
     }
   ],
   "decisions": [
+    {"id": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11", "q": "MOBILE-P3-PAPER-TRADE used its three plan rounds without a clean one. Allow one more review round, clear the label and build if it passes?", "a": "Kenneth answered 'Yes, one more round' in chat on 2026-12-11. MOBILE-P3-PAPER-TRADE opens a new plan stage covering plan rounds 4-6. Kenneth asked for one round only, limited to the round-3 fix. Round 4 came back clean and closed the stage."},
     {"id": "MOBILE-P0-ALERT-STAGE-2026-11-30", "q": "MOBILE-P0-SHARED-STATE alert-config (Ticket 7) plan stage: Kenneth answered the #723 questions in chat on 2026-11-30 (alertStore.config only; auto-trade prefs and scan params stay local). Open an additional plan stage for the alert-config section?", "a": "Kenneth authorized in chat on 2026-11-30. MOBILE-P0-SHARED-STATE opens a new plan stage covering plan rounds 4-6. Scope is the Ticket 7 alert-config section; plan rounds 1-3 stay recorded."},
     {"id": "MOBILE-P0-ALERT-STAGE-2026-12-01", "q": "MOBILE-P0-SHARED-STATE alert-config plan stage hit the three-round cap (rounds 4-6) with the round-3 fix (R3-F1: intersect the server's enabledTypes with supportedTypes) unaudited. Allow one more plan round?", "a": "Kenneth authorized in chat on 2026-12-01 (\"One more round\"). MOBILE-P0-SHARED-STATE opens a new plan stage covering plan rounds 7-9. Scope is the R3-F1 fix and its interactions; plan rounds 1-6 stay recorded."},
     {"id": "MOBILE-P1-NEW-PLAN-STAGE-2026-12-02", "q": "MOBILE-P1-ACCESS-READONLY (#719) plan stage 1 hit the three-round cap with the round-3 fix R3-F1 (the as-of time stamped at request start, recheck on return to the app) not independently audited. Open a new plan stage for it?", "a": "Kenneth, 2026-12-01 (untagged comment on #719, 18:35, and chat): yes. Open one new plan stage: plan rounds 4-6 for MOBILE-P1-ACCESS-READONLY, scope the R3-F1 fix and its interactions; plan rounds 1-3 stay recorded, no counter reset. Not a merge approval.", "by": "Kenneth 2026-12-01 (comment and chat), recorded by the board worker 2026-12-02"},
