@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/mobile-p3-paper-trade-0876aee4",
-      "claimed_at": "2026-12-11T06:17:17Z",
-      "expires_at": "2026-12-11T09:38:09Z",
-      "note": "Board #721: phone paper orders, options (plan stage)",
-      "task": "MOBILE-P3-PAPER-TRADE"
-    }
-  ]
+  "claims": []
 }
