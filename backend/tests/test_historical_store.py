@@ -139,7 +139,11 @@ def test_prefetch_warms_both_options_and_stock_cache_keys(monkeypatch):
             seen_kwargs.append(kwargs)
             return type("R", (), {"confidence": 55, "sample_size": 40})()
 
-        fake_bars = [{"time": f"2024-01-{i:02d}", "close": 100.0 + i} for i in range(1, 200)]
+        # Recent (inside the prefetch's `years`) and long enough for an options
+        # confidence to be cached (#854).
+        today = date.today()
+        fake_bars = [{"time": (today - timedelta(days=i)).isoformat(), "close": 100.0}
+                     for i in range(1500, -1, -1)]
 
         monkeypatch.setattr(hs, "compute_confidence", _fake_compute_confidence)
         monkeypatch.setattr(hs, "get_bars", AsyncMock(return_value=fake_bars))

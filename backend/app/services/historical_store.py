@@ -49,6 +49,7 @@ from app.data.tiingo import fetch_historical_candles
 from app.models.ohlcv_daily import OhlcvDailyModel, OhlcvHistoryStateModel
 from app.services.history_basis import verified_boundary
 from app.scoring.signal_confidence import compute_confidence
+from app.services.confidence_history import has_complete_history, widest_window_start
 from app.data.confidence_cache import (
     cache_key as conf_cache_key, generation as conf_generation, get_cached,
     invalidate_symbol, set_cached,
@@ -719,6 +720,8 @@ async def _run_prefetch(symbols: list[str], years: int, delay_secs: float) -> No
     start_time = time.monotonic()
     fetch_end   = date.today()
     fetch_start = fetch_end - timedelta(days=years * 365)
+    # Options confidence needs its configured history even when `years` is shorter.
+    load_start = min(fetch_start, widest_window_start(fetch_end))
 
     _prefetch_state.update({
         "status":         "running",
@@ -737,9 +740,10 @@ async def _run_prefetch(symbols: list[str], years: int, delay_secs: float) -> No
                 # Captured before the read: a refresh evicting this symbol after it
                 # makes set_cached drop the confidence computed below (audit R2-F1).
                 _bars_gen = conf_generation()
-                bars = await get_bars(symbol, fetch_start, fetch_end)
+                long_bars = await get_bars(symbol, load_start, fetch_end)
+                bars = [b for b in long_bars if b["time"] >= fetch_start.isoformat()]
                 _prefetch_state["done"] += 1
-                if bars:
+                if long_bars:
                     # Warm both live paths' "no override" cache-key shape: the
                     # options path (routers/scan.py) and the stocks path
                     # (routers/stock_scan.py) both key/compute confidence with
@@ -751,18 +755,22 @@ async def _run_prefetch(symbols: list[str], years: int, delay_secs: float) -> No
                     # between the two live paths' baseline keys is scoring_mode
                     # ("stock" vs "options"), which still applies materially
                     # different scoring rules and must stay separate.
+                    # Input per mode: "stock" gets the requested `years`,
+                    # "options" the longer list (services/confidence_history.py).
+                    _inputs = {"stock": bars, "options": long_bars}
                     _variants = ("stock", "options")
                     _combos = [
                         (conf_cache_key(symbol, _d, _h, scoring_mode=_mode), _d, _h, _mode)
                         for _d in ("Bullish", "Bearish")
                         for _h in ("Intraday", "Swing", "Position")
                         for _mode in _variants
-                        if get_cached(conf_cache_key(symbol, _d, _h, scoring_mode=_mode)) is None
+                        if _inputs[_mode]
+                        and get_cached(conf_cache_key(symbol, _d, _h, scoring_mode=_mode)) is None
                     ]
                     if _combos:
                         _conf_tasks = [
                             asyncio.to_thread(
-                                compute_confidence, bars,
+                                compute_confidence, _inputs[_mode],
                                 direction=_d, horizon=_h, scoring_mode=_mode,
                             )
                             for _, _d, _h, _mode in _combos
@@ -776,7 +784,7 @@ async def _run_prefetch(symbols: list[str], years: int, delay_secs: float) -> No
                                     "prefetch: confidence pre-warm failed %s/%s/%s/%s — %s",
                                     symbol, _d, _h, _mode, _res,
                                 )
-                            else:
+                            elif _mode == "stock" or has_complete_history(_h, long_bars):
                                 await set_cached(_ck, {
                                     "confidence": _res.confidence,
                                     "sample_size": _res.sample_size,
