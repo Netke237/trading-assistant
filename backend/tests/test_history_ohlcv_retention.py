@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock
 
@@ -55,11 +56,11 @@ def test_legacy_timezone_save_preserves_retention_and_other_keys(monkeypatch):
     saved = {}
     monkeypatch.setattr(router, "_load_settings", lambda: data)
     monkeypatch.setattr(router, "_save_settings", lambda value: saved.update(value))
-    result = router.put_scheduling(router.SchedulingConfig(timezone="Europe/Berlin"))
+    result = asyncio.run(router.put_scheduling(router.SchedulingConfig(timezone="Europe/Berlin")))
     assert saved["scheduling"] == {"timezone": "Europe/Berlin", "history_years": 19}
     assert saved["other"] == "keep"
     assert result.history_years == 19
-    router.put_scheduling(router.SchedulingConfig(timezone="UTC", history_years=20))
+    asyncio.run(router.put_scheduling(router.SchedulingConfig(timezone="UTC", history_years=20)))
     assert saved["scheduling"]["history_years"] == 20
 
 

@@ -281,6 +281,15 @@ async def lifespan(app: FastAPI):
         _tuning_sched.start()
     except Exception as _exc:
         logger.warning("tuning_scheduler startup failed: %s", _exc)
+    # ── Nightly Options confidence scheduler ──────────────────────────────────
+    try:
+        from app.services import confidence_schedule_store as _conf_store_mod
+        from app.services import confidence_scheduler as _conf_sched
+        _conf_cfg = _conf_store_mod.confidence_schedule_store.get()
+        _conf_sched.configure(_conf_cfg["enabled"], _conf_cfg["time"])
+        _conf_sched.start()
+    except Exception as _exc:
+        logger.warning("confidence_scheduler startup failed: %s", _exc)
     # ── Strategy-watch scheduler ──────────────────────────────────────────
     try:
         from app.services.strategy_watch_scheduler import strategy_watch_scheduler
@@ -313,6 +322,11 @@ async def lifespan(app: FastAPI):
     try:
         from app.services import tuning_scheduler as _tuning_sched
         _tuning_sched.shutdown()
+    except Exception:
+        pass
+    try:
+        from app.services import confidence_scheduler as _conf_sched
+        _conf_sched.shutdown()
     except Exception:
         pass
     try:

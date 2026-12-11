@@ -69,6 +69,7 @@ backend/config/local_credentials.yaml
 # edgar_schedule.yaml/sp500_schedule.yaml are the same kind of runtime file
 # and share this same gap today — pre-existing, out of scope here.
 backend/config/scan_schedule.yaml
+backend/config/confidence_schedule.yaml
 
 # Atomic-write sidecars (app/services/atomic_yaml.py). Normally transient, but
 # a process killed mid-write leaks one until the next write sweeps it — and for

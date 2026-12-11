@@ -5,6 +5,8 @@ GET  /api/data/ingest/status   → current job state + single-provider symbols +
                                  + the latest persisted run (last_run)
 GET  /api/data/ingest/schedule → nightly schedule config
 POST /api/data/ingest/schedule → update nightly schedule config
+GET/POST /api/data/confidence/schedule, POST /confidence/run, GET /confidence/status
+                               → nightly Options confidence job
 """
 from __future__ import annotations
 
@@ -228,3 +230,53 @@ async def trigger_sp500_update() -> dict:
 async def sp500_update_status() -> dict:
     from app.services.sp500_update_service import get_update_state
     return get_update_state()
+
+
+# ── Nightly Options confidence job (OPTIONS-CONFIDENCE-NIGHTLY, #852) ─────────
+
+def _confidence_schedule_view() -> dict:
+    from app.services import confidence_schedule_store as _store_mod
+    from app.services import confidence_scheduler as _sched
+    from app.services.scheduling_tz import operator_timezone_name
+    cfg = _store_mod.confidence_schedule_store.get()
+    next_run = _sched.next_run_time()
+    return {
+        **cfg,
+        "next_run": next_run,
+        "timezone": operator_timezone_name(),
+        "next_run_et": _sched.to_et(next_run),
+        "time_et": _sched.time_et(cfg["time"]),
+    }
+
+
+@router.get("/confidence/schedule")
+async def get_confidence_schedule() -> dict:
+    return _confidence_schedule_view()
+
+
+@router.post("/confidence/schedule")
+async def update_confidence_schedule(body: ScheduleUpdate) -> dict:
+    if not _TIME_RE.match(body.time):
+        raise HTTPException(status_code=422, detail="time must be HH:MM, e.g. '05:30'")
+    hour, minute = int(body.time[:2]), int(body.time[3:])
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise HTTPException(status_code=422, detail="time out of range")
+    from app.services import confidence_schedule_store as _store_mod
+    from app.services import confidence_scheduler as _sched
+    _store_mod.confidence_schedule_store.set(body.enabled, body.time)
+    _sched.configure(body.enabled, body.time)
+    return {"ok": True, **_confidence_schedule_view()}
+
+
+@router.post("/confidence/run", status_code=202)
+async def run_confidence_now() -> dict:
+    from app.services import confidence_job
+    if not confidence_job.start_if_idle():
+        raise HTTPException(status_code=409, detail="Confidence run already active")
+    return {"status": "started"}
+
+
+@router.get("/confidence/status")
+async def confidence_status() -> dict:
+    from app.services import confidence_job
+    return confidence_job.get_state()
