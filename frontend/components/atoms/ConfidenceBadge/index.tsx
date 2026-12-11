@@ -1,15 +1,25 @@
 import { Data } from '@/components/primitives';
 import { confidenceTier, confidenceTone } from '@/lib/confidenceText';
+import { useConfidenceThresholds } from '@/lib/useConfidenceThresholds';
 import { Tooltip } from '@/components/atoms/Tooltip';
-import type { ConfidenceTier } from '@/lib/confidenceText';
+import type { ConfidenceTier, ConfidenceThresholds } from '@/lib/confidenceText';
 import styles from './ConfidenceBadge.module.css';
 
-const TIER_TOOLTIP: Record<ConfidenceTier, string> = {
-  high:    'High signal confidence — in backtests this pattern consistently beat a 50/50 baseline by a wide margin. Trade at normal size.',
-  moderate:'Moderate signal confidence — the pattern shows a positive backtest edge, but not a dominant one. Normal caution applies.',
-  low:     'Low signal confidence — this pattern has historically underperformed a 50/50 baseline in backtests. The signal may still be valid, but there is less statistical backing. Consider smaller size or skipping.',
-  unknown: 'Fewer than 20 non-overlapping past setups. Not enough history to validate this pattern, so it cannot reach PASS.',
-};
+const NO_VALUE_TOOLTIP =
+  'Not enough past setups (fewer than 20). The card is still capped at CAUTION.';
+
+// The tier boundaries are the user's own thresholds (Settings, or the Step 3
+// override), so the text names them instead of quoting fixed numbers.
+function tierTooltip(tier: ConfidenceTier, t: ConfidenceThresholds): string {
+  switch (tier) {
+    case 'high':
+      return `High signal confidence — at or above your ${t.cautionBelow}% threshold. In backtests this pattern held up. Trade at normal size.`;
+    case 'moderate':
+      return `Moderate signal confidence — below your ${t.cautionBelow}% threshold but at or above ${t.rejectBelow}%. Normal caution applies.`;
+    default:
+      return `Low signal confidence — below your ${t.rejectBelow}% threshold. The signal may still be valid, but there is less statistical backing. Consider smaller size or skipping.`;
+  }
+}
 
 export function ConfidenceBadge({
   confidence,
@@ -18,15 +28,23 @@ export function ConfidenceBadge({
   confidence: number | null | undefined;
   title?: string;
 }) {
-  const tier = confidenceTier(confidence);
+  const thresholds = useConfidenceThresholds();
+  if (confidence === null || confidence === undefined) {
+    return (
+      <Tooltip text={NO_VALUE_TOOLTIP}>
+        <span className={styles.badge} data-tier="unknown">
+          <Data size={12} weight={500} tone="dim">–</Data>
+        </span>
+      </Tooltip>
+    );
+  }
+  const tier = confidenceTier(confidence, thresholds);
   const tone = confidenceTone(tier);
-  const label = confidence === null || confidence === undefined ? 'Unvalidated' : `${confidence}%`;
-  const tooltipText = title ?? TIER_TOOLTIP[tier];
   return (
-    <Tooltip text={tooltipText}>
+    <Tooltip text={title ?? tierTooltip(tier, thresholds)}>
       <span className={styles.badge} data-tier={tier}>
         <Data size={12} weight={500} tone={tone}>
-          {label}
+          {`${confidence}%`}
         </Data>
       </span>
     </Tooltip>

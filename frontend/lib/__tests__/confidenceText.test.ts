@@ -44,3 +44,19 @@ describe('confidenceTone', () => {
     expect(confidenceTone('unknown')).toBe('caution');
   });
 });
+
+describe('confidenceTier with custom thresholds', () => {
+  const t = { cautionBelow: 60, rejectBelow: 40 };
+  it('uses >= cautionBelow for high and >= rejectBelow for moderate', () => {
+    expect(confidenceTier(60, t)).toBe('high');
+    expect(confidenceTier(59, t)).toBe('moderate');
+    expect(confidenceTier(40, t)).toBe('moderate');
+    expect(confidenceTier(39, t)).toBe('low');
+  });
+  it('keeps the default 50/35 boundaries without thresholds', () => {
+    expect(confidenceTier(50)).toBe('high');
+    expect(confidenceTier(49)).toBe('moderate');
+    expect(confidenceTier(35)).toBe('moderate');
+    expect(confidenceTier(34)).toBe('low');
+  });
+});
