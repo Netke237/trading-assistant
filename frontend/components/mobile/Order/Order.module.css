@@ -156,6 +156,7 @@
 
 .pick,
 .calculate {
+  text-decoration: none;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

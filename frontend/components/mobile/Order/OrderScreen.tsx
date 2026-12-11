@@ -2,7 +2,7 @@
 
 /*
  * The paper-order screens C, C2 and C3 (MOBILE-P3-PAPER-TRADE T6), one route each:
- * `#/order/<origin>/<id>/<SYM>` (C), `/exit` (C2), `/contract` (C3), `/review` (T7).
+ * `#/order/<origin>/<id>/<SYM>` (C), `/exit` (C2), `/contract` (C3), `/review` (D, T7).
  * The card is loaded once and kept in memory; what is chosen lives in lib/mobile/orderChoice.ts.
  */
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
@@ -12,7 +12,7 @@ import { orderResultsHash, type OrderStep } from '@/lib/mobile/router';
 import { CardStep } from './CardStep';
 import { ContractStep } from './ContractStep';
 import { ExitStep } from './ExitStep';
-import { ReviewPlaceholder } from './ReviewPlaceholder';
+import { ReviewStep } from './ReviewStep';
 import { blockReason } from './orderView';
 import { useOrderCard } from './useOrderCard';
 import styles from './Order.module.css';
@@ -43,6 +43,12 @@ function Steps({ order, step }: { order: OrderRef; step: Exclude<OrderStep, 'rev
 }
 
 export function OrderScreen({ order, step }: { order: OrderRef; step: OrderStep }) {
-  if (step === 'review') return <ReviewPlaceholder order={order} />;
+  if (step === 'review') {
+    return (
+      <ScreenFrame title="Review paper order">
+        <ReviewStep order={order} />
+      </ScreenFrame>
+    );
+  }
   return <Steps order={order} step={step} />;
 }

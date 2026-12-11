@@ -21,7 +21,9 @@ export type MobileRoute =
   /** `#/order/<origin>/<id>/<SYM>[/exit|/contract|/review]`: a paper order for one card (MOBILE-P3-PAPER-TRADE). */
   | { screen: 'order'; order: OrderRef; step: OrderStep }
   /** `#/order/status/<recId>`: one phone order's status. */
-  | { screen: 'order-status'; recId: string };
+  | { screen: 'order-status'; recId: string }
+  /** `#/order/list`: the phone's orders of the last 7 days. */
+  | { screen: 'order-list' };
 
 /** card = screen C, exit = C2, contract = C3, review = D. */
 export type OrderStep = 'card' | 'exit' | 'contract' | 'review';
@@ -84,6 +86,7 @@ const ORDER_STEPS: Record<string, OrderStep> = { exit: 'exit', contract: 'contra
 /** The routes under `#/order/`; null = malformed. `parts` follow "order". */
 function parseOrder(parts: string[]): MobileRoute | null {
   const [first, a, b, c, d] = parts;
+  if (first === 'list') return a === undefined ? { screen: 'order-list' } : null;
   if (first === 'status') {
     return a !== undefined && b === undefined && REC_ID.test(a) ? { screen: 'order-status', recId: a } : null;
   }
@@ -156,6 +159,10 @@ export function cardHash(source: CardSource): string {
 export function orderHash(order: OrderRef, step: OrderStep = 'card'): string {
   const base = `#/order/${order.origin}/${order.id}/${encodeURIComponent(order.symbol)}`;
   return step === 'card' ? base : `${base}/${step}`;
+}
+
+export function orderListHash(): string {
+  return '#/order/list';
 }
 
 export function orderStatusHash(recId: string): string {

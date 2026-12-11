@@ -5,7 +5,7 @@ import {
 } from '../../../__mocks__/mobileAuthFakes';
 import {
   CREDENTIAL_ID_KEY, RP_ID_KEY, PasskeyRejected, ServerRefused, ServerUnreachable,
-  credentialToJson, hasOfflinePasskey, loginWithPasskey, registerPasskey, verifyPasskeyOnPhone,
+  credentialToJson, getStepUpAssertion, hasOfflinePasskey, loginWithPasskey, registerPasskey, verifyPasskeyOnPhone,
 } from '../passkey';
 
 const BASE = 'https://api.example';
@@ -210,5 +210,38 @@ describe('the offline check on the phone', () => {
     await expect(verifyPasskeyOnPhone()).rejects.toThrow();
     authenticator.get.mockResolvedValueOnce(null);
     await expect(verifyPasskeyOnPhone()).rejects.toThrow();
+  });
+});
+
+describe('the step-up assertion for one order (MOBILE-P3-PAPER-TRADE T7)', () => {
+  it('asks the authenticator with user verification and returns the credential JSON, with no request', async () => {
+    const server = installAuthServer();
+    const authenticator = installAuthenticator();
+    const json = await getStepUpAssertion(fixture.login.options);
+    expect(json).toStrictEqual(fixture.login.credential);
+    expect(server.calls()).toEqual([]);
+    const { publicKey } = authenticator.get.mock.calls[0][0] as { publicKey: PublicKeyCredentialRequestOptions };
+    expect(asBytes(publicKey.challenge)).toEqual(expected(fixture.login.options.challenge));
+    expect(publicKey.rpId).toBe('example.test');
+    expect(publicKey.userVerification).toBe('required');
+  });
+
+  it('touches nothing the login keeps: no remembered passkey is written or forgotten', async () => {
+    localStorage.setItem(CREDENTIAL_ID_KEY, 'other');
+    localStorage.setItem(RP_ID_KEY, 'other.test');
+    installAuthServer();
+    installAuthenticator();
+    await getStepUpAssertion(fixture.login.options);
+    expect(localStorage.getItem(CREDENTIAL_ID_KEY)).toBe('other');
+    expect(localStorage.getItem(RP_ID_KEY)).toBe('other.test');
+    expect(localStorage).toHaveLength(2);
+  });
+
+  it('passes a cancelled prompt on, and says when passkeys are unsupported', async () => {
+    const authenticator = installAuthenticator();
+    authenticator.get.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'));
+    await expect(getStepUpAssertion(fixture.login.options)).rejects.toMatchObject({ name: 'NotAllowedError' });
+    Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: undefined });
+    await expect(getStepUpAssertion(fixture.login.options)).rejects.toMatchObject({ message: expect.stringMatching(/passkeys/) });
   });
 });

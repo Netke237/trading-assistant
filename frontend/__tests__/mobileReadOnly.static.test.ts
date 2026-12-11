@@ -17,7 +17,8 @@
  *   lib/mobile/pushSubscribe.ts (MOBILE-P2-SCAN-JOBS T7), whose one request goes
  *   to /api/push and writes with POST or DELETE to /api/push/subscribe only, and
  *   lib/mobile/phoneOrders.ts (MOBILE-P3-PAPER-TRADE T6), whose one request goes
- *   to /api/phone-orders and writes with POST only, to the five paths below.
+ *   to /api/phone-orders and writes with POST only, to the five paths below. Its passkey
+ *   step-up helper (T7) is in passkey.ts and makes no request itself.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -201,6 +202,24 @@ describe('the phone app is read-only', () => {
       .filter((file) => !WRITERS.includes(relative(file)))
       .flatMap((file) => writePrimitives(file).map((what) => `${relative(file)}: ${what}`));
     expect(found).toEqual([]);
+  });
+
+  it('has a step-up helper for one order that makes no request and keeps nothing', () => {
+    const file = path.join(ROOT, PASSKEY);
+    let helper: ts.Node | undefined;
+    visit(compiled(file), (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name?.text === 'getStepUpAssertion') helper = node;
+    });
+    expect(helper).toBeDefined();
+    const used: string[] = [];
+    visit(helper as ts.Node, (node) => {
+      if (ts.isIdentifier(node)) used.push(node.text);
+    });
+    // Not the login path (post, postOrRefuse, remember, forget), no request of its own, no storage.
+    for (const banned of ['fetch', 'request', 'post', 'postOrRefuse', 'remember', 'forget', 'localStorage', 'sessionStorage']) {
+      expect(used).not.toContain(banned);
+    }
+    expect(used).toEqual(expect.arrayContaining(['authenticator', 'credentialToJson']));
   });
 
   it('sends the passkey requests to /api/mobile-auth/ only', () => {

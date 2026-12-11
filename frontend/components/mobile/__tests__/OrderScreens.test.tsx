@@ -371,12 +371,3 @@ describe('screen C3: change contract', () => {
     expect(button(/205C/)).toBeDisabled();
   });
 });
-
-describe('the review route', () => {
-  it('is a placeholder that asks for nothing', async () => {
-    await open('review');
-    expect(page()).toContain('Review');
-    expect(link(/Back/)).toBe(orderHash(REF));
-    expect(log).toEqual([]);
-  });
-});

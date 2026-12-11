@@ -24,6 +24,14 @@ export function contractLabel(
   return `${symbol} ${strike}${right} ${match[2]}/${match[3]}/${match[1].slice(2)}`;
 }
 
+/** "AAPL|195|2027-01-15|C" (the server's contract name) as "AAPL 195C 01/15/27"; any other text as it is. */
+export function pipeLabel(contract: string): string {
+  const [symbol, strike, expiry, right] = contract.split('|');
+  const number = Number(strike);
+  if (!symbol || !right || strike === '' || !Number.isFinite(number)) return contract;
+  return contractLabel(symbol, number, expiry, right) ?? contract;
+}
+
 /** Why the card cannot be ordered at all, or null. The server decides again at every step. */
 export function blockReason(card: OptionsCard): string | null {
   const spread = card.spreadType !== null && card.spreadType !== 'single';

@@ -141,3 +141,34 @@ export const exitMethodsWire = (over: Record<string, unknown> = {}) => ({
   ],
   ...over,
 });
+
+/** POST /api/phone-orders/preview, as the server answers it (MOBILE-P3-PAPER-TRADE T7). */
+export const previewWire = (over: Record<string, unknown> = {}) => ({
+  draft_id: 'draft-1', rec_id: REC_ID, expires_at: '2099-01-01T00:00:00+00:00', action: 'order', broker: 'tradier_paper',
+  symbol: 'AAPL', contract: 'AAPL|195|2027-01-15|C', order_type: 'LMT', limit_price: 6.4, quantity: 3, max_quantity: 3,
+  stock_stop: 188.5, max_loss: 1920, scan_price: 200, live_price: 201.2, option_price: 6.35,
+  earnings: { days: 60, zone: 'none', reason: null, unknown: false }, warnings: [],
+  pick: { method: 'ladder', row: 0, stop_basis: 'stock', rows: exitMethodsWire().rows },
+  passkey: { challenge: 'CeS-DKcA9GiZ5jZjv-p4wspe5zv8tUb7MNg6v6V_tU93esolY-y7RmItlAuhYXrwqRjJIUF4BSl8Kuu81J_mVQ', timeout: 60000, rpId: 'example.test', allowCredentials: [], userVerification: 'required' },
+  ...over,
+});
+
+/** POST /api/phone-orders/confirm. */
+export const confirmWire = (over: Record<string, unknown> = {}) => ({
+  result: 'sent', rec_id: REC_ID, action: 'order', contract: 'AAPL|195|2027-01-15|C', quantity: 3, order_type: 'LMT',
+  limit_price: 6.4, order_id: '123', reason: null, ...over,
+});
+
+/** GET /api/phone-orders/{rec_id}. */
+export const statusWire = (over: Record<string, unknown> = {}) => ({
+  rec_id: REC_ID, status: 'working', contract: 'AAPL|195|2027-01-15|C', quantity: 3, order_type: 'LMT', limit_price: 6.4,
+  filled_quantity: 0, avg_fill_price: null, ...over,
+});
+
+/** GET /api/phone-orders. */
+export const ordersWire = () => ({
+  orders: [
+    { rec_id: REC_ID, label: 'AAPL 195C 01/15/27', quantity: 3, order_type: 'LMT', limit_price: 6.4, created_at: '2026-12-02T09:30:00+00:00' },
+    { rec_id: 'REC-1765450000001-CD34', label: 'MSFT 400C 01/15/27', quantity: 1, order_type: 'MKT', limit_price: null, created_at: '2026-12-01T09:30:00+00:00' },
+  ],
+});

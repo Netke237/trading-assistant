@@ -14,13 +14,14 @@ import MobileLayout from '../app/(mobile)/m/layout';
 import MobilePage from '../app/(mobile)/m/page';
 import { setApiBase } from '@/lib/apiBase';
 import { resetLockState } from '@/lib/mobile/lockState';
+import { resetOrderChoices } from '@/lib/mobile/orderChoice';
 import { resetMobileData } from '@/lib/mobile/mobileData';
 import { reloadPage } from '@/lib/mobile/reloadPage';
 import { fixture, installAuthenticator } from '../__mocks__/mobileAuthFakes';
 import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
 import {
   ENTRY_ID, JOB_ID, MANUAL_ID, RUN_ID, cardBody, job, manualDetail, manualRuns, optionsCardWire, scanDetail, scanEntries,
-  scanJobs, scheduledRun, exitMethodsWire, orderCardWire,
+  scanJobs, scheduledRun, exitMethodsWire, orderCardWire, previewWire, confirmWire, statusWire, ordersWire, REC_ID,
 } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
@@ -48,14 +49,23 @@ const SAME_CARD_LINKS = ['Open trade card for MSFT', 'Open trade card for TSLA']
 const SCAN_WRITES = [`POST ${API}${SCAN}`, `POST ${API}${SCAN}/${JOB_ID}/cancel`];
 /** The labels of the controls that write: pressed only by the dedicated scan test. */
 const SCAN_WRITE_CONTROLS = ['Start Swing options', 'Start Stock pullbacks', 'Cancel Swing options', 'Cancel'];
+/** The order status screen's cancel is a write too: the paper-order test below presses it and checks what is sent. */
+const ORDER_WRITE_CONTROLS = ['Cancel order', 'Confirm with fingerprint'];
 const PUSH = '/api/push';
 /** The two push writes: subscribe and unsubscribe, both to the one path. */
 const PUSH_WRITES = [`POST ${API}${PUSH}/subscribe`, `DELETE ${API}${PUSH}/subscribe`];
 const ORDERS = '/api/phone-orders';
-/** The one order write the screens built so far can make: calculating an exit method. */
-const ORDER_WRITES = [`POST ${API}${ORDERS}/exit-methods`];
+/** Every order write the phone may make: calculate, preview, confirm, cancel, reconcile. */
+const EXIT_WRITE = `POST ${API}${ORDERS}/exit-methods`;
+const PREVIEW_WRITE = `POST ${API}${ORDERS}/preview`;
+const CONFIRM_WRITE = `POST ${API}${ORDERS}/confirm`;
+const CANCEL_WRITE = `POST ${API}${ORDERS}/${REC_ID}/cancel`;
+const RECONCILE_WRITE = `POST ${API}${ORDERS}/${REC_ID}/reconcile`;
+const ORDER_WRITES = [EXIT_WRITE, PREVIEW_WRITE, CONFIRM_WRITE, CANCEL_WRITE, RECONCILE_WRITE];
 /** Every write the phone may make; `expectOnlyReading` takes the subset a test allows. */
 const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES, ...PUSH_WRITES];
+/** The order list and the status of each order on it, read by the walk over the order screens. */
+const ORDER_READS = [ORDERS, `${ORDERS}/${REC_ID}`, `${ORDERS}/REC-1765450000001-CD34`];
 const CHART_PATHS = ['/api/candles/AAPL', '/chart/history?symbol=AAPL&interval=1h&days=60'];
 
 /** Persisted keys of the desktop stores: /m must leave every one as it is. */
@@ -83,6 +93,13 @@ const BODIES: Record<string, unknown> = {
   [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
   [`${PUSH}/subscribe`]: { ok: true },
   [`${ORDERS}/exit-methods`]: exitMethodsWire(),
+  [ORDERS]: ordersWire(),
+  [`${ORDERS}/preview`]: previewWire(),
+  [`${ORDERS}/confirm`]: confirmWire(),
+  [`${ORDERS}/${REC_ID}`]: statusWire({ status: 'working' }),
+  [`${ORDERS}/REC-1765450000001-CD34`]: statusWire({ rec_id: 'REC-1765450000001-CD34', status: 'filled' }),
+  [`${ORDERS}/${REC_ID}/cancel`]: statusWire({ status: 'canceled', books: 'removed', message: 'Cancelled.' }),
+  [`${ORDERS}/${REC_ID}/reconcile`]: statusWire({ status: 'canceled', books: 'removed', message: 'Cancelled.' }),
   [`${AUTH}session`]: { ok: true, credentialCount: 1 },
   [`${AUTH}register/begin`]: fixture.registration.options,
   [`${AUTH}register/finish`]: { ok: true },
@@ -296,10 +313,13 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   // Start and Cancel are real writes: the scan test below presses them and checks what is sent.
   for (const hash of [
     '#/home', '#/portfolio', '#/watch', '#/scan', `#/scan/${JOB_ID}`, `#/scan/scheduled/${RUN_ID}`,
-    '#/scan/manual/options', '#/more', '#/chart/AAPL',
+    '#/scan/manual/options', '#/more', '#/chart/AAPL', '#/order/list', `#/order/status/${REC_ID}`,
   ]) {
-    pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS, ...SAME_CARD_LINKS]);
+    pressed[hash] = await pressEverything(hash, ['Lock now', ...SCAN_WRITE_CONTROLS, ...ORDER_WRITE_CONTROLS, ...SAME_CARD_LINKS]);
   }
+  expect(pressed['#/scan']).toContain('My phone orders');
+  expect(pressed['#/order/list']).toEqual(expect.arrayContaining(['Open status of AAPL 195C 01/15/27']));
+  expect(pressed[`#/order/status/${REC_ID}`]).toEqual(expect.arrayContaining(['Cancel order', 'Done']));
 
   // The controls that need data were really there.
   expect(pressed['#/portfolio']).toEqual(expect.arrayContaining([
@@ -335,7 +355,7 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(control('Unlock')).toBeInTheDocument();
 
   expect(requested('POST')).toEqual([`${AUTH}logout`]);
-  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS, ...CARD_PATHS].sort());
+  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS, ...CARD_PATHS, ...ORDER_READS].sort());
   expectOnlyReading();
   expectOnlyPhoneStorage();
 });
@@ -465,8 +485,9 @@ it('a paper order: preparing it posts the exit-method calculation and nothing el
     await go(order);
     await press('Track only (no order)');
 
-    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual(ORDER_WRITES);
-    expect(bodies.filter((b) => b.request.startsWith('POST ')).map((b) => JSON.parse(String(b.body)))).toEqual([
+    // The two review screens opened (Place, Track) each ask for a preview: a read of the gates, nothing saved.
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([EXIT_WRITE, PREVIEW_WRITE, PREVIEW_WRITE]);
+    expect(bodies.filter((b) => b.request === EXIT_WRITE).map((b) => JSON.parse(String(b.body)))).toEqual([
       { ref: { origin: 'phone', id: JOB_ID, symbol: 'AAPL' }, contract: 'auto', method: 'ladder' },
     ]);
 
@@ -477,7 +498,55 @@ it('a paper order: preparing it posts the exit-method calculation and nothing el
     for (const name of ['Place paper order', 'Track only (no order)']) await press(name);
     await act(async () => { online = true; window.dispatchEvent(new Event('online')); });
     await settle();
-    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual(ORDER_WRITES);
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([EXIT_WRITE, PREVIEW_WRITE, PREVIEW_WRITE]);
+    expectOnlyReading(ORDER_WRITES);
+    expectOnlyPhoneStorage();
+  } finally {
+    BODIES[CARD_PATHS[0]] = card;
+    delete (navigator as unknown as Record<string, unknown>).onLine;
+  }
+});
+
+it('a paper order: the review, the one confirm, the status, cancel and the list send exactly those calls; offline, none', async () => {
+  const card = BODIES[CARD_PATHS[0]];
+  BODIES[CARD_PATHS[0]] = cardBody('options', orderCardWire(), { origin: 'phone', id: JOB_ID });
+  const order = `#/order/phone/${JOB_ID}/AAPL`;
+  let online = true;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+  resetOrderChoices();
+  try {
+    await open(order);
+    await go(`${order}/exit`);
+    fireEvent.click(controls().find((el) => label(el).startsWith('Ladder'))!);
+    await settle();
+    await press('Show ladder targets');
+    await press('Use this method');
+    requests = [];
+    bodies = [];
+    await go(`${order}/review`);
+    expect(requests).toEqual([PREVIEW_WRITE]);
+    await press('Confirm with fingerprint');
+    // One confirm, with the assertion; then the status of the order, read.
+    expect(requests).toEqual([PREVIEW_WRITE, CONFIRM_WRITE, `GET ${API}${ORDERS}/${REC_ID}`]);
+    expect(window.location.hash).toBe(`#/order/status/${REC_ID}`);
+    const confirm = JSON.parse(String(bodies.find((b) => b.request === CONFIRM_WRITE)!.body));
+    expect(Object.keys(confirm).sort()).toEqual(['assertion', 'draft_id']);
+    expect(confirm.draft_id).toBe('draft-1');
+
+    // Cancel, from the status screen, once; the cancel carries the books, so no reconcile follows.
+    await press('Cancel order');
+    expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([PREVIEW_WRITE, CONFIRM_WRITE, CANCEL_WRITE]);
+
+    // The list reads, and offline the status screen's controls send nothing.
+    await go('#/order/list');
+    expect(requests).toContain(`GET ${API}${ORDERS}`);
+    await go(`#/order/status/${REC_ID}`);
+    await act(async () => { online = false; window.dispatchEvent(new Event('offline')); });
+    const before = requests.length;
+    for (const el of controls().filter((c) => label(c) === 'Cancel order')) fireEvent.click(el);
+    await settle();
+    expect(requests.slice(before).filter((r) => !r.startsWith('GET '))).toEqual([]);
+    await act(async () => { online = true; window.dispatchEvent(new Event('online')); });
     expectOnlyReading(ORDER_WRITES);
     expectOnlyPhoneStorage();
   } finally {

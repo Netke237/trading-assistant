@@ -1,5 +1,5 @@
 import {
-  TABS, cardHash, chartHash, orderHash, orderStatusHash, parseRoute, scanJobHash, scanManualHash, scanRunHash,
+  TABS, cardHash, chartHash, orderHash, orderListHash, orderStatusHash, parseRoute, scanJobHash, scanManualHash, scanRunHash,
 } from '../router';
 import type { OrderRef } from '../phoneOrders';
 import type { CardSource } from '../scanJobs';
@@ -122,6 +122,12 @@ describe('phone order routes (MOBILE-P3-PAPER-TRADE T6)', () => {
     expect(orderHash(refs[2], 'exit')).toBe(`#/order/schedule/${RUN}/A%5EB/exit`);
     expect(orderStatusHash(REC)).toBe(`#/order/status/${REC}`);
     expect(parseRoute(orderStatusHash(REC))).toEqual({ screen: 'order-status', recId: REC });
+  });
+
+  it('has a list of the phone orders', () => {
+    expect(orderListHash()).toBe('#/order/list');
+    expect(parseRoute('#/order/list')).toEqual({ screen: 'order-list' });
+    expect(parseRoute('#/order/list/x')).toEqual({ screen: 'home' });
   });
 
   it.each([

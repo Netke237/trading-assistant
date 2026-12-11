@@ -18,7 +18,7 @@ import { PortfolioScreen } from '@/components/mobile/PortfolioScreen';
 import { WatchScreen } from '@/components/mobile/WatchScreen';
 import { MoreScreen } from '@/components/mobile/MoreScreen';
 import { ManualRunScreen, ScanJobScreen, ScanRunScreen, ScanScreen, TradeCardScreen } from '@/components/mobile/ScanJobs';
-import { OrderScreen, StatusPlaceholder } from '@/components/mobile/Order';
+import { OrderListScreen, OrderScreen, StatusScreen } from '@/components/mobile/Order';
 import { ChartScreen } from '@/components/mobile/ChartScreen';
 import { EnrolScreen } from '@/components/mobile/EnrolScreen';
 import { MobileHydration } from '@/components/mobile/MobileHydration';
@@ -39,7 +39,8 @@ type UnlockedRoute =
   | { screen: 'scan-manual'; mode: ScanMode }
   | { screen: 'scan-card'; source: CardSource }
   | { screen: 'order'; order: OrderRef; step: OrderStep }
-  | { screen: 'order-status'; recId: string };
+  | { screen: 'order-status'; recId: string }
+  | { screen: 'order-list' };
 
 function renderScreen(route: UnlockedRoute): React.ReactElement {
   switch (route.screen) {
@@ -52,7 +53,8 @@ function renderScreen(route: UnlockedRoute): React.ReactElement {
     case 'scan-manual': return <ManualRunScreen key={route.mode} mode={route.mode} />;
     case 'scan-card': return <TradeCardScreen key={cardHash(route.source)} source={route.source} />;
     case 'order': return <OrderScreen key={`${orderHash(route.order)}${route.step}`} order={route.order} step={route.step} />;
-    case 'order-status': return <StatusPlaceholder key={route.recId} />;
+    case 'order-status': return <StatusScreen key={route.recId} recId={route.recId} />;
+    case 'order-list': return <OrderListScreen />;
     case 'more': return <MoreScreen />;
     case 'chart': return <ChartScreen key={route.symbol} symbol={route.symbol} />;
   }
