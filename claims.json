@@ -15,6 +15,14 @@
       "expires_at": "2026-12-11T16:51:47Z",
       "note": "#852: 5y confidence history, nightly job, badge colours",
       "task": "OPTIONS-CONFIDENCE-NIGHTLY"
+    },
+    {
+      "agent": "claude",
+      "branch": "main",
+      "claimed_at": "2026-12-11T15:09:01Z",
+      "expires_at": "2026-12-11T18:09:01Z",
+      "note": "Step 5 and Step 7 agree: a near dividend is CAUTION",
+      "task": "EARNINGS-DIVIDEND-VERDICT"
     }
   ]
 }
