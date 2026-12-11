@@ -245,7 +245,7 @@ is listed under UNAUDITED WORK every single session until someone audits it — 
 so does any `already_shipped` entry with `audit_clean: false`. Shipping is not
 the finish line in either list.
 
-Use the `K-adversarial-audit-loop` skill; it is what the rule is written against.
+Use the `k-adversarial-audit-loop` skill (plain copy for every agent: `docs/agents/audit/k-adversarial-audit-loop.md`); it is what the rule is written against.
 
 ## What every session must do
 

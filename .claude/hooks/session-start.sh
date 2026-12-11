@@ -39,7 +39,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 # exist and a reinstall would be pure latency.
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   if [ ! -x backend/.venv/bin/python ]; then
-    # Python 3.11 is pinned (.python-version, CLAUDE.md "Backend runtime"), so
+    # Python 3.11 is pinned (.python-version, AGENTS.md "Backend runtime"), so
     # no other version may build the backend venv.
     if venv_python=$(first_python 'sys.version_info[:2] == (3, 11)' python3 python3.11 python); then
       echo "[session-start] creating backend venv…"
