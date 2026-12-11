@@ -12519,26 +12519,26 @@
     {
       "id": "EARNINGS-HOLD-TIERS",
       "name": "Two-tier earnings gate for holds >= 90d: red inside the reject window, yellow 'hold through earnings' after it (#813)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 813,
       "branch": "board/earnings-hold-tiers-7c81963f",
       "size": "L",
       "complexity": 5,
-      "completion_pct": 10,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-09-earnings-hold-tiers-plan.md",
       "audit_rounds": 4,
       "audit_clean": true,
       "code_stage": {"rounds": 1, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor a035414003850db89 (round 1, whole target)", "reviewed": "git diff origin/main...84a310c3 (merge-base 3ec39494)", "closure_evidence": "0 gate findings; no fixes needed, none outstanding."},
       "plan_audit_clean": true,
     "plan_stage": {"rounds": 3, "clean": true, "closed_by": "clean", "reviewer": "round 1 fresh gate-auditor a09b814df997ae2fa (whole plan at 3a943239): 2 gate findings; round 2 fresh gate-auditor a64cae3576e31af28 (3a943239..ce5ab98d): 1 finding; round 3 fresh gate-auditor afbf7efe7ed9250de (ce5ab98d..65c30212): 0 gate findings. All findings fixed in the plan."},
-    "completion_pct_note": "20: plan independently approved",
+    "completion_pct_note": "100: merge verified; merged tree equals audited PR head; CI and Playwright passed on the merge commit",
       "verify": {
         "kind": "present",
         "path": "frontend/lib/earningsOverrideStore.ts",
         "pattern": "useEarningsOverrideStore",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-12-11. SELF-MERGE PENDING, PR #840, audited head 84a310c3 (later commits: state-only records). Frontend 459/459 suites; local Windows backend 12395 passed, 11 failed + 1 error in untouched files, CI backend passed. E1-E7 (#820-#826) built on the branch, origin/main merged. Code audit clean in round 1. Moved pins: EventWindow echo gains hold_caution_days/hold_max_days (3 backend tests); auto-veto wording for hold 105; push-migration head test; three Custom 60-185 old-result fallbacks repointed to 60-85. No numeric score pin moved."
+      "note": "2026-12-11. MERGED via PR #840 at 526f6dbb55e0232a79a690e2be3995bbece91cc0 (merged from the owner account at 05:48Z, head d4a04f32); CI and Playwright success on the merge commit; not checked visually at record time. Before merge: PR #840, audited head 84a310c3 (later commits: state-only records). Frontend 459/459 suites; local Windows backend 12395 passed, 11 failed + 1 error in untouched files, CI backend passed. E1-E7 (#820-#826) built on the branch, origin/main merged. Code audit clean in round 1. Moved pins: EventWindow echo gains hold_caution_days/hold_max_days (3 backend tests); auto-veto wording for hold 105; push-migration head test; three Custom 60-185 old-result fallbacks repointed to 60-85. No numeric score pin moved."
     }
   ],
   "already_shipped": [
