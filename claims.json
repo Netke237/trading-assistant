@@ -3,26 +3,10 @@
     {
       "agent": "claude",
       "branch": "board/mobile-p3-paper-trade-405df204",
-      "claimed_at": "2026-12-11T13:48:01Z",
-      "expires_at": "2026-12-11T20:36:19Z",
-      "note": "Board #721: building T5-T8",
+      "claimed_at": "2026-12-11T21:11:50Z",
+      "expires_at": "2026-12-12T00:11:50Z",
+      "note": "resume T6",
       "task": "MOBILE-P3-PAPER-TRADE"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/options-confidence-852-5e1c",
-      "claimed_at": "2026-12-11T13:51:47Z",
-      "expires_at": "2026-12-11T19:10:31Z",
-      "note": "#852: 5y confidence history, nightly job, badge colours",
-      "task": "OPTIONS-CONFIDENCE-NIGHTLY"
-    },
-    {
-      "agent": "claude",
-      "branch": "main",
-      "claimed_at": "2026-12-11T15:09:01Z",
-      "expires_at": "2026-12-11T18:09:01Z",
-      "note": "Step 5 and Step 7 agree: a near dividend is CAUTION",
-      "task": "EARNINGS-DIVIDEND-VERDICT"
     }
   ]
 }
