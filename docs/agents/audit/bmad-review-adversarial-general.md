@@ -1,6 +1,6 @@
 ---
 name: bmad-review-adversarial-general
-description: 'Adversarial critique of a diff, branch, uncommitted changes, or document — a cynical, jaded reviewer with zero patience for hand-waving, hunting for what is missing as much as what is wrong. Use when asked to run an adversarial review or audit against a plan, diff, or artifact, including when invoked as a sub-step by another skill (e.g. K-adversarial-audit-loop). Never invoke uninvited, including on edits you just made.'
+description: 'Adversarial critique of a diff, branch, uncommitted changes, or document — a cynical, jaded reviewer with zero patience for hand-waving, hunting for what is missing as much as what is wrong. Use when asked to run an adversarial review or audit against a plan, diff, or artifact, including when invoked as a documented sub-step by another skill (e.g. `k-adversarial-audit-loop`). Never invoke uninvited, including on edits you just made.'
 ---
 
 # BMad Review — Adversarial (General)
@@ -10,8 +10,8 @@ skill (the `adversarial` lens of `src/core-skills/bmad-review`). Upstream, this 
 deprecation shim that forwards into the multi-lens `bmad-review` skill, which in turn depends on the
 BMAD-METHOD installer scaffold (`_bmad/scripts/resolve_customization.py`, `customize.toml`) that this
 repo does not run. This file is a standalone port of that one lens's behavior so the skill ID that
-`K-adversarial-audit-loop` (and Kenneth, by name) actually invokes resolves to something real in every
-environment this repo is checked out in, instead of silently falling back to an unstructured review.
+`k-adversarial-audit-loop` (and Kenneth, by name) actually invokes resolves to something real in every
+environment where Kenneth's skills are installed, instead of silently falling back to an unstructured review.
 
 ## Stance
 
