@@ -489,3 +489,230 @@ def test_rate_limiter_blocks_the_sixth_failure_inside_a_minute_per_source():
     assert exc.value.status_code == 429
     limiter.check("2.2.2.2", now=T0 + timedelta(seconds=10))            # other source unaffected
     limiter.check("1.1.1.1", now=T0 + timedelta(seconds=61))            # window slid
+
+
+# ── passkey step-up for a single order (MOBILE-P3 T3, plan 3.5) ──────────────
+
+DRAFT = "draft-1"
+
+
+async def _begin_step_up(challenges, auth, *, binding=DRAFT, now=T0):
+    return await svc.begin_step_up(
+        auth.credential_id_b64, binding, rp_id=RP_ID, challenges=challenges, now=now)
+
+
+async def _finish_step_up(factory, challenges, assertion, credential_id, *, binding=DRAFT, now=T0):
+    async with factory() as db:
+        return await svc.finish_step_up(
+            db, assertion, credential_id, binding, rp_id=RP_ID, origin=ORIGIN,
+            challenges=challenges, now=now)
+
+
+async def _refused(factory, challenges, assertion, credential_id, **kwargs):
+    with pytest.raises(svc.StepUpError) as exc:
+        await _finish_step_up(factory, challenges, assertion, credential_id, **kwargs)
+    assert exc.value.status_code == 403
+    assert exc.value.code == "passkey_failed"
+
+
+async def _stored_count(factory, auth):
+    async with factory() as db:
+        return (await db.execute(select(MobilePasskey.sign_count).where(
+            MobilePasskey.credential_id == auth.credential_id_b64))).scalar_one()
+
+
+@pytest.mark.asyncio
+async def test_step_up_options_name_only_the_session_passkey_and_require_verification(factory, challenges):
+    import json
+    auth, _ = await _register(factory, challenges)
+    await _register(factory, challenges, label="second")
+    options = json.loads(await _begin_step_up(challenges, auth))
+    assert options["rpId"] == RP_ID
+    assert [c["id"] for c in options["allowCredentials"]] == [auth.credential_id_b64]
+    assert options["userVerification"] == "required"
+
+
+@pytest.mark.asyncio
+async def test_step_up_succeeds_advances_the_count_and_creates_no_session(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    options = await _begin_step_up(challenges, auth)
+    assert await _finish_step_up(
+        factory, challenges, auth.get(options), auth.credential_id_b64) is None
+    async with factory() as db:
+        row = (await db.execute(select(MobilePasskey))).scalar_one()
+    assert row.sign_count == 1 and row.last_used_at is not None
+    assert await _count(factory, MobileSession) == 0
+
+
+@pytest.mark.asyncio
+async def test_step_up_assertion_cannot_be_replayed(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    assertion = auth.get(await _begin_step_up(challenges, auth))
+    await _finish_step_up(factory, challenges, assertion, auth.credential_id_b64)
+    await _refused(factory, challenges, assertion, auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_step_up_challenge_expires_after_five_minutes(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    assertion = auth.get(await _begin_step_up(challenges, auth))
+    await _refused(factory, challenges, assertion, auth.credential_id_b64,
+                   now=T0 + timedelta(minutes=5, seconds=1))
+
+
+@pytest.mark.asyncio
+async def test_step_up_challenge_of_another_draft_is_refused_and_consumed(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    assertion = auth.get(await _begin_step_up(challenges, auth, binding="draft-a"))
+    await _refused(factory, challenges, assertion, auth.credential_id_b64, binding="draft-b")
+    await _refused(factory, challenges, assertion, auth.credential_id_b64, binding="draft-a")
+    assert await _stored_count(factory, auth) == 0
+
+
+@pytest.mark.asyncio
+async def test_step_up_by_another_enrolled_passkey_is_refused(factory, challenges):
+    mine, _ = await _register(factory, challenges)
+    other, _ = await _register(factory, challenges, label="other")
+    options = await _begin_step_up(challenges, mine)
+    await _refused(factory, challenges, other.get(options), mine.credential_id_b64)
+    assert await _stored_count(factory, other) == 0
+
+
+@pytest.mark.asyncio
+async def test_step_up_challenge_issued_for_another_passkey_is_refused(factory, challenges):
+    mine, _ = await _register(factory, challenges)
+    other, _ = await _register(factory, challenges, label="other")
+    options = await _begin_step_up(challenges, mine)
+    await _refused(factory, challenges, other.get(options), other.credential_id_b64)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["no_user_verification", "wrong_origin", "wrong_key"])
+async def test_step_up_failed_verification_still_consumes_the_challenge(factory, challenges, fault):
+    auth, _ = await _register(factory, challenges)
+    options = await _begin_step_up(challenges, auth)
+    if fault == "no_user_verification":
+        auth.user_verified = False
+        bad = auth.get(options)
+        auth.user_verified = True
+    elif fault == "wrong_origin":
+        bad = auth.get(options, origin="https://evil.example")
+    else:
+        impostor = SoftAuthenticator(RP_ID, ORIGIN)
+        impostor.credential_id = auth.credential_id
+        bad = impostor.get(options)
+    await _refused(factory, challenges, bad, auth.credential_id_b64)
+    await _refused(factory, challenges, auth.get(options), auth.credential_id_b64)
+    assert await _stored_count(factory, auth) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("assertion", [None, {}, "x", [], {"response": {"clientDataJSON": "!!"}}])
+async def test_step_up_missing_or_malformed_assertion_is_refused(factory, challenges, assertion):
+    auth, _ = await _register(factory, challenges)
+    await _begin_step_up(challenges, auth)
+    await _refused(factory, challenges, assertion, auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_step_up_with_a_removed_passkey_is_refused(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    assertion = auth.get(await _begin_step_up(challenges, auth))
+    async with factory() as db:
+        await db.execute(MobilePasskey.__table__.delete())
+        await db.commit()
+    await _refused(factory, challenges, assertion, auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_login_challenge_cannot_verify_a_step_up(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    options = await svc.begin_login(rp_id=RP_ID, challenges=challenges, now=T0)
+    await _refused(factory, challenges, auth.get(options), auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_registration_challenge_cannot_verify_a_step_up(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    async with factory() as db:
+        code = await svc.create_enrol_code(db, now=T0)
+    async with factory() as db:
+        options = await svc.begin_registration(db, code, rp_id=RP_ID, challenges=challenges, now=T0)
+    await _refused(factory, challenges, auth.get(options), auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_step_up_challenge_cannot_log_in_or_register(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    options = await _begin_step_up(challenges, auth)
+    with pytest.raises(svc.MobileAuthError) as exc:
+        async with factory() as db:
+            await svc.finish_login(db, auth.get(options), rp_id=RP_ID, origin=ORIGIN,
+                                   challenges=challenges, session_days=14, now=T0)
+    assert exc.value.status_code == 400
+    assert await _count(factory, MobileSession) == 0
+
+    async with factory() as db:
+        code = await svc.create_enrol_code(db, now=T0)
+    # The binding is passed as the code too: even a matching string must not cross kinds.
+    options = await _begin_step_up(challenges, auth, binding=code)
+    with pytest.raises(svc.MobileAuthError) as exc:
+        async with factory() as db:
+            await svc.finish_registration(
+                db, code, "x", SoftAuthenticator(RP_ID, ORIGIN).create(options), rp_id=RP_ID,
+                origin=ORIGIN, challenges=challenges, now=T0)
+    assert exc.value.status_code == 400
+    assert await _count(factory, MobilePasskey) == 1
+
+
+@pytest.mark.asyncio
+async def test_step_up_sign_count_must_increase(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    auth.sign_count = 10
+    options = await _begin_step_up(challenges, auth)
+    await _finish_step_up(factory, challenges, auth.get(options, bump=False), auth.credential_id_b64)
+    for count in (10, 3):
+        auth.sign_count = count
+        options = await _begin_step_up(challenges, auth)
+        await _refused(factory, challenges, auth.get(options, bump=False), auth.credential_id_b64)
+    assert await _stored_count(factory, auth) == 10
+
+
+@pytest.mark.asyncio
+async def test_step_up_accepts_authenticators_that_always_report_zero(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    for _i in range(2):
+        options = await _begin_step_up(challenges, auth)
+        await _finish_step_up(
+            factory, challenges, auth.get(options, bump=False), auth.credential_id_b64)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_step_ups_with_the_same_sign_count_let_only_one_through(factory, challenges):
+    auth, _ = await _register(factory, challenges)
+    auth.sign_count = 4
+    first = await _begin_step_up(challenges, auth, binding="draft-a")
+    second = await _begin_step_up(challenges, auth, binding="draft-b")
+    results = await asyncio.gather(
+        _finish_step_up(factory, challenges, auth.get(first, bump=False),
+                        auth.credential_id_b64, binding="draft-a"),
+        _finish_step_up(factory, challenges, auth.get(second, bump=False),
+                        auth.credential_id_b64, binding="draft-b"),
+        return_exceptions=True)
+    assert sum(isinstance(r, svc.StepUpError) for r in results) == 1, results
+    assert results.count(None) == 1, results
+
+
+def test_step_up_failures_have_their_own_rate_limit_bucket():
+    svc.reset_runtime_state()
+    try:
+        for _i in range(5):
+            svc.step_up_limiter.fail("1.1.1.1", now=T0)
+        with pytest.raises(svc.MobileAuthError) as exc:
+            svc.step_up_limiter.check("1.1.1.1", now=T0)
+        assert exc.value.status_code == 429
+        svc.limiter.check("1.1.1.1", now=T0)          # login is not locked out
+        svc.reset_runtime_state()
+        svc.step_up_limiter.check("1.1.1.1", now=T0)
+    finally:
+        svc.reset_runtime_state()
