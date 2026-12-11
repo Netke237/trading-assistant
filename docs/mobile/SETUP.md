@@ -99,9 +99,8 @@ the log line is verified.
    contain your LAN subnet or they will get 403.
 
 3. Run the backend with `--no-proxy-headers`, one worker, and never set
-   `FORWARDED_ALLOW_IPS=*`. `start-backend.bat` does not pass
-   `--no-proxy-headers` today: add it to the `uvicorn` line yourself (see
-   "Needs Kenneth"). The guard does not depend on this flag (any request with a
+   `FORWARDED_ALLOW_IPS=*`. `start-backend.bat` already passes
+   `--no-proxy-headers`. The guard does not depend on this flag (any request with a
    forwarded header and no secret is refused before the peer address is looked
    at); it is defence in depth. The passkey challenges and the login rate
    limiter live in memory, which assumes a single worker (the default).
@@ -681,8 +680,6 @@ infrastructure.
       your LAN subnet in `MOBILE_TRUSTED_NETS`, and **not** the WireGuard
       subnet), restart, and confirm the policy line reads `active ... passkey
       login mounted`.
-- [ ] Add `--no-proxy-headers` to the `uvicorn` line of `start-backend.bat`
-      (it is not there today; this guide does not change that file).
 - [ ] Firewalla Purple: WireGuard server and phone client; DNS rebinding
       allowance or local DNS override for both names (and VPN clients using the
       Firewalla as DNS); the rule blocking VPN clients from TCP 3001 and 8000.

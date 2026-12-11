@@ -64,5 +64,5 @@ if errorlevel 1 (
     exit /b 1
 )
 
-call .venv\Scripts\python.exe -m uvicorn app.main:app --ws websockets-sansio --host %BIND_HOST% --port 8000
+call .venv\Scripts\python.exe -m uvicorn app.main:app --ws websockets-sansio --host %BIND_HOST% --port 8000 --no-proxy-headers
 pause
