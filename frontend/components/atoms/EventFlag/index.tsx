@@ -10,6 +10,8 @@ interface EventFlagProps {
   days: number;
   /** Optional label text (for a11y / tooltip). */
   title?: string;
+  /** Short visible name after the days, e.g. "DIV". */
+  tag?: string;
   className?: string;
 }
 
@@ -19,7 +21,7 @@ const PROXIMITY_CLASS = {
   imminent: styles.imminent,
 };
 
-export function EventFlag({ days, title, className }: EventFlagProps) {
+export function EventFlag({ days, title, tag, className }: EventFlagProps) {
   if (days < 0) return null;
   const proximity = eventProximity(days);
   return (
@@ -28,7 +30,7 @@ export function EventFlag({ days, title, className }: EventFlagProps) {
       title={title}
     >
       <CalendarIcon />
-      {days}d
+      {days}d{tag ? ` ${tag}` : ''}
     </span>
   );
 }

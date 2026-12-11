@@ -127,3 +127,24 @@ test('a Pullback scan keeps its earnings window for the selected row',async()=>{
  fireEvent.click(screen.getByText('Stock Qualification'));
  expect(screen.getByText('Earnings in 63d — inside your 105d hold')).toBeInTheDocument();
 });
+
+/* The hold set in Step 3 reaches both requests; without it the backend assumes the preset hold. */
+test('a Pullback scan and the selected row analysis both carry the Step 3 hold',async()=>{
+ const row={...analysis('AAA','Bearish'),shares:1,dollar_risk:1,dollar_size:1,strategy:{strategy:'pullback_ema',stop_price:1,target_price:2,targets:[]},backtest:{passes_gate:false,win_rate:0,n_trades:0,expectancy:0,total_return_pct:0,max_drawdown_pct:0,sharpe:0},confidence:0};
+ const post=jest.fn().mockResolvedValue({scan_id:'S',timestamp:new Date().toISOString(),candidates:[row],rejected:[]});
+ (api as unknown as {postStockScan:jest.Mock}).postStockScan=post;
+ useUniverseStore.setState({pick:'Custom',customRaw:'AAA'});
+ useScanStore.setState({context:{direction:'Bearish',horizon:'Position (90–105d)',holdMin:90,holdMax:105} as never});
+ render(<Page/>);
+ fireEvent.click(screen.getByRole('button',{name:/^Pullback/}));
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Run Scan'}));});
+ expect(post).toHaveBeenCalledWith(expect.objectContaining({horizon:'Position',hold_max_days:105}));
+ await act(async()=>select());
+ expect(api.analyzeStock).toHaveBeenCalledWith(expect.objectContaining({symbol:'AAA',hold_max_days:105}));
+});
+test('the analysis request carries the hold captured with the scan, not the current one',async()=>{
+ const r=rows();rememberScan(r,{...snapshot,holdMaxDays:105});
+ useScanStore.setState({preBreakoutResults:r,context:{direction:'Bearish',horizon:'Position (45–60d)',holdMin:45,holdMax:60} as never});
+ render(<Page/>);await act(async()=>select());
+ expect(api.analyzeStock).toHaveBeenCalledWith(expect.objectContaining({hold_max_days:105}));
+});

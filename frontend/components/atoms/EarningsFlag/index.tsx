@@ -31,6 +31,8 @@ export function EarningsFlag({ card }: { card: TradeCardData | undefined }) {
       data-days={gate.daysNow ?? ''}
     >
       ERN
+      {/* Beside a nearer non-earnings date, say when earnings actually are. */}
+      {card?.nextEventLabel && card.nextEventLabel !== 'Earnings' && gate.daysNow != null ? ` ${gate.daysNow}d` : ''}
     </span>
   );
 }

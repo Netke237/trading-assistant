@@ -401,6 +401,7 @@
 /* NEXT column: the event flag with the earnings flag beside it. */
 .nextCell {
   display: flex;
+  flex-wrap: wrap; /* "26d DIV" and "ERN 34d" stack in the 58px column */
   align-items: center;
   gap: 3px;
   min-width: 0;
