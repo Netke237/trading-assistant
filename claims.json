@@ -23,6 +23,14 @@
       "expires_at": "2026-12-11T18:09:01Z",
       "note": "Step 5 and Step 7 agree: a near dividend is CAUTION",
       "task": "EARNINGS-DIVIDEND-VERDICT"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/glossary-exists-7c11",
+      "claimed_at": "2026-12-11T16:24:47Z",
+      "expires_at": "2026-12-11T19:24:47Z",
+      "note": "AGENTS.md: GLOSSARY.md and docs/adr exist",
+      "task": "AGENTS-MD-GLOSSARY-LINE"
     }
   ]
 }
