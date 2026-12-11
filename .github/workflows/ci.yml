@@ -59,3 +59,16 @@ jobs:
         run: |
           cd frontend
           npm run build
+
+  # AGENTS.md is the single source of agent instructions: CLAUDE.md imports it and
+  # repeats none of it, and .claude/skills/ stays empty (scripts/check_agents_md.py).
+  instructions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.11
+      - name: AGENTS.md is the single source
+        run: python scripts/check_agents_md.py
