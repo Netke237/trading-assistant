@@ -26,14 +26,6 @@
     },
     {
       "agent": "claude",
-      "branch": "claude/infallible-khorana-7d9163",
-      "claimed_at": "2026-12-11T16:36:39Z",
-      "expires_at": "2026-12-11T19:36:39Z",
-      "note": "Open the PR for the three PR #840 earnings fixes (approved by Kenneth)",
-      "task": "EARNINGS-HOLD-FOLLOWUPS"
-    },
-    {
-      "agent": "claude",
       "branch": "main",
       "claimed_at": "2026-12-11T17:37:59Z",
       "expires_at": "2026-12-11T20:37:59Z",
