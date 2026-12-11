@@ -23,6 +23,7 @@ The one instruction file for every agent (Claude, Codex, others) in this repo. `
 | GitHub issues: commands, labels, ratings, ticket-cutting, status comments | `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/task-ratings.md` |
 | Multi-ticket builds and audit records | `docs/agents/ticket-orchestration.md`, `docs/agents/agent-briefs.md` |
 | Audit procedure (plain files, for agents without Kenneth's account skills) | `docs/agents/audit/` |
+| Skills for Codex, Gemini CLI and Antigravity (generated copies of Kenneth's and Pocock's skills; never edit them, Claude loads the same skills from his account) | `.agents/skills/` |
 | Domain words and decisions | `GLOSSARY.md` (repo root) + `docs/adr/` (see `docs/agents/domain.md`) |
 | Phone app setup | `docs/mobile/SETUP.md` |
 | Risk rules | `docs/architecture.md` "Risk rules", `backend/config/risk_rules.yaml` |

@@ -13,7 +13,7 @@ The two files here are Kenneth's audit skills, copied **word for word** from his
 python build-zips.py --sync-repo <path to a trading-assistant checkout>
 ```
 
-It overwrites both files and prints what changed. Commit the result in a normal PR.
+It overwrites both files, refreshes the generated skill folders in `.agents/skills/` (Pocock's skills and these two, for Codex, Gemini CLI and Antigravity), and prints what changed. Commit the result in a normal PR.
 
 ## Repo notes (they apply on top of the two skills)
 

@@ -1,6 +1,6 @@
 ---
 name: k-adversarial-audit-loop
-description: 'Write (or take) an implementation plan, code diff, or feature, spawn an independent subagent that runs the `bmad-review-adversarial-general` skill against it, fix every finding, then re-audit with a fresh subagent — repeating until an audit round comes back clean. Use whenever Kenneth says things like "audit this with bmad adversarial", "spawn a subagent with bmad adversarial and fix iteratively until no more errors", "have this reviewed adversarially", or asks for a plan/change to be audited and fixed until clean. Two modes: audit-only (default — stops after the plan or diff is clean and reports back) and audit-and-implement (also runs subagent-driven-development to build the clean plan, then loops a second adversarial audit over the resulting code until that is clean too). Trigger this instead of manually re-explaining the loop every time.'
+description: 'Write (or take) an implementation plan, code diff, or feature, spawn an independent subagent that runs the `bmad-review-adversarial-general` skill against it, fix every finding, then re-audit with a fresh subagent — repeating until an audit round comes back clean. Use whenever Kenneth says things like "audit this with bmad adversarial", "spawn a subagent with bmad adversarial and fix iteratively until no more errors", "have this reviewed adversarially", or asks for a plan/change to be audited and fixed until clean. Two modes: audit-only (default — stops after the plan or diff is clean and reports back) and audit-and-implement (also hands the clean plan to the k-ticket-coordinator skill to build it, then loops a second adversarial audit over the resulting code until that is clean too). Trigger this instead of manually re-explaining the loop every time.'
 ---
 
 # K-Adversarial Audit Loop
@@ -12,13 +12,13 @@ Kenneth (non-coder, high IT affinity) has one recurring quality-gate workflow ac
 ## Two modes
 
 - **Audit-only** (default): audit whatever content exists (a plan you write, or a diff/branch/feature Kenneth points at), fix findings, repeat until clean, then stop and report. Use this when Kenneth just wants the plan or change validated, not built.
-- **Audit-and-implement**: run the audit-only loop on a plan first, then hand the clean plan to the `subagent-driven-development` skill (if it isn't available in this environment, implement directly) to build it, then run a **second** audit-only loop over the resulting diff before declaring done. This matches Kenneth's heavier sessions where he explicitly asks for plan review *and* a post-implementation pass.
+- **Audit-and-implement**: run the audit-only loop on a plan first, then hand the clean plan to the `k-ticket-coordinator` skill to build it (see below for other agents), then run a **second** audit-only loop over the resulting diff before declaring done. This matches Kenneth's heavier sessions where he explicitly asks for plan review *and* a post-implementation pass.
 
 If Kenneth doesn't say which mode, ask — it's the difference between "tell me if this plan is sound" and "build this and don't stop until it's solid," and guessing wrong wastes a full loop.
 
 ## The audit loop (core mechanic, used by both modes)
 
-1. **Establish the content.** Either write the implementation plan yourself (use the `writing-plans` skill if it's available and applies) or identify the existing artifact Kenneth means — a diff, branch, uncommitted changes, or a described feature. Don't start round 1 until you can point to something concrete.
+1. **Establish the content.** Either write the implementation plan yourself (one task per buildable step, each with the files it touches and how it is tested) or identify the existing artifact Kenneth means — a diff, branch, uncommitted changes, or a described feature. Don't start round 1 until you can point to something concrete.
 
 2. **Spawn an audit subagent.** 
    - **Claude Code**: Use the `Agent` tool, `run_in_background: false` (you need the findings before you can act on them). Prompt it explicitly to invoke Kenneth's `bmad-review-adversarial-general` skill via the `Skill` tool — it lists as `anthropic-skills:bmad-review-adversarial-general` (or unprefixed in linked setups). Point it at the exact content (file paths, plan text, or `git diff` scope), and ask it to return findings as a markdown list. Give it enough standalone context to actually review — it has no memory of this conversation.
@@ -38,8 +38,11 @@ If Kenneth doesn't say which mode, ask — it's the difference between "tell me 
 
 Once the plan passes the loop above:
 
-1. Hand off to the `subagent-driven-development` skill if it's available (otherwise implement directly — and for a small, low-risk plan just implement directly regardless) to build what the plan describes.
-2. Run the **same audit loop** again, this time pointed at the resulting diff (`git diff` against the branch point, or the specific changed files) instead of the plan text.
+1. **Hand the build to `k-ticket-coordinator`** (Claude). Invoke it with the clean plan: it cuts the tickets under one tracking issue, spawns one fresh implementer per ticket, verifies each, and keeps the tracking issue current. Tell it the plan audit is already clean (give the rounds and the reviewed plan), so it does not run a second plan audit.
+   - Matt Pocock's build skills (`to-spec`, `to-tickets`, `implement`, `implement-spec`) are user-only: a skill cannot start them. If Kenneth wants that route, stop and tell him which command to type.
+   - **Other agents** (Codex, Gemini, Antigravity), where `k-ticket-coordinator` is not available: follow the repo's own build contract if it has one (trading-assistant: `docs/agents/ticket-orchestration.md` + `docs/agents/agent-briefs.md`); otherwise build the plan yourself, one task at a time, tests first.
+   - For a small, low-risk plan (one or two tasks), skip the coordinator and implement directly.
+2. Run the **same audit loop** again, this time pointed at the resulting diff (`git diff` against the branch point, or the specific changed files) instead of the plan text. When `k-ticket-coordinator` built it, its own code audit (a fresh `gate-auditor` per round over the integrated diff) **is** this second loop: don't run it twice, and read its round tally from the tracking issue.
 3. Only report done once *this second loop* also lands on a clean round. A plan can be flawless and the implementation still drift from it — that's exactly what the post-implementation pass catches.
 
 ## Notes from how this has actually played out
