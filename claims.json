@@ -31,6 +31,14 @@
       "expires_at": "2026-12-11T19:36:39Z",
       "note": "Open the PR for the three PR #840 earnings fixes (approved by Kenneth)",
       "task": "EARNINGS-HOLD-FOLLOWUPS"
+    },
+    {
+      "agent": "claude",
+      "branch": "main",
+      "claimed_at": "2026-12-11T16:53:35Z",
+      "expires_at": "2026-12-11T19:53:35Z",
+      "note": "Push local --no-proxy-headers fix in start-backend.bat",
+      "task": "START-BACKEND-PROXY-HEADERS"
     }
   ]
 }
