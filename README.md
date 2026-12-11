@@ -10,8 +10,9 @@ A Next.js + FastAPI screener for discretionary swing trading, with three scan mo
 - `tests/` — stub only; real test coverage lives in `backend/tests/` and `frontend/__tests__/` /
   `frontend/lib/__tests__/`
 
-For architecture, conventions, and the full component/store/backend map, see
-[`CLAUDE.md`](./CLAUDE.md) — the authoritative, actively-maintained reference for this repo.
+Instructions for every agent (Claude, Codex, Gemini, Copilot) are in [`AGENTS.md`](./AGENTS.md);
+the full component/store/backend map is [`docs/architecture.md`](./docs/architecture.md) and the
+coding rules are [`CODING_STANDARDS.md`](./CODING_STANDARDS.md).
 
 ## Running it
 
@@ -26,4 +27,4 @@ docker-compose up
 cd backend && pytest
 ```
 
-See `CLAUDE.md`'s "Dev workflow" section for typecheck/test commands and other day-to-day details.
+See `AGENTS.md`'s "Commands" section for typecheck/test commands and other day-to-day details.

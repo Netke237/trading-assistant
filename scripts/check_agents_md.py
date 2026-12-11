@@ -1,11 +1,15 @@
 """CI check: AGENTS.md is the single source of agent instructions.
 
-Fails (exit 1) when any of these breaks:
-  1. CLAUDE.md starts with the line `@AGENTS.md`, so Claude reads AGENTS.md.
-  2. No sentence of CLAUDE.md is repeated in AGENTS.md. Copies drift apart, and
-     then two agents follow two different rules.
-  3. CLAUDE.md stays short (MAX_CLAUDE_LINES): it holds Claude-only lines, nothing else.
-  4. `.claude/skills/` holds no files. Skills come from Kenneth's claude.ai account;
+Every model's own instruction file (CLAUDE.md, GEMINI.md, Copilot's) only points to
+AGENTS.md and adds lines for that tool. This fails (exit 1) when any of these breaks:
+  1. CLAUDE.md starts with `@AGENTS.md` and GEMINI.md with `@./AGENTS.md` (each tool's
+     import syntax). Copilot's file cannot import, so it must name AGENTS.md.
+  2. None of those files repeats a sentence of AGENTS.md. Copies drift apart, and then
+     two agents follow two different rules.
+  3. Each stays short (MAX_TOOL_FILE_LINES): tool-specific lines only.
+  4. No other tool's instruction file (OTHER_TOOL_FILES) appears without being added
+     to TOOL_FILES here, so a new tool cannot quietly bring its own rulebook.
+  5. `.claude/skills/` holds no files. Skills come from Kenneth's claude.ai account;
      the audit procedure is plain files in docs/agents/audit/.
 
 Run from the repo root: python scripts/check_agents_md.py
@@ -16,10 +20,22 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_CLAUDE_LINES = 40
+MAX_TOOL_FILE_LINES = 40
 # Shorter fragments ("Never copy its lines here.") may repeat by chance; a sentence
 # this long that appears in both files is a copy.
 MIN_SENTENCE_CHARS = 40
+
+# path -> (must exist, required first line, or None when the file must name AGENTS.md instead)
+TOOL_FILES = {
+    "CLAUDE.md": (True, "@AGENTS.md"),
+    "GEMINI.md": (False, "@./AGENTS.md"),
+    ".github/copilot-instructions.md": (False, None),
+}
+# Instruction files other tools read. One of these appearing means a tool file to add above.
+OTHER_TOOL_FILES = [
+    ".cursorrules", ".cursor/rules", ".windsurfrules", ".windsurf/rules", ".clinerules",
+    ".github/instructions", ".gemini/GEMINI.md", ".junie/guidelines.md", "CONVENTIONS.md",
+]
 
 
 def normalise(text):
@@ -37,33 +53,43 @@ def sentences(text):
     return out
 
 
-def main():
+def check_tool_file(rel, required, first_line, agents_norm):
+    path = ROOT / rel
+    if not path.is_file():
+        return [f"{rel} is missing"] if required else []
     errors = []
-    claude_path, agents_path = ROOT / "CLAUDE.md", ROOT / "AGENTS.md"
-    if not agents_path.is_file():
-        errors.append("AGENTS.md is missing")
-    if not claude_path.is_file():
-        errors.append("CLAUDE.md is missing")
-    if errors:
-        return report(errors)
-
-    claude = claude_path.read_text(encoding="utf-8")
-    agents = agents_path.read_text(encoding="utf-8")
-
-    first = next((l.strip() for l in claude.splitlines() if l.strip()), "")
-    if first != "@AGENTS.md":
-        errors.append(f"CLAUDE.md must start with the line '@AGENTS.md' (found: {first!r})")
-
-    n_lines = len(claude.splitlines())
-    if n_lines > MAX_CLAUDE_LINES:
-        errors.append(f"CLAUDE.md has {n_lines} lines (limit {MAX_CLAUDE_LINES}); "
+    text = path.read_text(encoding="utf-8")
+    if first_line is not None:
+        first = next((l.strip() for l in text.splitlines() if l.strip()), "")
+        if first != first_line:
+            errors.append(f"{rel} must start with the line '{first_line}' (found: {first!r})")
+    elif "AGENTS.md" not in text:
+        errors.append(f"{rel} must point to AGENTS.md")
+    n_lines = len(text.splitlines())
+    if n_lines > MAX_TOOL_FILE_LINES:
+        errors.append(f"{rel} has {n_lines} lines (limit {MAX_TOOL_FILE_LINES}); "
                       "rules for every agent belong in AGENTS.md")
-
-    agents_norm = normalise(agents)
-    for s in sentences(claude):
+    for s in sentences(text):
         norm = normalise(s)
         if len(norm) >= MIN_SENTENCE_CHARS and norm in agents_norm:
-            errors.append(f"CLAUDE.md repeats AGENTS.md: {s.strip()[:100]!r}")
+            errors.append(f"{rel} repeats AGENTS.md: {s.strip()[:100]!r}")
+    return errors
+
+
+def main():
+    agents_path = ROOT / "AGENTS.md"
+    if not agents_path.is_file():
+        return report(["AGENTS.md is missing"])
+    agents_norm = normalise(agents_path.read_text(encoding="utf-8"))
+
+    errors = []
+    for rel, (required, first_line) in TOOL_FILES.items():
+        errors += check_tool_file(rel, required, first_line, agents_norm)
+
+    for rel in OTHER_TOOL_FILES:
+        if (ROOT / rel).exists():
+            errors.append(f"{rel} is another tool's instruction file: make it point to "
+                          "AGENTS.md and add it to TOOL_FILES in scripts/check_agents_md.py")
 
     skills = ROOT / ".claude" / "skills"
     if skills.exists():
@@ -81,7 +107,8 @@ def report(errors):
         for e in errors:
             print(f"FAIL  {e}")
         return 1
-    print("ok    CLAUDE.md imports AGENTS.md, repeats none of it, and .claude/skills/ is empty")
+    print("ok    every tool file points to AGENTS.md and repeats none of it; "
+          ".claude/skills/ is empty")
     return 0
 
 

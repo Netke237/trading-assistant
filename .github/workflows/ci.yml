@@ -60,8 +60,9 @@ jobs:
           cd frontend
           npm run build
 
-  # AGENTS.md is the single source of agent instructions: CLAUDE.md imports it and
-  # repeats none of it, and .claude/skills/ stays empty (scripts/check_agents_md.py).
+  # AGENTS.md is the single source of agent instructions: CLAUDE.md, GEMINI.md and
+  # Copilot's file point to it and repeat none of it, and .claude/skills/ stays empty
+  # (scripts/check_agents_md.py).
   instructions:
     runs-on: ubuntu-latest
     steps:
