@@ -148,23 +148,38 @@ Re-posting a consumed draft never places a second order (the draft is gone; the 
 - `data/tradier_paper.py`: `get_order(order_id)` → `GET /accounts/{acct}/orders/{id}` returning
   `{status, quantity, exec_quantity, avg_fill_price}`; `cancel_order(order_id)` → `DELETE` same URL. Both go through the
   `tradier_paper` governor. Any transport error, non-2xx or unparsable body raises; nothing is inferred.
-- `GET /api/phone-orders/{rec_id}`: reads the attempt `phone-{rec_id}`. No attempt → `not_sent` if no row exists,
-  `tracked` if it does. Attempt preparing/dispatching/outcome-unknown or without a usable order id → `unknown`.
-  Otherwise ask Tradier and report `working|partially_filled|filled|canceled|rejected|expired`, or `unreadable` when the
-  broker query fails. The GET changes nothing.
+- `GET /api/phone-orders/{rec_id}`: never reports "no order" while one can still be sent. The GET changes nothing.
+  Evaluate in this order:
+  1. A **sending marker** for `rec_id` is set (in memory; set by confirm before the draft is consumed, cleared only
+     when the confirm handler has finished, in a `finally`) → `sending`.
+  2. An unconsumed, unexpired draft holds this `rec_id` (the confirm request may still be on its way) → `sending`.
+  3. The attempt `phone-{rec_id}` exists: state `proven-not-submitted` → `not_sent`; preparing, dispatching,
+     outcome-unknown, or no usable order id → `unknown`; otherwise ask Tradier and report
+     `working|partially_filled|filled|canceled|rejected|expired`, or `unreadable` when the broker query fails.
+  4. No attempt, but the row has `prepared_order` set (saved for an order, e.g. the backend stopped between saving and
+     claiming) → `unknown`.
+  5. No attempt, row without `prepared_order` → `tracked`.
+  6. No attempt and no row → `not_sent`.
+  The phone shows `sending` as "Still sending", polls, and offers no resend.
 - `GET /api/phone-orders`: phone attempts of the last 7 days (rec id, label, quantity, order type, limit, created), no
   broker calls.
 - `POST /api/phone-orders/{rec_id}/cancel`: requires the session, no passkey (it only removes risk). Calls
   `cancel_order`, then `get_order`. If the order is not yet terminal → `cancel_requested`, nothing changed.
 - `POST /api/phone-orders/{rec_id}/reconcile`: re-reads the order and applies the books. Cancel calls the same function.
   It acts **only** on a terminal broker status (`canceled|expired|rejected`) with a finite `exec_quantity` in
-  `[0, ordered)`:
-  - `exec_quantity == 0`: under the exposure lock, delete the row **only if** it still has
-    `order_attempt_id == "phone-{rec_id}"` and the ordered quantity; then release the exposure hold and release the daily
-    reservation (`daily_risk.resolve(..., definitely_not_submitted=True, outcome="canceled-unfilled")`).
-  - `0 < exec_quantity < ordered`: with the same row check, set `qty = exec_quantity` and, if `avg_fill_price` is finite
-    and > 0, `entry_price` to it; release the hold. The daily reservation is kept (over-counts for today, never under).
-  - A row that no longer matches (edited or closed on the PC) is left alone, nothing is released, and the answer says so.
+  `[0, ordered)`. What is released depends on that **broker evidence**, not on the row still existing. The row change
+  and the `ExposureHold` delete happen **in one transaction under the exposure lock** (`lock_exposure`, deleting the
+  hold in that session, not through `release_hold`, which opens its own):
+  - `exec_quantity == 0`: row still linked (`order_attempt_id == "phone-{rec_id}"`) with the ordered quantity → delete
+    it (with its audit events, as the delete route does) and the hold. Row already gone (removed or closed on the PC,
+    or deleted by an earlier run) → delete the hold. Then release the daily reservation
+    (`daily_risk.resolve(..., definitely_not_submitted=True, outcome="canceled-unfilled")`), on **every** run that
+    reaches this branch, so a run that failed after the first transaction is repaired by the next one (`resolve` is
+    idempotent for a released attempt; a "not reserved" error is ignored as `broker.py:834` does).
+  - `0 < exec_quantity < ordered`: row still linked with the ordered quantity → set `qty = exec_quantity` and, if
+    `avg_fill_price` is finite and > 0, `entry_price` to it, and delete the hold. Row already adjusted to
+    `exec_quantity` or gone → delete the hold. The daily reservation is kept (over-counts for today, never under).
+  - A row that exists but was edited to anything else is left alone, nothing is released, and the answer says so.
   Running it twice is harmless. A filled order is never touched.
 
 Known limit (same as on the PC): a DAY order that expires while nobody opens it on the phone leaves its row until the
@@ -227,7 +242,10 @@ new calls are allowed). Screens under `components/mobile/Order/`, hash routes
   money budget, daily count, quantity above maximum), whatever the request body says; extra body fields are rejected.
 - Portfolio row and order request agree (contract, quantity, limit, order type) for LMT and MKT.
 - Each classification outcome leaves the right row/hold/reservation state.
-- Reconcile: unfilled, partial, filled, non-terminal, broker unreadable, row edited on PC, run twice.
+- Reconcile: unfilled, partial, filled, non-terminal, broker unreadable, row edited on PC, row already deleted on PC
+  (hold still released), run twice, daily release failing after the row/hold commit and repaired by a rerun.
+- Status while confirm is blocked before `create_position`, and again between the row commit and the claim: `sending`.
+  Each rule 1-6 of 3.7.
 - Parity fixture: for one stored card the server's create body equals the body the PC's TypeScript builds.
 - Guard: the new writes pass with a session; near misses, `/broker` and `/api/portfolio` stay 403.
 - Frontend: no order request while offline; no second confirm request; the static and network read-only tests allow
