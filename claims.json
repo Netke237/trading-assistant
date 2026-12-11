@@ -15,14 +15,6 @@
       "expires_at": "2026-12-11T16:51:47Z",
       "note": "#852: 5y confidence history, nightly job, badge colours",
       "task": "OPTIONS-CONFIDENCE-NIGHTLY"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/agents-md-model-agnostic-7c11",
-      "claimed_at": "2026-12-11T14:34:52Z",
-      "expires_at": "2026-12-11T18:06:30Z",
-      "note": "GEMINI.md + copilot-instructions point to AGENTS.md; depends on #853",
-      "task": "AGENTS-MD-MODEL-AGNOSTIC"
     }
   ]
 }
