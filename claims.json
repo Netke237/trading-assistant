@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/mobile-p3-paper-trade-405df204",
-      "claimed_at": "2026-12-15T21:22:34Z",
-      "expires_at": "2026-12-16T00:23:44Z",
-      "note": "resume code audit round 1",
-      "task": "MOBILE-P3-PAPER-TRADE"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/options-confidence-852-5e1c",
       "claimed_at": "2026-12-15T21:22:59Z",
       "expires_at": "2026-12-16T00:22:59Z",
