@@ -18,14 +18,18 @@
     },
     {
       "agent": "claude",
-      "branch": "claude/infallible-spence-281ca5",
-      "claimed_at": "2026-12-15T23:06:47Z",
-      "expires_at": "2026-12-16T02:06:47Z",
-      "note": "fix failing frontend test on PR 866",
+      "branch": "claude/options-confidence-852-5e1c",
+      "claimed_at": "2026-12-15T23:16:00Z",
+      "expires_at": "2026-12-16T02:16:00Z",
+      "note": "#852: PR 866 self-merge pending (Kenneth reassigned)",
       "previous": [
         {
           "branch": "claude/options-confidence-852-5e1c",
           "claimed_at": "2026-12-15T21:22:59Z"
+        },
+        {
+          "branch": "claude/infallible-spence-281ca5",
+          "claimed_at": "2026-12-15T23:06:47Z"
         }
       ],
       "task": "OPTIONS-CONFIDENCE-NIGHTLY"
