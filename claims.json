@@ -18,14 +18,6 @@
     },
     {
       "agent": "claude",
-      "branch": "board/mobile-p3-paper-trade-405df204",
-      "claimed_at": "2026-12-15T22:59:44Z",
-      "expires_at": "2026-12-16T01:59:44Z",
-      "note": "resolve PR 864 conflicts",
-      "task": "MOBILE-P3-PAPER-TRADE"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/infallible-spence-281ca5",
       "claimed_at": "2026-12-15T23:06:47Z",
       "expires_at": "2026-12-16T02:06:47Z",
