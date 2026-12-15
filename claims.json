@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "main",
-      "claimed_at": "2026-12-15T12:20:18Z",
-      "expires_at": "2026-12-15T15:20:18Z",
-      "note": "Document approved trend method and timeframe decisions",
-      "task": "TREND-VALIDATION-DESIGN"
-    }
-  ]
+  "claims": []
 }
