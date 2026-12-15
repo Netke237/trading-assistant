@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "claude/options-confidence-852-5e1c",
       "claimed_at": "2026-12-15T23:16:00Z",
-      "expires_at": "2026-12-16T02:16:00Z",
+      "expires_at": "2026-12-16T02:27:13Z",
       "note": "#852: PR 866 self-merge pending (Kenneth reassigned)",
       "previous": [
         {
