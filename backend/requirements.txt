@@ -18,6 +18,7 @@ tastytrade==13.2.3
 pyyaml==6.0.1
 respx==0.23.1
 yfinance==1.5.2
+beautifulsoup4==4.15.0
 APScheduler==3.11.3
 backtesting==0.6.6
 quantstats==0.0.81
