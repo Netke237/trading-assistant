@@ -2,6 +2,24 @@
 
 Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.json.
 
+## Screening
+
+**Setup maturity** — How far a setup has progressed toward an entry signal. Early and Developing precede confirmation, Confirmed means the trigger has fired, and Invalidated means the setup has broken down.
+
+**Decision status** — The overall qualification grade of PASS, CAUTION or REJECT. A confirmed setup can still receive CAUTION or REJECT when other checks fail.
+
+**Anticipatory entry** — A discretionary entry before the setup's trigger is confirmed, subject to the applicable risk and order rules.
+
+**Primary trend** — The prevailing direction of the underlying over the broader timeframe selected for the intended hold.
+
+**Secondary trend** — The direction on the pullback timeframe. It can oppose the primary trend while the broader structure remains intact.
+
+**Trend strength** — The intensity of a trend, independent of whether prices are rising or falling.
+
+**Trend alignment** — The degree of agreement among the directions measured across the selected timeframes.
+
+**Multi-Factor Trend** — A proposed assessment of how well the underlying supports the requested direction across multiple timeframes. Its score measures qualification on a 0–100 scale and carries no probability interpretation.
+
 ## Stocks parameter tuning
 
 **Horizon** — A holding-period preset chosen on Step 3: Swing 5–15d, Position 15–45d, Quarterly 45–60d, Semi-annual 90–105d, Annual 165–200d (Intraday 0–2d is Options-only for tuning). Defined in `frontend/lib/horizonPresets.ts`. Not the same as the *scoring horizon* (Intraday / Swing / Position), which is what the scorer understands.
