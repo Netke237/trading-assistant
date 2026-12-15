@@ -22,6 +22,7 @@ If Kenneth doesn't say which mode, ask — it's the difference between "tell me 
 
 2. **Spawn an audit subagent.** 
    - **Claude Code**: Use the `Agent` tool, `run_in_background: false` (you need the findings before you can act on them). Prompt it explicitly to invoke Kenneth's `bmad-review-adversarial-general` skill via the `Skill` tool — it lists as `anthropic-skills:bmad-review-adversarial-general` (or unprefixed in linked setups). Point it at the exact content (file paths, plan text, or `git diff` scope), and ask it to return findings as a markdown list. Give it enough standalone context to actually review — it has no memory of this conversation.
+   - **Codex**: `bmad-review-adversarial-general` is manual-only there (hidden from automatic use), so name it explicitly: start a fresh subagent whose prompt begins with `$bmad-review-adversarial-general`, or tell it to read that skill's `SKILL.md` (in `~/.agents/skills/` or the repo's `.agents/skills/`) and apply it. Point it at the exact content and collect findings as a markdown list.
    - **Antigravity / Gemini CLI**: In Google Antigravity, invoke a dedicated subagent or review pass targeting `bmad-review-adversarial-general`. If running in Gemini CLI or an environment without nested subagent tools, conduct an isolated adversarial review pass directly with fresh context against the diff/plan using the `bmad-review-adversarial-general` guidelines. Point it at the exact content and collect findings as a structured markdown list.
 
 3. **Read the findings.**
