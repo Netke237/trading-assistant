@@ -12550,7 +12550,7 @@
       "complexity": 4,
       "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-11-options-confidence-nightly.md",
-      "audit_rounds": 3,
+      "audit_rounds": 4,
       "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
@@ -12559,7 +12559,7 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor a7ee5e29ce86d2b7a (whole plan at 05151a35): 4 gate findings, all fixed; round 2 fresh gate-auditor a23cb7a86e4ba522c (05151a35..ad4c4e23): 0 gate findings."
       },
-      "code_stage": {"rounds": 1, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor a07aefe625743c7e6 (round 1, whole target)", "reviewed": "git diff origin/main...9020560e (origin/main 7eef999c)", "findings": 0, "note": "0 gate findings; read-and-trace verification, the auditor did not finish a test run"},
+      "code_stage": {"rounds": 2, "clean": true, "closed_by": "clean", "reviewer": "round 1 fresh gate-auditor a07aefe625743c7e6 (whole target, origin/main...9020560e): 0 gate findings, no test run finished; CI then failed frontend on one stale test (TradeCard.scoreDisclosure expected Unvalidated), fixed in 7c1b5b6c; round 2 fresh gate-auditor a84997486c39d8baf (bb020916..7c1b5b6c): 0 gate findings", "reviewed": "git diff origin/main...9020560e, then bb020916..7c1b5b6c", "findings": 0},
       "verify": {
         "kind": "present",
         "path": "backend/app/services/confidence_job.py",
