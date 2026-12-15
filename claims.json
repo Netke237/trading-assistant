@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "codex/screening-workflow",
+      "claimed_at": "2026-12-15T12:50:29Z",
+      "expires_at": "2026-12-15T15:50:29Z",
+      "note": "Record accepted preservation, ranking views and R/R decisions",
+      "task": "TREND-VALIDATION-DESIGN"
+    }
+  ]
 }
