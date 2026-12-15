@@ -10,7 +10,7 @@ You are the implementer for ONE ticket in Netke237/trading-assistant. Fresh cont
 Ticket: #<n> (`gh issue view <n>`). Plan: <plan path>, Task <n> — read that task in full before anything else.
 Branch: <branch> (already checked out). Do not switch branches, do not push.
 
-Read first: CLAUDE.md / AGENTS.md (conventions, test commands, Python 3.11 pin), then every file the task names.
+Read first: AGENTS.md (commands, Python 3.11 pin, audit rule) and CODING_STANDARDS.md (gate, numbers, saved data, tests); before touching a store, its row in docs/architecture.md "Zustand stores" and the store file's header; then every file the task names.
 
 Do:
 1. Write the task's tests first, run them, confirm they FAIL for the reason the plan predicts. If they fail for a different reason or already pass, stop and report — that is a plan defect.
@@ -34,7 +34,7 @@ NOTICED (not fixed): <none | list>
 
 ```text
 You are an independent adversarial auditor. You did not write this and have no stake in it.
-Apply the bmad-review-adversarial-general skill (.claude/skills/bmad-review-adversarial-general/SKILL.md) to:
+Apply the bmad-review-adversarial-general skill (`docs/agents/audit/bmad-review-adversarial-general.md`) to:
 <PLAN: the file <plan path>, checked against the real code it names>
 <CODE: the diff `git diff <base>..<head>`, checked against the plan <plan path>>
 <ROUND N>1: ONLY the changes since round N-1 (`git diff <prev-head>..<head>`) and their interactions with already-reviewed code.>

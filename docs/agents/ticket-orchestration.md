@@ -1,12 +1,12 @@
 # Ticket orchestration — trading-assistant contract
 
-The user-level `k-ticket-coordinator` skill (Kenneth's `~/.claude/skills/` and claude.ai account; deliberately not stored in this repo) runs multi-ticket builds here. This file holds the repo-specific values it reads; where it and the skill differ, **this file wins**.
+The user-level `k-ticket-coordinator` skill (Kenneth's claude.ai account; deliberately not stored in this repo) runs multi-ticket builds here. This file holds the repo-specific values it reads; where it and the skill differ, **this file wins**.
 
 ## Who does what
 
 - **Coordinator** = the session Kenneth is talking to. Only it edits `docs/superpowers/PROJECT_STATE.json`, the tracking issue, and runs audits.
 - **Implementer** = the `ticket-implementer` agent type where installed (user level), else `general-purpose` with the implementer brief (skill `templates.md`, or the repo copy `docs/agents/agent-briefs.md`); one fresh subagent per ticket.
-- **Gate auditor** = the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief (skill `templates.md`, or `docs/agents/agent-briefs.md`); one fresh subagent per audit round, applying `.claude/skills/bmad-review-adversarial-general/SKILL.md`.
+- **Gate auditor** = the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief (skill `templates.md`, or `docs/agents/agent-briefs.md`); one fresh subagent per audit round, applying `docs/agents/audit/bmad-review-adversarial-general.md`.
 
 ## Units
 
@@ -24,7 +24,7 @@ Follow [task-ratings.md](task-ratings.md) for every board phase, confirmed defec
 |---|---|
 | Frontend typecheck | `cd frontend && npm run typecheck` |
 | Frontend tests | `cd frontend && npm run test` |
-| Backend tests | `cd backend && pytest` (Python **3.11** only — see `CLAUDE.md` "Backend runtime") |
+| Backend tests | `cd backend && pytest` (Python **3.11** only — see `AGENTS.md` "Backend runtime") |
 | State check | `python3 scripts/state.py` (on Windows: `python scripts/state.py`; `python3` there is the Microsoft Store stub) |
 | Claim | `python3 scripts/claim.py take <ID>` · `renew` (no id; renews this branch's claims) · `release <ID>` · `list` (same Windows note). Exit 1 = held by another branch; exit 2 = git/push failure → stop |
 
