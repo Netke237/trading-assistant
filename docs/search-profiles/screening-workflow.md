@@ -1,6 +1,8 @@
 # Screening workflow — current vs proposed
 
-[Explore the scan log and Step 4 mockup, screenshots and Q35-Q36 decisions](scan-preview/README.md)
+[Explore the scan log and Step 4 mockup, screenshots and Q35-Q37 decisions](scan-preview/README.md)
+
+**Required before acceptance** - [Independently audit Scan Log and Step 4 preservation](scan-preview/PRESERVATION.md), including chart access for every symbol. The mockup does not authorize removal of existing information or controls.
 
 Design discussion · 15 December 2026 · [Agreed decisions](../adr/0002-horizon-trend-and-setup-maturity.md) · [Glossary](../../GLOSSARY.md)
 
