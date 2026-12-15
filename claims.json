@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "claude/options-confidence-852-5e1c",
-      "claimed_at": "2026-12-15T21:22:59Z",
-      "expires_at": "2026-12-16T00:22:59Z",
-      "note": "#852: audit and PR",
-      "task": "OPTIONS-CONFIDENCE-NIGHTLY"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/index-lists-auto-update",
       "claimed_at": "2026-12-15T21:29:44Z",
       "expires_at": "2026-12-16T00:29:44Z",
@@ -31,6 +23,20 @@
       "expires_at": "2026-12-16T01:59:44Z",
       "note": "resolve PR 864 conflicts",
       "task": "MOBILE-P3-PAPER-TRADE"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/infallible-spence-281ca5",
+      "claimed_at": "2026-12-15T23:06:47Z",
+      "expires_at": "2026-12-16T02:06:47Z",
+      "note": "fix failing frontend test on PR 866",
+      "previous": [
+        {
+          "branch": "claude/options-confidence-852-5e1c",
+          "claimed_at": "2026-12-15T21:22:59Z"
+        }
+      ],
+      "task": "OPTIONS-CONFIDENCE-NIGHTLY"
     }
   ]
 }
