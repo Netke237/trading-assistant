@@ -29,6 +29,29 @@
       "note": "Kenneth 2026-12-10: options only, first release ends at order status/Portfolio row/cancel of an unfilled order, no phone auto-trade; 2026-12-11: Tradier paper only."
     },
     {
+      "id": "EARNINGS-HOLD-FOLLOWUPS",
+      "name": "Three fixes from the PR #840 visual check: Pre-Breakout sends the Step 3 hold; Step 4 labels a dividend date; stock red flag names the right window",
+      "status": "built",
+      "branch": "claude/earnings-followups-840",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a9773c133299f444a (round 1, whole target)",
+        "reviewed": "git diff 526f6dbb..a2bd30e4",
+        "closure_evidence": "0 gate findings; no fixes needed, none outstanding."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/app/(frame)/screener/step-4-prebreakout/page.tsx",
+        "pattern": "hold_max_days: holdMaxDays",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "note": "Built and audited, not pushed or merged."
+    },
+    {
       "id": "MOBILE-SCAN-RESULTS-812",
       "name": "Phone: all last scans (manual PC options+stocks, phone jobs, scheduled runs) and a read-only trade card (#812)",
       "status": "built",
