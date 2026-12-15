@@ -23,6 +23,7 @@ import {
   type FibPullbackParams,
 } from '@/components/organisms/FibPullbackParamsPanel';
 import { _horizonEnum } from '@/lib/analysisStore';
+import { sanitizeHoldDays } from '@/lib/horizonPresets';
 import { confidenceTier, confidenceTone } from '@/lib/confidenceText';
 import { statusForScore, toneForStatus } from '@/lib/status';
 import styles from './page.module.css';
@@ -70,6 +71,10 @@ function parseSymbols(raw: string): string[] {
 export default function Step4PreBreakoutPage() {
   const context     = useScanStore((s) => s.context);
   const direction   = context?.direction ?? 'Bullish';
+  // Step 3's hold, as the Stocks scan sends it. Without it the backend assumes the horizon's preset hold.
+  const holdMaxDays = context?.holdMax != null && Number.isFinite(context.holdMax)
+    ? sanitizeHoldDays(context.holdMin ?? 0, context.holdMax).hold_max_days
+    : undefined;
   const preResults  = useScanStore((s) => s.preBreakoutResults);
   const setResults  = useScanStore((s) => s.setPreBreakoutResults);
 
@@ -106,7 +111,7 @@ export default function Step4PreBreakoutPage() {
     setPullbackResults([]);
   }, [params, fibParams, pullbackEmaParams, universePick, direction, setResults, setFibResults]);
 
-  useEffect(() => { requestToken.current += 1; setScanning(false); }, [scanMode, symbolOverride, customRaw, context?.horizon]);
+  useEffect(() => { requestToken.current += 1; setScanning(false); }, [scanMode, symbolOverride, customRaw, context?.horizon, holdMaxDays]);
   useEffect(() => () => { requestToken.current += 1; }, []);
 
   const runScan = useCallback(async () => {
@@ -145,6 +150,7 @@ export default function Step4PreBreakoutPage() {
       scope: Object.freeze({mode: scanMode, direction, horizon: context?.horizon, symbols: Object.freeze([...symbols]), universe: universe ? Object.freeze([...universe]) : undefined, runId: null}),
       pre: truncPreBreakoutInts(params), fib: truncFibInts(fibParams),
       pullback: {emaPeriod: Math.trunc(pullbackEmaParams.emaPeriod), trendEma: Math.trunc(pullbackEmaParams.trendEma)},
+      holdMaxDays,
     };
     const remember = (rows: object, extra?: Pick<ScanSnapshot, 'earningsWindow' | 'scanTimestamp'>) => rememberScan(rows, {...snapshot, ...extra, scope: Object.freeze({...snapshot.scope, runId})});
     setError(null);
@@ -161,6 +167,7 @@ export default function Step4PreBreakoutPage() {
           universe: universe ?? symbols,
           direction,
           horizon: _horizonEnum(context?.horizon),
+          hold_max_days: holdMaxDays,
           strategy: 'pullback_ema',
           pullback_ema_period: pullbackEmaParams.emaPeriod,
           pullback_trend_ema: pullbackEmaParams.trendEma,
@@ -213,7 +220,7 @@ export default function Step4PreBreakoutPage() {
     } finally {
       if (token === requestToken.current) setScanning(false);
     }
-  }, [scanMode, symbolOverride, universePick, customRaw, direction, params, fibParams, context?.horizon, pullbackEmaParams.emaPeriod, pullbackEmaParams.trendEma, setResults, setFibResults]);
+  }, [scanMode, symbolOverride, universePick, customRaw, direction, params, fibParams, context?.horizon, holdMaxDays, pullbackEmaParams.emaPeriod, pullbackEmaParams.trendEma, setResults, setFibResults]);
 
   // MOBILE-P0 T3b: no sizing in a described request, and no pullback scan, without the backend's limits.
   const inspectionRisk = useRiskStore(s=>s.riskStatus==='ready'?s.limits:null);
@@ -222,7 +229,7 @@ export default function Step4PreBreakoutPage() {
   const manualSymbols = parseSymbols(symbolOverride);
   const inspectionSymbols = manualSymbols.length ? manualSymbols : universePick === 'Custom' ? parseSymbols(customRaw) : universePick === 'Watchlist' ? inspectionWatchlist : [];
   const inspectionUniverse = inspectionSymbols.length || universePick === 'Custom' || universePick === 'Watchlist' ? null : [universePick];
-  const inspectionInputs = scanMode === 'pullback' ? (inspectionRisk===null ? undefined : {universe:inspectionUniverse??inspectionSymbols,direction,horizon:_horizonEnum(context?.horizon),strategy:'pullback_ema',pullback_ema_period:pullbackEmaParams.emaPeriod,pullback_trend_ema:pullbackEmaParams.trendEma,account_size:inspectionRisk.portfolioValue,risk_pct:inspectionRisk.maxLossPerTradePct}) : {symbols:inspectionSymbols,universe:inspectionUniverse,direction,params_override:scanMode==='fib'?{fib_swing_lookback:fibParams.fibSwingLookback,fib_levels:fibParams.fibLevels,fib_tolerance_pct:fibParams.fibTolerancePct,ema_filter_period:fibParams.emaFilterPeriod}:{atr_compression_ratio:params.atrCompressionRatio,atr_avg_lookback:params.atrAvgLookback,range_atr_mult:params.rangeAtrMult,range_lookback_bars:params.rangeLookbackBars,vol_compression_ratio:params.volCompressionRatio,resistance_proximity_pct:params.resistanceProximityPct,swing_lookback:params.swingLookback}};
+  const inspectionInputs = scanMode === 'pullback' ? (inspectionRisk===null ? undefined : {universe:inspectionUniverse??inspectionSymbols,direction,horizon:_horizonEnum(context?.horizon),hold_max_days:holdMaxDays,strategy:'pullback_ema',pullback_ema_period:pullbackEmaParams.emaPeriod,pullback_trend_ema:pullbackEmaParams.trendEma,account_size:inspectionRisk.portfolioValue,risk_pct:inspectionRisk.maxLossPerTradePct}) : {symbols:inspectionSymbols,universe:inspectionUniverse,direction,params_override:scanMode==='fib'?{fib_swing_lookback:fibParams.fibSwingLookback,fib_levels:fibParams.fibLevels,fib_tolerance_pct:fibParams.fibTolerancePct,ema_filter_period:fibParams.emaFilterPeriod}:{atr_compression_ratio:params.atrCompressionRatio,atr_avg_lookback:params.atrAvgLookback,range_atr_mult:params.rangeAtrMult,range_lookback_bars:params.rangeLookbackBars,vol_compression_ratio:params.volCompressionRatio,resistance_proximity_pct:params.resistanceProximityPct,swing_lookback:params.swingLookback}};
   const sorted: PreBreakoutResultRow[] = [...preResults].sort((a, b) => b.confidence - a.confidence);
 
   const activeRows = scanMode === 'prebreakout' ? sorted : scanMode === 'fib' ? fibResults : pullbackResults;
