@@ -1,0 +1,59 @@
+name: PR evidence
+
+# "Done means shown working", enforced here instead of by memory.
+# Kept apart from ci.yml on purpose. Pull requests only; docs-only PRs run it too
+# (a docs PR can edit PROJECT_STATE.json, and the check needs to see that).
+#
+# Job names are the check names: `pr-evidence` and `state-drift`. Neither is in
+# the `main-require-ci` ruleset yet; adding them there is Kenneth's call.
+on:
+  pull_request:
+    branches: [main]
+    # `edited` re-runs the check when the PR description is fixed.
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  pr-evidence:
+    runs-on: ubuntu-latest
+    steps:
+      # Only the script is needed, taken from the merge commit.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.11
+      - name: Check the PR description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Values go through env vars and files, never into the shell text.
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.txt"
+          gh api --paginate "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" \
+            --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+          python scripts/check_pr_evidence.py \
+            --body-file "$RUNNER_TEMP/body.txt" \
+            --files-file "$RUNNER_TEMP/files.txt" \
+            --author "$PR_AUTHOR" --author-type "$PR_AUTHOR_TYPE" \
+            --head-ref "$PR_HEAD_REF"
+
+  # scripts/state.py checks PROJECT_STATE.json against the code and exits 1 on
+  # drift. Measured: about 8 s on a shallow clone, stdlib only, no network.
+  # Its git-history check reports "could not run" (exit 0) on a shallow clone,
+  # so the job stays quiet unless a probe really fails.
+  state-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.11
+      - name: PROJECT_STATE.json matches the code
+        run: python scripts/state.py --quiet
