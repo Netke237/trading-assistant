@@ -15,14 +15,6 @@
       "expires_at": "2026-12-16T01:53:34Z",
       "note": "Chart page: support/resistance zones and ATR/target lines (building T0, T1)",
       "task": "CHART-LEVELS-ATR"
-    },
-    {
-      "agent": "claude",
-      "branch": "codex/screening-workflow",
-      "claimed_at": "2026-12-15T23:48:11Z",
-      "expires_at": "2026-12-16T02:48:11Z",
-      "note": "Preservation audit gate, per-symbol chart and updated Step 4 prototype",
-      "task": "TREND-VALIDATION-PREVIEW"
     }
   ]
 }
