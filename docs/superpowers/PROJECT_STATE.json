@@ -12548,10 +12548,10 @@
       "branch": "claude/options-confidence-852-5e1c",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 70,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-11-options-confidence-nightly.md",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 3,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
         "rounds": 2,
@@ -12559,13 +12559,14 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor a7ee5e29ce86d2b7a (whole plan at 05151a35): 4 gate findings, all fixed; round 2 fresh gate-auditor a23cb7a86e4ba522c (05151a35..ad4c4e23): 0 gate findings."
       },
+      "code_stage": {"rounds": 1, "clean": true, "closed_by": "clean", "reviewer": "fresh gate-auditor a07aefe625743c7e6 (round 1, whole target)", "reviewed": "git diff origin/main...9020560e (origin/main 7eef999c)", "findings": 0, "note": "0 gate findings; read-and-trace verification, the auditor did not finish a test run"},
       "verify": {
         "kind": "present",
         "path": "backend/app/services/confidence_job.py",
         "pattern": "def start_if_idle",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "note": "2026-12-11. Kenneth in chat: the job runs every night, no Active days choice (replaces that line of #852). Tickets T1 #854, T2 #855, T3 #856, T4 #857, all built and closed. Code audit not yet clean: round 1 not run (first auditor was cut off by a usage limit). Step 4 CONF column width left at 52px on purpose (the overflow was the old Unvalidated label, now a dash)."
+      "note": "2026-12-11. Kenneth in chat: the job runs every night, no Active days choice (replaces that line of #852). Tickets T1 #854, T2 #855, T3 #856, T4 #857, all built and closed. Code round 1 clean, 0 gate findings (the first auditor was cut off by a usage limit and counted for nothing). Step 4 CONF column width left at 52px on purpose (the overflow was the old Unvalidated label, now a dash)."
     }
   ],
   "already_shipped": [
