@@ -15,6 +15,14 @@
       "expires_at": "2026-12-16T01:53:34Z",
       "note": "Chart page: support/resistance zones and ATR/target lines (building T0, T1)",
       "task": "CHART-LEVELS-ATR"
+    },
+    {
+      "agent": "claude",
+      "branch": "codex/screening-workflow",
+      "claimed_at": "2026-12-15T23:32:35Z",
+      "expires_at": "2026-12-16T02:32:35Z",
+      "note": "Publish Q35 mockup and shared screenshots with Q36 decision",
+      "task": "TREND-VALIDATION-PREVIEW"
     }
   ]
 }
