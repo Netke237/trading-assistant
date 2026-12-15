@@ -84,6 +84,11 @@ _candles_cache: dict[str, tuple[list[dict], str]] = {}
 # at 16:30 as the closed bar; fetch_candles_async serves a hit only while the
 # cutoff still matches. Both writers record it; a missing record is a miss.
 _candles_cache_cutoff: dict[str, datetime] = {}
+# Where each _candles_cache entry's bars came from (CHART-LEVELS-ATR T0, O4):
+# True = yfinance fallback (auto_adjust default, so older bars are dividend
+# adjusted), False = Tradier (raw). Kept beside the entry, not inside it, so the
+# (rows, date) shape every reader and test unpacks does not change.
+_candles_adjusted: dict[str, bool] = {}
 
 # Company names: immutable; permanent cache for the process lifetime.
 _company_cache: dict[str, str] = {}
@@ -343,6 +348,13 @@ def _fetch_daily_yf(symbol: str) -> list[dict]:
         return []
 
 
+def candles_adjusted(symbol: str) -> bool | None:
+    """True if the cached daily bars for ``symbol`` came from the yfinance
+    fallback (dividend-adjusted), False if from Tradier (raw), None if unknown
+    (nothing cached)."""
+    return _candles_adjusted.get(symbol)
+
+
 def _daily_bar_clock() -> datetime:
     """Now in MARKET_TZ; a seam so tests can pin the session clock."""
     from app.services.scheduling_tz import MARKET_TZ
@@ -426,14 +438,17 @@ def fetch_candles(symbol: str, bars: int = 252) -> list[dict]:
         # otherwise go completely unnoticed. Log instead of silently passing.
         logger.debug("Tradier daily-candles fetch failed for %s: %s", symbol, exc)
 
+    used_yf = False
     if not rows:
         rows = _fetch_daily_yf(symbol)
+        used_yf = True
         if rows:
             logger.info("fetch_candles: yfinance fallback for %s (%d bars)", symbol, len(rows))
 
     if rows:
         _candles_cache[symbol] = (rows, date.today().isoformat())
         _candles_cache_cutoff[symbol] = cutoff
+        _candles_adjusted[symbol] = used_yf
     return rows[-bars:]
 
 
@@ -1789,14 +1804,17 @@ async def fetch_candles_async(
     except Exception:
         pass
 
+    used_yf = False
     if not rows:
         rows = await asyncio.to_thread(_fetch_daily_yf, symbol)
+        used_yf = True
         if rows:
             logger.info("fetch_candles_async: yfinance fallback for %s (%d bars)", symbol, len(rows))
 
     if rows:
         _candles_cache[symbol] = (rows, date.today().isoformat())
         _candles_cache_cutoff[symbol] = cutoff
+        _candles_adjusted[symbol] = used_yf
     return _completed_daily_candles(rows, now)
 
 
