@@ -148,11 +148,17 @@ def test_screen_paths_trigger(path):
 
 @pytest.mark.parametrize("kw", [
     {"author": "dependabot[bot]"}, {"author_type": "Bot"},
-    {"head_ref": "dependabot/npm_and_yarn/frontend/x-1.2"},
 ])
 def test_bot_prs_are_skipped_even_with_empty_body(kw):
     passed, msgs = m.check("", SCREEN, **kw)
     assert passed and "Skipped" in msgs[0]
+
+
+def test_branch_name_never_grants_a_skip():
+    # Audit round 1: a human PR on a branch called dependabot/... must still be checked.
+    with pytest.raises(TypeError):
+        m.check("", SCREEN, author="Netke237", head_ref="dependabot/evil")
+    assert not m.check("", SCREEN, author="Netke237", author_type="User")[0]
 
 
 def test_human_with_empty_body_fails():

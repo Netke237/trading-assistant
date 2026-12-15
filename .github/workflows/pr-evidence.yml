@@ -31,7 +31,6 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           # Values go through env vars and files, never into the shell text.
@@ -41,8 +40,7 @@ jobs:
           python scripts/check_pr_evidence.py \
             --body-file "$RUNNER_TEMP/body.txt" \
             --files-file "$RUNNER_TEMP/files.txt" \
-            --author "$PR_AUTHOR" --author-type "$PR_AUTHOR_TYPE" \
-            --head-ref "$PR_HEAD_REF"
+            --author "$PR_AUTHOR" --author-type "$PR_AUTHOR_TYPE"
 
   # scripts/state.py checks PROJECT_STATE.json against the code and exits 1 on
   # drift. Measured: about 8 s on a shallow clone, stdlib only, no network.

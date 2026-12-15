@@ -96,11 +96,12 @@ def has_placeholder(text: str) -> bool:
 
 
 def check(body: str, files: list[str], author: str = "",
-          author_type: str = "", head_ref: str = "") -> tuple[bool, list[str]]:
+          author_type: str = "") -> tuple[bool, list[str]]:
     """Return (ok, messages). ok=True with a 'skipped' message for bots."""
     login = (author or "").lower()
-    if (author_type or "").lower() == "bot" or login.endswith("[bot]") \
-            or (head_ref or "").startswith("dependabot/"):
+    # Account type and login only. The branch name is chosen by the PR's author,
+    # so it must never grant a skip.
+    if (author_type or "").lower() == "bot" or login.endswith("[bot]"):
         return True, ["Skipped: bot or dependency PR."]
 
     text = strip_comments(body)
@@ -165,13 +166,12 @@ def main(argv: list[str] | None = None) -> int:
                     help="one changed file path per line")
     ap.add_argument("--author", default="")
     ap.add_argument("--author-type", default="")
-    ap.add_argument("--head-ref", default="")
     a = ap.parse_args(argv)
     with open(a.body_file, encoding="utf-8") as f:
         body = f.read()
     with open(a.files_file, encoding="utf-8") as f:
         files = [ln.strip() for ln in f if ln.strip()]
-    ok, msgs = check(body, files, a.author, a.author_type, a.head_ref)
+    ok, msgs = check(body, files, a.author, a.author_type)
     if ok:
         print("PR evidence check passed." if msgs == [] else msgs[0])
         return 0
