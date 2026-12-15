@@ -40,45 +40,54 @@ ROWS = [
 
 
 @pytest.fixture()
-def csv_path(tmp_path):
-    path = tmp_path / "sp500.csv"
-    _write_csv(path, ROWS)
-    return path
+def lists(tmp_path, monkeypatch):
+    """The committed seed holds ROWS; the runtime dir is empty. Returns (seed file, runtime file, backup file)."""
+    from app.data import index_lists
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    runtime = tmp_path / "runtime"
+    monkeypatch.setattr(index_lists, "SEED_DIR", seed)
+    monkeypatch.setattr(index_lists, "RUNTIME_DIR", runtime)
+    monkeypatch.setattr(index_lists, "FLOORS", {n: 1 for n in index_lists.LIST_NAMES})   # tiny fixture list
+    _write_csv(seed / "sp500.csv", ROWS)
+    return seed / "sp500.csv", runtime / "sp500.csv", runtime / "sp500.csv.bak"
 
 
-def test_dry_run_does_not_write(csv_path, tmp_path):
-    backup_path = tmp_path / "sp500.csv.bak"
+def test_dry_run_does_not_write(lists):
+    seed_path, csv_path, backup_path = lists
     good_liquidity = {"AAPL": 510.0, "MSFT": 490.0, "KO": 130.0, "JPM": 305.0}
     with patch.multiple(
-        _mod, CSV_PATH=csv_path, BACKUP_PATH=backup_path,
+        _mod,
         fetch_liquidity=lambda symbols: good_liquidity,
         fetch_sectors_for_unknowns=lambda symbols: {},
     ):
         rc = _mod.main(["--dry-run"])
     assert rc == 0
-    assert _read_csv(csv_path) == ROWS  # untouched
+    assert _read_csv(seed_path) == ROWS  # untouched
+    assert not csv_path.exists()
     assert not backup_path.exists()
 
 
-def test_sanity_threshold_aborts_without_force(csv_path, tmp_path):
-    backup_path = tmp_path / "sp500.csv.bak"
+def test_sanity_threshold_aborts_without_force(lists):
+    seed_path, csv_path, backup_path = lists
     bad_liquidity = {"AAPL": 0.0, "MSFT": 0.0, "KO": 0.0, "JPM": 300.0}
     with patch.multiple(
-        _mod, CSV_PATH=csv_path, BACKUP_PATH=backup_path,
+        _mod,
         fetch_liquidity=lambda symbols: bad_liquidity,
         fetch_sectors_for_unknowns=lambda symbols: {},
     ):
         rc = _mod.main([])
     assert rc == 1  # non-zero exit
-    assert _read_csv(csv_path) == ROWS  # untouched
+    assert _read_csv(seed_path) == ROWS  # untouched
+    assert not csv_path.exists()
     assert not backup_path.exists()
 
 
-def test_sanity_threshold_overridden_by_force(csv_path, tmp_path):
-    backup_path = tmp_path / "sp500.csv.bak"
+def test_sanity_threshold_overridden_by_force(lists):
+    seed_path, csv_path, backup_path = lists
     bad_liquidity = {"AAPL": 0.0, "MSFT": 0.0, "KO": 0.0, "JPM": 300.0}
     with patch.multiple(
-        _mod, CSV_PATH=csv_path, BACKUP_PATH=backup_path,
+        _mod,
         fetch_liquidity=lambda symbols: bad_liquidity,
         fetch_sectors_for_unknowns=lambda symbols: {},
     ):
@@ -90,11 +99,11 @@ def test_sanity_threshold_overridden_by_force(csv_path, tmp_path):
     assert _read_csv(backup_path) == ROWS
 
 
-def test_healthy_fetch_writes_and_backs_up(csv_path, tmp_path):
-    backup_path = tmp_path / "sp500.csv.bak"
+def test_healthy_fetch_writes_and_backs_up(lists):
+    seed_path, csv_path, backup_path = lists
     good_liquidity = {"AAPL": 510.0, "MSFT": 490.0, "KO": 0.0, "JPM": 305.0}
     with patch.multiple(
-        _mod, CSV_PATH=csv_path, BACKUP_PATH=backup_path,
+        _mod,
         fetch_liquidity=lambda symbols: good_liquidity,
         fetch_sectors_for_unknowns=lambda symbols: {},
     ):
@@ -104,3 +113,21 @@ def test_healthy_fetch_writes_and_backs_up(csv_path, tmp_path):
     assert {r["symbol"]: float(r["liquidity"]) for r in updated} == good_liquidity
     assert backup_path.exists()
     assert _read_csv(backup_path) == ROWS
+    assert _read_csv(seed_path) == ROWS   # the committed seed is never rewritten
+
+
+def test_name_and_industry_columns_survive(lists):
+    seed_path, csv_path, _ = lists
+    seed_path.write_text(
+        "symbol,sector,liquidity,name,industry\n"
+        "AAPL,Technology,500.0,Apple Inc,Consumer Electronics\nKO,Consumer Staples,120.0,Coca-Cola Co,Soft Drinks\n",
+        encoding="utf-8")
+    with patch.multiple(
+        _mod,
+        fetch_liquidity=lambda symbols: {"AAPL": 510.0, "KO": 130.0},
+        fetch_sectors_for_unknowns=lambda symbols: {},
+    ):
+        assert _mod.main([]) == 0
+    rows = _read_csv(csv_path)
+    assert rows[0] == {"symbol": "AAPL", "sector": "Technology", "liquidity": "510.0",
+                       "name": "Apple Inc", "industry": "Consumer Electronics"}

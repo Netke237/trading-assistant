@@ -163,10 +163,8 @@ _UNMATCHED_UNKNOWN = {
 
 
 def _universe() -> set[str]:
-    import csv
-    from app.data.universe_presets import NDX100
-    with (_BACKEND / "app" / "data" / "sp500.csv").open(newline="", encoding="utf-8") as f:
-        return {r["symbol"].strip().upper() for r in csv.DictReader(f)} | set(NDX100)
+    from app.data import index_lists
+    return {s.strip().upper() for s in index_lists.symbols("sp500")} | set(index_lists.symbols("ndx100"))
 
 
 def test_unknown_covers_no_symbol_of_sp500_csv_or_ndx100_except_the_unmatched():

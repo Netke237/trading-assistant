@@ -1,19 +1,19 @@
-"""Background service for updating sp500.csv with fresh liquidity data from yfinance."""
+"""Background service for updating the sp500 list's liquidity column with fresh data from yfinance.
+
+Reads and writes go through app.data.index_lists (runtime file backend/data/index_lists/sp500.csv,
+seed app/data/sp500.csv), so the nightly rewrite never touches a Git-tracked file."""
 from __future__ import annotations
 
-import csv
 import logging
-import os
 import shutil
 import threading
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
+
+from app.data import index_lists
 
 logger = logging.getLogger(__name__)
 
-_CSV_PATH = Path(__file__).parent.parent / "data" / "sp500.csv"
-_BACKUP_PATH = _CSV_PATH.with_suffix(".csv.bak")
 _PERIOD = "1mo"
 
 # This is the unattended nightly cron path (sp500_scheduler.py calls
@@ -98,7 +98,7 @@ def _run() -> None:
     with _lock:
         _state.update({"status": "running", "in_progress": True, "error": None})
     try:
-        rows = list(csv.DictReader(_CSV_PATH.open(encoding="utf-8")))
+        source, rows = index_lists.load_rows_with_path("sp500")
         symbols = [r["symbol"] for r in rows]
         liquidity = _fetch_liquidity(symbols)
 
@@ -113,7 +113,7 @@ def _run() -> None:
             msg = (
                 f"aborted write: {zero_count}/{len(symbols)} symbols "
                 f"({zero_fraction:.0%}) returned liquidity=0 — looks like a bad "
-                f"fetch, not real data. Left {_CSV_PATH.name} untouched."
+                f"fetch, not real data. Left {source.name} untouched."
             )
             logger.error("sp500_update_service: %s", msg)
             with _lock:
@@ -122,22 +122,16 @@ def _run() -> None:
 
         # Pre-write backup: even a fetch that passes the sanity check above
         # could still be a partial/degraded update — keep one last-known-good
-        # copy recoverable regardless.
-        if _CSV_PATH.exists():
-            shutil.copy2(_CSV_PATH, _BACKUP_PATH)
+        # copy recoverable regardless (of the file that was read, runtime or seed).
+        backup = index_lists.runtime_path("sp500").with_suffix(".csv.bak")
+        if source.exists():
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, backup)
 
-        fieldnames = ["symbol", "sector", "liquidity"]
-        tmp_path = _CSV_PATH.with_suffix(".csv.tmp")
-        with tmp_path.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for row in rows:
-                writer.writerow({
-                    "symbol": row["symbol"],
-                    "sector": row.get("sector", ""),
-                    "liquidity": liquidity.get(row["symbol"], 0.0),
-                })
-        os.replace(tmp_path, _CSV_PATH)
+        # Every column of the file is kept (name, industry, anything newer); only liquidity changes.
+        for row in rows:
+            row["liquidity"] = liquidity.get(row["symbol"], 0.0)
+        index_lists.write_rows("sp500", rows)
 
         updated = sum(1 for s in symbols if liquidity.get(s, 0) > 0)
         logger.info("sp500_update_service: done — %d/%d symbols have liquidity > 0", updated, len(symbols))

@@ -1,5 +1,9 @@
-"""Fetch 20-day average dollar volume for every symbol in sp500.csv and write
+"""Fetch 20-day average dollar volume for every symbol in the sp500 list and write
 the result back with updated 'liquidity' and 'sector' columns.
+
+The list is read and written through app.data.index_lists: the runtime file
+backend/data/index_lists/sp500.csv (git-ignored), falling back to the committed seed
+app/data/sp500.csv. Columns other than liquidity and sector (name, industry) are kept.
 
 Sector names are normalised to match the canonical names used by the sector
 heatmap (sectors.py _ETF_NAME).  Symbols still showing 'Unknown' after
@@ -9,7 +13,7 @@ normalisation are looked up individually via yfinance .info — this is slow
 Run from repo root:
     python backend/scripts/update_sp500_liquidity.py [--dry-run] [--force]
 
-    --dry-run   Fetch and report, but do not write sp500.csv.
+    --dry-run   Fetch and report, but do not write the list.
     --force     Write even if the zero-liquidity fraction looks suspiciously
                 high (data-quality sanity check would otherwise abort with a
                 non-zero exit code). Use only when you've checked the WARN
@@ -18,7 +22,6 @@ Run from repo root:
 from __future__ import annotations
 
 import argparse
-import csv
 import shutil
 import sys
 import time
@@ -26,12 +29,11 @@ from pathlib import Path
 
 # Allow running from repo root: python backend/scripts/update_sp500_liquidity.py
 sys.path.insert(0, str(Path(__file__).parent.parent))
+from app.data import index_lists  # noqa: E402
 from app.data.sector_names import NORMALIZE as CANONICAL_NAMES  # noqa: E402
 
 import yfinance as yf
 
-CSV_PATH = Path(__file__).parent.parent / "app" / "data" / "sp500.csv"
-BACKUP_PATH = CSV_PATH.with_suffix(".csv.bak")
 PERIOD = "1mo"   # ~20 trading days
 
 # A human runs this script (unlike sp500_update_service.py's unattended nightly
@@ -123,7 +125,7 @@ def fetch_sectors_for_unknowns(symbols: list[str]) -> dict[str, str]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry-run", action="store_true", help="Fetch and report, but do not write sp500.csv.")
+    parser.add_argument("--dry-run", action="store_true", help="Fetch and report, but do not write the sp500 list.")
     parser.add_argument(
         "--force", action="store_true",
         help="Write even if the zero-liquidity fraction is suspiciously high.",
@@ -134,7 +136,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
-    rows = list(csv.DictReader(CSV_PATH.open(encoding="utf-8")))
+    source, rows = index_lists.load_rows_with_path("sp500")
+    csv_path = index_lists.runtime_path("sp500")
+    backup_path = csv_path.with_suffix(".csv.bak")
     symbols = [r["symbol"] for r in rows]
 
     # ── 1. Normalise existing sector names ───────────────────────────────────
@@ -176,30 +180,27 @@ def main(argv: list[str] | None = None) -> int:
             f"\nERROR: {zero_count}/{len(rows)} symbols ({zero_fraction:.0%}) returned "
             f"liquidity=0 — this looks like a bad fetch (rate-limited, yfinance outage, "
             f"or schema change), not real data.\n"
-            f"Refusing to overwrite {CSV_PATH} with this. Re-run with --force if you've "
+            f"Refusing to overwrite {csv_path} with this. Re-run with --force if you've "
             f"checked the WARN lines above and are confident this is legitimate.",
             file=sys.stderr,
         )
         return 1
 
     if args.dry_run:
-        print(f"\nDry run — {CSV_PATH} was NOT written.")
+        print(f"\nDry run — {csv_path} was NOT written.")
         return 0
 
     # ── 4. Backup, then write ────────────────────────────────────────────────
-    if CSV_PATH.exists():
-        shutil.copy2(CSV_PATH, BACKUP_PATH)
-        print(f"Backed up existing file to: {BACKUP_PATH}")
+    if source.exists():
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, backup_path)
+        print(f"Backed up existing file to: {backup_path}")
 
-    fieldnames = ["symbol", "sector", "liquidity"]
-    with CSV_PATH.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            sym = row["symbol"]
-            writer.writerow({"symbol": sym, "sector": row["sector"], "liquidity": liquidity.get(sym, 0.0)})
+    for row in rows:
+        row["liquidity"] = liquidity.get(row["symbol"], 0.0)
+    index_lists.write_rows("sp500", rows)
 
-    print(f"\nDone. Updated: {CSV_PATH}")
+    print(f"\nDone. Updated: {csv_path}")
     return 0
 
 

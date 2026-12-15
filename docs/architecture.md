@@ -208,12 +208,14 @@ Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml`
 
 Credentials stored via `credential_store.py`; broker routing via `broker_router.py`.
 
+**Index lists** (`app/data/index_lists.py`): the only code that reads or writes the S&P 500, Nasdaq-100 and Dow 30 member lists (columns `symbol,sector,liquidity,name,industry`). Runtime files live in `backend/data/index_lists/{sp500,ndx100,dow30}.csv` (git-ignored, with `retired.csv` for sectors of removed symbols); the committed seeds `app/data/{sp500,ndx100,dow30}.csv` are the fallback when a runtime file is missing or fails structural read validation (an error is logged, never a half-read). `universe_presets`, `sector_map` (order: sp500, ndx100, dow30, `retired.csv`, `sector_overrides.csv`; all in its mtime check), `routers/sectors.py`, `strategy_basket`, `sp500_update_service` and the scripts read through it; `NDX100` / `DOW30` are no longer constants. Tests never touch the real runtime directory (conftest pins it to an empty temp folder).
+
 ### Scheduled jobs
 
 | Job | Scheduler | Trigger |
 |---|---|---|
 | EDGAR nightly prefetch | `edgar_scheduler.py` | Cron; prefetches SP500+NDX100+DOW30 fundamentals |
-| S&P 500 liquidity update | `sp500_scheduler.py` | Cron; updates `sp500.csv` via yfinance |
+| S&P 500 liquidity update | `sp500_scheduler.py` | Cron; updates the `liquidity` column of the sp500 runtime list via yfinance |
 | Strategy tuning | `tuning_scheduler.py` | Cron; runs WFO param optimizer |
 | Strategy watch evaluation | `strategy_watch_scheduler.py` | Periodic; evaluates all enabled watches, dispatches notifications |
 | Scan | `scan_scheduler.py` | On-demand + scheduled stock scans |
