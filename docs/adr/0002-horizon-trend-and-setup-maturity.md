@@ -32,10 +32,31 @@ UPS scored 72 on the underlying with a trigger of 10 and a final CAUTION. Trader
 13. In Step 3, expose advanced profile settings for moving-average types and periods, timeframes, slope lookbacks, ADX and directional thresholds, structure sensitivity, benchmarks, weights and minimum trend qualification. Show overrides and allow reset to validated defaults.
 14. Display primary and secondary direction, short-term momentum, directional qualification, strength, alignment, structural integrity, setup maturity and final status separately.
 
+## Round 3 — Pullback health and recovery
+
+15. Distinguish trend continuation, healthy pullback, recovery, potential reversal and confirmed reversal. These conditions explain the setup independently of its decision grade.
+16. Score pullback health inside the existing Pullback category. Starting weights for validation are structural integrity 30%, volatility-adjusted depth 20%, volume 15%, Fibonacci retracement 10%, momentum deterioration 10%, relative strength preservation 10% and fair value gap 5%.
+17. Use average true range (ATR) from before the correction on the pullback timeframe. Test these normal upper bounds and warning thresholds in ATR units. Exceeding a warning threshold prompts scrutiny without automatic rejection.
+
+| Horizon | Normal up to | Warn above |
+|---|---:|---:|
+| Intraday | 1.5 | 2 |
+| Swing | 2 | 2.5 |
+| Position | 2.5 | 3 |
+| Quarterly | 3 | 3.5 |
+| SemiAnnual | 3.5 | 4 |
+| Annual | 4 | 5 |
+
+18. Invalidate the setup on a confirmed structural break beyond a volatility-adjusted tolerance or a failed recovery after a breach. A first touch alone is insufficient. Existing protective stops remain independent.
+19. Show reversal risk as Low, Moderate, Elevated or Severe with supporting evidence. Omit a separate numerical risk score.
+20. Keep attractive early setups visible even at zero trigger points. Allow inspection of eligible contracts, alerts and discretionary consideration under existing safeguards. Confirmation remains necessary for PASS.
+21. Require evidence from at least two independent groups for recovery, including price action or market structure. The other groups are momentum, volume and relative strength. Multiple momentum indicators count as one group.
+22. Retain prior assessments and show changes only across comparable profiles, horizons and scoring versions.
+
 ## Preservation, ranking and reward/risk — accepted
 
 23. Before implementation, inventory every affected feature, calculation, indicator, parameter, export and safeguard. Require evidence of preservation during acceptance and independent review. Any removal requires explicit owner approval.
 24. Keep the existing Step 4 Overview and add selectable Technical Qualification and Trade Economics views. Synchronize selection, chart, filters and navigation. Show stock score, contract score and projected reward/risk (R/R) together in Trade Economics.
 25. Preserve the current Options R/R calculation and checklist behavior. Evaluate horizon-specific thresholds historically before considering any change to final qualification. No threshold change or new order restriction is approved.
 
-See the [preservation checklist](../search-profiles/screening-workflow.md#preservation-checklist). Questions 15–22 on pullbacks, reversals, recovery, visibility and history remain open. No live behavior changes with this decision.
+See the [preservation checklist](../search-profiles/screening-workflow.md#preservation-checklist). Shortlist allocation, calibration and adoption criteria remain open. No live behavior changes with this decision.

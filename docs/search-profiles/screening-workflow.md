@@ -16,7 +16,7 @@ The proposed column describes a design awaiting validation. Items marked **Open*
 | 4. Ranking | Compare rank, stock score, confidence, stop cost and next event. | Keep Overview and add Technical Qualification and Trade Economics. **Open** — how early setups share space with confirmed ones. |
 | 5. Volatility and events | Check implied volatility and upcoming events. | Keep these checks visible, including earnings during the hold. |
 | 6. Contracts | Inspect eligible contracts and their scores. | Allow inspection for early setups when eligible contracts exist. |
-| 7. Trade card | Review qualification, entry, exit and risk. | Explain which confirmations are missing. **Open** — show how readings changed since the previous scan. |
+| 7. Trade card | Review qualification, entry, exit and risk. | Explain which confirmations are missing. Show changes from prior comparable scans. |
 
 ## Step 4 — three views of the same candidate
 
@@ -25,7 +25,7 @@ Switching views keeps the selected symbol, chart, filters and navigation in sync
 | View | What you can compare |
 |---|---|
 | **Overview** (existing table) | Rank, symbol, company, horizon, rank change, score change, stock score, historical confidence, stop cost and next event |
-| **Technical Qualification** | Symbol, stock score, primary trend, pullback, trigger, reversal assessment and setup maturity. The format of the reversal assessment is open. |
+| **Technical Qualification** | Symbol, stock score, primary trend, pullback, trigger, reversal assessment and setup maturity. Show the reversal risk label and supporting evidence. |
 | **Trade Economics** | Symbol, stock score, contract score, **R/R**, premium, delta, days to expiry and final status |
 
 ### Trade Economics example from the UPS scan
@@ -57,8 +57,8 @@ Read down either column to follow a candidate. Rows group related checks. The ba
 | Holding period | Six presets map to three scoring horizons. | Give each preset independent settings. Resolve Custom from the chosen range. |
 | Trend | Apply one of three methods. The baseline uses Additive. | Add a fourth method comparing direction across timeframes. Keep all existing methods. |
 | Market structure | Additive checks price, average slope and ADX strength. | Evaluate confirmed swing highs and lows. Check that directional movement supports the trade before rewarding ADX strength. |
-| Pullback | Score retracement, volatility and price gaps. | **Open** — give more weight to intact support or resistance, correction depth and volume. |
-| Reversal warning | No dedicated reversal assessment in the baseline. | **Open** — explain evidence that the original trend may be breaking down. |
+| Pullback | Score retracement, volatility and price gaps. | Assess structure, depth relative to pre-correction volatility, volume and other pullback evidence. |
+| Reversal warning | No dedicated reversal assessment in the baseline. | Show Low, Moderate, Elevated or Severe with reasons. |
 | Entry trigger | A weak trigger lowers the weighted score. | Keep promising early setups visible. An unconfirmed entry cannot earn PASS. |
 | Events and volatility | Both contribute to the Options stock score. | Retain both categories and show their contributions. |
 | Stock qualification | Combine five weighted scores and apply risk checks. | Preserve the breakdown. Show trend direction, strength and setup maturity separately. |
@@ -91,7 +91,9 @@ The warning asks whether the original trend is losing support. Entry readiness a
 | Elevated | Price breaks support as selling pressure increases. |
 | Severe | A recovery fails and price makes a lower high and lower low. |
 
-These are illustrations. A reading of 70 out of 100 would **not** imply a 70% chance of reversal. Whether to display a label, a score or both is still open. No warning creates a fourth decision grade.
+The four labels are agreed. The examples illustrate possible evidence. The warning carries no numerical probability and creates no fourth grade.
+
+An attractive setup with zero trigger points stays visible for monitoring. Recovery requires two independent types of confirmation, including price action or market structure. MACD and RSI together count as one momentum signal group. A confirmed structural break invalidates the setup. [See the agreed rules and proposed calibration values](../adr/0002-horizon-trend-and-setup-maturity.md#round-3--pullback-health-and-recovery).
 
 ## Where to check the current behavior
 
