@@ -87,7 +87,7 @@ it('starts fresh scores folded and reveals both complete panels without replacin
     expect(section.getByText(`${values[index]}/100`)).toBeVisible();
   });
   for (const text of ['Captured trend observation', 'Captured pullback observation', 'earnings in 21d',
-    '54/100', '0/100', 'Backtested setup confidence', 'Unvalidated']) {
+    '54/100', '0/100', 'Backtested setup confidence', '–']) {
     expect(section.getByText(text)).toBeVisible();
   }
   expect(section.getByText(/Based on historical entry signals/)).toBeVisible();
