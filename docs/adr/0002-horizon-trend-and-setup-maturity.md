@@ -32,4 +32,10 @@ UPS scored 72 on the underlying with a trigger of 10 and a final CAUTION. Trader
 13. In Step 3, expose advanced profile settings for moving-average types and periods, timeframes, slope lookbacks, ADX and directional thresholds, structure sensitivity, benchmarks, weights and minimum trend qualification. Show overrides and allow reset to validated defaults.
 14. Display primary and secondary direction, short-term momentum, directional qualification, strength, alignment, structural integrity, setup maturity and final status separately.
 
-Pullback and reversal rules, thresholds, ranking details and adoption criteria remain open. No live behavior changes with this decision.
+## Preservation, ranking and reward/risk — accepted
+
+23. Before implementation, inventory every affected feature, calculation, indicator, parameter, export and safeguard. Require evidence of preservation during acceptance and independent review. Any removal requires explicit owner approval.
+24. Keep the existing Step 4 Overview and add selectable Technical Qualification and Trade Economics views. Synchronize selection, chart, filters and navigation. Show stock score, contract score and projected reward/risk (R/R) together in Trade Economics.
+25. Preserve the current Options R/R calculation and checklist behavior. Evaluate horizon-specific thresholds historically before considering any change to final qualification. No threshold change or new order restriction is approved.
+
+See the [preservation checklist](../search-profiles/screening-workflow.md#preservation-checklist). Questions 15–22 on pullbacks, reversals, recovery, visibility and history remain open. No live behavior changes with this decision.
