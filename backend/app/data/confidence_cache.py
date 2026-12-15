@@ -43,9 +43,11 @@ _TTL_SECONDS = 7 * 24 * 3600  # weekly
 # low by adj_factor like close) and T7 (the stock trigger honours
 # trigger.setup_window_bars); b3 for STOCKS-HORIZON-P0A A4: the confidence
 # replay counts non-overlapping fires; b4 for PROVIDER-FALLBACK-FORMING-BAR
-# (#536): the Options DB-miss fallback no longer scores forming bars.
-# stock_scan._backtest_key carries the same token.
-BARS_BASIS_VERSION = "b4"
+# (#536): the Options DB-miss fallback no longer scores forming bars; b5 for
+# OPTIONS-CONFIDENCE-NIGHTLY (#854): the Options confidence input is the
+# configured history_years (services/confidence_history.py), not the scan's
+# 441 days. stock_scan._backtest_key carries the same token.
+BARS_BASIS_VERSION = "b5"
 
 # L2 SQLite path — sits in backend/data/; overridable in tests via _DB_PATH.
 # BAMENDJOU_CONFIDENCE_CACHE_DB (when set and non-empty) replaces the default.

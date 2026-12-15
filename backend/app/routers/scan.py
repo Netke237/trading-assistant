@@ -73,6 +73,7 @@ from app.data.strike import canonical_strike, format_strike
 from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache
+from app.services.confidence_history import has_complete_history, window_start as _confidence_window_start
 from app.data.universe_exclusions import ExclusionListError, filter_symbols
 from app.scoring.contract_validator import validate_contract, ContractScoreCard
 from app.scoring.contract_validator import contract_caution_threshold, effective_contract_overrides, effective_dte_limits, is_finite_rule_value
@@ -634,6 +635,9 @@ async def _process_symbol(
     regime_headwind_reject_pct: float | None = None,
     price_map: dict | None = None,
     bars_map: dict | None = None,
+    # The longer history of the same symbols, read only by the confidence
+    # computation (services/confidence_history.py). Nothing else uses it.
+    confidence_bars_map: dict | None = None,
     fund_map: dict | None = None,
     fund_gate: dict | None = None,
     spread_width: float = 5.0,
@@ -944,12 +948,15 @@ async def _process_symbol(
         )
         _cached = confidence_cache.get_cached(_ck)
         if _cached is None:
+            # Long stored history when there is one, else `candles` (provider fallback).
+            _conf_bars = (confidence_bars_map or {}).get(symbol) or candles
             _res = await asyncio.to_thread(
-                compute_confidence, candles, direction=direction, horizon=horizon,
+                compute_confidence, _conf_bars, direction=direction, horizon=horizon,
                 atr_mult_target=atr_mult_target, atr_mult_stop=atr_mult_stop,
             )
             _cached = {"confidence": _res.confidence, "sample_size": _res.sample_size}
-            await confidence_cache.set_cached(_ck, _cached, bars_generation=bars_generation)
+            if has_complete_history(horizon, _conf_bars):
+                await confidence_cache.set_cached(_ck, _cached, bars_generation=bars_generation)
         _conf = _cached["confidence"]
         _conf_n = _cached["sample_size"]
 
@@ -1923,15 +1930,23 @@ async def _execute_scan_core(
     # fetch later): a refresh evicting a symbol after it makes set_cached drop the
     # confidence computed from these bars (audit R2-F1).
     _bars_generation = confidence_cache.generation()
+    # One read, long enough for confidence; everything else gets the rows from
+    # _bar_start on.
+    _long_start = min(_bar_start, _confidence_window_start(req.horizon, _bar_end))
     _bars_results = await asyncio.gather(
-        *[_get_bars(sym, _bar_start, _bar_end) for sym in symbols],
+        *[_get_bars(sym, _long_start, _bar_end) for sym in symbols],
         return_exceptions=True,
     )
-    bars_map = {
-        sym: result
-        for sym, result in zip(symbols, _bars_results)
-        if isinstance(result, list) and result
-    }
+    _bar_start_iso = _bar_start.isoformat()
+    bars_map: dict[str, list[dict]] = {}
+    confidence_bars_map: dict[str, list[dict]] = {}
+    for sym, result in zip(symbols, _bars_results):
+        if not isinstance(result, list):
+            continue
+        recent = [b for b in result if b["time"] >= _bar_start_iso]
+        if recent:
+            bars_map[sym] = recent
+            confidence_bars_map[sym] = result
     _bars_from_db = len(bars_map)
     _bars_missed = len(symbols) - _bars_from_db
 
@@ -2092,6 +2107,7 @@ async def _execute_scan_core(
                 regime_headwind_reject_pct=req.regime_headwind_reject_pct,
                 price_map=price_map,
                 bars_map=bars_map,
+                confidence_bars_map=confidence_bars_map,
                 fund_map=fund_map,
                 fund_gate=fund_gate,
                 spread_width=req.spread_width,
