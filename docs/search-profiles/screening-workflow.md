@@ -1,5 +1,7 @@
 # Screening workflow — current vs proposed
 
+[Explore the scan log and Step 4 mockup, screenshots and Q35-Q36 decisions](scan-preview/README.md)
+
 Design discussion · 15 December 2026 · [Agreed decisions](../adr/0002-horizon-trend-and-setup-maturity.md) · [Glossary](../../GLOSSARY.md)
 
 **The seven Options screens stay in the same order.** The main change is that you could see a promising pullback before the entry signal fires and tell what evidence is still missing. PASS, CAUTION and REJECT remain the three decision grades.
