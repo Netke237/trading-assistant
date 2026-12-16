@@ -10,15 +10,15 @@
     {
       "id": "INDEX-LISTS-AUTO-UPDATE",
       "name": "Self-updating S&P 500, Nasdaq-100 and Dow lists with sectors and industries, flexible Berlin/New York schedule, run before the volume update (#865)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 865,
       "branch": "claude/index-lists-auto-update",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 20,
+      "completion_pct": 95,
       "plan": "docs/superpowers/plans/2026-12-11-index-lists-auto-update-plan.md",
-      "audit_rounds": 0,
-      "audit_clean": false,
+      "audit_rounds": 1,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
         "rounds": 3,
@@ -30,11 +30,19 @@
       "verify": {
         "kind": "present",
         "path": "backend/app/data/index_lists.py",
-        "pattern": "def load_index_list",
-        "note": "Expected absent until ticket T1 (#867) lands; presence only, not proof of behaviour, audit or merge."
+        "pattern": "def load_rows",
+        "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "owner": "agent",
-      "note": "2026-12-15. Plan stage clean after 3 rounds. Tickets #867-#872 cut under #865. Kenneth approved the build and the Wikipedia identifier (existing public-repo User-Agent) in chat on 2026-12-15. Merge is Kenneth's: it sends notifications and changes which stocks are scanned and ingested."
+      "note": "2026-12-16. Built on claude/index-lists-auto-update; plan 3 rounds clean, code round 1 clean (0 gate findings). Manual checks in the browser not done. Merge is Kenneth's: it sends notifications and changes which stocks are scanned and ingested.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a779f3c5d0cba1c91 (round 1, whole target)",
+        "reviewed": "git diff b9faa607..722016d7",
+        "closure_evidence": "0 gate findings; no fixes needed, none outstanding."
+      }
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
