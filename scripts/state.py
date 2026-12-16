@@ -49,6 +49,13 @@ is:
 Usage:
     python3 scripts/state.py           # render + verify (exit 1 on drift)
     python3 scripts/state.py --quiet   # verify only, print nothing when clean
+    python3 scripts/state.py --brief   # verify, print a short (<2 KB) summary (SessionStart hook)
+    python3 scripts/state.py --all     # full table incl. entries moved to the archive
+
+The live file PROJECT_STATE.json is read together with every file in its
+`archive_files` list (see `load_state`): probes and the audit-bookkeeping check
+run over the merged whole, so archiving a finished entry never switches its
+probe off. Only the rendering hides archived entries.
 
 Stdlib only, so it runs before any venv exists.
 """
@@ -93,6 +100,14 @@ def probe(v: dict) -> tuple[bool, str]:
     if not path.exists():
         return False, f"{v['path']} does not exist"
     text = path.read_text(encoding="utf-8", errors="ignore")
+    if path == STATE:
+        # A probe may check the state file's own records (ledger-reconciliation
+        # entries do). Text moved into an archive file is still part of it.
+        try:
+            for rel in json.loads(text).get("archive_files", []) or []:
+                text += "\n" + (STATE.parent / rel).read_text(encoding="utf-8", errors="ignore")
+        except (OSError, ValueError):
+            pass
     found = re.search(v["pattern"], text, re.M) is not None
     where = f"{v['pattern']!r} in {v['path']}"
     if v["kind"] == "present":
@@ -1217,13 +1232,128 @@ def audit_bookkeeping_drift(state: dict) -> tuple[str, str] | None:
     return None
 
 
+def _merge_archive(live: dict, archive: dict, archived: dict) -> None:
+    """Fold one archive file into `live` (in place).
+
+    Lists are archive-first then live (archive is read-only history; new work
+    is appended to the live list). Dicts merge key by key with `items` lists
+    joined. A scalar already in the live file wins: the live file may carry a
+    short form of a prose field whose full text lives in the archive.
+    """
+    for key, value in archive.items():
+        if key == "entry_details" and isinstance(live.get(key), dict):
+            for pool, by_key in value.items():
+                live[key].setdefault(pool, {}).update(by_key)
+            continue
+        if key not in live:
+            live[key] = value
+        elif isinstance(value, list) and isinstance(live[key], list):
+            live[key] = value + live[key]
+        elif isinstance(value, dict) and isinstance(live[key], dict):
+            merged = dict(value)
+            for k2, v2 in live[key].items():
+                if isinstance(v2, list) and isinstance(merged.get(k2), list):
+                    merged[k2] = merged[k2] + v2
+                else:
+                    merged[k2] = v2
+            live[key] = merged
+        if key in ("phases", "already_shipped") and isinstance(value, list):
+            ident = "id" if key == "phases" else "name"
+            archived[key].update(
+                i[ident] for i in value if isinstance(i, dict) and ident in i
+            )
+        elif isinstance(value, list):
+            archived["counts"][key] = archived["counts"].get(key, 0) + len(value)
+        elif isinstance(value, dict) and isinstance(value.get("items"), list):
+            archived["counts"][key] = archived["counts"].get(key, 0) + len(value["items"])
+
+
+def _reattach_details(state: dict) -> None:
+    """Put fields the archive holds under `entry_details` back on their entries,
+    so the merged state is exactly the pre-archive state. A live value wins."""
+    details = state.pop("entry_details", None)
+    if not isinstance(details, dict):
+        return
+    for pool, ident in (("phases", "id"), ("already_shipped", "name")):
+        by_key = details.get(pool) or {}
+        for entry in state.get(pool, []):
+            for field, value in (by_key.get(entry.get(ident)) or {}).items():
+                entry.setdefault(field, value)
+
+
+def load_state(path: Path | None = None) -> dict:
+    """Read the live state file and fold in every file named by its
+    `archive_files` (paths relative to the live file's folder).
+
+    Everything downstream (probes, audit bookkeeping, decisions lookups) sees
+    ONE merged dict, so moving a finished entry into the archive never turns off
+    its probe. The merged dict carries a transient `_archived` key (ids and
+    counts of what came from archives) used only for rendering.
+
+    A listed archive that is missing or unreadable is an error, not a clean
+    bill: exits 1 with a message.
+    """
+    live_path = path or STATE
+    live = json.loads(live_path.read_text(encoding="utf-8"))
+    archived: dict = {"phases": set(), "already_shipped": set(), "counts": {}}
+    for rel in live.get("archive_files", []) or []:
+        try:
+            archive = json.loads((live_path.parent / rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"STATE DRIFT: archive file {rel} (named in archive_files) "
+                  f"cannot be read: {exc}")
+            raise SystemExit(1)
+        _merge_archive(live, archive, archived)
+    _reattach_details(live)
+    live["_archived"] = archived
+    return live
+
+
+_BRIEF_LIMIT = 1900  # bytes; the session-start brief must stay under 2 KB
+
+
+def _brief(state: dict, drift: list[str], unaudited: list[str]) -> str:
+    """The short block the SessionStart hook prints: where things stand, not the
+    table. Full detail: `python scripts/state.py`, or `--all` to list archived
+    entries too. Drift and unaudited lines are kept (capped), never dropped."""
+    arch = state.get("_archived", {})
+    phases = state.get("phases", [])
+    flight = [p["id"] for p in phases
+              if p["id"] not in arch.get("phases", ()) and p["status"] != "shipped"]
+    lines = [
+        f"Bamendjou state (updated {state.get('updated', '?')}): "
+        f"{len(phases)} phases ({len(arch.get('phases', ()))} archived), "
+        f"{len(state.get('already_shipped', []))} already-shipped. "
+        f"Active target: {state.get('active_phase') or 'none'}.",
+        f"Unmerged or in progress ({len(flight)}): "
+        + (", ".join(flight[:8]) + (" ..." if len(flight) > 8 else "") if flight else "none"),
+        f"Open questions: {len(state.get('open_questions', [])) - arch.get('counts', {}).get('open_questions', 0)} live"
+        f" + {arch.get('counts', {}).get('open_questions', 0)} archived. "
+        f"Full table: python scripts/state.py (--all adds archived entries).",
+    ]
+    for label, items in (("UNAUDITED", unaudited), ("STATE DRIFT", drift)):
+        for item in items[:5]:
+            lines.append(f"{label}: {item[:220]}")
+        if len(items) > 5:
+            lines.append(f"{label}: ... +{len(items) - 5} more (run python scripts/state.py)")
+    out = "\n".join(lines)
+    raw = out.encode("utf-8")
+    if len(raw) > _BRIEF_LIMIT:
+        out = raw[:_BRIEF_LIMIT].decode("utf-8", "ignore") + " ..."
+    return out + "\n"
+
+
 def main() -> int:
     quiet = "--quiet" in sys.argv
-    state = json.loads(STATE.read_text(encoding="utf-8"))
+    brief = "--brief" in sys.argv
+    show_all = "--all" in sys.argv
+    full = not quiet and not brief  # the table render
+    state = load_state()
+    archived = state.get("_archived", {"phases": set(), "already_shipped": set(), "counts": {}})
     drift: list[str] = []
     unaudited: list[str] = []
 
-    if not quiet:
+    if full:
         print(f"\n{BOLD}Bamendjou — stop-model state{RESET}  "
               f"{DIM}(source: docs/superpowers/PROJECT_STATE.json, updated {state['updated']}){RESET}")
         print(f"{DIM}main {state['main']} · branch {state['working_branch']}{RESET}\n")
@@ -1249,7 +1379,7 @@ def main() -> int:
         if declared_built and not clean:
             unaudited.append(f"Phase {ph['id']} ({ph['name']}) — {rounds} round(s) run, none clean")
 
-        if not quiet:
+        if full and (show_all or ph["id"] not in archived["phases"]):
             colour, label = STATUS_STYLE.get(ph["status"], ("", ph["status"]))
             if clean:
                 audit = f"{GREEN}clean after {rounds}{RESET}"
@@ -1301,12 +1431,19 @@ def main() -> int:
         # earlier version of this comment said otherwise -- round 1 caught it.)
         (drift if severity == "drift" else unaudited).append(message)
 
-    if not quiet:
+    if full:
+        n_arch = len(archived["phases"])
+        if n_arch and not show_all:
+            print(f"  {DIM}+ {n_arch} archived phases (finished, audit-clean): probes ran, rows hidden; --all lists them.{RESET}")
         print(f"\n  {DIM}BUILT = code exists, unmerged; audit status is shown separately.{RESET}")
         print(f"  {DIM}SHIPPED* = legacy code-exists status without a clean adversarial round.{RESET}")
         if shipped_items:
+            if archived["already_shipped"] and not show_all:
+                print(f"  {DIM}+ {len(archived['already_shipped'])} archived already-shipped entries hidden; --all lists them.{RESET}")
             print(f"\n  {BOLD}{'':<2} {'ALREADY SHIPPED':<42} {'STATUS':<13} {'AUDIT':<22}{RESET}")
             for item in shipped_items:
+                if item.get("name") in archived["already_shipped"] and not show_all:
+                    continue
                 clean = item.get("audit_clean") is True
                 rounds = item.get("audit_rounds", 0)
                 if clean:
@@ -1319,14 +1456,20 @@ def main() -> int:
                 label = "shipped" if clean else "SHIPPED*"
                 print(f"  {BOLD}{'·':<2}{RESET} {item['name'][:42]:<42} "
                       f"{colour}{label:<13}{RESET} {audit}")
-        if state.get("pending_kenneth"):
+        # Archived entries come first in the merged lists; hide them unless --all.
+        hide_pk = 0 if show_all else archived["counts"].get("pending_kenneth", 0)
+        hide_oq = 0 if show_all else archived["counts"].get("open_questions", 0)
+        if state.get("pending_kenneth", [])[hide_pk:]:
             print(f"\n  {BOLD}Waiting on Kenneth:{RESET}")
-            for item in state["pending_kenneth"]:
+            for item in state["pending_kenneth"][hide_pk:]:
                 print(f"    · {item[:110]}")
-        if state.get("open_questions"):
+        if state.get("open_questions", [])[hide_oq:] or hide_oq:
             print(f"\n  {BOLD}Open questions:{RESET}")
-            for q in state["open_questions"]:
+            for q in state["open_questions"][hide_oq:]:
                 print(f"    · {q[:110]}")
+            if hide_oq or hide_pk:
+                print(f"    {DIM}(+ {hide_oq} archived open questions, {hide_pk} archived "
+                      f"waiting-on-Kenneth items — python scripts/state.py --all){RESET}")
             # The 2026-09-08 triage moved two kinds of entry out of this list:
             # settled ones (`closed_questions`) and round-finding dumps
             # (`archived_round_records`). Neither is a decision anyone owes, so
@@ -1346,6 +1489,10 @@ def main() -> int:
             print(f"    · {d['path']}")
         print()
 
+    if brief:
+        print(_brief(state, drift, unaudited), end="")
+        return 1 if drift else 0
+
     if unaudited:
         print(f"{YELLOW}{BOLD}UNAUDITED WORK — the rule is nothing is done until a round comes back clean:{RESET}")
         for u in unaudited:
@@ -1359,7 +1506,7 @@ def main() -> int:
         print(f"\n  {DIM}Fix the JSON (or the code) before trusting anything else in it.{RESET}\n")
         return 1
 
-    if not quiet:
+    if full:
         print(f"  {GREEN}No drift: every declared status matches the code.{RESET}\n")
     return 0
 

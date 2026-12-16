@@ -8,7 +8,7 @@ The one instruction file for every agent (Claude, Codex, others) in this repo. `
 
 ## Start of every session
 
-- `python3 scripts/state.py` (Windows: `python scripts/state.py`) renders `docs/superpowers/PROJECT_STATE.json`, the single source of truth for phase status, audit status, decisions and open questions. It checks each claim against the real code with a regex presence probe per phase (it pins that a symbol still exists, never that it still behaves as described) and exits non-zero on drift. The SessionStart hook runs it automatically. See `docs/superpowers/STATE_TRACKING.md`.
+- The SessionStart hook prints a short state brief (under 2 KB) from `docs/superpowers/PROJECT_STATE.json`, the live file for audit status, unmerged work and the `audit_rule`; finished history is in `docs/superpowers/archive/`. `python3 scripts/state.py` (Windows: `python scripts/state.py`) shows the full table (`--all` adds archived entries). It checks every claim, archived ones too, against the real code with a regex presence probe per phase (it pins that a symbol still exists, never that it still behaves as described) and exits non-zero on drift. See `docs/superpowers/STATE_TRACKING.md`.
 - Active claims are printed too. **Never start a task claimed by another branch** (see "Task claims").
 - If `.k-session/K-SESSION.md` exists on your branch, follow "Session handoff" below before anything else.
 - **The rule: nothing is done until an adversarial round comes back clean.**
