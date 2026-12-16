@@ -28,13 +28,17 @@ Rules, checked in this order (an edge request is judged after the direct ones):
   edge, no/invalid/expired session ....................... 401 (websocket: close 4401, before accept)
   edge, session, path under /settings/credentials,
        /broker, /auto-trade, /api/stock-scan (any method) . 403
-  edge, session, one of the four phone writes (below) .... passes
+  edge, session, one of the phone writes (below) ......... passes
   edge, session, method not GET/HEAD/OPTIONS ............. 403 read-only
   edge, session, anything else ........................... passes
 
-The four phone writes (MOBILE-P2-SCAN-JOBS T4) are the only non-read requests an
-edge session may make: POST /api/scan-jobs, POST /api/scan-jobs/{32 lowercase
-hex}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe. The deny check
+The phone writes are the only non-read requests an edge session may make. Four
+from MOBILE-P2-SCAN-JOBS T4: POST /api/scan-jobs, POST /api/scan-jobs/{32
+lowercase hex}/cancel, POST /api/push/subscribe, DELETE /api/push/subscribe. Five
+from MOBILE-P3-PAPER-TRADE (paper option orders; the router checks the session
+and the origin again, and an order needs a passkey): POST
+/api/phone-orders/exit-methods, /preview, /confirm, and /{rec_id}/cancel,
+/{rec_id}/reconcile, where rec_id is REC-<13 digits>-<4 of A-Z0-9>. The deny check
 runs BEFORE them, so a denied spelling is never rescued; they match the raw
 `scope["path"]` only (it must already equal its normal form; no root_path
 alternative, no `_candidate_paths`: any-spelling matching is right for deny and
@@ -74,12 +78,20 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 DENIED_PREFIXES = ("/settings/credentials", "/broker", "/auto-trade", "/api/stock-scan")
 OPEN_HEALTH = "/health"
 OPEN_PREFIX = "/api/mobile-auth"
-# The four phone writes, exact (method, path) pairs; the cancel id is matched by PHONE_CANCEL.
+# The phone writes: exact (method, path) pairs, plus two POST path shapes that carry an id
+# (PHONE_CANCEL for a scan job, PHONE_ORDER_ACTION for an order's cancel / reconcile).
 PHONE_WRITES_TEXT = ("POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, "
-                     "POST /api/push/subscribe, DELETE /api/push/subscribe")
+                     "POST /api/push/subscribe, DELETE /api/push/subscribe, "
+                     "POST /api/phone-orders/exit-methods, POST /api/phone-orders/preview, "
+                     "POST /api/phone-orders/confirm, POST /api/phone-orders/{rec_id}/cancel, "
+                     "POST /api/phone-orders/{rec_id}/reconcile")
 PHONE_WRITE_PAIRS = frozenset({("POST", "/api/scan-jobs"), ("POST", "/api/push/subscribe"),
-                               ("DELETE", "/api/push/subscribe")})
+                               ("DELETE", "/api/push/subscribe"),
+                               ("POST", "/api/phone-orders/exit-methods"),
+                               ("POST", "/api/phone-orders/preview"),
+                               ("POST", "/api/phone-orders/confirm")})
 PHONE_CANCEL = re.compile(r"/api/scan-jobs/[0-9a-f]{32}/cancel")
+PHONE_ORDER_ACTION = re.compile(r"/api/phone-orders/REC-[0-9]{13}-[A-Z0-9]{4}/(?:cancel|reconcile)")
 LOOPBACK_NETS = ("127.0.0.0/8", "::1/128")
 
 WS_CLOSE_UNAUTHENTICATED = 4401
@@ -207,15 +219,16 @@ def _is_open_path(raw: str, method: str) -> bool:
 
 
 def is_allowed_write(method: str, raw_path: str) -> bool:
-    """One of the four phone writes. `raw_path` is `scope["path"]` as received:
+    """One of the phone writes. `raw_path` is `scope["path"]` as received:
     it must already be in normal form, and nothing else (no root_path, no
-    normalised spelling) is ever tried. Exact method, exact path, id exactly 32
-    lowercase hex (`fullmatch`, so no trailing newline or suffix)."""
+    normalised spelling) is ever tried. Exact method, exact path, ids in their
+    exact shape (`fullmatch`, so no trailing newline or suffix)."""
     if raw_path != normalise_path(raw_path):
         return False
     if (method, raw_path) in PHONE_WRITE_PAIRS:
         return True
-    return method == "POST" and PHONE_CANCEL.fullmatch(raw_path) is not None
+    return method == "POST" and (PHONE_CANCEL.fullmatch(raw_path) is not None
+                                 or PHONE_ORDER_ACTION.fullmatch(raw_path) is not None)
 
 
 def _candidate_paths(scope: Scope) -> set[str]:

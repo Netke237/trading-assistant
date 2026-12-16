@@ -252,6 +252,27 @@ export async function loginWithPasskey(): Promise<void> {
 }
 
 /**
+ * The passkey check for ONE order (MOBILE-P3-PAPER-TRADE T7): signs the challenge the order
+ * preview carries (`passkey`, py_webauthn's request options) and returns the credential JSON for
+ * `confirmOrder`. It makes no request and keeps nothing: it is not the login, so it never
+ * remembers or forgets a passkey and never reports a rejection as a failed login (which wipes
+ * the phone's data). A cancelled prompt rejects with the browser's own error.
+ */
+export async function getStepUpAssertion(options: Record<string, unknown>): Promise<CredentialJson> {
+  const credentials = authenticator();
+  const wanted = options as unknown as RequestOptionsJson;
+  const credential = await prompt(credentials.get({
+    publicKey: {
+      ...wanted,
+      challenge: fromBase64Url(wanted.challenge),
+      allowCredentials: descriptors(wanted.allowCredentials),
+      userVerification: 'required',
+    },
+  }));
+  return credentialToJson(credential);
+}
+
+/**
  * The offline unlock: the phone's own biometric prompt for the remembered
  * passkey. Nothing verifies the signature, so this gates the screen only.
  */

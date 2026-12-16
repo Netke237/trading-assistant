@@ -3,16 +3,18 @@
 /*
  * TradeCardScreen — one candidate's read-only trade card (MOBILE-SCAN-RESULTS-812).
  * It prints what the server stored, as it is stored: a missing value is a dash,
- * nothing is worked out, no null is shown as a zero. It is a reading screen only:
- * there is no control on it but the link back, and it never offers to act on the
- * card. Asked once, never polled; needs a connection and keeps nothing.
+ * nothing is worked out, no null is shown as a zero. It is a reading screen apart
+ * from one control: "Prepare paper order" on a bullish single-leg options card
+ * (MOBILE-P3-PAPER-TRADE), which only opens the order screen C. Asked once, never
+ * polled; needs a connection and keeps nothing.
  */
 
 import type { ReactNode } from 'react';
+import { PrepareOrderButton, blockReason } from '@/components/mobile/Order';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Data, Text } from '@/components/primitives';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
-import { scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
+import { orderRefOf, scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
   fetchCard, type CardSource, type OptionsCard, type ScanResult, type StockCard, type TradeCardView,
 } from '@/lib/mobile/scanJobs';
@@ -281,6 +283,9 @@ export function TradeCardScreen({ source }: { source: CardSource }) {
           {view.mode === 'options'
             ? <OptionsBody c={view.card} background={background} />
             : <StockBody c={view.card} background={background} />}
+          {view.mode === 'options' && blockReason(view.card) === null && orderRefOf(source) !== null && (
+            <PrepareOrderButton order={orderRefOf(source)!} />
+          )}
         </>
       )}
     </ScreenFrame>

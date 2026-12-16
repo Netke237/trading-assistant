@@ -1,5 +1,6 @@
 """Passkey (WebAuthn) enrolment, login and sessions for phone access
-(MOBILE-P1A T1, design sections 2 and 3).
+(MOBILE-P1A T1, design sections 2 and 3), and the per-order passkey step-up
+(MOBILE-P3 plan section 3.5).
 
 Rules that matter here:
 - A session token and an enrolment code exist in the database only as their
@@ -15,7 +16,11 @@ Rules that matter here:
 - A login needs the authenticator's sign count to increase whenever either
   side is non-zero; the stored count is advanced with a conditional UPDATE so
   two assertions carrying the same count cannot both pass.
-- Every ceremony failure is a MobileAuthError(400) with a generic message.
+- Every ceremony failure is a MobileAuthError(400) with a generic message,
+  except a step-up failure: that is a StepUpError (403), because the phone
+  treats a 400 from the login route as a rejected passkey and wipes its data.
+- A step-up challenge (kind "order") is bound to one passkey and one draft id
+  and creates no session.
 """
 from __future__ import annotations
 
@@ -68,6 +73,15 @@ class MobileAuthError(Exception):
 
 def _bad(detail: str = "Passkey ceremony failed.") -> MobileAuthError:
     return MobileAuthError(400, detail)
+
+
+class StepUpError(MobileAuthError):
+    """A refused passkey step-up: HTTP 403 with the stable code below."""
+
+    code = "passkey_failed"
+
+    def __init__(self, detail: str = "Passkey confirmation failed."):
+        super().__init__(403, detail)
 
 
 def _now(now: datetime | None) -> datetime:
@@ -149,14 +163,17 @@ class RateLimiter:
 
 challenges = ChallengeStore()
 limiter = RateLimiter()
+# Failed order confirmations count here, so they never lock out sign-in.
+step_up_limiter = RateLimiter()
 
 
 def reset_runtime_state() -> None:
     """Forget pending challenges and failure counts (tests)."""
     with challenges._lock:
         challenges._items.clear()
-    with limiter._lock:
-        limiter._failures.clear()
+    for bucket in (limiter, step_up_limiter):
+        with bucket._lock:
+            bucket._failures.clear()
 
 
 # ── enrolment codes ──────────────────────────────────────────────────────────
@@ -283,6 +300,11 @@ async def begin_login(
     return options_to_json(options)
 
 
+def _sign_count_ok(new_count: int, stored_count: int) -> bool:
+    """The count must increase whenever either side is non-zero."""
+    return (new_count == 0 and stored_count == 0) or new_count > stored_count
+
+
 @dataclass(frozen=True)
 class LoginResult:
     token: str
@@ -321,7 +343,7 @@ async def finish_login(
         raise _bad() from exc
 
     new_count = int(verified.new_sign_count)
-    if (new_count != 0 or stored_count != 0) and new_count <= stored_count:
+    if not _sign_count_ok(new_count, stored_count):
         raise _bad()
 
     token = secrets.token_urlsafe(32)          # 32 random bytes
@@ -346,6 +368,89 @@ async def finish_login(
         await db.rollback()
         raise
     return LoginResult(token=token, expires_at=expires_at, credential_id=row.credential_id)
+
+
+# ── step-up: one passkey confirmation per order ──────────────────────────────
+
+def _step_up_binding(credential_id: str, binding: str) -> str:
+    # JSON keeps the two parts unambiguous.
+    return sha256_hex(json.dumps([credential_id, binding]))
+
+
+async def begin_step_up(
+    credential_id: str, binding: str, *, rp_id: str,
+    challenges: ChallengeStore = challenges, now: datetime | None = None,
+) -> str:
+    """Request options (JSON) for confirming `binding` (the draft id) with the
+    session's own passkey. Raises MobileAuthError(429) when too many
+    challenges are pending."""
+    options = generate_authentication_options(
+        rp_id=rp_id,
+        allow_credentials=[PublicKeyCredentialDescriptor(id=base64url_to_bytes(credential_id))],
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    challenges.put(
+        "order", options.challenge,
+        code_hash=_step_up_binding(credential_id, binding), now=_now(now))
+    return options_to_json(options)
+
+
+async def finish_step_up(
+    db: AsyncSession, assertion: dict, credential_id: str, binding: str, *, rp_id: str,
+    origin: str, challenges: ChallengeStore = challenges, now: datetime | None = None,
+) -> None:
+    """Verify the assertion for this passkey and this draft; raise StepUpError
+    otherwise. The challenge is consumed on the first attempt, success or not.
+    On success the stored sign count is advanced and committed; no session is
+    created."""
+    now = _now(now)
+    try:
+        challenge = _client_challenge(assertion)
+    except MobileAuthError as exc:
+        raise StepUpError() from exc
+    popped = challenges.pop("order", challenge, now=now)
+    if popped is None or not hmac.compare_digest(
+            popped[0] or "", _step_up_binding(credential_id, binding)):
+        raise StepUpError()
+    if assertion.get("id") != credential_id:
+        raise StepUpError()
+    row = (await db.execute(
+        select(MobilePasskey).where(MobilePasskey.credential_id == credential_id)
+    )).scalar_one_or_none()
+    if row is None:
+        raise StepUpError()
+    stored_count = int(row.sign_count)
+    try:
+        verified = verify_authentication_response(
+            credential=assertion,
+            expected_challenge=challenge,
+            expected_rp_id=rp_id,
+            expected_origin=origin,
+            credential_public_key=bytes(row.public_key),
+            credential_current_sign_count=stored_count,
+            require_user_verification=True,
+        )
+    except Exception as exc:
+        raise StepUpError() from exc
+
+    new_count = int(verified.new_sign_count)
+    if not _sign_count_ok(new_count, stored_count):
+        raise StepUpError()
+    try:
+        advanced = await db.execute(
+            update(MobilePasskey)
+            .where(MobilePasskey.id == row.id, MobilePasskey.sign_count == stored_count)
+            .values(sign_count=new_count, last_used_at=now)
+        )
+        if advanced.rowcount != 1:
+            await db.rollback()
+            raise StepUpError()
+        await db.commit()
+    except MobileAuthError:
+        raise
+    except Exception:
+        await db.rollback()
+        raise
 
 
 async def lookup_session(db: AsyncSession, token: str | None, *, now: datetime | None = None) -> str | None:

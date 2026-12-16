@@ -10,12 +10,15 @@
  *   types only), a broker, auto-trade or order-dialog module;
  * - a package that is not on the short list below (so no `zustand` store under
  *   any other name);
- * - a request method, or another way to send data, anywhere but in the two
+ * - a request method, or another way to send data, anywhere but in the four
  *   writer modules: lib/mobile/passkey.ts, whose one request goes to
  *   /api/mobile-auth/, and lib/mobile/scanJobs.ts (MOBILE-P2-SCAN-JOBS T6),
  *   whose one request goes to /api/scan-jobs and writes with POST only, and
  *   lib/mobile/pushSubscribe.ts (MOBILE-P2-SCAN-JOBS T7), whose one request goes
- *   to /api/push and writes with POST or DELETE to /api/push/subscribe only.
+ *   to /api/push and writes with POST or DELETE to /api/push/subscribe only, and
+ *   lib/mobile/phoneOrders.ts (MOBILE-P3-PAPER-TRADE T6), whose one request goes
+ *   to /api/phone-orders and writes with POST only, to the five paths below. Its passkey
+ *   step-up helper (T7) is in passkey.ts and makes no request itself.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -27,7 +30,8 @@ const PACKAGES = ['react', 'react/jsx-runtime', 'lightweight-charts'];
 const PASSKEY = 'lib/mobile/passkey.ts';
 const SCAN_JOBS = 'lib/mobile/scanJobs.ts';
 const PUSH = 'lib/mobile/pushSubscribe.ts';
-const WRITERS = [PASSKEY, SCAN_JOBS, PUSH];
+const ORDERS = 'lib/mobile/phoneOrders.ts';
+const WRITERS = [PASSKEY, SCAN_JOBS, PUSH, ORDERS];
 
 /** The stores the plan names; any other `*Store` module is refused as well. */
 const NAMED_STORES = [
@@ -155,7 +159,7 @@ describe('the check itself', () => {
   it('finds the mobile tree, and follows it out of the tree', () => {
     seedsByDirectory.forEach((files) => expect(files.length).toBeGreaterThan(0));
     expect(reached).toEqual(expect.arrayContaining([
-      'app/(mobile)/m/page.tsx', 'components/mobile/MobileApp/index.tsx', PASSKEY, SCAN_JOBS, PUSH,
+      'app/(mobile)/m/page.tsx', 'components/mobile/MobileApp/index.tsx', PASSKEY, SCAN_JOBS, PUSH, ORDERS,
       // Outside the tree, so reached only by following imports.
       'lib/portfolioTotals.ts', 'lib/configHealth.ts', 'lib/apiBase.ts', 'lib/barrierRace.ts',
     ]));
@@ -193,11 +197,29 @@ describe('the phone app is read-only', () => {
     expect(closure.packages).toEqual([]);
   });
 
-  it('sets a request method nowhere but in the three writer modules', () => {
+  it('sets a request method nowhere but in the four writer modules', () => {
     const found = [...closure.modules.keys()]
       .filter((file) => !WRITERS.includes(relative(file)))
       .flatMap((file) => writePrimitives(file).map((what) => `${relative(file)}: ${what}`));
     expect(found).toEqual([]);
+  });
+
+  it('has a step-up helper for one order that makes no request and keeps nothing', () => {
+    const file = path.join(ROOT, PASSKEY);
+    let helper: ts.Node | undefined;
+    visit(compiled(file), (node) => {
+      if (ts.isFunctionDeclaration(node) && node.name?.text === 'getStepUpAssertion') helper = node;
+    });
+    expect(helper).toBeDefined();
+    const used: string[] = [];
+    visit(helper as ts.Node, (node) => {
+      if (ts.isIdentifier(node)) used.push(node.text);
+    });
+    // Not the login path (post, postOrRefuse, remember, forget), no request of its own, no storage.
+    for (const banned of ['fetch', 'request', 'post', 'postOrRefuse', 'remember', 'forget', 'localStorage', 'sessionStorage']) {
+      expect(used).not.toContain(banned);
+    }
+    expect(used).toEqual(expect.arrayContaining(['authenticator', 'credentialToJson']));
   });
 
   it('sends the passkey requests to /api/mobile-auth/ only', () => {
@@ -300,4 +322,53 @@ describe('the push-subscription writer module', () => {
     ].sort());
   });
 
+});
+
+describe('the phone-order writer module', () => {
+  const file = path.join(ROOT, ORDERS);
+  const requestCalls = () => {
+    const calls: string[][] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && node.expression.getText() === 'request') {
+        calls.push(node.arguments.map((a) => a.getText().replace(/\s+/g, ' ')));
+      }
+    });
+    return calls;
+  };
+
+  it('is reached from the phone tree', () => {
+    expect(reached).toContain(ORDERS);
+  });
+
+  it('has one fetch, to /api/phone-orders under the runtime API address', () => {
+    const targets: string[] = [];
+    visit(compiled(file), (node) => {
+      if (ts.isCallExpression(node) && /(^|\.)fetch$/.test(node.expression.getText())) {
+        targets.push(node.arguments[0].getText());
+      }
+    });
+    expect(targets).toEqual(['`${getApiBase()}/api/phone-orders${suffix}`']);
+  });
+
+  it('sets POST in one place; the only other `method` is the exit-method name in two bodies', () => {
+    expect(writePrimitives(file)).toEqual(["method: 'POST'", 'method: exitMethod', 'method: pick.exitMethod']);
+  });
+
+  it('reads the list and one status, and writes to exactly five paths', () => {
+    const calls = requestCalls();
+    expect(calls.filter((c) => c.length === 1).map((c) => c[0]).sort()).toEqual(["''", '`/${recId}`'].sort());
+    expect(calls.filter((c) => c.length > 1).map((c) => c[0]).sort()).toEqual([
+      "'/confirm'", "'/exit-methods'", "'/preview'", '`/${recId}/cancel`', '`/${recId}/reconcile`',
+    ].sort());
+  });
+
+  it('sends references and choices only: no price, stop or contract name in any body', () => {
+    const bodies = requestCalls().filter((c) => c.length > 1).map((c) => c[1]);
+    expect(bodies.sort()).toEqual([
+      '{ body: { draft_id: draftId, assertion } }',
+      '{ body: { ref: wireRef(ref), contract, method: exitMethod } }',
+      '{ body: { ref: wireRef(ref), contract, order_type: orderType, quantity, pick: { result_id: pick.resultId, method: pick.exitMethod, row: pick.row, stop_basis: pick.stopBasis }, confirm_reject: confirmReject, action, }, }',
+      '{}', '{}',
+    ].sort());
+  });
 });

@@ -400,12 +400,69 @@ ALLOWED_WRITES = [("POST", "/api/scan-jobs"), ("POST", f"/api/scan-jobs/{ID32}/c
                   ("POST", "/api/push/subscribe"), ("DELETE", "/api/push/subscribe")]
 
 
-def test_the_write_allowlist_is_exactly_the_four_pinned_pairs():
+def test_the_write_allowlist_is_exactly_the_pinned_pairs():
     from app import mobile_auth_guard as g
-    assert g.PHONE_WRITES_TEXT == ("POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, "
-                                   "POST /api/push/subscribe, DELETE /api/push/subscribe")
-    assert [(m, p) for m, p in ALLOWED_WRITES if g.is_allowed_write(m, p)] == ALLOWED_WRITES
+    assert g.PHONE_WRITES_TEXT == (
+        "POST /api/scan-jobs, POST /api/scan-jobs/{id}/cancel, "
+        "POST /api/push/subscribe, DELETE /api/push/subscribe, "
+        "POST /api/phone-orders/exit-methods, POST /api/phone-orders/preview, "
+        "POST /api/phone-orders/confirm, POST /api/phone-orders/{rec_id}/cancel, "
+        "POST /api/phone-orders/{rec_id}/reconcile")
+    assert g.PHONE_WRITE_PAIRS == {
+        ("POST", "/api/scan-jobs"), ("POST", "/api/push/subscribe"), ("DELETE", "/api/push/subscribe"),
+        ("POST", "/api/phone-orders/exit-methods"), ("POST", "/api/phone-orders/preview"),
+        ("POST", "/api/phone-orders/confirm")}
+    every = ALLOWED_WRITES + ORDER_WRITES
+    assert [(m, p) for m, p in every if g.is_allowed_write(m, p)] == every
     assert not g.is_allowed_write("GET", "/api/scan-jobs")
+
+
+# MOBILE-P3-PAPER-TRADE T5 (#848): the paper-order writes (plan 3.8).
+REC = "REC-1700000000000-A9ZZ"
+ORDER_WRITES = [("POST", "/api/phone-orders/exit-methods"), ("POST", "/api/phone-orders/preview"),
+                ("POST", "/api/phone-orders/confirm"), ("POST", f"/api/phone-orders/{REC}/cancel"),
+                ("POST", f"/api/phone-orders/{REC}/reconcile")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method, path", ORDER_WRITES)
+async def test_edge_the_order_writes_need_a_session_and_then_reach_the_app(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(session=False), path=path))[0] == 401
+    assert inner.reached == []
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 200
+    assert inner.reached == [("http", path)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [
+    "/api/phone-orders", "/api/phone-orders/", "/api/phone-orders/confirm/", "//api/phone-orders/confirm",
+    "/api/phone-orders/confirm/x", "/api/phone-orders/Confirm", "/api/phone-orders/./confirm",
+    f"/api/phone-orders/{REC}", f"/api/phone-orders/{REC}/cancel/", f"/api/phone-orders/{REC}/reconcile/x",
+    f"/api/phone-orders/{REC}/confirm", f"/api/phone-orders/{REC}/delete",
+    f"/api/phone-orders/{REC}x/cancel", f"/api/phone-orders/{REC}/cancel\n",
+    f"/api/phone-orders/{REC.lower()}/cancel", "/api/phone-orders/REC-170000000000-A9ZZ/cancel",
+    "/api/phone-orders/REC-17000000000000-A9ZZ/cancel", "/api/phone-orders/REC-1700000000000-A9Z/cancel",
+    "/api/phone-orders/REC-1700000000000-A9ZZZ/reconcile", "/api/phone-orders/REC-1700000000000-a9zz/cancel",
+    "/api/phone-orders/REC-170000000000\u0663-A9ZZ/cancel", "/api/phone-orders/x/cancel",
+    "/broker/option-order", "/broker/stock-order", "/auto-trade/fire", "/api/portfolio",
+    "/api/portfolio/preview", f"/api/portfolio/{REC}", f"/api/portfolio/{REC}/close", "/api/stock-scan",
+    "/settings/credentials", "/broker/../api/phone-orders/confirm",
+])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+async def test_edge_valid_session_near_misses_of_the_order_writes_are_403(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403, path
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", [p for _, p in ORDER_WRITES])
+@pytest.mark.parametrize("method", ["PUT", "PATCH", "DELETE"])
+async def test_edge_valid_session_other_methods_on_the_order_paths_are_403(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403
+    assert inner.reached == []
 
 
 @pytest.mark.asyncio
@@ -686,7 +743,10 @@ def test_startup_policy_line_describes_the_policy_and_never_the_secret(clean_env
     line = lines[0]
     for fragment in ("active", API_HOST, LAN, "127.0.0.0/8", "/broker", "/auto-trade", "/settings/credentials", "read-only",
                      "POST /api/scan-jobs", "POST /api/scan-jobs/{id}/cancel",
-                     "POST /api/push/subscribe", "DELETE /api/push/subscribe"):
+                     "POST /api/push/subscribe", "DELETE /api/push/subscribe",
+                     "POST /api/phone-orders/exit-methods", "POST /api/phone-orders/preview",
+                     "POST /api/phone-orders/confirm", "POST /api/phone-orders/{rec_id}/cancel",
+                     "POST /api/phone-orders/{rec_id}/reconcile"):
         assert fragment in line, fragment
     assert SECRET not in line
     assert all(SECRET not in r.getMessage() for r in caplog.records)

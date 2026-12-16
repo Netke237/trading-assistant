@@ -1,0 +1,383 @@
+{
+  "stored_card": {
+    "symbol": "AAPL",
+    "company": "",
+    "price": 190.0,
+    "direction": "Bullish",
+    "status": "PASS",
+    "finalStatus": "PASS",
+    "stockScore": 78,
+    "stockConfidence": "PASS",
+    "stockBreakdown": {
+      "trend": 82,
+      "pullback": 70,
+      "trigger": 65,
+      "event": 90,
+      "volatility": 55
+    },
+    "contract": "AAPL|190|2027-01-15|C",
+    "contractScore": 74,
+    "contractConfidence": "PASS",
+    "contractBreakdown": {
+      "dteFit": 80,
+      "delta": 75,
+      "ivAttractiveness": 60,
+      "liquidity": 85,
+      "spread": 70
+    },
+    "contractDetails": {
+      "strike": 190,
+      "expiry": "2027-01-15",
+      "right": "C",
+      "mid": 5.2,
+      "delta": 0.45,
+      "theta": -0.05,
+      "ivRank": null,
+      "iv": 28.5,
+      "ivPercentile": null,
+      "dte": 35
+    },
+    "entry": {
+      "limit": 5.25,
+      "maxFill": 5.4,
+      "orderType": "Limit"
+    },
+    "exit": {
+      "invalidation": 182.0,
+      "premiumStop": 3.12,
+      "timeStopDays": 21,
+      "target": 206.0,
+      "targets": [
+        {
+          "targetPrice": 198.0,
+          "stockPrice": 198.0,
+          "estimatedOptionPrice": 7.1,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.35
+        },
+        {
+          "targetPrice": 206.0,
+          "stockPrice": 206.0,
+          "estimatedOptionPrice": 10.4,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.98
+        },
+        {
+          "targetPrice": 214.0,
+          "stockPrice": 214.0,
+          "estimatedOptionPrice": 15.9,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 2.01
+        }
+      ],
+      "finalStop": {
+        "price": 182.0,
+        "source": "final_stop",
+        "stopSource": "structural",
+        "structuralSource": "swing_low",
+        "structuralPrice": 182.0,
+        "atrFloorPrice": 183.4,
+        "distanceDollar": 1.4,
+        "atr": 3.3,
+        "computedAt": ""
+      },
+      "stockStopLoss": 2.9,
+      "stockStopLossAt": 182.0,
+      "rrRiskBasis": "full_premium",
+      "targetSource": "arithmetic"
+    },
+    "rrRatio": 1.4,
+    "rrModel": "BS repriced (IV-derived)",
+    "earningsVeto": false,
+    "earningsHold": false,
+    "earningsReason": null,
+    "earningsUnknown": false,
+    "isEtf": false,
+    "earningsDays": 200,
+    "alternatives": [
+      {
+        "symbol": "AAPL",
+        "strike": 195,
+        "expiry": "2027-01-15",
+        "right": "C",
+        "dte": 35,
+        "mid": 3.1,
+        "delta": 0.33,
+        "theta": -0.04,
+        "ivRank": null,
+        "iv": 27.9,
+        "score": 68,
+        "contractConfidence": "CAUTION",
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 55,
+          "ivAttractiveness": 62,
+          "liquidity": 70,
+          "spread": 66
+        },
+        "rrRatio": 1.7,
+        "rrModel": "BS repriced (IV-derived)",
+        "reason": null
+      },
+      {
+        "symbol": "AAPL",
+        "strike": 190,
+        "expiry": "2027-01-15",
+        "right": "C",
+        "dte": 35,
+        "mid": 2.0,
+        "delta": 0.3,
+        "theta": -0.05,
+        "score": 60,
+        "contractConfidence": "CAUTION",
+        "rrRatio": 1.1,
+        "reason": null,
+        "spreadType": "bear_call",
+        "legs": [
+          {
+            "right": "C",
+            "strike": 190,
+            "expiry": "2027-01-15",
+            "action": "SELL",
+            "qty": 1,
+            "bid": 5.1,
+            "ask": 5.3
+          }
+        ]
+      }
+    ]
+  },
+  "inputs": {
+    "live_price": 5.3,
+    "quantity": 2,
+    "rec_id": "REC-1781190000000-AB12",
+    "entry_date": "2026-12-11",
+    "portfolio_value": 100000.0,
+    "pick": {
+      "method": "ladder",
+      "rowStockPrice": 206.0,
+      "rowOptionPrice": null,
+      "stopBasis": "stock",
+      "pickedAt": "2026-12-11T15:00:00.000Z"
+    }
+  },
+  "expected": {
+    "order_lmt": {
+      "recId": "REC-1781190000000-AB12",
+      "symbol": "AAPL",
+      "contract": "AAPL|190|2027-01-15|C",
+      "direction": "Bullish",
+      "entryPrice": 5.3,
+      "qty": 2,
+      "entryDate": "2026-12-11",
+      "stop": 182.0,
+      "structuralStop": null,
+      "exitPlan": null,
+      "maxLossOverride": null,
+      "premiumStopDollar": null,
+      "premiumStopPct": null,
+      "targets": [
+        {
+          "targetPrice": 198.0,
+          "stockPrice": 198.0,
+          "estimatedOptionPrice": 7.1,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.35
+        },
+        {
+          "targetPrice": 206.0,
+          "stockPrice": 206.0,
+          "estimatedOptionPrice": 10.4,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.98
+        },
+        {
+          "targetPrice": 214.0,
+          "stockPrice": 214.0,
+          "estimatedOptionPrice": 15.9,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 2.01
+        }
+      ],
+      "dteTotal": 35,
+      "portfolioValue": 100000.0,
+      "scanStockPrice": 190.0,
+      "stopIsUserSet": false,
+      "tradeCardSnapshot": {
+        "stockScore": 78,
+        "stockConfidence": "PASS",
+        "stockBreakdown": {
+          "trend": 82,
+          "pullback": 70,
+          "trigger": 65,
+          "event": 90,
+          "volatility": 55
+        },
+        "contractScore": 74,
+        "contractConfidence": "PASS",
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 75,
+          "ivAttractiveness": 60,
+          "liquidity": 85,
+          "spread": 70
+        },
+        "rrRatio": 1.4,
+        "rrModel": "BS repriced (IV-derived)",
+        "strike": 190
+      },
+      "pickedMethod": "ladder",
+      "pickedRowStockPrice": 206.0,
+      "pickedRowOptionPrice": null,
+      "pickedStopBasis": "stock",
+      "pickedAt": "2026-12-11T15:00:00.000Z",
+      "holdMaxDays": null,
+      "orderType": "LMT",
+      "orderLimitPrice": 5.25
+    },
+    "order_mkt": {
+      "recId": "REC-1781190000000-AB12",
+      "symbol": "AAPL",
+      "contract": "AAPL|190|2027-01-15|C",
+      "direction": "Bullish",
+      "entryPrice": 5.3,
+      "qty": 2,
+      "entryDate": "2026-12-11",
+      "stop": 182.0,
+      "structuralStop": null,
+      "exitPlan": null,
+      "maxLossOverride": null,
+      "premiumStopDollar": null,
+      "premiumStopPct": null,
+      "targets": [
+        {
+          "targetPrice": 198.0,
+          "stockPrice": 198.0,
+          "estimatedOptionPrice": 7.1,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.35
+        },
+        {
+          "targetPrice": 206.0,
+          "stockPrice": 206.0,
+          "estimatedOptionPrice": 10.4,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.98
+        },
+        {
+          "targetPrice": 214.0,
+          "stockPrice": 214.0,
+          "estimatedOptionPrice": 15.9,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 2.01
+        }
+      ],
+      "dteTotal": 35,
+      "portfolioValue": 100000.0,
+      "scanStockPrice": 190.0,
+      "stopIsUserSet": false,
+      "tradeCardSnapshot": {
+        "stockScore": 78,
+        "stockConfidence": "PASS",
+        "stockBreakdown": {
+          "trend": 82,
+          "pullback": 70,
+          "trigger": 65,
+          "event": 90,
+          "volatility": 55
+        },
+        "contractScore": 74,
+        "contractConfidence": "PASS",
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 75,
+          "ivAttractiveness": 60,
+          "liquidity": 85,
+          "spread": 70
+        },
+        "rrRatio": 1.4,
+        "rrModel": "BS repriced (IV-derived)",
+        "strike": 190
+      },
+      "pickedMethod": "ladder",
+      "pickedRowStockPrice": 206.0,
+      "pickedRowOptionPrice": null,
+      "pickedStopBasis": "stock",
+      "pickedAt": "2026-12-11T15:00:00.000Z",
+      "holdMaxDays": null,
+      "orderType": "MKT",
+      "orderLimitPrice": null
+    },
+    "track": {
+      "recId": "REC-1781190000000-AB12",
+      "symbol": "AAPL",
+      "contract": "AAPL|190|2027-01-15|C",
+      "direction": "Bullish",
+      "entryPrice": 5.3,
+      "qty": 2,
+      "entryDate": "2026-12-11",
+      "stop": 182.0,
+      "structuralStop": null,
+      "exitPlan": null,
+      "maxLossOverride": null,
+      "premiumStopDollar": null,
+      "premiumStopPct": null,
+      "targets": [
+        {
+          "targetPrice": 198.0,
+          "stockPrice": 198.0,
+          "estimatedOptionPrice": 7.1,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.35
+        },
+        {
+          "targetPrice": 206.0,
+          "stockPrice": 206.0,
+          "estimatedOptionPrice": 10.4,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 0.98
+        },
+        {
+          "targetPrice": 214.0,
+          "stockPrice": 214.0,
+          "estimatedOptionPrice": 15.9,
+          "pricingMethod": "BS repriced (IV-derived)",
+          "rrContribution": 2.01
+        }
+      ],
+      "dteTotal": 35,
+      "portfolioValue": 100000.0,
+      "scanStockPrice": 190.0,
+      "stopIsUserSet": false,
+      "tradeCardSnapshot": {
+        "stockScore": 78,
+        "stockConfidence": "PASS",
+        "stockBreakdown": {
+          "trend": 82,
+          "pullback": 70,
+          "trigger": 65,
+          "event": 90,
+          "volatility": 55
+        },
+        "contractScore": 74,
+        "contractConfidence": "PASS",
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 75,
+          "ivAttractiveness": 60,
+          "liquidity": 85,
+          "spread": 70
+        },
+        "rrRatio": 1.4,
+        "rrModel": "BS repriced (IV-derived)",
+        "strike": 190
+      },
+      "pickedMethod": "ladder",
+      "pickedRowStockPrice": 206.0,
+      "pickedRowOptionPrice": null,
+      "pickedStopBasis": "stock",
+      "pickedAt": "2026-12-11T15:00:00.000Z",
+      "holdMaxDays": null
+    }
+  }
+}
