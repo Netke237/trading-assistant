@@ -7,6 +7,14 @@
       "expires_at": "2026-12-16T18:18:37Z",
       "note": "Build: self-updating S&P500/Nasdaq100/Dow lists",
       "task": "INDEX-LISTS-AUTO-UPDATE"
+    },
+    {
+      "agent": "claude",
+      "branch": "codex/screening-workflow",
+      "claimed_at": "2026-12-16T15:29:29Z",
+      "expires_at": "2026-12-16T18:29:29Z",
+      "note": "Reconcile, audit and merge documentation PR #863 only",
+      "task": "TREND-VALIDATION-DOCS"
     }
   ]
 }
