@@ -6,7 +6,7 @@ import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.services.scheduling_tz import get_or_rebuild_scheduler
+from app.services.scheduling_tz import get_or_rebuild_scheduler, resolve_schedule_zone
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,11 @@ async def _run_daily() -> None:
         logger.info("sp500_scheduler: skipped — update already in progress or lock busy")
 
 
-def configure(enabled: bool, time_str: str) -> None:
+def configure(enabled: bool, time_str: str, days_of_week: list[int] | None = None,
+              timezone: str | None = None) -> None:
+    """Install or remove the job. ``timezone`` is "Europe/Berlin", "America/New_York" or None (the
+    operator setting); the named zone decides which clock the time follows, so nothing needs editing
+    when the clocks change. The scheduled-run guard (6 hours) lives in the pipeline."""
     sched = _get()
     try:
         sched.remove_job(_JOB_ID)
@@ -42,13 +46,17 @@ def configure(enabled: bool, time_str: str) -> None:
         except ValueError:
             logger.warning("sp500_scheduler: invalid time %r, defaulting to 04:00", time_str)
             hour, minute = 4, 0
+        from app.services.sp500_schedule_store import clean_days
+        days = clean_days(days_of_week) or list(range(7))
+        zone = resolve_schedule_zone(timezone)
         sched.add_job(
             _run_daily,
-            CronTrigger(hour=hour, minute=minute),
+            CronTrigger(hour=hour, minute=minute, day_of_week=",".join(str(d) for d in days),
+                        timezone=zone),
             id=_JOB_ID,
             replace_existing=True,
         )
-        logger.info("sp500_scheduler: scheduled daily at %02d:%02d", hour, minute)
+        logger.info("sp500_scheduler: scheduled at %02d:%02d %s on days %s", hour, minute, zone, days)
     else:
         logger.info("sp500_scheduler: disabled")
 

@@ -277,7 +277,8 @@ async def lifespan(app: FastAPI):
         from app.services.sp500_schedule_store import sp500_schedule_store as _sp500_store
         from app.services import sp500_scheduler as _sp500_sched
         _sp500_cfg = _sp500_store.get()
-        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"])
+        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"],
+                               _sp500_cfg.get("days_of_week"), _sp500_cfg.get("timezone"))
         _sp500_sched.start()
     except Exception as _exc:
         logger.warning("sp500_scheduler startup failed: %s", _exc)

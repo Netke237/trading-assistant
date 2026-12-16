@@ -2716,7 +2716,7 @@ function Sp500ScheduleSection() {
       title="S&P 500 list update"
       blurb="Re-fetches 20-day average dollar volume for every symbol in sp500.csv and updates the liquidity column. Run after market close so the day's data is included."
       manualBlurb="Run the S&P 500 liquidity update immediately. Downloads ~500 symbols from Yahoo Finance — takes 1–3 minutes."
-      defaultTime="16:30"
+      defaultTime="04:00"
       loadSchedule={getSp500Schedule}
       saveSchedule={saveSp500Schedule}
       onTrigger={triggerSp500Update}

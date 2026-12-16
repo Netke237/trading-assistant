@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.services.scheduling_tz import get_or_rebuild_scheduler
+from app.services.scheduling_tz import get_or_rebuild_scheduler, operator_zone
 from app.services.scan_window import window_is_open
 from app.services.scan_schedule_store import (
     scan_schedule_store, record_scheduled_scan_run, get_latest_successful_run,
@@ -64,7 +64,8 @@ def sync_fixed_time_jobs() -> None:
             days = entry.get("days_of_week") or [0, 1, 2, 3, 4]
             sched.add_job(
                 _run_scheduled_entry_job,
-                CronTrigger(hour=hour, minute=minute, day_of_week=",".join(str(d) for d in days)),
+                CronTrigger(hour=hour, minute=minute, day_of_week=",".join(str(d) for d in days),
+                            timezone=operator_zone()),
                 args=[entry["id"]],
                 id=entry["id"],
                 replace_existing=True,
