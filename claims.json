@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/mobile-p3-paper-trade-405df204",
-      "claimed_at": "2026-12-16T12:51:51Z",
-      "expires_at": "2026-12-16T15:51:51Z",
-      "note": "resolve PR 864 conflicts again",
-      "task": "MOBILE-P3-PAPER-TRADE"
-    }
-  ]
+  "claims": []
 }
