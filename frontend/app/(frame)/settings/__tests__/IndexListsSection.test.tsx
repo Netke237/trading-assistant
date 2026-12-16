@@ -23,6 +23,10 @@ jest.mock('@/lib/api', () => ({
   saveRiskSettings: jest.fn(),
   getHistoryRetention: jest.fn().mockResolvedValue({ tradeRetentionDays: 365, scanRetentionDays: 30 }),
   saveHistoryRetention: jest.fn(),
+  getConfidenceSchedule: jest.fn().mockResolvedValue({ enabled: false, time: '05:30', next_run: null, timezone: 'America/New_York', next_run_et: null, time_et: '05:30' }),
+  saveConfidenceSchedule: jest.fn(),
+  triggerConfidenceRun: jest.fn(),
+  getConfidenceStatus: jest.fn().mockResolvedValue({ status: 'idle', total: 0, done: 0, failed: 0, no_data: 0, current_symbol: null, started_at: null, elapsed_secs: 0 }),
   getIngestionSchedule: jest.fn().mockResolvedValue({ enabled: false, time: '01:00', next_run: null }),
   saveIngestionSchedule: jest.fn(),
   triggerIngestionNow: jest.fn(),
@@ -101,6 +105,13 @@ beforeEach(() => {
   trigger.mockResolvedValue({ status: 'started' });
 });
 
+// Other sections (e.g. Confidence) have their own Save/Run buttons: take the first one that follows this section's heading.
+function firstButtonAfterHeading(name: string): HTMLElement {
+  const heading = screen.getByText('Index lists and volume');
+  const after = screen.getAllByRole('button', { name }).filter((b) => heading.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return after[0];
+}
+
 test('the section is "Index lists and volume" and no longer says to run after market close', async () => {
   await openSection();
   expect(screen.queryByText(/Run after market close/)).not.toBeInTheDocument();
@@ -134,8 +145,7 @@ test('zone, days and the membership switch are saved with the schedule', async (
   fireEvent.click(screen.getByLabelText('Sat'));                 // untick Saturday
   fireEvent.click(screen.getByLabelText('Sun'));
   fireEvent.click(screen.getByRole('switch', { name: 'Update list membership' }));
-  const saves = screen.getAllByRole('button', { name: 'Save schedule' });
-  await act(async () => { fireEvent.click(saves[saves.length - 1]); });
+  await act(async () => { fireEvent.click(firstButtonAfterHeading('Save schedule')); });
   await waitFor(() => expect(saveSchedule).toHaveBeenCalledTimes(1));
   expect(saveSchedule).toHaveBeenCalledWith({
     enabled: true, time: '04:00', days_of_week: [0, 1, 2, 3, 4], timezone: 'America/New_York', membership_enabled: false,
@@ -185,8 +195,7 @@ test('Run now still starts the pipeline and refreshes the report', async () => {
   await openSection();
   await screen.findByRole('region', { name: 'Last index list run' });
   const before = report.mock.calls.length;
-  const buttons = screen.getAllByRole('button', { name: 'Run now' });
-  await act(async () => { fireEvent.click(buttons[buttons.length - 1]); });
+  await act(async () => { fireEvent.click(firstButtonAfterHeading('Run now')); });
   expect(trigger).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.getByText('Started')).toBeInTheDocument());
   await waitFor(() => expect(report.mock.calls.length).toBeGreaterThan(before));
