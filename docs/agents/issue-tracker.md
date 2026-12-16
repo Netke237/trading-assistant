@@ -25,9 +25,9 @@ When set to `yes`, PRs run through the same labels and states as issues, using t
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
-## Coordinated builds (k-ticket-coordinator)
+## Coordinated builds
 
-Multi-ticket builds are coordinated by the user-level `k-ticket-coordinator` skill under one **tracking issue**. Repo-specific rules: `docs/agents/ticket-orchestration.md`.
+Multi-ticket builds run on Pocock's `/to-tickets` and `/implement-spec` under one **tracking issue**. Repo-specific rules: `docs/agents/ticket-orchestration.md`.
 
 Every label, who sets it and who clears it: `triage-labels.md`.
 
@@ -46,12 +46,10 @@ Decided by Kenneth on 2026-12-09. His input per idea is the grilling and a "go" 
 
 1. **The spec issue is the tracking issue.** `/to-spec` publishes the spec as one GitHub issue. Label it `ready-for-tickets` and `tracking`, **not** `ready-for-agent` (this file overrides the label `/to-spec` applies by default). Kenneth looks only at this issue; every ticket, audit record and question is linked from it. When the spec is a board item, the board item is that issue (`board.md`).
 2. **Plan audit first.** The spec gets a clean plan audit (`docs/agents/audit/`, fresh auditor per round, cap 3 rounds) before any ticket is cut.
-3. **Tickets are cut automatically.** On its next run the board worker runs `/to-tickets` on the spec, unattended. A fresh reviewer subagent approves the breakdown in Kenneth's place: thin end-to-end tickets, real blockers, sensible sizes. Tickets are **sub-issues of the spec** with native blocked-by links (commands above); each gets its ratings, and `ready-for-agent` once every blocker is closed. Remove `ready-for-tickets` from the spec when the tickets are cut.
+3. **Tickets are cut automatically.** On its next run the board worker (or a scheduled session whose first message is `/to-tickets #<spec>`) runs `/to-tickets` on the spec, unattended. A fresh reviewer subagent approves the breakdown in Kenneth's place: thin end-to-end tickets, real blockers, sensible sizes. Tickets are **sub-issues of the spec** with native blocked-by links (commands above); each gets its ratings, and `ready-for-agent` once every blocker is closed. Remove `ready-for-tickets` from the spec when the tickets are cut.
 4. **Kenneth is told, silence means go.** Notify (`scripts/board_notify.py` and a Board comment) with the link and the proposed priority. He overrules by changing the priority label or adding `hold`.
 5. **Three exceptions wait for his explicit ok before tickets are cut:** a spec proposed as **P1**, a spec that touches a **one-way door** (label it `door:one-way`; the list is in `board.md` "The door rule"), or a spec sized **XL**. Post a numbered question, add `needs-kenneth`, and wait. His ok is an untagged comment after the question, and only once he has removed `needs-kenneth` (same rule as `board.md` step 4).
 6. **`hold` stops everything** on that spec: no ticket-cutting, no build, no merge. Only Kenneth removes it.
-
-Until the board worker is rewired to Pocock's skills (Phase 4 of the workflow proposal), any session that cuts tickets follows these same rules.
 
 ## Source tag and status comments
 
