@@ -1,5 +1,7 @@
 # 18 options-mode search profiles
 
+[Formal screening specification, decision register and delivery plan](redesign/README.md)
+
 [Compare the current and proposed screening workflows](screening-workflow.md)
 
 3 horizon groups (`Intraday`, `Swing`, `SemiAnnual`) x 3 tiers (`Baseline`,

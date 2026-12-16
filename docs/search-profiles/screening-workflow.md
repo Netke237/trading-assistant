@@ -8,7 +8,7 @@ Design discussion · 15 December 2026 · [Agreed decisions](../adr/0002-horizon-
 
 **The seven Options screens stay in the same order.** The main change is that you could see a promising pullback before the entry signal fires and tell what evidence is still missing. PASS, CAUTION and REJECT remain the three decision grades.
 
-The proposed column describes a design awaiting validation. Items marked **Open** still need a decision.
+The proposed column describes a design awaiting validation. The [closed interview register](redesign/decisions.md) and [implementation plan](redesign/plan.md) govern the redesign.
 
 ## What changes on screen?
 
@@ -17,7 +17,7 @@ The proposed column describes a design awaiting validation. Items marked **Open*
 | 1. Market regime | Check the broader market. | Keep the market check. |
 | 2. Universe | Choose securities and filters. | Keep the same selection. |
 | 3. Direction | Choose direction, hold and scoring settings. | Add Multi-Factor Trend, timeframes and settings for each holding period. |
-| 4. Ranking | Compare rank, stock score, confidence, stop cost and next event. | Keep Overview and add Technical Qualification and Trade Economics. **Open** — how early setups share space with confirmed ones. |
+| 4. Ranking | Compare rank, stock score, confidence, stop cost and next event. | Keep Overview and add Technical Qualification and Trade Economics. Allocate independent lists for confirmed and early candidates. |
 | 5. Volatility and events | Check implied volatility and upcoming events. | Keep these checks visible, including earnings during the hold. |
 | 6. Contracts | Inspect eligible contracts and their scores. | Allow inspection for early setups when eligible contracts exist. |
 | 7. Trade card | Review qualification, entry, exit and risk. | Explain which confirmations are missing. Show changes from prior comparable scans. |
@@ -29,7 +29,7 @@ Switching views keeps the selected symbol, chart, filters and navigation in sync
 | View | What you can compare |
 |---|---|
 | **Overview** (existing table) | Rank, symbol, company, horizon, rank change, score change, stock score, historical confidence, stop cost and next event |
-| **Technical Qualification** | Symbol, stock score, primary trend, pullback, trigger, reversal assessment and setup maturity. Show the reversal risk label and supporting evidence. |
+| **Technical Qualification** | Symbol, stock score, primary trend, pullback, trigger, reversal assessment and Pullback Stage. Show the reversal risk label and supporting evidence. |
 | **Trade Economics** | Symbol, stock score, contract score, **R/R**, premium, delta, days to expiry and final status |
 
 ### Trade Economics example from the UPS scan
@@ -65,9 +65,9 @@ Read down either column to follow a candidate. Rows group related checks. The ba
 | Reversal warning | No dedicated reversal assessment in the baseline. | Show Low, Moderate, Elevated or Severe with reasons. |
 | Entry trigger | A weak trigger lowers the weighted score. | Keep promising early setups visible. An unconfirmed entry cannot earn PASS. |
 | Events and volatility | Both contribute to the Options stock score. | Retain both categories and show their contributions. |
-| Stock qualification | Combine five weighted scores and apply risk checks. | Preserve the breakdown. Show trend direction, strength and setup maturity separately. |
-| Contract qualification | Check each option against contract rules. | Keep contract checks independent of setup maturity. |
-| Ranking | Rank by final grade, then stock and contract scores. Apply the shortlist cap. | **Open** — let users find early opportunities even when confirmed candidates fill the shortlist. |
+| Stock qualification | Combine five weighted scores and apply risk checks. | Preserve the breakdown. Show trend direction, strength and Pullback Stage separately. |
+| Contract qualification | Check each option against contract rules. | Keep contract checks independent of Pullback Stage. |
+| Ranking | Rank by final grade, then stock and contract scores. Apply the shortlist cap. | Rank each section independently before its cap. |
 
 ## Example — why UPS appeared
 

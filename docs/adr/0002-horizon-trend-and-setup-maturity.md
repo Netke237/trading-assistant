@@ -1,12 +1,12 @@
-# Separate setup maturity from the screening decision
+# Separate Pullback Stage from the screening decision
 
-Accepted design direction, 2026-12-15. Pending specification and validation.
+Accepted design direction, 2026-12-15. See the [formal specification](../search-profiles/redesign/README.md). Validation pending.
 
 UPS scored 72 on the underlying with a trigger of 10 and a final CAUTION. Traders need to see early opportunities while scan rankings, saved reports, phones and order checks retain a consistent decision.
 
 1. Options and Stocks share the underlying trend assessment for identical data, direction, horizon and settings. Each retains its own qualification and risk rules.
 2. Give Intraday, Swing, Position, Quarterly, SemiAnnual and Annual independent trend, pullback and trigger settings. Preserve the holding ranges and resolve Custom from the chosen range.
-3. Keep PASS, CAUTION and REJECT. Show setup maturity separately as Early, Developing, Confirmed or Invalidated. Watching a candidate is an action.
+3. Keep PASS, CAUTION and REJECT. Show Pullback Stage separately as Early, Developing, Confirmed or Invalidated. Watching a candidate is an action.
 4. Keep promising unconfirmed setups visible for monitoring, alerts and contract inspection where available. An unconfirmed entry cannot earn PASS. Preserve existing restrictions on manual and automatic orders.
 5. Retain the five categories, numeric scores, weights and explanations. Allow horizon-specific weights and show trend direction across timeframes, pullback health, reversal risk and entry readiness separately.
 6. Cover bullish and bearish setups from the outset. Validate direction-specific thresholds independently.
@@ -30,7 +30,7 @@ UPS scored 72 on the underlying with a trigger of 10 and a final CAUTION. Trader
 11. Award directional strength credit only when the directional indicators support the search (+DI above −DI for bullish, reversed for bearish). Treat weak or changing direction cautiously.
 12. Compare each stock with the broad market, its sector and its own history. Relative weakness affects the score and remains visible.
 13. In Step 3, expose advanced profile settings for moving-average types and periods, timeframes, slope lookbacks, ADX and directional thresholds, structure sensitivity, benchmarks, weights and minimum trend qualification. Show overrides and allow reset to validated defaults.
-14. Display primary and secondary direction, short-term momentum, directional qualification, strength, alignment, structural integrity, setup maturity and final status separately.
+14. Display primary and secondary direction, short-term momentum, directional qualification, strength, alignment, structural integrity, Pullback Stage and final status separately.
 
 ## Round 3 — Pullback health and recovery
 
@@ -59,4 +59,4 @@ UPS scored 72 on the underlying with a trigger of 10 and a final CAUTION. Trader
 24. Keep the existing Step 4 Overview and add selectable Technical Qualification and Trade Economics views. Synchronize selection, chart, filters and navigation. Show stock score, contract score and projected reward/risk (R/R) together in Trade Economics.
 25. Preserve the current Options R/R calculation and checklist behavior. Evaluate horizon-specific thresholds historically before considering any change to final qualification. No threshold change or new order restriction is approved.
 
-See the [preservation checklist](../search-profiles/screening-workflow.md#preservation-checklist). Shortlist allocation, calibration and adoption criteria remain open. No live behavior changes with this decision.
+See the [preservation checklist](../search-profiles/screening-workflow.md#preservation-checklist). See [later decisions](../search-profiles/redesign/decisions.md) for allocation and adoption. Trial values need calibration. No live behavior changes with this decision.

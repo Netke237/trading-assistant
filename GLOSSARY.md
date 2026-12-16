@@ -4,7 +4,7 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 
 ## Screening
 
-**Setup maturity** — How far a setup has progressed toward an entry signal. Early and Developing precede confirmation, Confirmed means the trigger has fired, and Invalidated means the setup has broken down.
+**Pullback Stage** — How far a setup has progressed toward an entry signal. Early and Developing precede confirmation, Confirmed means the trigger has fired, and Invalidated means the setup has broken down.
 
 **Decision status** — The overall qualification grade of PASS, CAUTION or REJECT. A confirmed setup can still receive CAUTION or REJECT when other checks fail.
 
@@ -19,6 +19,18 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 **Trend alignment** — The degree of agreement among the directions measured across the selected timeframes.
 
 **Multi-Factor Trend** — A proposed assessment of how well the underlying supports the requested direction across multiple timeframes. Its score measures qualification on a 0–100 scale and carries no probability interpretation.
+
+**Pullback health** - The quality of a correction, independent of how far recovery has progressed.
+
+**Trading setup** - One underlying market movement for a particular direction and holding horizon. Several profiles can assess the same setup.
+
+**Entry signal** - One confirmed entry opportunity within a setup. A later qualifying entry has its own identity and validity history.
+
+**Scan assessment** - A profile and engine's recorded evaluation of a symbol at a specific time, including unavailable evidence.
+
+**Entry Validity** - Whether a particular confirmed entry remains timely under the applicable conditions.
+
+**Setup Lifecycle** - The monitoring state of a setup, independent of its grade and Pullback Stage.
 
 ## Stocks parameter tuning
 
