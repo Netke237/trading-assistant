@@ -39,6 +39,8 @@ The order for every board item, Claude and Codex alike (Codex loads the same ski
 
 A scheduled or cloud session can start straight at a step: first message `/to-tickets #<item>` or `/implement-spec #<item>`; the board worker's claim, branch and ownership rules below still apply first.
 
+**Starting `/to-tickets` (board worker or scheduled session): no human is in the chat.** Begin the run with this line, then the command, and follow `issue-tracker.md` "Unattended `/to-tickets` run: the exact rules": *"Unattended run, nobody will answer. Do not ask the user anything. At step 4 start a fresh reviewer subagent with the checklist in issue-tracker.md and continue on its approval; after two rejections cut no tickets, label the item `needs-kenneth` and stop. The item keeps `tracking`, never gets `ready-for-agent`. A ticket gets `ready-for-agent` only when it has no open blocker; the others get no ready label until their blockers close."* Then `/to-tickets #<item>`.
+
 ## The pieces
 
 | Piece | What it is |

@@ -51,6 +51,18 @@ Decided by Kenneth on 2026-12-09. His input per idea is the grilling and a "go" 
 5. **Three exceptions wait for his explicit ok before tickets are cut:** a spec proposed as **P1**, a spec that touches a **one-way door** (label it `door:one-way`; the list is in `board.md` "The door rule"), or a spec sized **XL**. Post a numbered question, add `needs-kenneth`, and wait. His ok is an untagged comment after the question, and only once he has removed `needs-kenneth` (same rule as `board.md` step 4).
 6. **`hold` stops everything** on that spec: no ticket-cutting, no build, no merge. Only Kenneth removes it.
 
+### Unattended `/to-tickets` run: the exact rules
+
+Pocock's `/to-tickets` is written for a person in the chat. Two of its lines are wrong here: step 4 "Quiz the user … iterate until the user approves", and step 5 "apply the `ready-for-agent` triage label" to every ticket. This block overrides both (Pocock's text is never edited). Whoever runs `/to-tickets` without Kenneth in the chat follows it:
+
+- **Never ask the user anything and never wait for an answer.** Nobody reads it. Step 4 is replaced by the reviewer step below.
+- **Step 4, reviewer:** spawn one fresh reviewer subagent (read-only, no GitHub writes; a `general-purpose` agent where no reviewer type exists). Give it the numbered breakdown (title, blocked-by, what it delivers) and this checklist: (a) every ticket is a thin end-to-end slice, not one layer; (b) every blocked-by edge is real, none missing, none extra; (c) sizes are sensible and each ticket fits one context window; (d) each ticket has one `size:*`, one `complexity:*` and one priority, each with a one-line reason, as `task-ratings.md` requires. It answers `APPROVE` or `REJECT` with reasons.
+  - `APPROVE`: continue to step 5.
+  - `REJECT`: fix the breakdown and ask a **new** fresh reviewer once more. A second `REJECT`: cut **no** tickets, add `needs-kenneth` to the spec, comment the reasons as numbered questions, notify, stop.
+- **The spec** ends with `tracking` and never gets `ready-for-agent`. Remove `ready-for-tickets` only after every ticket and link exists.
+- **Tickets:** `ready-for-agent` only on a ticket with **no open blocker**. A ticket with an open blocker gets **no** ready label; it gets `ready-for-agent` when its last blocker closes (whoever closes a ticket then checks the tickets it blocked and adds the label to each one with no open blocker left).
+- Create the sub-issue and blocked-by links with the commands above and read them back.
+
 ## Source tag and status comments
 
 Every issue body, comment, PR body and PR comment an agent writes starts with its source tag, `[claude]` or `[codex]`, optionally with the role (`[claude · coordinator]`). Untagged text is Kenneth's. Details: `ticket-orchestration.md` "Source tag".
