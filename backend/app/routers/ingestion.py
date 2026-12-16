@@ -214,13 +214,15 @@ async def update_sp500_schedule(body: ScheduleUpdate) -> dict:
 
 @router.post("/sp500/update", status_code=202)
 async def trigger_sp500_update() -> dict:
-    """Trigger an immediate S&P 500 liquidity update in the background."""
+    """Trigger the Run pipeline (membership, volume, follow-up ingestion) in the background.
+    409 when a run is in progress or another process (CLI, Apply) holds the writer lock."""
+    import asyncio
     from app.services.sp500_update_service import start_update_task, get_update_state
     if get_update_state()["in_progress"]:
         raise HTTPException(status_code=409, detail="Update already running")
-    started = start_update_task()
+    started = start_update_task("manual", loop=asyncio.get_running_loop())
     if not started:
-        raise HTTPException(status_code=409, detail="Update already running")
+        raise HTTPException(status_code=409, detail="Update already running, or another process is updating the lists")
     return {"status": "started"}
 
 

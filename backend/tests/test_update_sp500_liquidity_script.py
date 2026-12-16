@@ -131,3 +131,26 @@ def test_name_and_industry_columns_survive(lists):
     rows = _read_csv(csv_path)
     assert rows[0] == {"symbol": "AAPL", "sector": "Technology", "liquidity": "510.0",
                        "name": "Apple Inc", "industry": "Consumer Electronics"}
+
+
+def test_script_refuses_while_another_writer_holds_the_lock(lists, capsys):
+    """INDEX-LISTS-AUTO-UPDATE T3: the script takes the same writer lock as Run, Apply and the CLI."""
+    from app.data.index_lists_lock import WriterLock
+    holder = WriterLock()
+    holder.acquire("Run now")
+    try:
+        with patch.object(_mod, "fetch_liquidity") as fetch:
+            assert _mod.main([]) == 1
+        fetch.assert_not_called()
+    finally:
+        holder.release()
+    assert "Run now" in capsys.readouterr().err
+
+
+def test_script_releases_the_lock_when_it_ends(lists):
+    from app.data.index_lists_lock import WriterLock
+    with patch.object(_mod, "fetch_liquidity", return_value={r["symbol"]: 1.0 for r in ROWS}):
+        assert _mod.main([]) == 0
+    again = WriterLock()
+    again.acquire("next")
+    again.release()

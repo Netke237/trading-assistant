@@ -30,6 +30,7 @@ from pathlib import Path
 # Allow running from repo root: python backend/scripts/update_sp500_liquidity.py
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.data import index_lists  # noqa: E402
+from app.data.index_lists_lock import LockBusy, WriterLock  # noqa: E402
 from app.data.sector_names import NORMALIZE as CANONICAL_NAMES  # noqa: E402
 
 import yfinance as yf
@@ -134,8 +135,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Take the shared writer lock (Run, Apply and the other scripts use it too) for the whole
+    read-fetch-write, then do the update. A busy lock exits non-zero with the holder's name."""
     args = parse_args(argv)
+    lock = WriterLock()
+    try:
+        lock.acquire("update_sp500_liquidity.py")
+    except LockBusy as exc:
+        print(f"ERROR: {exc}. Nothing was changed; try again when it has finished.", file=sys.stderr)
+        return 1
+    try:
+        return _update(args)
+    finally:
+        lock.release()
 
+
+def _update(args: argparse.Namespace) -> int:
     source, rows = index_lists.load_rows_with_path("sp500")
     csv_path = index_lists.runtime_path("sp500")
     backup_path = csv_path.with_suffix(".csv.bak")

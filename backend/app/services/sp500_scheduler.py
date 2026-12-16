@@ -24,9 +24,10 @@ def _get() -> AsyncIOScheduler:
 async def _run_daily() -> None:
     logger.info("sp500_scheduler: daily update starting")
     from app.services.sp500_update_service import start_update_task
-    started = start_update_task()
+    import asyncio
+    started = start_update_task("scheduled", loop=asyncio.get_running_loop())
     if not started:
-        logger.info("sp500_scheduler: skipped — update already in progress")
+        logger.info("sp500_scheduler: skipped — update already in progress or lock busy")
 
 
 def configure(enabled: bool, time_str: str) -> None:

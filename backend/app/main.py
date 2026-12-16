@@ -192,6 +192,15 @@ async def lifespan(app: FastAPI):
     except Exception as _exc:
         logger.warning("settings.yaml migration failed: %s", _exc)
 
+    # ── Index lists: copy the committed seeds to the runtime folder on first start ──
+    try:
+        from app.data import index_lists as _index_lists
+        _copied = _index_lists.ensure_runtime_files()
+        if _copied:
+            logger.info("startup: index lists copied from the committed seeds: %s", ", ".join(_copied))
+    except Exception as _exc:
+        logger.warning("index lists runtime files not prepared: %s", _exc)
+
     from app.services.scan_report_lifecycle import recover_interrupted
     await recover_interrupted()
     from app.services.scan_job_runner import recover_interrupted_jobs

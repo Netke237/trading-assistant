@@ -15,6 +15,7 @@ from app.data import universe_exclusions, universe_presets
 from app.data.universe_exclusions import Exclusion
 from app.models.ohlcv_daily import OhlcvHistoryStateModel as State
 from app.services import historical_store as hs, ingestion_job as job
+from app.services.strategy_watch_store import strategy_watch_store
 from tests.test_history_single_provider_ingestion import (  # noqa: F401  (fixture + helpers)
     SEAM, STALE, bars, days, env, rows, seed_alpaca,
 )
@@ -27,6 +28,9 @@ def universe(monkeypatch):
     by_key = {"SP500": ["AAA", "BBB"], "NDX100": [], "DOW30": []}
     monkeypatch.setattr(universe_presets, "expand_universe", lambda keys: by_key[keys[0]])
     monkeypatch.setattr(universe_exclusions, "load_exclusions", lambda *a, **k: dict(EXCLUSIONS))
+    # held symbols have their own tests (test_history_nightly_held_symbols.py); the repo's real
+    # strategy_watches.yaml must not leak a symbol into these exact-list assertions
+    monkeypatch.setattr(strategy_watch_store, "list_watches", lambda: [])
 
 
 async def seed_tiingo(factory, symbol):
