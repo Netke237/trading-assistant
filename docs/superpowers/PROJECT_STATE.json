@@ -62,7 +62,8 @@
         ],
         "outstanding": [],
         "closure_evidence": "Documentation only. First review covered whole diff, second only U1 fix and interactions. Isolated removal of a phase, altered implementation status and missing archive each failed preservation checks. No change to product behavior."
-      }
+      },
+      "merge_status": "SELF-MERGE PENDING, PR #863, audited head 311aa3608987628f9084452076501ac9a83b6c2a"
     },
     {
       "id": "TREND-VALIDATION-SPEC",
