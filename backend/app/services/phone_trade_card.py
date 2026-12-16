@@ -4,8 +4,8 @@ Pure, no database, no FastAPI. `options_card_view` / `stock_card_view` turn ONE
 stored candidate dict into a whitelist projection:
 
 * only the fields named below are ever copied, so `cell_grant` (the token an
-  open stock order must present), `backtest_artifact_*`, `regimeGate`, the
-  alternatives' bodies, fundamentals and explanation blobs cannot leak;
+  open stock order must present), `backtest_artifact_*`, `regimeGate`,
+  fundamentals and explanation blobs cannot leak;
 * every value is type-checked (a bool is not a number, a non-finite number is
   not a number, text is capped); a bad value is None, never a guess, never 0;
 * `persisted_result` blanks free text to '' and adds `<key>_unavailable: true`;
@@ -85,6 +85,15 @@ def _numbers_list(d, key):
     return [x for x in v[:LIST_MAX] if _num({"v": x}, "v") is not None]
 
 
+def _alternatives(card):
+    alts = _items(card, "alternatives")
+    if alts is None:
+        return None
+    return [{**_pick(a, nums=("strike", "dte", "mid", "delta", "score", "rrRatio"),
+                     texts=("expiry", "right", "reason")),
+             "contractConfidence": _enum(a, "contractConfidence", _STATUS)} for a in alts]
+
+
 def _sentiment(card):
     s = _sub(card, "sentiment")
     if s is None:
@@ -113,8 +122,8 @@ def options_card_view(card) -> dict | None:
     out.update(_pick(card, nums=("stockScore", "contractScore", "rrRatio", "nextEventDays", "earningsDays",
                                  "netDebitCredit", "maxProfit", "maxLoss", "breakeven", "alternativesCount",
                                  "stopCostPct"),
-                     texts=("contract", "nextEventLabel", "unvalidatedReason"),
-                     bools=("earningsVeto", "earningsUnknown", "isEtf", "noLiveQuote")))
+                     texts=("contract", "nextEventLabel", "unvalidatedReason", "earningsReason"),
+                     bools=("earningsVeto", "earningsHold", "earningsUnknown", "isEtf", "noLiveQuote")))
     out["status"] = _enum(card, "status", _STATUS)
     out["stockConfidence"] = _enum(card, "stockConfidence", _STATUS)
     out["contractConfidence"] = _enum(card, "contractConfidence", _STATUS)
@@ -135,6 +144,11 @@ def options_card_view(card) -> dict | None:
         targets = _items(ex, "targets")
         out["exit"]["targets"] = None if targets is None else [
             _pick(t, nums=("targetPrice", "stockPrice", "estimatedOptionPrice")) for t in targets]
+        stop = _sub(ex, "finalStop")
+        out["exit"]["finalStop"] = None if stop is None else _pick(
+            stop, nums=("price", "structuralPrice", "atrFloorPrice", "distanceDollar", "atr"),
+            texts=("source", "stopSource", "structuralSource", "computedAt"))
+    out["alternatives"] = _alternatives(card)
     legs = _items(card, "legs")
     out["legs"] = None if legs is None else [
         _pick(leg, nums=("strike", "qty", "bid", "ask"), texts=("right", "expiry", "action")) for leg in legs]
