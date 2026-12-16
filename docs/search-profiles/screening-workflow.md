@@ -4,7 +4,7 @@
 
 **Required before acceptance** - [Independently audit Scan Log and Step 4 preservation](scan-preview/PRESERVATION.md), including chart access for every symbol. The mockup does not authorize removal of existing information or controls.
 
-Design discussion · 15 December 2026 · [Agreed decisions](../adr/0002-horizon-trend-and-setup-maturity.md) · [Glossary](../../GLOSSARY.md)
+Design discussion · 15 December 2026 · [Agreed decisions](../adr/0005-horizon-trend-and-setup-maturity.md) · [Glossary](../../GLOSSARY.md)
 
 **The seven Options screens stay in the same order.** The main change is that you could see a promising pullback before the entry signal fires and tell what evidence is still missing. PASS, CAUTION and REJECT remain the three decision grades.
 
@@ -97,7 +97,7 @@ The warning asks whether the original trend is losing support. Entry readiness a
 
 The four labels are agreed. The examples illustrate possible evidence. The warning carries no numerical probability and creates no fourth grade.
 
-An attractive setup with zero trigger points stays visible for monitoring. Recovery requires two independent types of confirmation, including price action or market structure. MACD and RSI together count as one momentum signal group. A confirmed structural break invalidates the setup. [See the agreed rules and proposed calibration values](../adr/0002-horizon-trend-and-setup-maturity.md#round-3--pullback-health-and-recovery).
+An attractive setup with zero trigger points stays visible for monitoring. Recovery requires two independent types of confirmation, including price action or market structure. MACD and RSI together count as one momentum signal group. A confirmed structural break invalidates the setup. [See the agreed rules and proposed calibration values](../adr/0005-horizon-trend-and-setup-maturity.md#round-3--pullback-health-and-recovery).
 
 ## Where to check the current behavior
 

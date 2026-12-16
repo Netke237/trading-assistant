@@ -66,4 +66,4 @@ No automatic dual-instrument qualification, automatic attribution or automatic p
 
 ## Further notes
 
-The original UPS example is a regression investigation. Its historical grade cannot be used to manufacture an Enhanced verdict. Preserve [the existing workflow comparison](../screening-workflow.md) and [original technical decision](../../adr/0002-horizon-trend-and-setup-maturity.md). If a phase lacks data or approval, leave that capability disabled and continue independent verification. Changes to frozen functionality require explicit owner approval.
+The original UPS example is a regression investigation. Its historical grade cannot be used to manufacture an Enhanced verdict. Preserve [the existing workflow comparison](../screening-workflow.md) and [original technical decision](../../adr/0005-horizon-trend-and-setup-maturity.md). If a phase lacks data or approval, leave that capability disabled and continue independent verification. Changes to frozen functionality require explicit owner approval.

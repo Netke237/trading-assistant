@@ -1,12 +1,12 @@
 # Operational and research rules
 
-[Specification](README.md) · [Register](decisions.md). Approved behaviors are requirements. Numbers labelled trial below and in [ADR 0002](../../adr/0002-horizon-trend-and-setup-maturity.md) require calibration. Implementation proposals resolve interactions conservatively. Any proposal that changes a decision requires owner review before activation.
+[Specification](README.md) · [Register](decisions.md). Approved behaviors are requirements. Numbers labelled trial below and in [ADR 0005](../../adr/0005-horizon-trend-and-setup-maturity.md) require calibration. Implementation proposals resolve interactions conservatively. Any proposal that changes a decision requires owner review before activation.
 
 ## Assessment
 
 Preserve Classic calculations, cutoffs, single-list behavior and execution rules for existing profiles. Pullback Stage constraints govern Enhanced. Never infer a historical stage from a Classic trigger total. Classic in Comparison retains its own behavior. Missing comparison evidence is explicitly unavailable. One immutable active engine per run. Secondary results are read-only and use separate identities, including in caches, exports, links and comparisons.
 
-Use ADR 0002 Q8–22 for all six timeframes, trend weights (20/15/25/15/15/10 in ADR order), health components, independent recovery groups and ATR bands. Use the actual hold preset, range and trading calendar, never collapse long presets to a Classic scoring bucket. Separate weekly and monthly primary readings. Weekly leads SemiAnnual, monthly leads Annual. For other horizons a counterdirectional pullback can be healthy. Classify relative to requested direction.
+Use ADR 0005 Q8–22 for all six timeframes, trend weights (20/15/25/15/15/10 in ADR order), health components, independent recovery groups and ATR bands. Use the actual hold preset, range and trading calendar, never collapse long presets to a Classic scoring bucket. Separate weekly and monthly primary readings. Weekly leads SemiAnnual, monthly leads Annual. For other horizons a counterdirectional pullback can be healthy. Classify relative to requested direction.
 
 | Dominant / supporting | Display | Enhanced eligibility ceiling |
 |---|---|---|

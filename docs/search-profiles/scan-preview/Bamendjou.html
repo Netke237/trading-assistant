@@ -22,7 +22,11 @@ const data=[
 ['JPM',4,89,85,88,90,88,null,'Low','Confirmed','No expiry inside the selected DTE window. The stock remains available for research.'],
 ['BA',5,45,20,0,90,70,null,'Severe','Invalidated','Weekly support broke and the attempted recovery failed.'],
 ['IBM',6,null,null,null,null,null,null,'—','—','The options chain could not be retrieved. Contract eligibility is unknown. No scores saved.']
-].map(([s,g,t,p,k,e,v,c,r,m,why],i)=>{let a=t==null?null:t*30+p*20+e*15+v*10;return {s,g,t,p,k,e,v,c,r,m,why,i,score:a==null?'—':Math.round((a+k*25)/100),q:a==null?'—':Math.round(a/75),rr:c?[2.8,2.4,2.1,2.0,2.6,2.3,2.9,2.2,1.9,1.7,1.8][i]:'—',cut:s==='HD'}})
+].map(([s,g,t,p,k,e,v,c,r,m,why],i)=>{
+  const [trend,pullback,trigger,eventScore,volatility]=[t,p,k,e,v]
+  const weightedQuality=trend==null?null:trend*30+pullback*20+eventScore*15+volatility*10
+  return {s,g,t,p,k,e,v,c,r,m,why,i,score:weightedQuality==null?'—':Math.round((weightedQuality+trigger*25)/100),q:weightedQuality==null?'—':Math.round(weightedQuality/75),rr:c?[2.8,2.4,2.1,2.0,2.6,2.3,2.9,2.2,1.9,1.7,1.8][i]:'—',cut:s==='HD'}
+})
 let step=3,g=-1,view=0,x=data[9],query=''
 const label=d=>'<span style="color:'+colors[d.g]+'">'+(d.cut?'Over cap':groups[d.g])+'</span>'
 const btn=(a,b,on=false)=>'<button class="'+(on?'on':'')+'" onclick="'+a+'">'+b+'</button>'

@@ -1,4 +1,6 @@
-# Separate Pullback Stage from the screening decision
+# 0005 - Separate Pullback Stage from the screening decision
+
+Originally drafted as 0002 in PR #863. The audit policy already holds that number on main.
 
 Accepted design direction, 2026-12-15. See the [formal specification](../search-profiles/redesign/README.md). Validation pending.
 

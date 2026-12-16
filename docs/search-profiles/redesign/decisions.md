@@ -1,6 +1,6 @@
 # Interview decision register
 
-Closed after Q83. The 83 primary questions and four Q48 subquestions form 87 decisions. Later clarifications control. Each row specifies an observable acceptance case and its principal phase. P00–P14 refer to the [plan](plan.md). Evidence is pending implementation. Use the [rules](rules.md) and [initial trend ADR](../../adr/0002-horizon-trend-and-setup-maturity.md) for the numerical hypotheses.
+Closed after Q83. The 83 primary questions and four Q48 subquestions form 87 decisions. Later clarifications control. Each row specifies an observable acceptance case and its principal phase. P00–P14 refer to the [plan](plan.md). Evidence is pending implementation. Use the [rules](rules.md) and [initial trend ADR](../../adr/0005-horizon-trend-and-setup-maturity.md) for the numerical hypotheses.
 
 | ID | Frozen requirement | Acceptance example | Phase |
 |---|---|---|---|
