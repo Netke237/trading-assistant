@@ -17,7 +17,7 @@
       "priority": "P2",
       "completion_pct": 70,
       "plan": "docs/search-profiles/redesign/README.md",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
       "plan_audit_clean": true,
       "plan_stage": {
@@ -37,7 +37,17 @@
         "pattern": "^# Interview decision register",
         "note": "Documentation presence only. Implementation remains tracked by #875."
       },
-      "note": "Documentation only. No change to deployment, authorization, orders or the implementation gate."
+      "note": "Documentation only. No change to deployment, authorization, orders or the implementation gate.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewer": "fresh independent docs_gate",
+        "reviewed": "b9faa607a90233b5725ba6cf6601d6df5339f20d..413220b51c52f89620b6a1c55fc9a4723f8716e4",
+        "findings": 1,
+        "outstanding": [
+          "U1: UPS acceptance formula incorrectly weights trigger and event as Swing, yielding 67.6 rather than 71.6."
+        ]
+      }
     },
     {
       "id": "TREND-VALIDATION-SPEC",
