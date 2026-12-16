@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "codex/screening-workflow",
-      "claimed_at": "2026-12-16T12:17:14Z",
-      "expires_at": "2026-12-16T15:17:14Z",
-      "note": "Consolidate Q1-Q83 decisions and audit the screening specification and phased plan",
-      "task": "TREND-VALIDATION-SPEC"
-    }
-  ]
+  "claims": []
 }
