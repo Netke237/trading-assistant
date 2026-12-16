@@ -501,7 +501,8 @@ async def _earnings_days_for(symbol: str) -> int | None:
 
 
 def _stock_earnings_veto(status: str, earnings_days: int | None, veto_days: int,
-                         hold_caution_days: int | None) -> tuple[str, dict | None]:
+                         hold_caution_days: int | None,
+                         reject_days: int | None) -> tuple[str, dict | None]:
     """(status, gate flag or None). Earnings in either zone cap the status at
     CAUTION (a REJECT stays REJECT) and add an `earnings` flag: red is
     `d < veto_days`, yellow is `veto_days <= d < hold_caution_days`
@@ -513,7 +514,12 @@ def _stock_earnings_veto(status: str, earnings_days: int | None, veto_days: int,
     if earnings_days is None:
         return status, None
     if earnings_days < veto_days:
-        detail = f"earnings in {earnings_days}d is inside the hold window (<{veto_days}d)"
+        # Name the window that applies, as options' `_earnings_reason` does:
+        # on a long hold the red threshold is the reject window, not the hold.
+        if reject_days is not None and earnings_days < reject_days:
+            detail = f"earnings in {earnings_days}d is inside the {reject_days}d reject window"
+        else:
+            detail = f"earnings in {earnings_days}d is inside your {veto_days}d hold"
     elif hold_caution_days is not None and earnings_days < hold_caution_days:
         detail = f"holding through earnings (in {earnings_days}d)"
     else:
@@ -1273,7 +1279,8 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
     earnings_days = await _earnings_days_for(symbol)
     _veto_days = _resolve_stock_veto_days(req)
     _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, _veto_days,
-                                               _resolve_stock_hold_caution_days(req))
+                                               _resolve_stock_hold_caution_days(req),
+                                               _resolve_stock_reject_days(req))
     _earn_red, _earn_yellow = _earnings_zones(_earn_flag, earnings_days, _veto_days)
     if _status != card.status:
         card = dataclasses.replace(card, status=_status)
@@ -1878,7 +1885,8 @@ async def _process_stock(
             # _stock_earnings_veto).
             earnings_days = await _earnings_days_for(symbol)
             _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, veto_days,
-                                                       hold_caution_days)
+                                                       hold_caution_days,
+                                                       _resolve_stock_reject_days(req))
             _earn_red, _earn_yellow = _earnings_zones(_earn_flag, earnings_days, veto_days)
             if _status != card.status:
                 card = dataclasses.replace(card, status=_status)

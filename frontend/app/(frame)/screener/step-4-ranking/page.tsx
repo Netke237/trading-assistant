@@ -378,7 +378,7 @@ export default function Step4Page() {
                 })()}
                 <div className={styles.nextCell}>
                   {row.nextEventDays != null
-                    ? <EventFlag days={row.nextEventDays} title={row.nextEventLabel ?? undefined} />
+                    ? <EventFlag days={row.nextEventDays} title={row.nextEventLabel ?? undefined} tag={row.nextEventLabel === 'Dividend' ? 'DIV' : undefined} />
                     : <Text size={11} tone="dim">—</Text>}
                   <EarningsFlag card={candidates?.find((c) => c.symbol === row.symbol)} />
                 </div>

@@ -7,11 +7,13 @@ Agents act through Kenneth's own GitHub token, and GitHub never notifies a user
 of his own actions — so a new PR or question on the Board is silent unless
 something else tells him. This is that something.
 
-Reads the same variables as the app's notification dispatcher
-(BAMENDJOU_TELEGRAM_BOT_TOKEN, BAMENDJOU_TELEGRAM_CHAT_ID). Without them it
-prints the line and exits 0; a failed send also exits 0. Telegram is a
-courtesy, never a reason for an agent to stop working. The token never
-appears in output. Standard library only, so it runs in any container.
+Reads the secrets the `board-watch` workflow uses, TELEGRAM_BOT_TOKEN and
+TELEGRAM_CHAT_ID, and falls back to the app's own names
+(BAMENDJOU_TELEGRAM_BOT_TOKEN, BAMENDJOU_TELEGRAM_CHAT_ID). Without them, or
+when the send fails, it prints one loud `WARNING` line (with the message, so
+nothing is lost) and still exits 0: Telegram is a courtesy, never a reason for
+an agent to stop working. The token never appears in output. Standard library
+only, so it runs in any container.
 """
 from __future__ import annotations
 
@@ -49,26 +51,39 @@ def _post(url: str, payload: dict, timeout: float) -> int:
         return resp.status
 
 
+def credentials() -> tuple[str, str]:
+    """(token, chat id) from the first set name of each pair; "" when missing."""
+    def first(*names: str) -> str:
+        return next((v for n in names if (v := os.getenv(n, "").strip())), "")
+    return (first("TELEGRAM_BOT_TOKEN", "BAMENDJOU_TELEGRAM_BOT_TOKEN"),
+            first("TELEGRAM_CHAT_ID", "BAMENDJOU_TELEGRAM_CHAT_ID"))
+
+
+def send_telegram(text: str) -> tuple[bool, str]:
+    """Send one message. Returns (ok, reason); never raises, never leaks the token."""
+    token, chat = credentials()
+    if not token or not chat:
+        return False, "Telegram not configured: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID"
+    payload = {"chat_id": chat, "text": with_link(text), "disable_web_page_preview": True}
+    try:
+        status = _post(f"{API}/bot{token}/sendMessage", payload, timeout=10)
+    except Exception as exc:  # network, DNS, HTTP error: report the kind, never the URL
+        return False, f"not sent ({type(exc).__name__})"
+    if status != 200:
+        return False, f"not sent (HTTP {status})"
+    return True, "sent"
+
+
 def main(argv: list[str]) -> int:
     text = " ".join(argv).strip()
     if not text:
         print("usage: board_notify.py <message>", file=sys.stderr)
         return 2
-    token = os.getenv("BAMENDJOU_TELEGRAM_BOT_TOKEN", "").strip()
-    chat = os.getenv("BAMENDJOU_TELEGRAM_CHAT_ID", "").strip()
-    if not token or not chat:
-        print(f"[board-notify] Telegram not configured; message: {text}")
-        return 0
-    payload = {"chat_id": chat, "text": with_link(text), "disable_web_page_preview": True}
-    try:
-        status = _post(f"{API}/bot{token}/sendMessage", payload, timeout=10)
-    except Exception as exc:  # network, DNS, HTTP error: report the kind, never the URL
-        print(f"[board-notify] not sent ({type(exc).__name__}); message: {text}")
-        return 0
-    if status != 200:
-        print(f"[board-notify] not sent (HTTP {status}); message: {text}")
-        return 0
-    print("[board-notify] sent")
+    ok, reason = send_telegram(text)
+    if ok:
+        print("[board-notify] sent")
+    else:
+        print(f"[board-notify] WARNING: {reason}; message: {text}")
     return 0
 
 

@@ -1,0 +1,169 @@
+"""The state file is split into a small live file plus a read-only archive.
+
+These tests pin what the split must never lose: drift detection on archived
+entries, the audit rule and active target in the live file, the size limits,
+and a merged view identical to the pre-split file.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("state_split_script", REPO / "scripts" / "state.py")
+_mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
+
+_asp = importlib.util.spec_from_file_location("state_archive_script", REPO / "scripts" / "state_archive.py")
+_arch = importlib.util.module_from_spec(_asp)
+_asp.loader.exec_module(_arch)
+
+LIVE = REPO / "docs" / "superpowers" / "PROJECT_STATE.json"
+
+
+def _phase(pid, *, status="shipped", clean=True, pattern="NEEDLE_PRESENT", path="src.txt"):
+    return {"id": pid, "name": f"Phase {pid}", "status": status, "audit_rounds": 1,
+            "audit_clean": clean, "verify": {"kind": "present", "path": path, "pattern": pattern}}
+
+
+def _write_tree(tmp_path, live, archive=None, source="NEEDLE_PRESENT\n"):
+    sp = tmp_path / "docs" / "superpowers"
+    (sp / "archive").mkdir(parents=True)
+    (tmp_path / "src.txt").write_text(source, encoding="utf-8")
+    (sp / "PROJECT_STATE.json").write_text(json.dumps(live), encoding="utf-8")
+    if archive is not None:
+        (sp / "archive" / "h.json").write_text(json.dumps(archive), encoding="utf-8")
+    return sp / "PROJECT_STATE.json"
+
+
+def _base_live(**extra):
+    live = {"updated": "t", "updated_by": "t", "main": "m", "working_branch": None,
+            "active_phase": None, "phases": [_phase("LIVE1", status="built")],
+            "already_shipped": [], "open_questions": [], "pending_kenneth": [],
+            "authoritative_documents": [{"path": "a.md"}], "archive_files": ["archive/h.json"]}
+    live.update(extra)
+    return live
+
+
+def _run(monkeypatch, capsys, state_path, *flags):
+    monkeypatch.setattr(_mod, "STATE", state_path)
+    monkeypatch.setattr(_mod, "ROOT", state_path.parents[2])
+    monkeypatch.setattr(_mod, "audit_bookkeeping_drift", lambda s: None)
+    monkeypatch.setattr(_mod.sys, "argv", ["state.py", *flags])
+    code = _mod.main()
+    return code, capsys.readouterr().out
+
+
+def test_archived_phase_whose_symbol_vanished_is_still_drift(tmp_path, monkeypatch, capsys):
+    path = _write_tree(tmp_path, _base_live(), {"phases": [_phase("OLD1")]})
+    assert _run(monkeypatch, capsys, path, "--quiet")[0] == 0
+    (tmp_path / "src.txt").write_text("the symbol was deleted\n", encoding="utf-8")
+    code, out = _run(monkeypatch, capsys, path, "--quiet")
+    assert code == 1 and "OLD1" in out and "NOT BUILT" in out
+
+
+def test_archived_already_shipped_probe_is_still_checked(tmp_path, monkeypatch, capsys):
+    item = {"name": "OLD-SHIPPED", "audit_clean": True, "audit_rounds": 1,
+            "verify": {"kind": "present", "path": "src.txt", "pattern": "GONE"}}
+    path = _write_tree(tmp_path, _base_live(), {"already_shipped": [item]})
+    code, out = _run(monkeypatch, capsys, path, "--quiet")
+    assert code == 1 and "OLD-SHIPPED" in out
+
+
+def test_drift_exit_code_is_the_same_in_every_mode(tmp_path, monkeypatch, capsys):
+    path = _write_tree(tmp_path, _base_live(), {"phases": [_phase("OLD1", pattern="GONE")]})
+    for flags in ((), ("--quiet",), ("--brief",), ("--all",)):
+        assert _run(monkeypatch, capsys, path, *flags)[0] == 1, flags
+
+
+def test_missing_archive_file_is_an_error_not_a_clean_bill(tmp_path, monkeypatch, capsys):
+    path = _write_tree(tmp_path, _base_live(), None)
+    monkeypatch.setattr(_mod, "STATE", path)
+    with pytest.raises(SystemExit) as exc:
+        _mod.load_state()
+    assert exc.value.code == 1
+
+
+def test_brief_stays_under_2kb_even_with_a_lot_of_drift(tmp_path, monkeypatch, capsys):
+    many = [_phase(f"OLD{i}", pattern="GONE") for i in range(60)]
+    path = _write_tree(tmp_path, _base_live(), {"phases": many})
+    code, out = _run(monkeypatch, capsys, path, "--brief")
+    assert code == 1 and len(out.encode("utf-8")) < 2000 and "more" in out
+
+
+def test_archive_text_counts_for_probes_on_the_state_file_itself(tmp_path, monkeypatch, capsys):
+    ledger = _phase("LEDGER", path="docs/superpowers/PROJECT_STATE.json", pattern="ONLY_IN_ARCHIVE_TEXT")
+    path = _write_tree(tmp_path, _base_live(phases=[ledger]), {"decisions": [{"id": "D", "q": "ONLY_IN_ARCHIVE_TEXT"}]})
+    assert _run(monkeypatch, capsys, path, "--quiet")[0] == 0
+
+
+def test_split_then_load_gives_back_the_original(tmp_path):
+    original = _base_live(
+        active_phase="ACTIVE", archive_files=[],
+        phases=[_phase("ACTIVE"), _phase("OLD1"), _phase("LIVE1", status="built", clean=True)],
+        decisions=[{"id": "D1", "q": "q", "a": "a"}], open_questions=["oq"], pending_kenneth=["pk"],
+        main="short || long history", closed_questions={"items": ["c1"]}, some_round_dump="text",
+    )
+    original["phases"][2]["audit_history"] = [{"round": 1}]
+    original["phases"][2]["note"] = "long note"
+    new_live, moved = _arch.split(original, "archive/h.json")
+    assert [p["id"] for p in new_live["phases"]] == ["ACTIVE", "LIVE1"]  # active target never archived
+    assert "audit_history" not in new_live["phases"][1]
+    path = _write_tree(tmp_path, new_live, moved)
+    merged = _mod.load_state(path)
+    merged.pop("_archived")
+    for key in ("archive_files", "main"):
+        merged.pop(key); original.pop(key)
+    by_id = lambda l: sorted(l, key=lambda p: p["id"])
+    merged["phases"], original["phases"] = by_id(merged["phases"]), by_id(original["phases"])
+    assert merged == original
+
+
+# --- the real files ---------------------------------------------------------
+
+def test_real_live_file_is_small_and_keeps_what_the_gate_needs():
+    live = json.loads(LIVE.read_text(encoding="utf-8"))
+    assert LIVE.stat().st_size < 100_000
+    assert live["audit_rule"].startswith("NOTHING counts as done")
+    assert live["archive_files"]
+    merged = _mod.load_state()
+    assert any(p["id"] == merged["active_phase"] for p in live["phases"]) or any(
+        i["name"] == merged["active_phase"] for i in live["already_shipped"])
+
+
+def test_real_archive_is_read_only_history_and_probes_cover_it():
+    merged = _mod.load_state()
+    archived = merged["_archived"]
+    assert len(archived["phases"]) > 200
+    assert archived["phases"] <= {p["id"] for p in merged["phases"]}
+    assert all("verify" in p for p in merged["phases"])
+    # per-round audit records of entries that stayed live are put back on them
+    live_ids = {p["id"] for p in merged["phases"]} - archived["phases"]
+    assert any(p.get("audit_history") for p in merged["phases"] if p["id"] in live_ids)
+
+
+def test_real_brief_is_under_2kb(monkeypatch, capsys):
+    monkeypatch.setattr(_mod.sys, "argv", ["state.py", "--brief"])
+    _mod.main()
+    assert len(capsys.readouterr().out.encode("utf-8")) < 2000
+
+
+def test_mutating_an_archived_probe_in_a_copy_of_the_real_files_is_drift(tmp_path, monkeypatch, capsys):
+    sp = tmp_path / "docs" / "superpowers"
+    shutil.copytree(LIVE.parent / "archive", sp / "archive")
+    shutil.copy(LIVE, sp / "PROJECT_STATE.json")
+    arch_file = sp / "archive" / "PROJECT_STATE-history-2026-12.json"
+    arch = json.loads(arch_file.read_text(encoding="utf-8"))
+    victim = next(p for p in arch["phases"] if p["verify"]["path"] != "docs/superpowers/PROJECT_STATE.json"
+                  and p["verify"]["kind"] == "present")
+    victim["verify"]["pattern"] = "THIS_SYMBOL_DOES_NOT_EXIST_ANYWHERE_9f3a"
+    arch_file.write_text(json.dumps(arch), encoding="utf-8")
+    monkeypatch.setattr(_mod, "STATE", sp / "PROJECT_STATE.json")
+    monkeypatch.setattr(_mod, "audit_bookkeeping_drift", lambda s: None)
+    monkeypatch.setattr(_mod.sys, "argv", ["state.py", "--quiet"])
+    assert _mod.main() == 1
+    assert victim["id"] in capsys.readouterr().out

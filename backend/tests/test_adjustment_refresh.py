@@ -548,6 +548,13 @@ def _keys_for(cc, symbol: str) -> tuple[list[str], list[str]]:
             sorted(k for k in _db_keys(cc) if k.startswith(prefix)))
 
 
+def _long_history() -> list[dict]:
+    """About 1500 weekdays ending today: over every horizon's confidence max_bars."""
+    today = date.today()
+    days = (today - timedelta(days=i) for i in range(2100, -1, -1))
+    return [_bar(d, 100.0) for d in days if d.weekday() < 5]
+
+
 def _conf_stub(calls: list):
     from types import SimpleNamespace
 
@@ -560,7 +567,8 @@ def _conf_stub(calls: list):
 @pytest.mark.asyncio
 async def test_prefetch_drops_confidence_when_refresh_lands_mid_read(monkeypatch, conf_cache):
     cc = conf_cache
-    bars = [_bar(d, 100.0) for d in DAYS]
+    # Recent and long enough for every options horizon to be cacheable (#854).
+    bars = _long_history()
 
     async def fake_get_bars(symbol, start, end):
         if symbol == "SYM":
@@ -675,11 +683,12 @@ def test_options_scan_drops_confidence_when_refresh_lands_mid_read(client, conf_
     )
 
     cc = conf_cache
+    stored = _long_history()   # an options confidence on less is never cached (#854)
 
     async def fake_get_bars(symbol, start, end):
         if symbol == "AAPL":
             cc.invalidate_symbol(symbol)
-        return list(_MOCK_CANDLES)
+        return list(stored)
 
     calls: list = []
     with _enter_mock_patches(price=185.0, candles=_MOCK_CANDLES, chain=_rr_test_chain(),

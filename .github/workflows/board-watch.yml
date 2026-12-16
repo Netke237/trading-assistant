@@ -1,0 +1,57 @@
+# Board watch: messages Kenneth on Telegram only when something needs him.
+# Logic and de-duplication: scripts/board_watch.py. Setup steps: docs/agents/board-watch.md.
+name: Board watch
+
+on:
+  schedule:
+    # Every 30 minutes.
+    - cron: "*/30 * * * *"
+    # Morning summary at 08:00 Europe/Berlin. Cron runs in UTC, so both candidates are listed:
+    # 06:00 UTC = 08:00 summer time (CEST), 07:00 UTC = 08:00 winter time (CET).
+    # The script sends the summary only from the run that really lands on Berlin hour 8.
+    - cron: "0 6 * * *"
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: show what would be sent in the log, send and save nothing"
+        type: boolean
+        default: true
+      digest:
+        description: "Also send the summary of everything still waiting"
+        type: boolean
+        default: false
+
+# Read-only on code, PRs and CI. The one write is the hidden state comment on the Board issue (#151).
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: board-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Watch the board
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SCHEDULE: ${{ github.event.schedule }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE_DIGEST: ${{ inputs.digest }}
+        run: |
+          args=""
+          if [ "$DRY_RUN" = "true" ]; then args="$args --dry-run"; fi
+          if [ "$FORCE_DIGEST" = "true" ]; then args="$args --digest"; fi
+          python scripts/board_watch.py $args

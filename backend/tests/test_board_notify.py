@@ -96,3 +96,28 @@ def test_a_message_without_a_link_gets_one(message, links):
 def test_a_message_that_already_has_a_link_is_left_alone():
     message = f"[needs-kenneth] #173 ready — {REPO}/issues/173"
     assert _mod.with_link(message) == message
+
+
+def test_missing_secrets_print_a_loud_warning_naming_the_secrets(monkeypatch, sent, capsys):
+    for n in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "BAMENDJOU_TELEGRAM_BOT_TOKEN", "BAMENDJOU_TELEGRAM_CHAT_ID"):
+        monkeypatch.delenv(n, raising=False)
+    assert _mod.main(["hi"]) == 0
+    out = capsys.readouterr().out
+    assert "WARNING" in out and "TELEGRAM_BOT_TOKEN" in out and "TELEGRAM_CHAT_ID" in out and "hi" in out
+
+
+def test_workflow_secret_names_win_over_the_app_names(monkeypatch, sent):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:new")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+    monkeypatch.setenv("BAMENDJOU_TELEGRAM_BOT_TOKEN", "2:old")
+    monkeypatch.setenv("BAMENDJOU_TELEGRAM_CHAT_ID", "9")
+    assert _mod.main(["hi"]) == 0
+    assert sent[0][0].endswith("bot1:new/sendMessage") and sent[0][1]["chat_id"] == "7"
+
+
+def test_failed_send_prints_a_warning(monkeypatch, capsys):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:tok")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "7")
+    monkeypatch.setattr(_mod, "_post", lambda *a, **k: 400)
+    assert _mod.main(["hi"]) == 0
+    assert "WARNING: not sent (HTTP 400)" in capsys.readouterr().out

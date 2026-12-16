@@ -78,7 +78,7 @@ If the branch does not exist locally, use this instead of the switch command abo
 git switch --track origin/claude/pipeline-inspector-fixes
 ```
 
-Confirm that `51c2afcb` is included. Follow the repository's session-start instructions, including the handoff confirmation requirement if `.k-session/K-SESSION.md` exists on the mini PC. Read project state before proceeding:
+Confirm that `51c2afcb` is included. Follow the repository's session-start instructions. Read project state before proceeding:
 
 ```bash
 python scripts/state.py
