@@ -1319,6 +1319,46 @@ export async function getLastDataRefresh(): Promise<{ last_refresh: string | nul
   return get<{ last_refresh: string | null }>('/api/data/ingest/last-refresh');
 }
 
+/* ---------- Options confidence schedule (OPTIONS-CONFIDENCE-NIGHTLY, #852) ---------- */
+
+/** GET/POST /api/data/confidence/schedule. `timezone` is the operator zone `next_run` is in. */
+export interface ConfidenceSchedule extends IngestionSchedule {
+  timezone: string;
+  next_run_et: string | null;
+  time_et: string | null;
+}
+
+export type ConfidenceRunState = 'idle' | 'waiting' | 'running' | 'completed' | 'skipped' | 'failed';
+
+/** GET /api/data/confidence/status (backend services/confidence_job.py get_state()). */
+export interface ConfidenceStatus {
+  status: ConfidenceRunState;
+  total: number;
+  done: number;
+  failed: number;
+  no_data: number;
+  current_symbol: string | null;
+  started_at: string | null;
+  elapsed_secs: number;
+}
+
+export async function getConfidenceSchedule(): Promise<ConfidenceSchedule> {
+  return get<ConfidenceSchedule>('/api/data/confidence/schedule');
+}
+
+export async function saveConfidenceSchedule(s: Pick<IngestionSchedule, 'enabled' | 'time'>): Promise<ConfidenceSchedule> {
+  return post<ConfidenceSchedule>('/api/data/confidence/schedule', s);
+}
+
+/** 202 {"status":"started"}; rejects (409) when a run is already waiting or running. */
+export async function triggerConfidenceRun(): Promise<{ status: string }> {
+  return post<{ status: string }>('/api/data/confidence/run', {});
+}
+
+export async function getConfidenceStatus(): Promise<ConfidenceStatus> {
+  return get<ConfidenceStatus>('/api/data/confidence/status');
+}
+
 /* ---------- EDGAR schedule ---------- */
 
 export async function getEdgarSchedule(): Promise<IngestionSchedule> {

@@ -57,9 +57,8 @@ commit SHA identifies the source revision; all links continue to follow that clo
 source scripts/cloud/startup.sh
 ```
 
-This activates the existing Python 3.11 environment, checks skill discovery, handles
-the session-resume notice when present, and renders project state. It requires no
-skill fetch or dependency installation. Follow the handoff confirmation and task
+This activates the existing Python 3.11 environment, checks skill discovery, and renders project state. It requires no
+skill fetch or dependency installation. Follow the task
 claim rules in AGENTS.md before working. Start Codex from the repository root:
 
 ```bash
@@ -67,7 +66,7 @@ codex -C "$PWD"
 ```
 
 If a skill does not appear in an existing session, restart Codex. Invoke
-`$k-ticket-coordinator` or `$to-tickets` when the corresponding workflow is requested.
+`$to-tickets` or `$implement-spec` when the corresponding workflow is requested.
 
 Optional application commands after reviewing the cloud's backend configuration:
 

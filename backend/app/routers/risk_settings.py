@@ -250,7 +250,7 @@ def get_scheduling() -> SchedulingConfig:
 
 
 @router.put('/scheduling', response_model=SchedulingConfig)
-def put_scheduling(cfg: SchedulingConfig) -> SchedulingConfig:
+async def put_scheduling(cfg: SchedulingConfig) -> SchedulingConfig:
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     try:
         ZoneInfo(cfg.timezone)
@@ -262,5 +262,14 @@ def put_scheduling(cfg: SchedulingConfig) -> SchedulingConfig:
     if cfg.history_years is not None:
         data['scheduling']['history_years'] = cfg.history_years
     _save_settings(data)
+    # A changed operator zone makes get_or_rebuild_scheduler return a new, EMPTY
+    # scheduler, so the nightly confidence job is scheduled again here.
+    try:
+        from app.services import confidence_schedule_store as _conf_store_mod
+        from app.services import confidence_scheduler as _conf_sched
+        _conf_cfg = _conf_store_mod.confidence_schedule_store.get()
+        _conf_sched.configure(_conf_cfg["enabled"], _conf_cfg["time"])
+    except Exception as exc:
+        __import__("logging").getLogger(__name__).warning("confidence schedule re-apply failed: %s", exc)
     from app.services.history_retention import history_years
     return SchedulingConfig(timezone=cfg.timezone, history_years=history_years(data))

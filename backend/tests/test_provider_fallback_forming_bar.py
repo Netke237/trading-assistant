@@ -181,12 +181,13 @@ async def test_entry_without_cutoff_record_is_refetched(monkeypatch):
 
 
 # 4c -- confidences persisted from forming bars must miss.
-def test_confidence_basis_is_b4():
+# b5 (#854) moved the token on again; it must never return to a pre-b4 basis.
+def test_confidence_basis_is_past_forming_bars():
     import app.data.confidence_cache as cc
 
-    assert cc.BARS_BASIS_VERSION == "b4"
+    assert cc.BARS_BASIS_VERSION == "b5"
     key = cc.cache_key("AAPL", "Bullish", "Swing", None, None, scoring_mode="options")
-    assert key.endswith("|b4")
+    assert key.endswith("|b5")
 
 
 # 5 -- host-zone independence: the same instant given in UTC.

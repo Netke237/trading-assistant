@@ -9,7 +9,7 @@ row miss; old rows expire naturally.
 """
 from __future__ import annotations
 
-EXPECTED_VERSION = "b4"  # b4: PROVIDER-FALLBACK-FORMING-BAR #536 (no forming bars on the Options DB-miss fallback)
+EXPECTED_VERSION = "b5"  # b5: OPTIONS-CONFIDENCE-NIGHTLY #854 (Options confidence on the configured history_years)
 
 # The pre-T2 key format for cache_key("AAPL", "Bullish", "Swing", None, None,
 # scoring_mode="stock"): no version suffix.

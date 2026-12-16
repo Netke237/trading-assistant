@@ -875,9 +875,7 @@ def test_the_shipped_entrys_verify_probe_tracks_the_base_ref_fix(repo):
     while state.py still certified it shipped. Same modelling error
     STATE_TRACKING.md already names about v0_grid."""
     real_root = Path(__file__).parent.parent.parent
-    state = json.loads(
-        (real_root / STATE_REL).read_text(encoding="utf-8")
-    )
+    state = _mod.load_state(real_root / STATE_REL)
     entry = next(i for i in state["already_shipped"]
                  if i["name"].startswith("STATE-PROBE-REVIVAL"))
     pattern = entry["verify"]["pattern"]
@@ -909,7 +907,7 @@ def test_the_target_scoping_entrys_probe_tracks_BOTH_halves(repo):
     So the anchors are the two RETURNS -- the values the behaviour produces --
     and the mutations below are the reverts an actual reverter would write."""
     real_root = Path(__file__).parent.parent.parent
-    state = json.loads((real_root / STATE_REL).read_text(encoding="utf-8"))
+    state = _mod.load_state(real_root / STATE_REL)
     entry = next(i for i in state["already_shipped"]
                  if i["name"].startswith("STATE-PROBE-TARGET-SCOPING"))
     pattern = entry["verify"]["pattern"]
@@ -965,7 +963,7 @@ def test_the_null_pointer_entrys_verify_probe_tracks_the_early_return(repo):
     Repointing a probe at the same guarantee in its new home is not the same as
     loosening it: gutting the return still has to break this."""
     real_root = Path(__file__).parent.parent.parent
-    state = json.loads((real_root / STATE_REL).read_text(encoding="utf-8"))
+    state = _mod.load_state(real_root / STATE_REL)
     entry = next(i for i in state["already_shipped"]
                  if i["name"].startswith("STATE-PROBE-NULL-POINTER"))
     pattern = entry["verify"]["pattern"]
@@ -1050,7 +1048,7 @@ def test_the_merged_main_entrys_verify_probe_tracks_the_exclusion(repo):
     """Same modelling error as ROUND 1 FINDING 4, refused up front: the probe
     must die when the exclusion is reverted, at the helper or at the call."""
     real_root = Path(__file__).parent.parent.parent
-    state = json.loads((real_root / STATE_REL).read_text(encoding="utf-8"))
+    state = _mod.load_state(real_root / STATE_REL)
     entry = next(i for i in state["already_shipped"]
                  if i["name"].startswith("STATE-PROBE-MERGED-MAIN-ROUNDS"))
     pattern = entry["verify"]["pattern"]
@@ -1534,7 +1532,7 @@ def test_per_stage_round_hits_reads_the_stage_word(subject, expected):
 
 def test_per_stage_the_entrys_verify_probe_tracks_the_stage_count(repo):
     real_root = Path(__file__).parent.parent.parent
-    state = json.loads((real_root / STATE_REL).read_text(encoding="utf-8"))
+    state = _mod.load_state(real_root / STATE_REL)
     entry = next(p for p in state["phases"] if p["id"] == "STATE-PER-STAGE-CAP")
     pattern = entry["verify"]["pattern"]
     src = (real_root / entry["verify"]["path"]).read_text(encoding="utf-8")
