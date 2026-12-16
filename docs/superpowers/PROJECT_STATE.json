@@ -10,12 +10,12 @@
     {
       "id": "TREND-VALIDATION-DOCS",
       "name": "Publish ADR 0002 and screening design documentation only (PR #863)",
-      "status": "built",
+      "status": "shipped",
       "branch": "codex/screening-workflow",
       "size": "S",
       "complexity": 3,
       "priority": "P2",
-      "completion_pct": 85,
+      "completion_pct": 100,
       "plan": "docs/search-profiles/redesign/README.md",
       "audit_rounds": 3,
       "audit_clean": true,
@@ -63,7 +63,7 @@
         "outstanding": [],
         "closure_evidence": "Documentation only. First review covered whole diff, second only U1 fix and interactions. Isolated removal of a phase, altered implementation status and missing archive each failed preservation checks. No change to product behavior."
       },
-      "merge_status": "SELF-MERGE PENDING, PR #863, audited head 311aa3608987628f9084452076501ac9a83b6c2a"
+      "merge_status": "PR #863 MERGED at 321e49e1d81f7599be7ac5f6eb0f614ab8cac9d5 on 2026-12-16. All six checks passed on ffc0c72a127e3573ec0e3b2e938cb4de4a7c2a59. Merge tree identical. Rechecked 15 chart identities, preview scores and Step 4 views after merge. Documentation only."
     },
     {
       "id": "TREND-VALIDATION-SPEC",
