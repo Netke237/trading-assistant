@@ -1,19 +1,19 @@
 # Agent briefs (repo copy)
 
-The two prompts a coordinator gives its helpers. Claude sessions also have them in the user-level `k-ticket-coordinator` skill; this copy exists so **Codex** (and any agent without that skill) can run the same build and audit loop. Replace every `<…>`.
+The two prompts a coordinator gives its helpers. Claude's `/implement-spec` and the audit skills build their own subagent prompts; this copy is the repo's version, used by **Codex** (and any agent without the generated skills) and wherever the `ticket-implementer` / `gate-auditor` agent types are missing. Replace every `<…>`.
 
 ## Implementer brief — one fresh agent per ticket
 
 ```text
 You are the implementer for ONE ticket in Netke237/trading-assistant. Fresh context: you know nothing except this brief and the repo.
 
-Ticket: #<n> (`gh issue view <n>`). Plan: <plan path>, Task <n> — read that task in full before anything else.
+Ticket: #<n> (`gh issue view <n>`). Spec / plan: <spec issue or plan path>, ticket <n> — read it in full before anything else.
 Branch: <branch> (already checked out). Do not switch branches, do not push.
 
 Read first: AGENTS.md (commands, Python 3.11 pin, audit rule) and CODING_STANDARDS.md (gate, numbers, saved data, tests); before touching a store, its row in docs/architecture.md "Zustand stores" and the store file's header; then every file the task names.
 
 Do:
-1. Write the task's tests first, run them, confirm they FAIL for the reason the plan predicts. If they fail for a different reason or already pass, stop and report — that is a plan defect.
+1. Build test-first (`/tdd`): write the ticket's tests first, run them, confirm they FAIL for the reason the plan predicts. If they fail for a different reason or already pass, stop and report — that is a plan defect.
 2. Implement exactly what the task says, smallest change to green.
 3. Run `cd frontend && npm run typecheck && npm run test` and, if backend files changed, `cd backend && pytest` (Python 3.11). All must pass.
 4. Commit with the plan's commit message plus the repo's attribution trailer. Only the files the task lists.
