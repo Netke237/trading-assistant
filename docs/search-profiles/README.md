@@ -1,5 +1,9 @@
 # 18 options-mode search profiles
 
+[Formal screening specification, decision register and delivery plan](redesign/README.md)
+
+[Compare the current and proposed screening workflows](screening-workflow.md)
+
 3 horizon groups (`Intraday`, `Swing`, `SemiAnnual`) x 3 tiers (`Baseline`,
 `Restrictive`, `Loose`) x 2 directions (`Bullish`, `Bearish`), named
 `<Group>_<Tier>_<Direction>`. Universe: SP500 for all 18. All 18 are
