@@ -1,0 +1,17 @@
+# Required acceptance gate for the Scan Log and Step 4
+
+**Open until implementation and independent review.** Every existing field, action, diagnostic and safeguard must remain accessible. A simplified mockup never authorizes removal. Any proposed omission needs explicit owner approval. Apply this gate to the specification, tickets and final integrated build alongside the repository numeric and persistence audit.
+
+Before implementation, inventory the actual base revision. For every item record the source component and control, the existing behavior and data, replacement location, automated test and before/after evidence for the same fixture. Add items discovered beyond this minimum list. A missing, inaccessible or unverified item blocks acceptance. Moving a field into raw JSON alone does not preserve a usable control.
+
+| Area | Minimum evidence the independent reviewer must verify |
+|---|---|
+| Step 3 current table | Preserve scanned, passed, rejected and over-cap counts and enforced DTE range. Reconcile with saved results without combining different runs. Keep run controls, live progress and failures. |
+| SavedScanReportInspector | Preserve category selection including legacy, refresh, latest attempt and previous saved report, run ID, status, trigger, generation, persistence, start/end, displayed table identity, configuration mismatch, incomplete inputs, unsaved, unavailable, loading and error states. |
+| PipelineInspector | Preserve stage counts, survivors, filter breakdown, symbol search, drill-down, rejection reasons, available score components, observed values, contract rules, thresholds, DTE, missing-data distinctions and all existing actions. Verify the Step 4 drawer too. |
+| Saved evidence | Preserve frozen inputs, effective configuration, terminal outcomes by symbol with reasons, observations and thresholds, saved results with every existing column, exclusions with raw details, legacy evidence and raw report access. Confirm manual, mobile and scheduled origins wherever supported. |
+| Charts for every symbol | Provide an individually labelled chart action at every symbol in the log, including drill-downs, exclusions, rejected, over-cap, missing-data and no-contract rows. Open the correct underlying without rerunning the scan. Show explicit unavailability for missing chart data. Never retain another symbol's chart. Preserve run, scroll, filter, selection and pagination on return. Verify keyboard and narrow screens. |
+| Step 4 | Verify selection, rank and score changes, company, horizon, confidence, stop cost and status, events and earnings, sorting, pagination, watchlist, chart access, volume and RSI, scoring explanations, export, validation and onward navigation. Test all three views with synchronized selection. |
+| Persistence | Reopen historical and prior-format reports. Compare saved scores, reasons and identities after changing controls, refreshing and switching runs rapidly. Never silently substitute current prices, zero or a passing value for missing evidence. |
+
+A fresh independent reviewer must inspect the full inventory, exercise the before/after cases on the integrated revision and report exact scope, reviewer, evidence, findings, fixes and unresolved gaps. Recheck fixes independently under the repository audit procedure and cap. Attach evidence to the tracking issue. Record the preservation decision separately from the numeric gate. Passing the demo review or a typecheck cannot clear this gate.

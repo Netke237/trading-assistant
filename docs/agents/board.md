@@ -1,6 +1,6 @@
 # The Board — how agents pick up work (all agents)
 
-Kenneth starts a cloud session (Claude or Codex) with one line — "work the board" — and the agent finds its own work, builds it, audits it and merges it itself when it is a two-way door and every self-merge condition in step 7 holds (otherwise it stops before the merge and leaves it to Kenneth; see "The door rule"). This file is the contract for that loop. It sits on top of `ticket-orchestration.md` (phase rules, audits), `agent-briefs.md` (helper prompts) and `issue-tracker.md` (GitHub commands). **For board items this file wins everywhere it speaks** — bootstrap, branches, claims, ownership, labels, notifications, reporting — including over the k-ticket-coordinator skill and any "never merge" line in the k-board-worker skill; `ticket-orchestration.md` governs how a phase is built and audited. A board item's body (its scope) wins over older decision records; if the two conflict, ask (`needs-kenneth`) instead of choosing.
+Kenneth starts a cloud session (Claude or Codex) with one line — "work the board" — and the agent finds its own work, builds it, audits it and merges it itself when it is a two-way door and every self-merge condition in step 7 holds (otherwise it stops before the merge and leaves it to Kenneth; see "The door rule"). This file is the contract for that loop. It sits on top of `ticket-orchestration.md` (phase rules, audits), `agent-briefs.md` (helper prompts) and `issue-tracker.md` (GitHub commands). **For board items this file wins everywhere it speaks** — bootstrap, branches, claims, ownership, labels, notifications, reporting — including over the defaults of Pocock's skills (for example the labels `/to-spec` applies) and any "never merge" line in the k-board-worker skill; `ticket-orchestration.md` governs how a phase is built and audited. A board item's body (its scope) wins over older decision records; if the two conflict, ask (`needs-kenneth`) instead of choosing.
 
 Decided by Kenneth on 2026-10-10 (decision `BOARD-WORKER-2026-10-10` in `PROJECT_STATE.json`); hardened after two independent adversarial review rounds the same day. Self-merge added by Kenneth on 2026-10-11 (decision `AGENT-SELF-MERGE-2026-10-11`). Narrowed by the door rule on 2026-12-11: one-way doors always wait for Kenneth.
 
@@ -24,15 +24,20 @@ Decided by Kenneth on 2026-12-11. Every PR states its door call in its body: `Do
 - **Two-way door**: everything else. It merges itself through step 7, when every condition holds.
 - **When unsure, it is one-way.** Only Kenneth removes `door:one-way`.
 
-## Build route (Claude, Pocock's skills)
+## Build route (Pocock's skills, then the audit)
 
-The order on the build route, after the tickets are built:
+The order for every board item, Claude and Codex alike (Codex loads the same skills as plain files from `.agents/skills/`, and the audit from `docs/agents/audit/`):
 
-1. `/pocock-code-review` reviews the integrated diff **once**, against `CODING_STANDARDS.md` and the spec. Its findings are fixed once, before the audit starts.
-2. The **gate audit loop** runs: `docs/agents/audit/k-adversarial-audit-loop.md` with a fresh `gate-auditor` per round, at the gate in `audit_rule`, **cap 3 rounds**. It includes the sabotage check (break the change on purpose; the tests must go red).
-3. Only after a clean audit round: `/pr` writes the PR (evidence, door call), then the door rule above.
+1. `/to-spec` writes the spec or plan (a board item's body is already the scope), then a **plan audit** (fresh auditor per round, cap 3) must come back clean.
+2. `/to-tickets` cuts the tickets **automatically**, with the rules in `issue-tracker.md` "From spec to tickets". Tickets are sub-issues of the board item.
+3. `/implement-spec` builds every ticket test-first with `/tdd` on the item branch (one fresh implementer per ticket).
+4. `/pocock-code-review` reviews the integrated diff **once**, against `CODING_STANDARDS.md` and the spec. Its findings are fixed once, before the audit starts.
+5. The **gate audit loop** runs: `docs/agents/audit/k-adversarial-audit-loop.md` with a fresh `gate-auditor` per round, at the gate in `audit_rule`, **cap 3 rounds**. It includes the sabotage check (break the change on purpose; the tests must go red).
+6. Only after a clean audit round: `/pr` writes the PR (summary, evidence, `Door:` line), then the door rule above.
 
-**The single review is not the audit.** It does not count as an audit round and never sets `audit_clean`. Codex sessions run step 1 with the same `pocock-code-review`, loaded from the generated copies in `.agents/skills/`, and steps 2 and 3 from `ticket-orchestration.md` and `agent-briefs.md`. Until the board worker is rewired to Pocock's skills (Phase 4), board items keep the k-ticket-coordinator route in "The loop" below, with this same order before the PR.
+**The single review is not the audit.** It does not count as an audit round and never sets `audit_clean`.
+
+A scheduled or cloud session can start straight at a step: first message `/to-tickets #<item>` or `/implement-spec #<item>`; the board worker's claim, branch and ownership rules below still apply first.
 
 ## The pieces
 
@@ -73,26 +78,26 @@ The order on the build route, after the tickets are built:
 
 ## The loop (what an agent does when told "work the board")
 
-1. **Bootstrap.** Read `AGENTS.md`, this file, `ticket-orchestration.md`, `agent-briefs.md`. `gh auth status` must succeed — if not, stop: "GH_TOKEN missing". Run `python3 scripts/state.py` (Windows: `python`): non-zero → list the drift lines in your report; stop only if they concern the item you are about to work (this rule wins over the coordinator's "must pass").
+1. **Bootstrap.** Read `AGENTS.md`, this file, `ticket-orchestration.md`, `agent-briefs.md`, `issue-tracker.md`. `gh auth status` must succeed — if not, stop: "GH_TOKEN missing". Run `python3 scripts/state.py` (Windows: `python`): non-zero → list the drift lines in your report; stop only if they concern the item you are about to work (this rule wins over any skill's "must pass").
 2. **Resume before new work.** For each item from `gh issue list --label board-item --label agent-in-progress` whose Phase id has **no live claim**:
-   - its `**Branch:**` exists on origin → cut your new branch **from it** (`git switch -c board/<phase>-<suffix> origin/<that branch>`), then the take steps above, then k-ticket-coordinator **RESUME** mode with the recorded audit counters;
+   - its `**Branch:**` exists on origin → cut your new branch **from it** (`git switch -c board/<phase>-<suffix> origin/<that branch>`), then the take steps above, then **resume** the route at the first unfinished step (existing tickets are not re-cut) with the recorded audit counters;
    - no branch on origin (the agent died before its first push) → treat it as a fresh pick: cut from `origin/main`, do the take steps, then comment "abandoned before first push; taken over" and continue as its owner (it keeps `agent-in-progress`).
    An item **with** a live claim belongs to someone else: leave it alone.
 3. **Pick.** Walk the Board's Queue top to bottom; take the first item that is open, carries none of the status labels, and whose native blockers are all closed.
    - **Look for existing work first** — the item's `**Branch:**` value, its `phases[]` entry, plan file, sub-issues, an open PR. If a pushed branch exists (e.g. Kenneth answered an earlier `needs-kenneth`, or removed `waiting-merge` to send it back), cut your new branch **from that branch**; otherwise from `origin/main` (`git fetch origin` first).
    - **Sent back from `waiting-merge`:** the work to do is what Kenneth's untagged comment after the PR asks for. No such comment → ask (`needs-kenneth`). Any new commit sets the phase back to `audit_clean: false` and needs code-audit rounds within the remaining cap (or a stage Kenneth opened). No new commits → never open a replacement PR.
    - Then the take steps above, add `agent-in-progress`, update `**Branch:**`.
-   - With existing work, continue in **RESUME** mode with the **recorded `audit_rounds`**; a stage already at its 3-round cap is not audited again unless Kenneth's answer explicitly opens a new stage. A PR from the earlier attempt stays open: when you open your own, put "Supersedes #<old> — do not merge #<old>" at the top of the new PR body and in your Board notification, and comment "superseded by #<new>" on the old one (do not close it).
+   - With existing work, resume the route at its first unfinished step with the **recorded `audit_rounds`**; a stage already at its 3-round cap is not audited again unless Kenneth's answer explicitly opens a new stage. A PR from the earlier attempt stays open: when you open your own, put "Supersedes #<old> — do not merge #<old>" at the top of the new PR body and in your Board notification, and comment "superseded by #<new>" on the old one (do not close it).
 4. **Decisions only Kenneth can make** (design, wording, policy, money/risk, or a conflict between the item body and a decision record): comment numbered questions with a recommendation each, swap `agent-in-progress` for `needs-kenneth`, notify, then `claim.py release <Phase id>`, go to step 3. A later agent accepts an answer only from an **untagged** comment posted after the questions, and only once Kenneth has removed `needs-kenneth`; when in doubt, ask again.
-5. **Run the phase** with k-ticket-coordinator (Codex: `ticket-orchestration.md` + `agent-briefs.md`), with these board rules:
+5. **Run the phase** on the build route above (Codex: the same skills from `.agents/skills/`, helper prompts in `agent-briefs.md`), with these board rules:
    - **Everything on the item branch**: plan (`docs/superpowers/plans/<date>-<phase>-plan.md`), `PROJECT_STATE.json` changes, code. Never commit to `main` (this supersedes "planning docs go to main" for board items).
    - **State file:** move the item's entry from `task_backlog.items` into `phases[]` (never duplicate it); on your branch set `active_phase` to your phase id (state.py counts your rounds through it). `PROJECT_STATE.json` is shared by every item; it never needs a blocked-by edge, and the conflicts it causes are resolved with `git merge origin/main`.
-   - **Tracking = the item itself:** skip "create the tracking issue"; add the `tracking` label; add your Tickets / Audit / Needs Kenneth record and every Log line as **comments** on the item (never rewrite its body, except the `**Branch:**` value). Where the coordinator skill says "tick it in the tracking issue", comment instead. Tickets are sub-issues of the item with native blocked-by links.
+   - **Tracking = the item itself:** skip "create the tracking issue"; add the `tracking` label; add your Tickets / Audit / Needs Kenneth record and every Log line as **comments** on the item (never rewrite its body, except the `**Branch:**` value). Wherever a skill says to update the tracking issue or spec body, comment instead. Tickets are sub-issues of the item with native blocked-by links.
    - **Order inside "ticket done":** push the ticket's commits first (after the ownership check), then comment and close the ticket.
    - **Bring in `main` before the code audit:** `git merge origin/main` (resolve conflicts, rerun typecheck + tests) immediately **before code-audit round 1**, so the PR diff is the audited diff. If a later merge is needed, its conflict resolutions are in scope for the next round. Never rebase.
-   - Plan audit (fresh independent auditor per round, cap 3) → tickets → build loop → item acceptance checklist → code audit on `origin/main..<branch>` (cap 3).
-   - **Clean code audit:** push, open the PR (`Closes #<item>`), phase `built` / `audit_clean: true`, then go to step 7 (self-merge).
-   - **Failure** the coordinator cannot resolve (ticket failed twice, plan defect, audit cap reached without a clean round) → swap `agent-in-progress` for `blocked` (or `needs-kenneth` if it needs a decision), comment why, notify, then release, go to step 3.
+   - Plan audit (fresh independent auditor per round, cap 3) → `/to-tickets` → `/implement-spec` with `/tdd` → item acceptance checklist → one `/pocock-code-review` → gate audit loop on `origin/main..<branch>` (cap 3, sabotage check) → `/pr`.
+   - **Clean code audit:** push, open the PR with `/pr` (`Closes #<item>`, Evidence and `Door:` line), phase `built` / `audit_clean: true`, then go to step 7 (self-merge).
+   - **Failure** the build cannot resolve (ticket failed twice, plan defect, audit cap reached without a clean round) → swap `agent-in-progress` for `blocked` (or `needs-kenneth` if it needs a decision), comment why, notify, then release, go to step 3.
 6. **No fresh helpers available** (an agent that cannot start separate subagents — e.g. some Codex sessions): it may write the plan and push it, then swap to `blocked` with "plan audit needs an independent auditor", notify, release, and go to step 3. It never builds without a clean plan audit, never implements tickets itself as coordinator, and never calls its own review an audit.
 7. **Self-merge** (decision `AGENT-SELF-MERGE-2026-10-11`: Kenneth no longer approves each merge; narrowed by the door rule). A **one-way door** is never self-merged: follow "The door rule" above and stop here. For a two-way door, do the ownership check, then merge your PR yourself only when **all** of these hold:
    1. **Yours.** It is the open PR for the item whose claim you hold right now; not a draft; the item carries neither `needs-kenneth` nor `blocked`; neither the item body nor an untagged Kenneth comment asks to hold the merge.
