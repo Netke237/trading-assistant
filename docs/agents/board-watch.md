@@ -1,0 +1,53 @@
+# Board watch (Telegram messages when something needs Kenneth)
+
+A GitHub job (`.github/workflows/board-watch.yml`, logic in `scripts/board_watch.py`) looks at the repository every 30 minutes and sends Kenneth one Telegram message, with a direct link, for anything new that needs him. It cannot change code, merge or close anything: its token is read-only except for one hidden state comment on the Board issue (#151).
+
+## What he gets
+
+| Message | When |
+|---|---|
+| `Spec #N cut into K tickets, proposed P2` | A spec just had its tickets cut. Silence means go; he overrules by changing the priority label or adding `hold`. |
+| `WAITING FOR YOUR OK` | A spec labelled `ready-for-tickets` that is P1, `door:one-way` or size XL. |
+| `NEEDS YOU` | Any issue or PR labelled `needs-kenneth`. |
+| `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent too, worded differently.) |
+| `BLOCKED` | Any issue or PR labelled `blocked`. |
+| `STALLED` | A board item still marked `agent-in-progress` whose claim ran out an hour or more ago. |
+| `MAIN IS RED` | The latest finished run of a workflow on `main` failed. |
+| `REVERTED` | A "Revert ..." PR was merged in the last 7 days. |
+| Morning summary | Once a day at 08:00 Berlin time: everything still waiting, or "nothing needs you" (proof the watcher is alive). |
+
+Berlin time: GitHub schedules in UTC, so the workflow lists 06:00 UTC (summer) and 07:00 UTC (winter); only the run that really falls on 08:00 Berlin sends the summary.
+
+## No repeats
+
+Each waiting item has a key, for example `needs:717`. The keys already sent are stored in one comment on the Board issue #151, written by the GitHub bot, starting with a hidden marker. A key is sent once. When the item stops needing him (label removed, PR merged) its key is dropped, so a later repeat is announced again. Deleting that comment is safe: the next run sends one "Board watch is on" message and records the current state quietly. If a send fails, nothing is recorded and the next run tries again.
+
+## One-time setup (Kenneth, about 10 minutes)
+
+**A. Make the Telegram bot** (skip if you already have one)
+1. In Telegram, search for `@BotFather` and open the chat with the blue check mark.
+2. Send `/newbot`. Give it a name, then a username ending in `bot`.
+3. BotFather replies with a long token (numbers, a colon, letters). Keep that chat open: you will paste the token into GitHub in step C. Do not share it with anyone, including Claude.
+4. Open your new bot (the link BotFather gives) and press **Start**, then send it any message such as "hi". A bot cannot message you until you do this.
+
+**B. Find your chat id**
+1. In Telegram, search for `@userinfobot`, press Start. It replies with your numeric `Id`. That number is the chat id.
+
+**C. Add the two secrets in GitHub**
+1. Open https://github.com/Netke237/trading-assistant/settings/secrets/actions (you need to be signed in).
+2. Click **New repository secret**. Name: `TELEGRAM_BOT_TOKEN`. Secret: paste the token from step A. Click **Add secret**.
+3. Click **New repository secret** again. Name: `TELEGRAM_CHAT_ID`. Secret: the number from step B. Click **Add secret**.
+4. The names must be exactly as written, capital letters and underscores.
+
+**D. Test it (after this change is merged)**
+1. Open https://github.com/Netke237/trading-assistant/actions/workflows/board-watch.yml
+2. Click **Run workflow**. Leave "Dry run" ticked and click the green button. After about a minute open the run: the log shows what it would send. Nothing reaches Telegram yet.
+3. Run it again with "Dry run" **unticked**. You get one Telegram message, "Board watch is on".
+4. Run it a third time with "Dry run" unticked and "summary" ticked: you get the list of everything waiting now.
+5. After that it runs by itself. If a run ever shows a red cross in the Actions tab, open it: the log says in plain words what is missing (for example "secrets not set").
+
+Note: GitHub only runs scheduled and manually started workflows from the version on the main branch, so steps D and the schedule start working once this is merged.
+
+## For agents
+
+`scripts/board_notify.py` (your own status lines) and `board_watch.py` share one sender and one pair of secret names. If either secret is missing, `board_notify.py` prints a `WARNING` line and exits 0; `board_watch.py` exits 1 so the failure is visible in GitHub. Never print or log the token. Tests: `backend/tests/test_board_watch.py`, `backend/tests/test_board_notify.py`.

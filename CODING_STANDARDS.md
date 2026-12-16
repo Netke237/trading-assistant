@@ -56,6 +56,7 @@ The rules in `docs/architecture.md` "Mobile access" are binding: the four allowe
 - **Known-answer examples become tests.** When a spec gives one ("this trade on this date must score X"), it is a test with exactly that input and output.
 - **Never weaken, skip or delete a failing test to get green**, and never loosen a tolerance without a written reason. Fix the code or stop and report.
 - **Sabotage check before the PR**: break the change on purpose (remove the new guard, flip the condition) and confirm the new tests go red. Record it in the PR's evidence.
+- **CI checks the PR body and the state file**: `pr-evidence` fails a PR with no `Door:` line, an empty Evidence section, or a screen change without an image or Playwright run (template: `.github/pull_request_template.md`); `state-drift` runs `scripts/state.py`.
 - Backend fixtures live in `backend/tests/fixtures/` (OHLCV JSON per symbol). A test that is known to be flaky is logged in `PROJECT_STATE.json`, not silently retried.
 
 ## 7. Docs and comments

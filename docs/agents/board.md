@@ -109,7 +109,7 @@ The order on the build route, after the tickets are built:
 
 Notify on `merged`, `waiting-merge`, `needs-kenneth`, `blocked`, and "nothing ready":
 - a **comment on the Board issue** (`[tag] #<item> <PHASE-ID>: <what is needed> <link>`) — never edit the Board body; the Board's "Waiting for Kenneth" links show the live lists by label;
-- `python3 scripts/board_notify.py "<same line>"` — Telegram when `BAMENDJOU_TELEGRAM_BOT_TOKEN` / `BAMENDJOU_TELEGRAM_CHAT_ID` are set, otherwise it just prints (never fatal). No secrets, tokens, account numbers or personal data. "Nothing ready": only if no such Board comment exists from today;
+- `python3 scripts/board_notify.py "<same line>"` — Telegram when `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` (or the app's `BAMENDJOU_…` twins) are set; otherwise, or when the send fails, it prints a `WARNING` line and exits 0 (never fatal). Agents' own lines are only part of it: the `board-watch` workflow (`board-watch.md`) also messages Kenneth every 30 minutes about anything waiting, so an agent that forgot still gets noticed. No secrets, tokens, account numbers or personal data. "Nothing ready": only if no such Board comment exists from today;
 - end with the report below.
 
 GitHub does not notify Kenneth of actions taken with his own token, so the Board and Telegram are the only signals he gets.
