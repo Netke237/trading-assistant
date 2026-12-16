@@ -1337,14 +1337,92 @@ export async function getEdgarStatus(): Promise<{ total: number; done: number; f
   return get('/api/data/edgar/status');
 }
 
-/* ---------- S&P 500 schedule ---------- */
+/* ---------- S&P 500 schedule and index lists ---------- */
 
-export async function getSp500Schedule(): Promise<IngestionSchedule> {
-  return get<IngestionSchedule>('/api/data/sp500/schedule');
+/** The S&P 500 / index-list schedule: the common fields plus the weekdays (0 = Monday), the zone the
+ *  time follows (null = the operator setting) and the membership switch. */
+export interface Sp500Schedule extends IngestionSchedule {
+  days_of_week?: number[];
+  timezone?: 'Europe/Berlin' | 'America/New_York' | null;
+  membership_enabled?: boolean;
 }
 
-export async function saveSp500Schedule(s: Pick<IngestionSchedule, 'enabled' | 'time'>): Promise<IngestionSchedule> {
-  return post<IngestionSchedule>('/api/data/sp500/schedule', s);
+export async function getSp500Schedule(): Promise<Sp500Schedule> {
+  return get<Sp500Schedule>('/api/data/sp500/schedule');
+}
+
+export async function saveSp500Schedule(
+  s: Pick<Sp500Schedule, 'enabled' | 'time' | 'days_of_week' | 'timezone' | 'membership_enabled'>,
+): Promise<Sp500Schedule> {
+  return post<Sp500Schedule>('/api/data/sp500/schedule', s);
+}
+
+export type IndexListName = 'sp500' | 'ndx100' | 'dow30';
+
+export interface IndexListStatus {
+  lists: Record<IndexListName, { count: number | null; source: 'runtime' | 'seed' | null; error: string | null }>;
+}
+
+/** Member count and source of each index list (Step 2 shows the counts). */
+export async function getIndexListStatus(): Promise<IndexListStatus> {
+  return get<IndexListStatus>('/api/data/index-lists/status');
+}
+
+export interface IndexListPreviewItem {
+  status: string;               // preview | rejected | ...
+  added: string[];
+  removed: string[];
+  reason: string;
+  current_count: number;
+  fetched_count: number | null;
+  limit: number;
+  over_limit: boolean;
+}
+
+export interface IndexListPreview {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  lists: Record<IndexListName, IndexListPreviewItem>;
+}
+
+/** Fetch the three pages and diff them against the current lists. Writes no list. */
+export async function previewIndexLists(): Promise<IndexListPreview> {
+  return post<IndexListPreview>('/api/data/index-lists/preview', {});
+}
+
+/** Run the pipeline from a previewed membership (the change limit and the two-sightings wait are skipped). */
+export async function applyIndexLists(previewId: string): Promise<{ status: string }> {
+  return post<{ status: string }>('/api/data/index-lists/apply', { preview_id: previewId });
+}
+
+export interface IndexListReportList {
+  status: string;               // applied | updated | unchanged | held | waiting | rejected | skipped
+  added: string[];
+  removed: string[];
+  reason: string;
+  sector_changes: number;
+}
+
+export interface IndexListRunReport {
+  mode: string;
+  started_at: string;
+  finished_at: string | null;
+  ok: boolean;
+  error: string | null;
+  membership: { ran: boolean; error: string | null; lists: Partial<Record<IndexListName, IndexListReportList>> };
+  volume: { status: string; updated: number; error: string | null };
+  follow_up: { symbols: string[]; ingestion: string; fundamentals: string };
+  notification: string;
+}
+
+export interface IndexListReport {
+  last_run: IndexListRunReport | null;
+  last_skip: { mode: string; at: string; reason: string } | null;
+}
+
+export async function getIndexListReport(): Promise<IndexListReport> {
+  return get<IndexListReport>('/api/data/index-lists/report');
 }
 
 export async function triggerSp500Update(): Promise<{ status: string }> {

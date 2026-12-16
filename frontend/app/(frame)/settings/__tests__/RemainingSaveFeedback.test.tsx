@@ -184,7 +184,7 @@ test.each(schedules)('%s explicit schedule Save confirms displayed draft and cap
   render(<SettingsPage />); nav(section); await waitFor(() => expect(scheduleControls(index).input).toHaveValue('03:00'));
   fireEvent.change(scheduleControls(index).input, { target: { value: '06:15' } }); await checkWarning(`${label}: unsaved edit`);
   fireEvent.click(scheduleControls(index).save); await waitFor(() => expect(footer().queryByRole('alert')).not.toBeInTheDocument());
-  expect(save).toHaveBeenCalledWith({ enabled: true, time: '06:15', ...(key === 'Tuning' ? { days_of_week: [5] } : {}) });
+  expect(save).toHaveBeenCalledWith({ enabled: true, time: '06:15', ...(key === 'Tuning' ? { days_of_week: [5] } : {}), ...(key === 'Sp500' ? { days_of_week: [5], timezone: null, membership_enabled: true } : {}) });
   expect(scheduleControls(index).input).toHaveValue('06:15'); await checkSaved();
 });
 test('notification explicit Save confirms submitted fields, cleared secrets and server readback', async () => {

@@ -46,6 +46,7 @@ from app.routers.auto_trade    import router as auto_trade_router
 from app.routers.historical_data import router as historical_data_router
 from app.routers.chart_drawings  import router as chart_drawings_router
 from app.routers.ingestion       import router as ingestion_router
+from app.routers.index_lists     import router as index_lists_router
 from app.routers.strategy_watch  import router as strategy_watch_router
 from app.routers.composite_watch import router as composite_watch_router
 from app.routers.strategy_tuning import router as strategy_tuning_router
@@ -477,6 +478,7 @@ def create_app() -> FastAPI:
     app.include_router(symbol_notes_router)
     app.include_router(search_profiles_router)
     app.include_router(ingestion_router)
+    app.include_router(index_lists_router)
     app.include_router(strategy_watch_router)
     app.include_router(composite_watch_router)
     app.include_router(strategy_tuning_router)

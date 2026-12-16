@@ -77,9 +77,14 @@ def read_reports() -> dict:
 
 # ── entry points ─────────────────────────────────────────────────────────────
 
-def start_run(mode: str = "manual", *, loop: Any = None, **options: Any) -> str:
+def start_run(mode: str = "manual", *, loop: Any = None, prepare: Optional[Callable[[], dict]] = None,
+              **options: Any) -> str:
     """Start :func:`run_pipeline` in a background thread. Takes the writer lock here, in the
     caller's thread, so a busy lock is known at once (the API answers 409).
+
+    ``prepare`` runs in the caller's thread with the lock held and returns more options for the run
+    (an Apply validates its preview id here, so a refused id is known at once and nothing starts).
+    If it raises, the lock and the in-progress flag are given back and the exception goes to the caller.
 
     Returns ``"started"``, ``"running"`` (a run is in progress in this process) or ``"lock_busy"``
     (another process holds the lock). A scheduled run that does not start records why."""
@@ -101,6 +106,8 @@ def start_run(mode: str = "manual", *, loop: Any = None, **options: Any) -> str:
         svc.abort_begin()
         raise
     try:
+        if prepare is not None:
+            options = {**options, **prepare()}
         svc.mark_running()
         threading.Thread(target=_thread_main, args=(mode, lock, loop, options), daemon=True,
                          name="sp500-update").start()
@@ -124,10 +131,11 @@ def run_pipeline(mode: str = "manual", *, lock: Optional[WriterLock] = None, loo
                  yf_sector: Optional[Callable[[str], Optional[str]]] = None,
                  now: Optional[datetime] = None, skip_limit: bool = False,
                  fetched: Optional[dict[str, list[dict]]] = None,
-                 membership_enabled: Optional[bool] = None, notify: Optional[Notify] = None) -> dict:
+                 membership_enabled: Optional[bool] = None, notify: Optional[Notify] = None,
+                 follow_up: bool = True) -> dict:
     """One whole run, in the calling thread. Takes the writer lock without waiting (raises
     :class:`LockBusy`) unless the caller passes one it already holds; releases it at the end.
-    Returns the report."""
+    Returns the report. ``follow_up=False`` (the command line, which has no app event loop) skips step 3."""
     if mode not in _RUN_MODES:
         raise ValueError(f"unknown mode {mode!r}; expected one of {_RUN_MODES}")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
@@ -149,7 +157,8 @@ def run_pipeline(mode: str = "manual", *, lock: Optional[WriterLock] = None, loo
             state["last_scheduled_run"] = now.isoformat()       # recorded even if this run fails below
             ims.write_state(state)
         svc.mark_running()
-        report = _run_locked(mode, loop, fetch, yf_sector, now, skip_limit, fetched, membership_enabled, notify)
+        report = _run_locked(mode, loop, fetch, yf_sector, now, skip_limit, fetched, membership_enabled, notify,
+                             follow_up)
         svc.finish({"status": report["volume"]["status"], "updated": report["volume"]["updated"],
                     "error": report["volume"]["error"] or report["error"]})
         finished = True
@@ -171,7 +180,8 @@ def _membership_switched_on() -> bool:
         return True
 
 
-def _run_locked(mode, loop, fetch, yf_sector, now, skip_limit, fetched, membership_enabled, notify) -> dict:
+def _run_locked(mode, loop, fetch, yf_sector, now, skip_limit, fetched, membership_enabled, notify,
+                follow_up=True) -> dict:
     report: dict[str, Any] = {
         "mode": mode, "started_at": now.isoformat(), "finished_at": None, "ok": False, "skipped": None,
         "error": None,
@@ -205,7 +215,12 @@ def _run_locked(mode, loop, fetch, yf_sector, now, skip_limit, fetched, membersh
         report["volume"] = {"status": vol["status"], "updated": vol["updated"], "error": vol["error"]}
 
         # 3. follow-up for the added symbols; started, not awaited
-        report["follow_up"] = _follow_up(sorted(set(added)), loop)
+        if follow_up:
+            report["follow_up"] = _follow_up(sorted(set(added)), loop)
+        else:
+            report["follow_up"] = {"symbols": sorted(set(added)), "fundamentals": "none needed",
+                                   "ingestion": ("not started: skipped for this run; the next nightly ingestion "
+                                                 "loads them") if added else "none needed"}
     except Exception as exc:    # noqa: BLE001 - the report must still be written
         logger.error("index lists: run failed: %s", exc, exc_info=True)
         report["error"] = f"{type(exc).__name__}: {exc}"

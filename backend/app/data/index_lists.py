@@ -159,6 +159,29 @@ def symbols(name: str) -> list[str]:
     return [r["symbol"] for r in load_rows(name)]
 
 
+_names_cache: tuple[tuple, dict[str, str]] | None = None
+
+
+def member_name(symbol: str) -> str | None:
+    """The company name the lists carry for ``symbol`` (first list that has one: S&P 500, Nasdaq-100,
+    Dow 30), or None. The fallback of the company-name lookups when their curated table has none.
+    Cached on the files' signature; an unusable list is skipped (its error is logged by the loader)."""
+    global _names_cache
+    key = (str(SEED_DIR), str(RUNTIME_DIR), signature(with_retired=False))
+    if _names_cache is None or _names_cache[0] != key:
+        names: dict[str, str] = {}
+        for list_name in LIST_NAMES:
+            try:
+                rows = load_rows(list_name)
+            except IndexListError:
+                continue
+            for r in rows:
+                if r.get("name") and r["symbol"] not in names:
+                    names[r["symbol"]] = r["name"]
+        _names_cache = (key, names)
+    return _names_cache[1].get(symbol)
+
+
 def _stat_sig(path: Path) -> tuple[int, int]:
     try:
         st = path.stat()
