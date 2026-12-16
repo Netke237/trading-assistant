@@ -27,6 +27,39 @@
       "note": "2026-12-10. Built (T1-T6) on the branch, code round 2 clean; not merged. Read-only, no order control; /api/stock-scan added to the mobile guard deny list (narrows access). Not checked on a real phone. Stocks manual run is unavailable after a backend restart; background cards do not store contract name or some text."
     },
     {
+      "id": "TREND-VALIDATION-SPEC",
+      "name": "Horizon screening redesign and preservation (#875)",
+      "status": "not_started",
+      "tracking_issue": 875,
+      "branch": "codex/screening-workflow",
+      "size": "XL",
+      "complexity": 5,
+      "priority": "P2",
+      "completion_pct": 20,
+      "plan": "docs/search-profiles/redesign/plan.md",
+      "audit_rounds": 1,
+      "audit_clean": false,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh independent gate auditor screening_plan_audit",
+        "reviewed": "15de3a5d3329ff23988159616009abba14360efe..21c0568a029f47b40f1170ba4e45605202d75b0b (tree b5c012101c7e6e90ba6a4735840ac2614da63b10), all 11 changes against 3ec716fbdc5302d2bd3759a9671ab60f1c1b49ae",
+        "findings": 0,
+        "fixes": [],
+        "outstanding": [],
+        "closure_evidence": "Full plan reviewed and rechecked, including all 5686 index entries. Zero numeric or persistence gate findings."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/scoring/trend_assessment.py",
+        "pattern": "^def ",
+        "note": "Planned shared engine module. Reconcile this presence probe with phase-specific implementation records before the first build. No behavior guarantee."
+      },
+      "note": "Planning only. Interview closed, 87 decisions. No active build, code audit, visual signoff or production acceptance. XL and one-way approval required before ticket creation. Do not start a build from this record alone."
+    },
+    {
       "id": "MOBILE-SCHEDULED-RESULTS",
       "name": "Phone: show scheduled scan results and push when a scheduled run finishes (#795)",
       "status": "shipped",
