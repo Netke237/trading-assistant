@@ -15,10 +15,10 @@
       "size": "S",
       "complexity": 3,
       "priority": "P2",
-      "completion_pct": 70,
+      "completion_pct": 85,
       "plan": "docs/search-profiles/redesign/README.md",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 3,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
         "rounds": 1,
@@ -37,16 +37,31 @@
         "pattern": "^# Interview decision register",
         "note": "Documentation presence only. Implementation remains tracked by #875."
       },
-      "note": "Documentation only. No change to deployment, authorization, orders or the implementation gate.",
+      "note": "Documentation delivery only. The screening implementation #875 is separate and remains unstarted.",
       "code_stage": {
-        "rounds": 1,
-        "clean": false,
-        "reviewer": "fresh independent docs_gate",
-        "reviewed": "b9faa607a90233b5725ba6cf6601d6df5339f20d..413220b51c52f89620b6a1c55fc9a4723f8716e4",
-        "findings": 1,
-        "outstanding": [
-          "U1: UPS acceptance formula incorrectly weights trigger and event as Swing, yielding 67.6 rather than 71.6."
-        ]
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh independent docs_gate_recheck",
+        "reviewed": "413220b51c52f89620b6a1c55fc9a4723f8716e4..311aa3608987628f9084452076501ac9a83b6c2a",
+        "history": [
+          {
+            "rounds": 1,
+            "clean": false,
+            "reviewer": "fresh independent docs_gate",
+            "reviewed": "b9faa607a90233b5725ba6cf6601d6df5339f20d..413220b51c52f89620b6a1c55fc9a4723f8716e4",
+            "findings": 1,
+            "outstanding": [
+              "U1 at first review, resolved below"
+            ]
+          }
+        ],
+        "findings": 0,
+        "fixes": [
+          "U1: ups_doc_fix corrected SemiAnnual Classic Options to Position weights at 311aa3608987628f9084452076501ac9a83b6c2a. Original formula failed at 67.6. Rechecked 71.6 displayed as 72."
+        ],
+        "outstanding": [],
+        "closure_evidence": "Documentation only. First review covered whole diff, second only U1 fix and interactions. Isolated removal of a phase, altered implementation status and missing archive each failed preservation checks. No change to product behavior."
       }
     },
     {
