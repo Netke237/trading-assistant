@@ -26,6 +26,10 @@ Each waiting item has a key, for example `needs:717`. The keys already sent are 
 
 The watcher also stores a small record per ready board item (since when it has been ready) as a second hidden line, `<!-- ticks:... -->`, in the same state comment. It is what lets `BOARD IDLE` wait 2 hours before speaking; a missing or damaged line just starts the wait again.
 
+## START/SKIP check (for the scheduled restart)
+
+`python scripts/board_start_check.py` reads the same snapshot and prints exactly one line: `START: <reason>` when a board item is ready and nobody is on it (a stalled item to resume counts as ready), `SKIP: <reason>` when a live claim exists, only a `hold` item is left, or nothing is ready, and `ERROR: cannot verify (<class>)` with exit 1 when the snapshot cannot be read (no token, GitHub error, claims ledger unreadable; the session then stops). Order of checks: live claim, ready item, hold, nothing. Token: `GITHUB_TOKEN`, else `GH_TOKEN`, else `gh auth token`; it is never printed. The watcher itself keeps reading with a lenient ledger (`gather(strict=False)`); only this check is strict.
+
 ## One-time setup (Kenneth, about 10 minutes)
 
 **A. Make the Telegram bot** (skip if you already have one)

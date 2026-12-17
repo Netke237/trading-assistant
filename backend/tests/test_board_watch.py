@@ -565,3 +565,103 @@ def test_missing_secrets_fail_loudly_but_dry_run_works(monkeypatch, capsys):
     assert rc == 1 and "TELEGRAM_BOT_TOKEN" in out and sent == []
     rc, sent, writes, out = run_main(monkeypatch, capsys, ["--dry-run"], [bot(1, [])], WAITING, secrets=False)
     assert rc == 0 and sent == [] and writes == [] and "would send" in out and "#7" in out
+
+
+# ---- START/SKIP check
+
+def decide(d):
+    return bw.start_decision(d, NOW)
+
+
+def test_start_decision_live_claim_is_skip():
+    d = data(issues=[item(5), item(6)], claims=[claim("P-6", "2026-12-16T12:00:00Z")])
+    assert decide(d) == ("SKIP", "live claim on P-6 (#6)")
+
+
+def test_start_decision_ready_item_is_start_with_lowest_number():
+    assert decide(data(issues=[item(9), item(4)])) == ("START", "2 candidate(s), first #4")
+
+
+def test_start_decision_resumable_item_counts_and_expired_claim_is_not_live():
+    d = data(issues=[item(8, ["agent-in-progress"])], claims=[claim("P-8", "2026-12-16T09:59:00Z")])
+    assert decide(d) == ("START", "1 candidate(s), first #8")
+
+
+def test_start_decision_only_held_item_is_skip_hold():
+    assert decide(data(issues=[item(3, ["hold"])])) == ("SKIP", "hold on #3")
+    assert decide(data(issues=[item(3, ["hold", "needs-kenneth"])])) == ("SKIP", "nothing ready")
+    assert decide(data(issues=[item(3, ["hold"], blockers=1)])) == ("SKIP", "nothing ready")
+
+
+def test_start_decision_nothing_ready():
+    assert decide(data()) == ("SKIP", "nothing ready")
+    assert decide(data(issues=[item(2, ["blocked"]), item(3, blockers=2)])) == ("SKIP", "nothing ready")
+
+
+class _FakeGH:
+    def __init__(self, ledger_fails):
+        self.ledger_fails = ledger_fails
+
+    def call(self, method, path, body=None):
+        if "claims.json" in path:
+            if self.ledger_fails:
+                raise KeyError("claims")
+            import base64
+            return {"content": base64.b64encode(b'{"claims": []}').decode()}
+        if "/actions/runs" in path:
+            return {"workflow_runs": []}
+        return []
+
+    def pages(self, path, limit=5):
+        return []
+
+
+def test_gather_strict_raises_where_non_strict_falls_back(capsys):
+    d = bw.gather(_FakeGH(True))
+    assert d["claims"] == [] and d["claims_ok"] is False
+    with pytest.raises(KeyError):
+        bw.gather(_FakeGH(True), strict=True)
+    assert bw.gather(_FakeGH(False), strict=True)["claims_ok"] is True
+
+
+def _load_check():
+    spec = importlib.util.spec_from_file_location("board_start_check", _SCRIPTS / "board_start_check.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _run_check(monkeypatch, capsys, d=None, exc=None, token="SECRET-TOKEN"):
+    bsc = _load_check()
+    seen = {}
+
+    def fake_gather(gh, strict=False):
+        seen["strict"] = strict
+        if exc:
+            raise exc
+        return d
+
+    monkeypatch.setattr(bsc, "gather", fake_gather)
+    monkeypatch.setattr(bsc, "find_token", lambda: token)
+    rc = bsc.main([])
+    return rc, capsys.readouterr().out, seen
+
+
+def test_check_prints_one_start_line(monkeypatch, capsys):
+    rc, out, seen = _run_check(monkeypatch, capsys, data(issues=[item(4)]))
+    assert rc == 0 and out == "START: 1 candidate(s), first #4\n" and seen["strict"] is True
+
+
+def test_check_prints_one_skip_line(monkeypatch, capsys):
+    rc, out, _ = _run_check(monkeypatch, capsys, data())
+    assert rc == 0 and out == "SKIP: nothing ready\n"
+
+
+def test_check_unreadable_snapshot_is_error_exit_one_without_token(monkeypatch, capsys):
+    rc, out, _ = _run_check(monkeypatch, capsys, exc=KeyError("claims"))
+    assert rc == 1 and out == "ERROR: cannot verify (KeyError)\n" and "SECRET" not in out
+
+
+def test_check_no_token_is_error(monkeypatch, capsys):
+    rc, out, _ = _run_check(monkeypatch, capsys, data(), token="")
+    assert rc == 1 and out.startswith("ERROR: cannot verify")

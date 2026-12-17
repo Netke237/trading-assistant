@@ -428,7 +428,9 @@ class GitHub:
         return out
 
 
-def gather(gh: GitHub) -> dict:
+def gather(gh: GitHub, strict: bool = False) -> dict:
+    """Read the snapshot. Non-strict (the watcher): an unreadable claims ledger falls back to
+    `claims=[]` with `claims_ok=False`. Strict (the START/SKIP check): that failure is raised."""
     issues = gh.pages("/issues?state=open")
     closed = gh.call("GET", "/pulls?state=closed&sort=updated&direction=desc&per_page=30")
     runs = gh.call("GET", "/actions/runs?branch=main&status=completed&per_page=40")["workflow_runs"]
@@ -437,12 +439,31 @@ def gather(gh: GitHub) -> dict:
         claims = json.loads(base64.b64decode(raw["content"]))["claims"]
         claims_ok = True
     except (urllib.error.HTTPError, ValueError, KeyError) as exc:
+        if strict:
+            raise
         print(f"[board-watch] WARNING: claims ledger not read ({type(exc).__name__}); "
               "stalled-claim and idle alerts skipped this run")
         claims, claims_ok = [], False
     runs = [r for r in runs if r["name"] != "Board watch"]
     return {"issues": issues, "closed_prs": closed, "runs": runs, "claims": claims,
             "claims_ok": claims_ok}
+
+
+def start_decision(data: dict, now: datetime) -> tuple[str, str]:
+    """START/SKIP for the scheduled restarter: ("START"|"SKIP", reason)."""
+    live = _live_tasks(data, now)
+    for i in sorted(_board_items(data), key=lambda i: i["number"]):
+        pid = phase_id(i.get("body"))
+        if pid in live:
+            return "SKIP", f"live claim on {pid} (#{i['number']})"
+    cands = board_candidates(data, now)
+    if cands:
+        return "START", f"{len(cands)} candidate(s), first #{cands[0]['number']}"
+    for i in sorted(_board_items(data), key=lambda i: i["number"]):
+        blocked_by = (i.get("issue_dependencies_summary") or {}).get("blocked_by", 0) or 0
+        if names(i) & HELD == {"hold"} and not blocked_by:
+            return "SKIP", f"hold on #{i['number']}"
+    return "SKIP", "nothing ready"
 
 
 def berlin_hour(now: datetime) -> int:
