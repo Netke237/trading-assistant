@@ -293,6 +293,61 @@ function FreshnessLine({ result }: { result: StockAnalysis }) {
   );
 }
 
+/* ── Valuation states (ANALYSIS-REDESIGN-P1 T9) ────────────────────────────
+   The overlay itself lives on the chart. This card is the plain-words side:
+   why there is no valuation, that Intraday ignores it, the long-history rank
+   and, for a bearish scan, the mirrored wording. Absent section = nothing. */
+function valuationPlan(result: StockAnalysis): 'none' | 'unavailable' | 'intraday' | 'ready' {
+  const v = result.valuation;
+  if (!v) return 'none';
+  if (!v.available) return 'unavailable';
+  if (result.verdict?.horizon === 'Intraday') return 'intraday';
+  return 'ready';
+}
+
+function ValuationCard({ result }: { result: StockAnalysis }) {
+  const v = result.valuation;
+  const plan = valuationPlan(result);
+  if (!v || plan === 'none') return null;
+  const bearish = result.direction === 'Bearish';
+  if (plan === 'unavailable') {
+    return (
+      <article className={styles.ctxCard} data-testid="valuation-card" data-state="unavailable">
+        <Text size={11} tone="dim">Valuation</Text>
+        <Text size={12} tone="caution">No valuation reading: {v.reason_text ?? v.reason ?? 'no reason given'}</Text>
+      </article>
+    );
+  }
+  if (plan === 'intraday') {
+    return (
+      <article className={`${styles.ctxCard} ${styles.dimmed}`} data-testid="valuation-card" data-state="intraday">
+        <Text size={11} tone="dim">Valuation</Text>
+        <Text size={12} tone="dim">Not used for Intraday, so the valuation overlay is hidden.</Text>
+      </article>
+    );
+  }
+  const p = v.percentile;
+  return (
+    <article className={styles.ctxCard} data-testid="valuation-card" data-state="ready">
+      <Text size={11} tone="dim">Valuation (against the company’s own history)</Text>
+      {p ? (
+        <Text size={12} tone="secondary" >
+          <span data-testid="valuation-rank">
+            Richer than {Math.round(p.richer_than * 100)}% of the last {p.years.toFixed(1)} years
+          </span>
+        </Text>
+      ) : (
+        <Text size={12} tone="dim">Long-history rank not available.</Text>
+      )}
+      <Text size={11} tone="dim">
+        {bearish
+          ? 'Bearish scan: a rich reading is the favourable side for a short; a cheap reading is stretched against it.'
+          : 'Bullish scan: a cheap reading is the favourable side for a long; a rich reading is stretched against it.'}
+      </Text>
+    </article>
+  );
+}
+
 export default function AnalysisPage() {
   const router = useRouter();
   const { result, basis, loading, error, analyze } = useAnalysisStore();
@@ -542,8 +597,15 @@ export default function AnalysisPage() {
                 size={14}
               />
               <div className={styles.chartBox}>
-                <CandlestickChart data={candles} height="auto" defaultIndicators={['volume', 'rsi']} />
+                <CandlestickChart
+                  data={candles}
+                  height="auto"
+                  defaultIndicators={['volume', 'rsi']}
+                  valuation={valuationPlan(result) === 'ready' ? result.valuation : undefined}
+                  valuationDirection={result.direction === 'Bearish' ? 'Bearish' : 'Bullish'}
+                />
               </div>
+              <ValuationCard result={result} />
             </div>
           </div>
 

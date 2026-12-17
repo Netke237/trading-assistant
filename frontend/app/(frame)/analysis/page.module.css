@@ -146,3 +146,6 @@
 .trendTable { border-collapse: collapse; font-size: 12px; color: var(--text-secondary); }
 .trendTable th, .trendTable td { text-align: left; padding: 4px 8px; border-top: 1px solid var(--border-subtle); }
 .trendTable th { font-weight: 500; color: var(--text-dim); font-size: 11px; border-top: none; }
+
+/* ── Valuation card (T9) ── */
+.dimmed { opacity: 0.55; }

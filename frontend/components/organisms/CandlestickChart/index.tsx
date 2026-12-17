@@ -14,7 +14,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   createChart,
   CandlestickSeries,
+  LineSeries,
   LineStyle,
+  LineType,
+  type IPaneApi,
   type IPriceLine,
   type IChartApi,
   type ISeriesApi,
@@ -23,6 +26,7 @@ import {
 import { useThemeStore } from '@/lib/theme';
 import { IndicatorPanel } from '@/components/molecules/IndicatorPanel';
 import { calculateRSI, calculateMACD, calculateVolume } from '@/lib/chart/indicators';
+import type { Valuation, ValuationWindow } from '@/lib/api';
 import type { Candle, IndicatorType } from '@/types/chart';
 import styles from './CandlestickChart.module.css';
 
@@ -38,7 +42,37 @@ interface CandlestickChartProps {
   defaultIndicators?: IndicatorType[];
   /** Optional scan/display evidence. Non-finite prices are skipped. */
   priceLines?: { price: number; title: string }[];
+  /**
+   * Optional valuation overlay (ANALYSIS-REDESIGN-P1 T9). When given, a
+   * Valuation button appears next to Volume/RSI/MACD. Omitted = the chart is
+   * exactly as before. `direction` only changes the legend's wording.
+   */
+  valuation?: Valuation | null;
+  valuationDirection?: 'Bullish' | 'Bearish';
 }
+
+/** Whitespace item (no value) = a gap in a line series; never a zero. */
+type LinePoint = { time: Time; value?: number };
+
+function pickWindow(v: Valuation, years: number | null): ValuationWindow | null {
+  return v.windows.find((w) => w.years === years) ?? null;
+}
+
+/** One value per bar; a bar with no (or a non-finite) reading becomes a gap. */
+function stepData(
+  times: string[],
+  w: ValuationWindow | null,
+  field: 'cheap' | 'fair' | 'rich' | 'pe',
+): LinePoint[] {
+  const byDay = new Map<string, number | null | undefined>();
+  if (w?.available) for (const p of w.points) byDay.set(p.day, p[field]);
+  return times.map((t) => {
+    const v = byDay.get(t);
+    return typeof v === 'number' && Number.isFinite(v) ? { time: t as Time, value: v } : { time: t as Time };
+  });
+}
+
+const fmt2 = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) ? n.toFixed(2) : '—');
 
 /** Read a CSS custom property off :root. */
 function token(name: string): string {
@@ -55,6 +89,8 @@ export function CandlestickChart({
   showToggles = true,
   defaultIndicators = ['volume', 'rsi'],
   priceLines,
+  valuation,
+  valuationDirection = 'Bullish',
 }: CandlestickChartProps) {
   const theme = useThemeStore((s) => s.theme);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -201,6 +237,74 @@ export function CandlestickChart({
     [cleanCandles, cleanVolumeCandles],
   );
 
+  // ── Valuation overlay (optional) ──────────────────────────────────────
+  const [valuationOn, setValuationOn] = useState(false);
+  const [valYears, setValYears] = useState<number | null>(null);
+  const valWindows = valuation?.windows ?? [];
+  const activeYears =
+    valYears != null && valWindows.some((w) => w.years === valYears)
+      ? valYears
+      : (valWindows.find((w) => w.years === 3 && w.available) ?? valWindows.find((w) => w.available) ?? valWindows[0])?.years ?? null;
+  const activeWindow = valuation ? pickWindow(valuation, activeYears) : null;
+  const valSeriesRef = useRef<ISeriesApi<'Line'>[]>([]);
+  const peSeriesRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const peLineRef = useRef<IPriceLine | null>(null);
+  const hasValuation = !!valuation && valuation.available;
+
+  // One time per bar (daily string times only), plus any reading day not on a bar.
+  const valTimes = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of cleanCandles) if (typeof c.time === 'string') set.add(c.time);
+    for (const w of valuation?.windows ?? []) for (const p of w.points) set.add(p.day);
+    return [...set].sort();
+  }, [cleanCandles, valuation]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || chartVersion === 0 || !hasValuation || !valuationOn) return;
+    const colors = [
+      token('--pass') || '#26A69A',
+      token('--accent') || '#2962FF',
+      token('--reject') || '#EF5350',
+    ];
+    const lines = colors.map((color) =>
+      chart.addSeries(LineSeries, {
+        color, lineWidth: 1, lineType: LineType.WithSteps,
+        priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      }, 0) as ISeriesApi<'Line'>,
+    );
+    const pane: IPaneApi<Time> = chart.addPane();
+    pane.setStretchFactor(0.3);
+    const pe = pane.addSeries(LineSeries, {
+      color: token('--accent') || '#2962FF', lineWidth: 2,
+      priceLineVisible: false, lastValueVisible: false,
+    }) as ISeriesApi<'Line'>;
+    valSeriesRef.current = lines;
+    peSeriesRef.current = pe;
+    return () => {
+      for (const l of lines) { try { chart.removeSeries(l); } catch { /* chart already gone */ } }
+      peLineRef.current = null;
+      try { chart.removePane(pane.paneIndex()); } catch { /* pane already gone */ }
+      valSeriesRef.current = [];
+      peSeriesRef.current = null;
+    };
+  }, [chartVersion, hasValuation, valuationOn]);
+
+  useEffect(() => {
+    const lines = valSeriesRef.current;
+    const pe = peSeriesRef.current;
+    if (!hasValuation || !valuationOn || lines.length !== 3 || !pe) return;
+    (['cheap', 'fair', 'rich'] as const).forEach((f, i) => lines[i].setData(stepData(valTimes, activeWindow, f)));
+    pe.setData(stepData(valTimes, activeWindow, 'pe'));
+    if (peLineRef.current) { try { pe.removePriceLine(peLineRef.current); } catch { /* gone */ } peLineRef.current = null; }
+    if (activeWindow?.available && typeof activeWindow.reference === 'number' && Number.isFinite(activeWindow.reference)) {
+      peLineRef.current = pe.createPriceLine({
+        price: activeWindow.reference, title: 'median', color: token('--graphic-secondary') || '#787B86',
+        lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true,
+      });
+    }
+  }, [hasValuation, valuationOn, valTimes, activeWindow, chartVersion]);
+
   const toggleIndicator = (type: IndicatorType) => {
     setActiveIndicators((prev) => {
       if (prev.includes(type)) return prev.filter((t) => t !== type);
@@ -227,6 +331,27 @@ export function CandlestickChart({
               </button>
             );
           })}
+          {hasValuation && (
+            <>
+              <button
+                className={valuationOn ? styles.toggleBtnActive : styles.toggleBtn}
+                aria-pressed={valuationOn}
+                onClick={() => setValuationOn((v) => !v)}
+              >
+                Valuation
+              </button>
+              {valuationOn && valWindows.map((w) => (
+                <button
+                  key={w.years}
+                  className={w.years === activeYears ? styles.toggleBtnActive : styles.toggleBtn}
+                  aria-pressed={w.years === activeYears}
+                  onClick={() => setValYears(w.years)}
+                >
+                  {w.years}Y
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
       <div
@@ -243,6 +368,50 @@ export function CandlestickChart({
             type={type}
           />
         ))}
+      {hasValuation && valuationOn && valuation && (
+        <ValuationLegend v={valuation} w={activeWindow} direction={valuationDirection} />
+      )}
+    </div>
+  );
+}
+
+function ValuationLegend({ v, w, direction }: { v: Valuation; w: ValuationWindow | null; direction: 'Bullish' | 'Bearish' }) {
+  const last = w?.available && w.points.length ? w.points[w.points.length - 1] : null;
+  return (
+    <div className={styles.valLegend} data-testid="valuation-legend">
+      {!w || !w.available ? (
+        <div>Not available for this window{w?.reason ? `: ${w.reason}` : ''}.</div>
+      ) : (
+        <>
+          <div>
+            Sample {w.sample_start ?? '—'} to {w.sample_end ?? '—'} · {w.readings} readings
+          </div>
+          <div>
+            <span style={{ color: 'var(--pass)' }}>Cheap {fmt2(last?.cheap)}</span>{' · '}
+            <span style={{ color: 'var(--accent)' }}>Fair {fmt2(last?.fair)}</span>{' · '}
+            <span style={{ color: 'var(--reject)' }}>Rich {fmt2(last?.rich)}</span>
+            {' (last reading, price axis)'}
+          </div>
+          <div>
+            Trailing P/E {last ? last.pe.toFixed(1) : '—'} · median {w.reference != null ? w.reference.toFixed(1) : '—'} (dashed)
+            {v.latest_ttm_eps != null ? ` · Trailing EPS ${fmt2(v.latest_ttm_eps)}` : ''}
+          </div>
+          {!w.current && (
+            <div data-testid="valuation-no-reading">
+              no reading since {w.latest_reading_date ?? '—'}
+              {w.no_reading_reason ? ` (${w.no_reading_reason.replace(/_/g, ' ')})` : ''}
+            </div>
+          )}
+        </>
+      )}
+      <div>
+        {direction === 'Bearish'
+          ? 'For a short, a rich reading is the favourable side and a cheap reading is stretched against it.'
+          : 'For a long, a cheap reading is the favourable side and a rich reading is stretched against it.'}
+      </div>
+      <div className={styles.valFoot} data-testid="valuation-footnote">
+        A display convention drawn from the company’s own history: not a price target, not intrinsic value, and not a backtest.
+      </div>
     </div>
   );
 }
