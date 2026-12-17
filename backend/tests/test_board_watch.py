@@ -23,9 +23,11 @@ NOW = datetime(2026, 12, 16, 10, 0, 0, tzinfo=timezone.utc)
 URL = "https://github.com/Netke237/trading-assistant"
 
 
-def issue(n, labels=(), title="T", pr=False, body="", subs=0):
+def issue(n, labels=(), title="T", pr=False, body="", subs=0, updated="2026-12-16T09:00:00Z", blockers=None):
     d = {"number": n, "title": title, "state": "open", "body": body, "html_url": f"{URL}/issues/{n}",
-         "labels": [{"name": x} for x in labels], "sub_issues_summary": {"total": subs}}
+         "updated_at": updated, "labels": [{"name": x} for x in labels], "sub_issues_summary": {"total": subs}}
+    if blockers is not None:
+        d["issue_dependencies_summary"] = {"blocked_by": blockers, "total_blocked_by": blockers}
     if pr:
         d["pull_request"] = {}
     return d
@@ -203,6 +205,129 @@ def test_state_from_a_human_or_missing_is_ignored():
     broken = bot(1, [])
     broken["body"] = bw.MARKER + "<!-- keys:[1,2] -->"
     assert bw.parse_state([broken]) == (None, None)
+
+
+# ---- idle alert, candidates and the watch record
+
+def item(n, labels=(), phase=None, **kw):
+    return issue(n, ["board-item", *labels], body=f"**Phase id:** `{phase or f'P-{n}'}` x", **kw)
+
+
+def rec(updated="2026-12-16T09:00:00Z", seen="2026-12-16T07:00:00Z", n=0, c=False):
+    return {"u": updated, "seen": seen, "n": n, "slot": seen, "c": c}
+
+
+def idle_events(d, ticks):
+    return [e for e in bw.compute_events(d, NOW, ticks) if e.kind == "idle"]
+
+
+def test_candidates_follow_the_board_md_pick_rules():
+    d = data(issues=[
+        item(1), item(2, ["hold"]), item(3, ["needs-kenneth"]), item(4, ["blocked"]),
+        item(5, ["waiting-merge"]), item(6, blockers=1), item(7, blockers=0),
+        item(8, ["agent-in-progress"]),                      # resumable: no live claim
+        item(9),                                              # live claim below
+        issue(10, ["board-item"], body="no phase"), issue(11, [], body="**Phase id:** `P-11`"),
+        issue(12, ["board-item"], pr=True, body="**Phase id:** `P-12`")],
+        claims=[claim("P-9", "2026-12-16T12:00:00Z")])
+    assert [i["number"] for i in bw.board_candidates(d, NOW)] == [1, 7, 8]
+    expired = data(issues=[item(9)], claims=[claim("P-9", "2026-12-16T09:59:00Z")])
+    assert [i["number"] for i in bw.board_candidates(expired, NOW)] == [9]
+
+
+def test_idle_fires_after_two_hours_with_link_and_lowest_number():
+    d = data(issues=[item(30), item(20)])
+    (e,) = idle_events(d, {"20": rec(seen="2026-12-16T07:00:00Z"), "30": rec(seen="2026-12-16T07:30:00Z")})
+    assert e.key == "idle:20" and "#20, #30" in e.line and f"{URL}/issues/20" in e.line
+    assert e.line.startswith("BOARD IDLE: 2 item(s) ready, nobody on them")
+
+
+def test_idle_is_quiet_when_not_waited_long_enough_or_unseen():
+    d = data(issues=[item(20)])
+    assert idle_events(d, {"20": rec(seen="2026-12-16T09:00:00Z")}) == []
+    assert idle_events(d, {}) == []
+    two = data(issues=[item(20), item(21)])
+    assert idle_events(two, {"20": rec(), "21": rec(seen="2026-12-16T09:30:00Z")}) == []
+
+
+def test_old_item_that_just_became_ready_does_not_alert_on_first_run():
+    d = data(issues=[item(20, updated="2026-11-28T10:00:00Z", blockers=0)])
+    ticks = bw.update_ticks({}, bw.board_candidates(d, NOW), d, NOW)
+    assert ticks["20"]["seen"] == "2026-12-16T10:00:00Z" and ticks["20"]["n"] == 0
+    assert idle_events(d, ticks) == []
+
+
+def test_idle_is_quiet_with_a_live_claim_anywhere_or_held_or_blocked_items():
+    t = {str(n): rec() for n in (20, 21, 22, 23)}
+    assert idle_events(data(issues=[item(20), item(21)], claims=[claim("P-21", "2026-12-16T12:00:00Z")]), t) == []
+    assert idle_events(data(issues=[item(20, ["hold"])]), t) == []
+    assert idle_events(data(issues=[item(20, ["needs-kenneth"])]), t) == []
+    assert idle_events(data(issues=[item(20, blockers=2)]), t) == []
+
+
+def test_idle_key_leaves_state_when_a_claim_appears_and_returns_later():
+    d = data(issues=[item(20)])
+    t = {"20": rec()}
+    first = bw.plan_run(bw.compute_events(d, NOW, t), set(), digest=False)
+    assert first["new_state"] == {"idle:20"} and len(first["new"]) == 1
+    busy = data(issues=[item(20)], claims=[claim("P-20", "2026-12-16T12:00:00Z")])
+    mid = bw.plan_run(bw.compute_events(busy, NOW, t), first["new_state"], digest=False)
+    assert mid["new_state"] == set()
+    again = bw.plan_run(bw.compute_events(d, NOW, t), mid["new_state"], digest=False)
+    assert len(again["new"]) == 1
+
+
+def test_unreadable_ledger_skips_idle_and_keeps_stored_idle_keys():
+    d = data(issues=[item(20)], claims_ok=False)
+    events = bw.compute_events(d, NOW, {"20": rec()})
+    assert [e for e in events if e.kind == "idle"] == []
+    plan = bw.plan_run(events, {"idle:20", "stuck:20:x", "needs:1"}, False, carry=True)
+    assert plan["new_state"] == {"idle:20", "stuck:20:x"}
+    ticks = bw.update_ticks({"20": rec(n=2)}, bw.board_candidates(d, NOW), d, NOW)
+    assert ticks["20"] == {**rec(n=2), "c": True}
+
+
+def test_update_ticks_new_record_reset_on_activity_and_dropped_when_not_candidate():
+    d = data(issues=[item(20, updated="2026-12-16T09:30:00Z")], claims=[claim("P-99", "2026-12-16T12:00:00Z")])
+    d["issues"].append(item(99, ["agent-in-progress"], phase="P-99"))
+    out = bw.update_ticks({"20": rec(n=2), "77": rec()}, bw.board_candidates(d, NOW), d, NOW)
+    assert set(out) == {"20"} and out["20"]["u"] == "2026-12-16T09:30:00Z"
+    assert out["20"]["seen"] == "2026-12-16T10:00:00Z" and out["20"]["n"] == 0 and out["20"]["c"] is True
+    same = data(issues=[item(20)])
+    keep = {"20": rec(n=1)}
+    assert bw.update_ticks(keep, bw.board_candidates(same, NOW), same, NOW)["20"]["seen"] == "2026-12-16T07:00:00Z"
+
+
+def ticks_comment(cid, body_extra, login="github-actions[bot]"):
+    return {"id": cid, "user": {"login": login}, "body": bw.render_state({"a"}, NOW) + body_extra}
+
+
+def test_ticks_round_trip_and_keys_regex_unchanged():
+    t = {"20": rec(n=2, c=True)}
+    c = {"id": 1, "user": {"login": "github-actions[bot]"}, "body": bw.render_state({"a"}, NOW, t)}
+    assert bw.parse_ticks([c]) == t and bw.parse_state([c]) == ({"a"}, 1)
+    assert "ticks:" not in bw.render_state({"a"}, NOW, {}) and "ticks:" not in bw.render_state({"a"}, NOW)
+
+
+def test_ticks_missing_malformed_or_from_a_human_are_empty():
+    assert bw.parse_ticks([bot(1, ["a"])]) == {} and bw.parse_ticks([]) == {}
+    assert bw.parse_ticks([ticks_comment(1, "\n<!-- ticks:{nope -->")]) == {}
+    assert bw.parse_ticks([ticks_comment(1, '\n<!-- ticks:[1,2] -->')]) == {}
+    human = ticks_comment(1, '\n<!-- ticks:{"1":{"u":"x"}} -->', login="Netke237")
+    assert bw.parse_ticks([human]) == {}
+
+
+def test_main_saves_when_only_ticks_changed_and_dry_run_saves_nothing(monkeypatch, capsys):
+    d = data(issues=[item(20)])
+    rc, sent, writes, _ = run_main(monkeypatch, capsys, [], [bot(1, [])], d)
+    assert rc == 0 and sent == [] and writes[0][0] == "PATCH"
+    assert '<!-- ticks:{"20"' in writes[0][2]["body"]
+    rc, sent, writes, _ = run_main(monkeypatch, capsys, ["--dry-run"], [bot(1, [])], d)
+    assert rc == 0 and writes == []
+    stored = {"id": 1, "user": {"login": "github-actions[bot]"},
+              "body": bw.render_state(set(), NOW, {"20": rec(seen="2999-01-01T00:00:00Z")})}
+    rc, sent, writes, _ = run_main(monkeypatch, capsys, [], [stored], d)
+    assert rc == 0 and writes == []   # nothing changed (c stays False), nothing saved
 
 
 # ---- end to end with fakes

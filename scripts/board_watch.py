@@ -22,6 +22,10 @@ sent once; it leaves the set when the item stops needing Kenneth, so a later
 repeat is announced again. With no state comment (first run, or someone deleted
 it) the run records the current situation silently and sends one hello line,
 so it never floods Kenneth with old items; the morning digest lists them.
+Watch record. A second hidden line, `<!-- ticks:{...} -->`, in the same comment keeps per board
+item since when it has been ready (`seen`), used by the BOARD IDLE alert. Old code ignores it; a
+missing or malformed line reads as empty.
+
 Keys are saved only after the Telegram send worked, so a failed send is retried
 on the next run.
 
@@ -54,6 +58,8 @@ DIGEST_CRONS = {"0 6 * * *", "0 7 * * *"}
 MAX_MSG = 3900  # under Telegram's 4096, leaving room for a link line
 REVERT_WINDOW = timedelta(days=7)
 STALE_AFTER = timedelta(hours=1)  # a claim expired this long ago, item still "in progress"
+IDLE_AFTER = timedelta(hours=2)  # ready work, nobody on it, for at least this long
+HELD = {"hold", "needs-kenneth", "blocked", "waiting-merge"}
 
 
 @dataclass(frozen=True)
@@ -87,7 +93,67 @@ def phase_id(body: str | None) -> str | None:
     return m.group(1) if m else None
 
 
-def compute_events(data: dict, now: datetime) -> list[Event]:
+def _board_items(data: dict) -> list[dict]:
+    """Open, non-PR issues labelled board-item that carry a Phase id."""
+    return [i for i in data["issues"]
+            if i.get("state", "open") == "open" and "pull_request" not in i
+            and "board-item" in names(i) and phase_id(i.get("body"))]
+
+
+def _live_tasks(data: dict, now: datetime) -> set[str]:
+    live: set[str] = set()
+    for c in data.get("claims", []):
+        try:
+            if parse_ts(c["expires_at"]) > now:
+                live.add(c.get("task"))
+        except (KeyError, ValueError):
+            continue
+    return live
+
+
+def has_live_claim(data: dict, now: datetime) -> bool:
+    """True when any board item has a live claim."""
+    live = _live_tasks(data, now)
+    return any(phase_id(i.get("body")) in live for i in _board_items(data))
+
+
+def board_candidates(data: dict, now: datetime) -> list[dict]:
+    """Board items nobody is on and nothing holds back (fresh, or resumable), lowest number first."""
+    live = _live_tasks(data, now)
+    out = []
+    for i in _board_items(data):
+        blocked_by = (i.get("issue_dependencies_summary") or {}).get("blocked_by", 0) or 0
+        if names(i) & HELD or blocked_by > 0 or phase_id(i.get("body")) in live:
+            continue
+        out.append(i)
+    return sorted(out, key=lambda i: i["number"])
+
+
+def _iso(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def update_ticks(ticks: dict, candidates: list[dict], data: dict, now: datetime) -> dict:
+    """The watch record after this run. Pure. Non-candidates are dropped.
+
+    A new candidate, or one whose updated_at moved, starts fresh (seen now). Counting of
+    scheduled runs (`n`, `slot`) is not done here yet; the fields are only carried.
+    """
+    claim_now = has_live_claim(data, now)
+    claims_ok = data.get("claims_ok", True)
+    out: dict = {}
+    for i in candidates:
+        key, old = str(i["number"]), ticks.get(str(i["number"]))
+        if not isinstance(old, dict) or old.get("u") != i.get("updated_at"):
+            out[key] = {"u": i.get("updated_at"), "seen": _iso(now), "n": 0, "slot": _iso(now), "c": claim_now}
+        elif not claims_ok:
+            out[key] = {**old, "c": True}
+        else:
+            out[key] = {**old, "n": 0 if claim_now else old.get("n", 0), "c": claim_now}
+    return out
+
+
+def compute_events(data: dict, now: datetime, ticks: dict | None = None) -> list[Event]:
     """Everything that needs Kenneth right now. Pure: no network, no clock reads."""
     events: list[Event] = []
     issues = [i for i in data["issues"] if i.get("state", "open") == "open"]
@@ -179,7 +245,24 @@ def compute_events(data: dict, now: datetime) -> list[Event]:
         events.append(Event(f"revert:{p['number']}", "revert",
                             f"REVERTED: {what} was undone by PR #{p['number']}\n{p['html_url']}"))
 
+    # Ready work and nobody on it for a while (skipped when the claims ledger could not be read).
+    if data.get("claims_ok", True) and not has_live_claim(data, now):
+        fresh = [i for i in board_candidates(data, now) if "agent-in-progress" not in names(i)]
+        if fresh and all(_waited(ticks or {}, i, now) for i in fresh):
+            nums = [f"#{i['number']}" for i in fresh[:5]]
+            events.append(Event(f"idle:{fresh[0]['number']}", "idle",
+                                f"BOARD IDLE: {len(fresh)} item(s) ready, nobody on them: "
+                                f"{', '.join(nums)}\n{url_of(fresh[0])}"))
+
     return events
+
+
+def _waited(ticks: dict, item: dict, now: datetime) -> bool:
+    rec = ticks.get(str(item["number"]))
+    try:
+        return isinstance(rec, dict) and now - parse_ts(rec["seen"]) >= IDLE_AFTER
+    except (KeyError, ValueError, TypeError):
+        return False
 
 
 def split_messages(lines: list[str], limit: int = MAX_MSG) -> list[str]:
@@ -198,13 +281,15 @@ def split_messages(lines: list[str], limit: int = MAX_MSG) -> list[str]:
     return out
 
 
-def plan_run(events: list[Event], state: set[str] | None, digest: bool) -> dict:
+def plan_run(events: list[Event], state: set[str] | None, digest: bool, carry: bool = False) -> dict:
     """Decide what to send and which keys to remember.
 
     state=None means "no state comment": seed silently and say hello.
     Returns {"messages": [...], "new_state": set, "new": [Event]}.
     """
     active = {e.key for e in events}
+    if carry and state:  # ledger unreadable: keep the stored idle/stuck keys so they are not re-announced
+        active |= {k for k in state if k.startswith(("idle:", "stuck:"))}
     if state is None:
         hello = ("Board watch is on. From now on you get a message here only when something "
                  f"needs you. {len(events)} item(s) are waiting right now; the 08:00 summary lists them.")
@@ -223,10 +308,11 @@ def is_digest_run(schedule: str, berlin_hour: int) -> bool:
     return schedule.strip() in DIGEST_CRONS and berlin_hour == 8
 
 
-def render_state(keys: set[str], now: datetime) -> str:
+def render_state(keys: set[str], now: datetime, ticks: dict | None = None) -> str:
+    extra = f"\n<!-- ticks:{json.dumps(ticks, sort_keys=True)} -->" if ticks else ""
     return (f"{MARKER}\n[board-watch] State, do not edit. Delete this comment to make the watcher "
             f"start fresh (it will then send one hello and stay quiet about what already exists).\n"
-            f"Updated {now.strftime('%Y-%m-%dT%H:%M:%SZ')}\n<!-- keys:{json.dumps(sorted(keys))} -->")
+            f"Updated {now.strftime('%Y-%m-%dT%H:%M:%SZ')}\n<!-- keys:{json.dumps(sorted(keys))} -->{extra}")
 
 
 def parse_state(comments: list[dict]) -> tuple[set[str] | None, int | None]:
@@ -244,6 +330,24 @@ def parse_state(comments: list[dict]) -> tuple[set[str] | None, int | None]:
         if isinstance(keys, list) and all(isinstance(k, str) for k in keys):
             return set(keys), c["id"]
     return None, None
+
+
+def parse_ticks(comments: list[dict]) -> dict:
+    """The watch record from the newest bot-written state comment; {} if absent or malformed."""
+    for c in sorted(comments, key=lambda c: c.get("id", 0), reverse=True):
+        if (c.get("user") or {}).get("login") != BOT_LOGIN or MARKER not in (c.get("body") or ""):
+            continue
+        m = re.search(r"<!-- ticks:(\{.*?\}) -->", c["body"], re.S)
+        if not m:
+            return {}
+        try:
+            ticks = json.loads(m.group(1))
+        except ValueError:
+            return {}
+        if isinstance(ticks, dict) and all(isinstance(v, dict) for v in ticks.values()):
+            return ticks
+        return {}
+    return {}
 
 
 # ------------------------------------------------------------------------ network
@@ -279,12 +383,14 @@ def gather(gh: GitHub) -> dict:
     try:
         raw = gh.call("GET", "/contents/claims.json?ref=claims")
         claims = json.loads(base64.b64decode(raw["content"]))["claims"]
+        claims_ok = True
     except (urllib.error.HTTPError, ValueError, KeyError) as exc:
         print(f"[board-watch] WARNING: claims ledger not read ({type(exc).__name__}); "
-              "stalled-claim alerts skipped this run")
-        claims = []
+              "stalled-claim and idle alerts skipped this run")
+        claims, claims_ok = [], False
     runs = [r for r in runs if r["name"] != "Board watch"]
-    return {"issues": issues, "closed_prs": closed, "runs": runs, "claims": claims}
+    return {"issues": issues, "closed_prs": closed, "runs": runs, "claims": claims,
+            "claims_ok": claims_ok}
 
 
 def berlin_hour(now: datetime) -> int:
@@ -292,8 +398,9 @@ def berlin_hour(now: datetime) -> int:
     return now.astimezone(ZoneInfo("Europe/Berlin")).hour
 
 
-def save_state(gh: GitHub, keys: set[str], comment_id: int | None, now: datetime) -> None:
-    body = {"body": render_state(keys, now)}
+def save_state(gh: GitHub, keys: set[str], comment_id: int | None, now: datetime,
+               ticks: dict | None = None) -> None:
+    body = {"body": render_state(keys, now, ticks)}
     if comment_id:
         gh.call("PATCH", f"/issues/comments/{comment_id}", body)
     else:
@@ -321,14 +428,17 @@ def main(argv: list[str]) -> int:
     gh = GitHub(repo, token)
     try:
         data = gather(gh)
-        state, comment_id = parse_state(gh.pages(f"/issues/{BOARD_ISSUE}/comments"))
+        comments = gh.pages(f"/issues/{BOARD_ISSUE}/comments")
+        state, comment_id = parse_state(comments)
+        old_ticks = parse_ticks(comments)
     except Exception as exc:  # never print the URL or headers
         print(f"[board-watch] ERROR: could not read GitHub ({type(exc).__name__})")
         return 1
 
     digest = args.digest or is_digest_run(os.getenv("SCHEDULE", ""), berlin_hour(now))
-    events = compute_events(data, now)
-    plan = plan_run(events, state, digest)
+    new_ticks = update_ticks(old_ticks, board_candidates(data, now), data, now)
+    events = compute_events(data, now, new_ticks)
+    plan = plan_run(events, state, digest, carry=not data.get("claims_ok", True))
     print(f"[board-watch] {len(events)} waiting, {len(plan['new'])} new, "
           f"{len(plan['messages'])} message(s), digest={digest}, first_run={state is None}")
 
@@ -343,8 +453,8 @@ def main(argv: list[str]) -> int:
             print(f"[board-watch] ERROR: Telegram {reason}; state not saved, will retry next run")
             return 1
     try:
-        if plan["new_state"] != state:
-            save_state(gh, plan["new_state"], comment_id, now)
+        if plan["new_state"] != state or new_ticks != old_ticks:
+            save_state(gh, plan["new_state"], comment_id, now, new_ticks)
     except Exception as exc:
         print(f"[board-watch] ERROR: state not saved ({type(exc).__name__}); "
               "the same items may be sent again next run")

@@ -12,6 +12,7 @@ A GitHub job (`.github/workflows/board-watch.yml`, logic in `scripts/board_watch
 | `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent too, worded differently.) |
 | `BLOCKED` | Any issue or PR labelled `blocked`. |
 | `STALLED` | A board item still marked `agent-in-progress` whose claim ran out an hour or more ago. |
+| `BOARD IDLE` | Ready board items exist (nothing holds or blocks them), no board item has a live claim, and each ready item has been seen ready for at least 2 hours. Skipped when the claims ledger cannot be read. |
 | `MAIN IS RED` | The latest finished run of a workflow on `main` failed. |
 | `REVERTED` | A "Revert ..." PR was merged in the last 7 days. |
 | Morning summary | Once a day at 08:00 Berlin time: everything still waiting, or "nothing needs you" (proof the watcher is alive). |
@@ -21,6 +22,8 @@ Berlin time: GitHub schedules in UTC, so the workflow lists 06:00 UTC (summer) a
 ## No repeats
 
 Each waiting item has a key, for example `needs:717`. The keys already sent are stored in one comment on the Board issue #151, written by the GitHub bot, starting with a hidden marker. A key is sent once. When the item stops needing him (label removed, PR merged) its key is dropped, so a later repeat is announced again. Deleting that comment is safe: the next run sends one "Board watch is on" message and records the current state quietly. If a send fails, nothing is recorded and the next run tries again.
+
+The watcher also stores a small record per ready board item (since when it has been ready) as a second hidden line, `<!-- ticks:... -->`, in the same state comment. It is what lets `BOARD IDLE` wait 2 hours before speaking; a missing or damaged line just starts the wait again.
 
 ## One-time setup (Kenneth, about 10 minutes)
 
