@@ -1076,9 +1076,9 @@
       "branch": "claude/analysis-redesign-p1-a17743",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 10,
+      "completion_pct": 92,
       "plan": "docs/superpowers/plans/2026-12-17-analysis-redesign-p1-plan.md",
-      "audit_rounds": 5,
+      "audit_rounds": 6,
       "audit_clean": false,
       "plan_audit_clean": false,
       "verify": {
@@ -1093,6 +1093,14 @@
         "closed_by": "cap, nonclean (ended by Kenneth's decision after 5 rounds, relayed by the parent session; the round-5 fix was never re-checked)",
         "note": "Rounds 4 and 5 exceed the usual 3-round cap on Kenneth's approval (round 4 relayed by the parent session, round 5 typed by Kenneth).",
         "reviewer": "fresh gate-auditors: a25c8a03ea3c81817 (round 1, whole plan at 0ba1ad30, 4 findings, fixed in dc40e6c9), a070afad3929ed3b7 (round 2, 0ba1ad30..dc40e6c9, 2 findings, fixed in 662ede37), a9020065d07521d0e (round 3, dc40e6c9..662ede37, 1 finding: T3 text did not carry the split-cache rule; text fixed afterwards, NOT re-audited); a42f75492448314e8 (round 4, 662ede37..113b85c4, 1 finding: yfinance hides fetch errors so a failed split fetch looked like an empty list; fixed in plan, NOT re-audited); a63310fa70950be9a (round 5, 113b85c4..e1fa0633, 1 finding: reading Ticker.splits after history() makes a second fetch with hidden errors; fixed in plan, NOT re-audited)"
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": false,
+        "closed_by": "open",
+        "reviewer": "round 1 fresh gate-auditor a622732b6a66b6605 (whole target, origin/main..56dd4fac): 1 finding (F1: split list cached on the morning of an ex-date leaves valuation on the pre-split basis next to a post-split live price), fixed in cf4dae63 (refetch when live price jumps off the last raw close, refuse if unexplained); round 2 not yet run",
+        "reviewed": "git diff origin/main..56dd4fac",
+        "findings": 1
       }
     },
     {
@@ -1122,11 +1130,11 @@
         "reviewed": "git diff origin/main..1f80b173, then 1f80b173..87ac7724, then 87ac7724..4e6e0a1e"
       },
       "verify": {
-      "kind": "present",
-      "path": "scripts/board_start_check.py",
-      "pattern": "START: ",
-      "note": "Presence only; not proof of behaviour, audit or merge."
-    }
+        "kind": "present",
+        "path": "scripts/board_start_check.py",
+        "pattern": "START: ",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      }
     }
   ],
   "already_shipped": [
