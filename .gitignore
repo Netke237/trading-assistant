@@ -117,3 +117,4 @@ backend/data/tuning_runs/
 # (INDEX-LISTS-AUTO-UPDATE): rewritten while the backend runs, so never tracked. The committed
 # seeds are backend/app/data/{sp500,ndx100,dow30}.csv.
 backend/data/index_lists/
+backend/data/valuation_cache/
