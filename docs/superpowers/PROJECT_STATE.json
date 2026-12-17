@@ -1090,7 +1090,7 @@
       "plan_stage": {
         "rounds": 5,
         "clean": false,
-        "closed_by": "open",
+        "closed_by": "cap, nonclean (ended by Kenneth's decision after 5 rounds, relayed by the parent session; the round-5 fix was never re-checked)",
         "note": "Rounds 4 and 5 exceed the usual 3-round cap on Kenneth's approval (round 4 relayed by the parent session, round 5 typed by Kenneth).",
         "reviewer": "fresh gate-auditors: a25c8a03ea3c81817 (round 1, whole plan at 0ba1ad30, 4 findings, fixed in dc40e6c9), a070afad3929ed3b7 (round 2, 0ba1ad30..dc40e6c9, 2 findings, fixed in 662ede37), a9020065d07521d0e (round 3, dc40e6c9..662ede37, 1 finding: T3 text did not carry the split-cache rule; text fixed afterwards, NOT re-audited); a42f75492448314e8 (round 4, 662ede37..113b85c4, 1 finding: yfinance hides fetch errors so a failed split fetch looked like an empty list; fixed in plan, NOT re-audited); a63310fa70950be9a (round 5, 113b85c4..e1fa0633, 1 finding: reading Ticker.splits after history() makes a second fetch with hidden errors; fixed in plan, NOT re-audited)"
       }
