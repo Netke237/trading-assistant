@@ -1,14 +1,12 @@
 """Stratified basket builder for walk-forward optimization."""
 
 from __future__ import annotations
-import csv
 import logging
 from collections import defaultdict
-from pathlib import Path
+
+from app.data import index_lists
 
 logger = logging.getLogger(__name__)
-
-_CSV_PATH = Path(__file__).parent.parent / "data" / "sp500.csv"
 
 
 def build_basket(rows: list[dict], *, per_sector: int) -> list[str]:
@@ -43,11 +41,11 @@ def build_basket(rows: list[dict], *, per_sector: int) -> list[str]:
 
 
 def propose_basket(per_sector: int) -> list[str]:
-    """Build a stratified basket from sp500.csv.
+    """Build a stratified basket from the sp500 list (index_lists loader).
 
-    Reads the 'liquidity' column from sp500.csv when present (falls back to 1.0
-    so selection is alphabetical when the column is absent). Returns [] if
-    sp500.csv is missing or unreadable — does not raise.
+    Reads the 'liquidity' column when present (a missing or non-numeric value counts as 1.0
+    so selection is alphabetical when the column is empty). Returns [] if no sp500 list file
+    is usable — does not raise.
 
     Args:
         per_sector: Number of symbols to select per sector
@@ -55,31 +53,18 @@ def propose_basket(per_sector: int) -> list[str]:
     Returns:
         Sorted list of selected symbols, or [] on error
     """
-    rows: list[dict] = []
     try:
-        with open(_CSV_PATH, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            if "symbol" not in (reader.fieldnames or []):
-                logger.error("sp500.csv is missing a 'symbol' column")
-                return []
-            has_liquidity = "liquidity" in (reader.fieldnames or [])
-            for row in reader:
-                try:
-                    liq = float(row["liquidity"]) if has_liquidity else 1.0
-                except (ValueError, KeyError):
-                    liq = 1.0
-                rows.append(
-                    {
-                        "symbol": row["symbol"],
-                        "sector": row.get("sector", "Unknown"),
-                        "liquidity": liq,
-                    }
-                )
-    except FileNotFoundError:
-        logger.error("sp500.csv not found at %s", _CSV_PATH)
+        source = index_lists.load_rows("sp500")
+    except index_lists.IndexListError as exc:
+        logger.error("sp500 list unavailable for the strategy basket: %s", exc)
         return []
-    except csv.Error as exc:
-        logger.error("Failed to read sp500.csv: %s", exc)
-        return []
+
+    rows: list[dict] = []
+    for row in source:
+        try:
+            liq = float(row["liquidity"])
+        except (ValueError, KeyError):
+            liq = 1.0
+        rows.append({"symbol": row["symbol"], "sector": row.get("sector") or "Unknown", "liquidity": liq})
 
     return build_basket(rows, per_sector=per_sector)

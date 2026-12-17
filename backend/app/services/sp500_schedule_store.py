@@ -9,10 +9,38 @@ import yaml
 
 _DEFAULT_PATH = Path(__file__).parent.parent.parent / "config" / "sp500_schedule.yaml"
 
+_ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
+
 _DEFAULTS: dict = {
     "enabled": False,
     "time": "04:00",
+    "days_of_week": list(_ALL_DAYS),    # 0 = Monday
+    "timezone": None,                   # "Europe/Berlin" | "America/New_York" | None = operator setting
+    "membership_enabled": True,         # step 1 (list membership) of the pipeline
 }
+
+_UNSET = object()
+ZONE_NAMES = ("Europe/Berlin", "America/New_York")
+
+
+def clean_days(value) -> list[int] | None:
+    """Sorted unique weekday numbers 0-6, or None when the value is not a non-empty list of them."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return None
+    if not all(isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6 for d in value):
+        return None
+    return sorted(set(value))
+
+
+def _clean(key: str, value):
+    """A stored value for ``key``, or the default when it is unusable (an old or hand-edited file)."""
+    if key == "days_of_week":
+        return clean_days(value) or list(_ALL_DAYS)
+    if key == "timezone":
+        return value if value in ZONE_NAMES else None
+    if key == "membership_enabled":
+        return value if isinstance(value, bool) else True
+    return value
 
 
 class Sp500ScheduleStore:
@@ -29,7 +57,7 @@ class Sp500ScheduleStore:
             with self._lock:
                 for k in _DEFAULTS:
                     if k in raw:
-                        self._data[k] = raw[k]
+                        self._data[k] = _clean(k, raw[k])
         except Exception:
             pass
 
@@ -37,11 +65,20 @@ class Sp500ScheduleStore:
         with self._lock:
             return dict(self._data)
 
-    def set(self, enabled: bool, time: str) -> None:
+    def set(self, enabled: bool, time: str, days_of_week=_UNSET, timezone=_UNSET,
+            membership_enabled=_UNSET) -> None:
+        """Save the schedule. A field left out keeps its stored value; ``timezone=None`` means the
+        operator setting."""
         with self._lock:
             candidate = dict(self._data)
             candidate["enabled"] = bool(enabled)
             candidate["time"] = time
+            if days_of_week is not _UNSET:
+                candidate["days_of_week"] = _clean("days_of_week", days_of_week)
+            if timezone is not _UNSET:
+                candidate["timezone"] = _clean("timezone", timezone)
+            if membership_enabled is not _UNSET:
+                candidate["membership_enabled"] = bool(membership_enabled)
             self._save_locked(candidate)
             self._data = candidate
 

@@ -208,12 +208,42 @@ Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml`
 
 Credentials stored via `credential_store.py`; broker routing via `broker_router.py`.
 
+**Index lists** (`app/data/index_lists.py`): the only code that reads or writes the S&P 500, Nasdaq-100 and Dow 30 member lists (columns `symbol,sector,liquidity,name,industry`). Runtime files live in `backend/data/index_lists/{sp500,ndx100,dow30}.csv` (git-ignored, with `retired.csv` for sectors of removed symbols); the committed seeds `app/data/{sp500,ndx100,dow30}.csv` are the fallback when a runtime file is missing or fails structural read validation (an error is logged, never a half-read). `universe_presets`, `sector_map` (order: sp500, ndx100, dow30, `retired.csv`, `sector_overrides.csv`; all in its mtime check), `routers/sectors.py`, `strategy_basket`, `sp500_update_service` and the scripts read through it; `NDX100` / `DOW30` are no longer constants. Tests never touch the real runtime directory (conftest pins it to an empty temp folder). `index_lists.member_name(symbol)` gives the list's company name, the fallback of the company-name lookups (`routers/symbols.py`, `data/market.py`) when `KNOWN_NAMES` has none.
+
+**Index-list update (membership -> volume -> follow-up).** One run is `services/index_lists_pipeline.py`:
+
+1. *Membership* (`services/index_membership_service.py`): fetches the three Wikipedia pages (`table#constituents`; User-Agent from `settings.yaml` `index_lists.user_agent`, default the GitHub repo string), validates each list on its own (ticker pattern, no duplicates, S&P 495-510 / Nasdaq 98-105 / Dow exactly 30 rows, every S&P sector mapped) and writes a list only when it passes. A change over the limit (S&P 20, Nasdaq 12, Dow 4 adds + removes) is **held**; a scheduled run also needs the identical whole member set seen on an earlier scheduled run at least 12 hours before (the *candidate* in `state.json`). Manual runs, Preview and Apply neither read nor replace the candidate. Every membership write keeps a dated `*.membak` backup (newest 14) and is atomic. A removed symbol's sector goes to `retired.csv`; a known sector, industry or name is never overwritten by nothing.
+2. *Volume* (`services/sp500_update_service.run_volume_step`): yfinance dollar volume over the list as it is after step 1; re-reads the list and merges only the `liquidity` column. Runs even when step 1 failed or was held.
+3. *Follow-up*: price-history ingestion for added symbols (scan exclusions applied, counted against the nightly Tiingo share) started on the app's event loop with `run_coroutine_threadsafe`, plus a fundamentals prefetch. A failure to start is recorded and fails nothing; if an ingestion is running, the next nightly run loads them.
+
+**Writer lock** (`app/data/index_lists_lock.py`): an operating-system file lock on `backend/data/index_lists/.lock` (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere, non-blocking), released by the system when the process ends, so a killed backend leaves nothing stale. Run, Apply, Preview, `scripts/update_index_lists.py` and `scripts/update_sp500_liquidity.py` all take it; the API answers 409 naming the holder, a scheduled run records "skipped, lock busy", a script exits 1. `/api/data/sp500/status` `in_progress` stays true for steps 1-2 (the restart guard reads it).
+
+**Runtime files** (all in `backend/data/index_lists/`, git-ignored): the three lists, `retired.csv`, `state.json` (candidates, time of the last scheduled run, stored previews, notification markers, `last_report`), `last_skip.json` (the last run that never started, written without the lock), `.lock`.
+
+**Report and notification.** Every run that got past the lock saves `last_report` (mode, times, per list status applied/updated/unchanged/held/waiting/rejected with adds, removes and reason, volume, follow-up, notification). `notify_enabled_channels` is used when a list changed, was held or was rejected; the same held change or rejection reason is sent once.
+
+**Schedule** (`config/sp500_schedule.yaml`, `sp500_schedule_store.py`): `enabled`, `time` (default 04:00), `days_of_week` (0 = Monday, default every day), `timezone` (`Europe/Berlin`, `America/New_York` or absent = operator zone) and `membership_enabled` (default true). The job is a `CronTrigger(..., timezone=<zone>)`, so a named zone follows its own clock changes. A second scheduled run within 6 hours of the last is refused (the autumn change night can fire a 02:00-02:59 time twice); Run now, Apply and the script are not.
+
+**Manual mode and API** (`routers/ingestion.py`, `routers/index_lists.py`):
+
+| Call | Effect |
+|---|---|
+| `POST /api/data/sp500/update` | Run now: the full pipeline, same safety limits, no second-sighting wait. 202, or 409 when a run is going or the lock is held |
+| `GET/POST /api/data/sp500/schedule` | The schedule fields above plus `next_run` |
+| `POST /api/data/index-lists/preview` | Fetch + diff, writes no list; stores the fetched pages in `state.json` under a new id (kept 24 h, newest 5) with a hash of each current member set |
+| `POST /api/data/index-lists/apply` `{preview_id}` | Same pipeline with step 1 replaced by the previewed membership (change limit and second sighting skipped, rules 1, 4 and 5 kept). 404 unknown id, 410 older than 24 h, 409 a list changed since the preview or the lock is busy; a refused apply keeps the id, a started one uses it up |
+| `GET /api/data/index-lists/report` | `{last_run, last_skip}` |
+| `GET /api/data/index-lists/status` | `{lists: {name: {count, source: runtime or seed, error}}}`; Step 2 reads its universe card counts here |
+| `python backend/scripts/update_index_lists.py [--dry-run] [--force]` | Membership + volume under the same lock; `--force` skips the change limit; no follow-up (no app loop), the next nightly ingestion loads new symbols |
+
+All the POSTs are desktop-only: the phone route guard (`mobile_auth_guard.py`) lets an edge session make only its four pinned writes. Removing a symbol from a list never deletes bars, positions, watches or alerts; `nightly_universe()` also keeps every symbol with an open position, watchlist entry, strategy watch or alert rule.
+
 ### Scheduled jobs
 
 | Job | Scheduler | Trigger |
 |---|---|---|
 | EDGAR nightly prefetch | `edgar_scheduler.py` | Cron; prefetches SP500+NDX100+DOW30 fundamentals |
-| S&P 500 liquidity update | `sp500_scheduler.py` | Cron; updates `sp500.csv` via yfinance |
+| Index lists and volume | `sp500_scheduler.py` | Cron in the chosen zone (default 04:00, Berlin or New York or operator zone); runs `index_lists_pipeline` (membership, volume, follow-up) |
 | Strategy tuning | `tuning_scheduler.py` | Cron; runs WFO param optimizer |
 | Strategy watch evaluation | `strategy_watch_scheduler.py` | Periodic; evaluates all enabled watches, dispatches notifications |
 | Scan | `scan_scheduler.py` | On-demand + scheduled stock scans |
@@ -231,7 +261,7 @@ Sub-nav (`SECTIONS` in `app/(frame)/settings/page.tsx`): Appearance (theme + den
 (continuous scan + cadence), Strategy scan (signal tolerances + backtest thresholds), Brokers
 (paper trading accounts + live Tradier market-data token; other Live sections locked), Risk (exposure limits + portfolio value),
 Regime (Markov/HMM preset parameters), Notifications (Gmail + Telegram alert delivery), Data
-(nightly OHLCV ingestion schedule), Strategy Tuning (walk-forward parameter optimization).
+(nightly OHLCV ingestion schedule; EDGAR; "Index lists and volume": zone, days, membership switch, next run in Berlin and New York time, Run now, Preview and Apply behind a confirm dialog, last report), Strategy Tuning (walk-forward parameter optimization).
 
 Score weights and indicator parameters are **not** configured here — they live in the Step 3
 (`step-3-direction`) Execution Parameters panel. There is no separate "Score weights &

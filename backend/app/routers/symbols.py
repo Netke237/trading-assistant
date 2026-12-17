@@ -45,6 +45,12 @@ async def get_symbol_info(symbol: str) -> dict:
     if name:
         return {"symbol": sym, "name": name}
 
+    # 1b. The name the index lists carry (every member has one, also stocks added since the table was written).
+    from app.data import index_lists
+    listed = index_lists.member_name(sym)
+    if listed:
+        return {"symbol": sym, "name": listed}
+
     # 2. Process cache — already resolved via yfinance this session.
     cached = _NAME_CACHE.get(sym)
     if cached:

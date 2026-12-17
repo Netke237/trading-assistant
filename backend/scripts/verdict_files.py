@@ -57,8 +57,18 @@ CUT: dict[str, tuple[str, list[str]]] = {
 
 # Data files that exist in config/ or app/data but are deliberately not staleness inputs.
 EXCLUDED_DATA: dict[str, str] = {
-    "app/data/sp500.csv": "cron-updated constituent/liquidity list; the evidence is about the run's own "
-                          "frozen universe (recorded as provenance by the importer), not the live list",
+    "app/data/sp500.csv": "committed seed of the constituent/liquidity list; the runtime copy is rewritten by "
+                          "the cron update; the evidence is about the run's own frozen universe (recorded as "
+                          "provenance by the importer), not the live list",
+    "app/data/ndx100.csv": "committed seed of the Nasdaq-100 list; the runtime copy is refreshed automatically "
+                           "(see sp500.csv)",
+    "app/data/dow30.csv": "committed seed of the Dow 30 list; the runtime copy is refreshed automatically "
+                          "(see sp500.csv)",
+    "data/index_lists/sp500.csv": "runtime S&P 500 list (git-ignored, cron-updated); see app/data/sp500.csv",
+    "data/index_lists/ndx100.csv": "runtime Nasdaq-100 list (git-ignored, refreshed); see app/data/sp500.csv",
+    "data/index_lists/dow30.csv": "runtime Dow 30 list (git-ignored, refreshed); see app/data/sp500.csv",
+    "data/index_lists/retired.csv": "runtime record of sectors of symbols removed from a list (git-ignored); "
+                                    "see app/data/sp500.csv",
     PARAMS_RELPATH: "hashed by section (canonical_yaml_section_hash): active/adopted are written by Adopt",
 }
 

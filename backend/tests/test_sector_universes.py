@@ -1,19 +1,20 @@
 """Sector universes (SECTOR:XLK etc.) must be complete and consistent.
 
-Sector comes from sector_map.sector_for_symbol (sp500.csv, else sector_overrides.csv);
-membership comes from sp500.csv only. Uses the real data files on purpose: the bug was
+Sector comes from sector_map.sector_for_symbol (the list files, retired.csv, then
+sector_overrides.csv); membership comes from the sp500 list only. Uses the real data files on purpose: the bug was
 that the data was fine but the universe code ignored half of it.
 """
 from __future__ import annotations
 
 import csv
+from pathlib import Path
 
 import pytest
 
-from app.data import sector_map, universe_presets
+from app.data import index_lists, sector_map, universe_presets
 from app.data.universe_presets import SECTOR_ETF_TO_NAME, expand_universe
 
-DATA = universe_presets._SP500_CSV.parent
+DATA = Path(__file__).resolve().parents[1] / "app" / "data"   # the committed seeds
 
 
 def _rows(name: str) -> list[dict]:
@@ -87,9 +88,13 @@ def test_sector_tile_counts_match_what_a_scan_will_run():
 
 
 def test_sector_map_picks_up_a_rewritten_sp500_csv(tmp_path, monkeypatch):
-    sp = tmp_path / "sp500.csv"
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    sp = seed / "sp500.csv"
     sp.write_text("symbol,sector,liquidity\nAAA,Energy,1\n", encoding="utf-8")
-    monkeypatch.setattr(sector_map, "_SP500_CSV", sp)
+    monkeypatch.setattr(index_lists, "SEED_DIR", seed)
+    monkeypatch.setattr(index_lists, "RUNTIME_DIR", tmp_path / "runtime")
+    monkeypatch.setattr(index_lists, "FLOORS", {n: 1 for n in index_lists.LIST_NAMES})
     monkeypatch.setattr(sector_map, "_OVERRIDES_CSV", tmp_path / "none.csv")
     sector_map._symbol_to_raw_sector.cache_clear()
     sector_map._seen_mtimes = None

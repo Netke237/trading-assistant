@@ -323,6 +323,24 @@ async def test_edge_valid_session_non_read_methods_are_403_read_only(method):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/data/index-lists/preview", "/api/data/index-lists/apply",
+                                  "/api/data/sp500/update", "/api/data/sp500/schedule"])
+async def test_edge_valid_session_cannot_post_to_the_index_list_routes(path):
+    """INDEX-LISTS-AUTO-UPDATE T5: Preview, Apply, Run now and the schedule are desktop-only writes."""
+    guard, inner = make_guard()
+    status, body = await http(guard, method="POST", headers=edge(), path=path)
+    assert status == 403 and "read-only" in json.loads(body)["detail"].lower()
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/data/index-lists/report", "/api/data/index-lists/status"])
+async def test_edge_valid_session_may_read_the_index_list_report_and_counts(path):
+    guard, inner = make_guard()
+    assert (await http(guard, headers=edge(), path=path))[0] == 200
+
+
+@pytest.mark.asyncio
 async def test_edge_open_list_post_is_not_blocked_by_the_read_only_rule():
     guard, inner = make_guard()
     assert (await http(guard, method="POST", headers=edge(), path="/api/mobile-auth/logout"))[0] == 200

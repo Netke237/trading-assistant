@@ -14,7 +14,7 @@ import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useScanStore } from '@/lib/scanStore';
 import { parseSymbols, resolveUniverseSymbols } from '@/lib/universeResolution';
 import { selectUniversePick } from '@/lib/universeSelection';
-import { api, getLastDataRefresh } from '@/lib/api';
+import { api, getLastDataRefresh, getIndexListStatus, type IndexListName } from '@/lib/api';
 import { applyRegimeResponse, beginRegimeFetch, fetchGateRegime } from '@/lib/regimeFetchOrder';
 import type { SectorTile, IndexChangeTile } from '@/types/domain';
 import styles from '../screener.module.css';
@@ -66,6 +66,8 @@ export default function Step2Page() {
 
   const [sectors, setSectors]           = useState<SectorTile[]>([]);
   const [indexChanges, setIndexChanges] = useState<IndexChangeTile[]>([]);
+  // Member counts of the three index lists, as the backend holds them (null until known).
+  const [listCounts, setListCounts]     = useState<Partial<Record<IndexListName, number | null>>>({});
 
   // Keyed lookups built from fetched data
   const sectorByKey = useMemo<Record<string, SectorTile>>(() => {
@@ -159,6 +161,11 @@ export default function Step2Page() {
   useEffect(() => {
     api.getSectors().then(setSectors).catch(() => {});
     api.getIndexChanges().then(setIndexChanges).catch(() => {});
+    getIndexListStatus()
+      .then((r) => setListCounts({
+        sp500: r.lists.sp500?.count ?? null, ndx100: r.lists.ndx100?.count ?? null, dow30: r.lists.dow30?.count ?? null,
+      }))
+      .catch(() => {});
   }, []);
 
   // Sync with backend on mount so a running prefetch is reflected immediately.
@@ -225,9 +232,9 @@ export default function Step2Page() {
   }, [pick, symbols, histYears]);
 
   const OPTIONS: { key: Universe; label: string; count: number | string; desc: string }[] = [
-    { key: 'SP500',       label: 'S&P 500',      count: 503,  desc: 'Large-cap US equities. Recommended for most users.' },
-    { key: 'NDX100',      label: 'Nasdaq-100',   count: 100,  desc: 'Tech-heavy large caps. Higher vol, higher signal.' },
-    { key: 'DOW30',       label: 'Dow 30',       count: 30,   desc: 'Blue-chip US industrials. Narrow but liquid.' },
+    { key: 'SP500',       label: 'S&P 500',      count: listCounts.sp500 ?? '—', desc: 'Large-cap US equities. Recommended for most users.' },
+    { key: 'NDX100',      label: 'Nasdaq-100',   count: listCounts.ndx100 ?? '—', desc: 'Tech-heavy large caps. Higher vol, higher signal.' },
+    { key: 'DOW30',       label: 'Dow 30',       count: listCounts.dow30 ?? '—', desc: 'Blue-chip US industrials. Narrow but liquid.' },
     { key: 'SPY',         label: 'SPY ETF',      count: 1,    desc: 'S&P 500 ETF — single contract, fast scan for testing.' },
     { key: 'Watchlist',   label: 'My Watchlist', count: watchlistCount, desc: 'Only symbols on your personal watchlist.' },
     { key: 'Custom',      label: 'Custom list',  count: symbols.length || '—',  desc: 'Paste or type your own tickers (stocks / ETFs).' },

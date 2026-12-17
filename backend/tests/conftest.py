@@ -690,3 +690,17 @@ def _legacy_cell_gate(request, monkeypatch):
 
     monkeypatch.setattr("app.services.stock_cell_gate.verdict_for", legacy_verdict)
     monkeypatch.setattr("app.services.cell_grant.require_stock_open_grant", lambda order, token: None)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_index_list_runtime_dir(tmp_path_factory, monkeypatch):
+    """No test reads or writes the real backend/data/index_lists/ (INDEX-LISTS-AUTO-UPDATE T1).
+
+    The runtime copies of the S&P 500 / Nasdaq-100 / Dow lists (and retired.csv) hold the
+    operator's live volumes and approved membership; a test that wrote there would change
+    what the running backend scans. Pointing the runtime directory at a folder that does not
+    exist makes every reader fall back to the committed seeds in app/data/, which is the
+    same data a fresh checkout has. A test that needs runtime files sets both directories."""
+    from app.data import index_lists
+    monkeypatch.setattr(index_lists, "RUNTIME_DIR", tmp_path_factory.mktemp("no-index-lists") / "runtime")
+    yield

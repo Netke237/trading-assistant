@@ -46,6 +46,7 @@ from app.routers.auto_trade    import router as auto_trade_router
 from app.routers.historical_data import router as historical_data_router
 from app.routers.chart_drawings  import router as chart_drawings_router
 from app.routers.ingestion       import router as ingestion_router
+from app.routers.index_lists     import router as index_lists_router
 from app.routers.strategy_watch  import router as strategy_watch_router
 from app.routers.composite_watch import router as composite_watch_router
 from app.routers.strategy_tuning import router as strategy_tuning_router
@@ -192,6 +193,15 @@ async def lifespan(app: FastAPI):
     except Exception as _exc:
         logger.warning("settings.yaml migration failed: %s", _exc)
 
+    # ── Index lists: copy the committed seeds to the runtime folder on first start ──
+    try:
+        from app.data import index_lists as _index_lists
+        _copied = _index_lists.ensure_runtime_files()
+        if _copied:
+            logger.info("startup: index lists copied from the committed seeds: %s", ", ".join(_copied))
+    except Exception as _exc:
+        logger.warning("index lists runtime files not prepared: %s", _exc)
+
     from app.services.scan_report_lifecycle import recover_interrupted
     await recover_interrupted()
     from app.services.scan_job_runner import recover_interrupted_jobs
@@ -268,7 +278,8 @@ async def lifespan(app: FastAPI):
         from app.services.sp500_schedule_store import sp500_schedule_store as _sp500_store
         from app.services import sp500_scheduler as _sp500_sched
         _sp500_cfg = _sp500_store.get()
-        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"])
+        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"],
+                               _sp500_cfg.get("days_of_week"), _sp500_cfg.get("timezone"))
         _sp500_sched.start()
     except Exception as _exc:
         logger.warning("sp500_scheduler startup failed: %s", _exc)
@@ -481,6 +492,7 @@ def create_app() -> FastAPI:
     app.include_router(symbol_notes_router)
     app.include_router(search_profiles_router)
     app.include_router(ingestion_router)
+    app.include_router(index_lists_router)
     app.include_router(strategy_watch_router)
     app.include_router(composite_watch_router)
     app.include_router(strategy_tuning_router)
