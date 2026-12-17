@@ -172,6 +172,99 @@ def _extract_concept(facts: dict, field: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Quarterly parsing (pure; valuation lines)
+# ---------------------------------------------------------------------------
+
+_QUARTER_DAYS = (80, 100)
+_YEAR_DAYS = (350, 380)
+_PERIODIC_FORMS = ("10-Q", "10-Q/A", "10-K", "10-K/A")
+_ANNUAL_FORMS = ("10-K", "10-K/A")
+
+# parse_quarterly_fundamentals key -> _CONCEPT_MAP field
+_QUARTERLY_FIELDS = {
+    "eps": "eps_diluted",
+    "revenue": "revenue",
+    "gross_profit": "gross_profit",
+    "operating_income": "operating_income",
+}
+
+
+@dataclass(frozen=True)
+class PeriodFigure:
+    """One reported figure for one period. `first_filed` is the EARLIEST filing
+    that reported the period (later filings repeat it as a comparative)."""
+    start: date
+    end: date
+    val: Decimal
+    first_filed: date
+    tag: str
+
+
+@dataclass
+class ConceptSeries:
+    quarters: list[PeriodFigure] = field(default_factory=list)       # Q1-Q3 (no Q4: T2)
+    fiscal_years: list[PeriodFigure] = field(default_factory=list)   # reported FY figure
+
+    @property
+    def annual_only(self) -> bool:
+        return not self.quarters and bool(self.fiscal_years)
+
+
+def _iso(s) -> date | None:
+    try:
+        return date.fromisoformat(s) if s else None
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_quarterly_concept(facts: dict, field_name: str) -> ConceptSeries:
+    """Quarterly and fiscal-year figures for one _CONCEPT_MAP field.
+
+    Period-keyed (start|end) dedupe keeping the EARLIEST filing, because XBRL
+    repeats a period as a comparative in later filings and only the first filing
+    dates when the number became knowable. Tags are tried in _CONCEPT_MAP order;
+    a period already reported under an earlier tag keeps that tag. A missing
+    period is simply absent (a gap, never zero). Year-to-date figures (6/9
+    months) are neither quarters nor years and are skipped. Q4 is not computed.
+    """
+    gaap = facts.get("facts", {}).get("us-gaap", {})
+    best: dict[str, PeriodFigure] = {}
+    for concept in _CONCEPT_MAP.get(field_name, []):
+        found: dict[str, PeriodFigure] = {}
+        units = gaap.get(concept, {}).get("units", {})
+        for unit_key in ("USD", "shares", "USD/shares"):
+            for u in units.get(unit_key, []):
+                if u.get("form") not in _PERIODIC_FORMS:
+                    continue
+                start, end, filed = _iso(u.get("start")), _iso(u.get("end")), _iso(u.get("filed"))
+                val = _to_decimal(u.get("val"))
+                if start is None or end is None or filed is None or val is None:
+                    continue
+                key = f"{start}|{end}"
+                cur = found.get(key)
+                if cur is None or filed < cur.first_filed:
+                    found[key] = PeriodFigure(start, end, val, filed, concept)
+        for key, fig in found.items():
+            best.setdefault(key, fig)   # an earlier tag keeps the period
+
+    out = ConceptSeries()
+    for fig in best.values():
+        days = (fig.end - fig.start).days
+        if _QUARTER_DAYS[0] <= days <= _QUARTER_DAYS[1]:
+            out.quarters.append(fig)
+        elif _YEAR_DAYS[0] <= days <= _YEAR_DAYS[1]:
+            out.fiscal_years.append(fig)
+    out.quarters.sort(key=lambda f: f.end)
+    out.fiscal_years.sort(key=lambda f: f.end)
+    return out
+
+
+def parse_quarterly_fundamentals(facts: dict) -> dict[str, ConceptSeries]:
+    """EPS (diluted, basic fallback), revenue, gross profit and operating income."""
+    return {name: parse_quarterly_concept(facts, f) for name, f in _QUARTERLY_FIELDS.items()}
+
+
+# ---------------------------------------------------------------------------
 # Arithmetic helpers  (defined before _compute_total_debt which calls _to_decimal)
 # ---------------------------------------------------------------------------
 
