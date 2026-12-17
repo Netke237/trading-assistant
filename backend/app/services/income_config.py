@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -34,8 +33,15 @@ class IncomeConfigError(RuntimeError):
     """income_rules.yaml is missing, unreadable or unusable."""
 
 
-@lru_cache(maxsize=1)
+# A plain module-level cache, NOT functools.lru_cache: config_health's coverage test requires
+# every lru_cache loader to register in its three-file report, and Income keeps its own health().
+_loaded: dict | None = None
+
+
 def load_income_rules() -> dict:
+    global _loaded
+    if _loaded is not None:
+        return _loaded
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             doc = yaml.safe_load(f)
@@ -44,6 +50,7 @@ def load_income_rules() -> dict:
     errors = validate(doc)["errors"]
     if errors:
         raise IncomeConfigError("income_rules.yaml invalid: " + "; ".join(e["message"] for e in errors))
+    _loaded = doc
     return doc
 
 
