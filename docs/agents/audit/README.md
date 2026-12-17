@@ -26,4 +26,5 @@ It overwrites both files, refreshes the generated skill folders in `.agents/skil
   - Discovery and a clean evidence audit do not count as implementing the fixes.
   - Preserve existing claims, audit counters and merge gates.
 - **The reviewer's brief.** The prompt for each round's reviewer is the auditor brief in `docs/agents/agent-briefs.md`. Claude uses the `gate-auditor` agent type where it exists.
+- **Auditor model.** The auditor runs on the latest Opus (or the closest equivalent). If it cannot start because that model is unavailable, start it once more without the model setting; it stays a fresh, separate agent, and the report says which model it ran on. Details: `agent-briefs.md` "Helper models and the fallback".
 - **Agents without Claude's tools.** The skills name Claude's `Agent` and `Skill` tools. Other agents use their own way to start a fresh, independent reviewer that has no memory of the work. If they cannot start one, the round does not count. Leave the target unaudited, as `AGENTS.md` "Required audit workflow" says.

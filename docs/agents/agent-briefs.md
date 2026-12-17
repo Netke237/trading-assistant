@@ -2,6 +2,12 @@
 
 The two prompts a coordinator gives its helpers. Claude's `/implement-spec` and the audit skills build their own subagent prompts; this copy is the repo's version, used by **Codex** (and any agent without the generated skills) and wherever the `ticket-implementer` / `gate-auditor` agent types are missing. Replace every `<…>`.
 
+## Helper models and the fallback
+
+Kenneth's choice: the **implementer** runs on the latest Sonnet and the **auditor** on the latest Opus (or the closest equivalent in Codex). In Claude Code the `ticket-implementer` and `gate-auditor` agent files carry `model: sonnet` / `model: opus`; in Codex set the model when starting the helper.
+
+If starting a helper fails because its model is unavailable, start it **once more without the model setting**, so it runs on the session's model. It is still a fresh, separate agent: never do the helper's work yourself in its place, and never audit your own work. Say in your report which model each helper actually ran on.
+
 ## Implementer brief — one fresh agent per ticket
 
 ```text

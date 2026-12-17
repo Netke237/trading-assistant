@@ -7,7 +7,8 @@ Codex, Gemini CLI and Antigravity read `.agents/skills/` (for example in cloud s
 Claude Code does not read it: Claude gets the same skills from Kenneth's claude.ai account.
 Manual-only skills carry Codex's `allow_implicit_invocation: false` marker. Gemini CLI has no
 such switch: in a Gemini session without Kenneth's own settings, they are on.
-Matt Pocock's skills are MIT-licensed; see `POCOCK-LICENSE.txt`.
+Matt Pocock's skills are MIT-licensed; see `POCOCK-LICENSE.txt`. The REA skill is MIT-licensed
+too; see `REA-LICENSE.txt`.
 
 | Skill | Source | Invocation | Hash |
 |---|---|---|---|
@@ -29,6 +30,7 @@ Matt Pocock's skills are MIT-licensed; see `POCOCK-LICENSE.txt`.
 | `prototype` | pocock | auto | c4efd5e0f1c302b6 |
 | `research` | pocock | auto | b1976e3b4a7cdcee |
 | `retro` | pocock | manual:frontmatter | 09c4f9fe72fc5bc8 |
+| `reverse-engineer-anything` | rea | auto | f8f379d05d778997 |
 | `setup-matt-pocock-skills` | pocock | manual:frontmatter | bff19f6675e970b6 |
 | `tdd` | pocock | auto | 8ad24e9e9d9854f6 |
 | `teach` | pocock | manual:frontmatter | 9aaf696786348313 |
