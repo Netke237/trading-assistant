@@ -145,3 +145,28 @@ def test_the_default_suite_writer_never_touches_the_app_database(client, lookups
     # No `hist` fixture: the autouse no-op writer is in place.
     assert ss.record_verdict_snapshot is not vh.record_verdict_snapshot
     _post(client)
+
+
+def _out_with_day_text(days: int):
+    from fastapi import BackgroundTasks
+    from app.schemas.stock_scan import StockAnalysisRequest
+    out = asyncio.run(ss.analyze_stock(StockAnalysisRequest(symbol="TEST", strategy="pullback_ema"), BackgroundTasks()))
+    v = out.verdict.model_copy(update={
+        "reasons": [f"Earnings in {days} days"],
+        "held_back": [h.model_copy(update={"detail": f"earnings in {days} days"}) for h in out.verdict.held_back]})
+    return out.model_copy(update={"verdict": v})
+
+
+def test_day_varying_text_does_not_change_the_hash_but_a_real_change_does(client, lookups, hist):
+    lookups[1]["answer"] = _in(10)
+    day1 = _out_with_day_text(10)
+    day2 = _out_with_day_text(9)                       # next day: only the "days to earnings" text moved
+    assert vh.build_snapshot(day1, "pullback_ema")["content_hash"] == vh.build_snapshot(day2, "pullback_ema")["content_hash"]
+    asyncio.run(vh.record_verdict_snapshot(day1, "pullback_ema"))
+    asyncio.run(vh.record_verdict_snapshot(day2, "pullback_ema"))
+    assert len(hist.rows()) == 1
+    changed = day2.model_copy(update={"verdict": day2.verdict.model_copy(update={"outcome": "Avoid"})})
+    asyncio.run(vh.record_verdict_snapshot(changed, "pullback_ema"))
+    dated = day2.model_copy(update={"earnings_detail": day2.earnings_detail.model_copy(update={"date": _in(40)})})
+    asyncio.run(vh.record_verdict_snapshot(dated, "pullback_ema"))
+    assert len(hist.rows()) == 3

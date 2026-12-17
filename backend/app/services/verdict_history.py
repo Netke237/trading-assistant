@@ -43,7 +43,11 @@ def build_snapshot(out, strategy: str) -> dict:
         "eps_as_of": val.eps_as_of if val else None,
         "earnings_date": out.earnings_detail.date if out.earnings_detail else None,
     }
-    content = {"verdict": snap["verdict"], "lanes": lanes, "inputs": inputs,
+    # The hash ignores free text that embeds "N days to earnings" (reasons, gate detail): it moves
+    # every day without anything material changing. The stored row keeps the full text.
+    hashed_inputs = {k: val_ for k, val_ in inputs.items() if k not in ("reasons", "held_back")}
+    hashed_inputs["held_back"] = [{"gate": h["gate"], "status": h["status"]} for h in inputs["held_back"]]
+    content = {"verdict": snap["verdict"], "lanes": lanes, "inputs": hashed_inputs,
                "prices_as_of": str(snap["prices_as_of"]), "eps_as_of": str(snap["eps_as_of"]),
                "earnings_date": str(snap["earnings_date"])}
     snap["content_hash"] = hashlib.sha256(
