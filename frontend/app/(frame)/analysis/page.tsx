@@ -9,6 +9,7 @@ import { SymbolHeader } from '@/components/molecules/SymbolHeader';
 import { CandlestickChart } from '@/components/organisms/CandlestickChart';
 import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthCard';
 import { useAnalysisStore } from '@/lib/analysisStore';
+import { useWatchlistStore } from '@/lib/watchlistStore';
 import { alignmentVerdict, descriptorFromState } from '@/lib/regimeAlignment';
 import { formatRegimeAge, formatRegimeAverage } from '@/lib/regimeDuration';
 import { GENERIC_STATUS_TOOLTIP, regimeStatusTooltip, regimeNoDataTooltip, ruleContributionTooltip } from '@/lib/statusTooltips';
@@ -75,6 +76,25 @@ const DECISION_TABLE: { lane: string; key: 'setup' | 'valuation' | 'timing'; rul
   },
 ];
 
+/* T11: one click on a Watch verdict adds the stock to the watchlist (existing
+   store only: no order, no broker, no alert call). Idempotent. */
+function WatchAction({ symbol }: { symbol: string }) {
+  const addSymbol = useWatchlistStore((s) => s.addSymbol);
+  const watched = useWatchlistStore((s) => s.added.includes(symbol.trim().toUpperCase()));
+  return (
+    <button
+      type="button"
+      className={styles.chartLinkBtn}
+      data-testid="watch-action"
+      disabled={watched}
+      aria-label={watched ? `${symbol} is already on your watchlist` : `Add ${symbol} to watchlist`}
+      onClick={() => { void addSymbol(symbol); }}
+    >
+      {watched ? 'On your watchlist' : 'Add to watchlist'}
+    </button>
+  );
+}
+
 function VerdictBlock({ result }: { result: StockAnalysis }) {
   const v = result.verdict ?? null;
   const heldBack: { gate: string; status: GateFlag['status']; detail: string }[] =
@@ -96,6 +116,7 @@ function VerdictBlock({ result }: { result: StockAnalysis }) {
           <StatusBadge status={result.stock_status} tooltip={GENERIC_STATUS_TOOLTIP[result.stock_status]} />
         </span>
         {v && <Text size={11} tone="dim">{v.direction} · {v.horizon}</Text>}
+        {v?.outcome === 'Watch' && <WatchAction symbol={result.symbol} />}
         {result.market_backdrop && (
           <span className={styles.backdropChip}>
             Market: <StatusBadge

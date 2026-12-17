@@ -91,7 +91,7 @@ frontend/
 | `autoTradeStore.ts` | Auto-trade state |
 | `universeStore.ts` | Selected universe + custom symbols |
 | `structureStore.ts` | Market structure cache |
-| `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error |
+| `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error; non-persisted `openedFrom` (the scan's horizon and direction) set by `openFromScan` when Deep dive opens the page from a Step 5 row, cleared by a free search |
 | `eventThresholdsStore.ts` | Per-horizon event-proximity reject/caution day windows, fetched from the backend at app start (mirrors `scoring_rules.yaml`'s `horizons.<horizon>.event` block; falls back to hardcoded values if the fetch fails) |
 | `ivThresholdsStore.ts` | Per-horizon IV rank pass/caution thresholds, fetched from the backend at app start (same fetch-with-fallback pattern as `eventThresholdsStore`) |
 | `searchProfilesStore.ts` | Saved scan-parameter search profiles (name + snapshot) — backend (`/api/search-profiles`, opaque JSON snapshot) is the truth, **no `persist()`**; CRUD via async `saveProfile`/`updateProfile`/`renameProfile`/`deleteProfile`; legacy `bamendjou:search-profiles` copy uploaded once via `lib/legacyUpload.ts` |
