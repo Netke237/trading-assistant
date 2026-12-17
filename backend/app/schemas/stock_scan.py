@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.schemas.payload_depth import validate_payload_depth
+import datetime as _dt
 from datetime import date
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -352,6 +353,46 @@ class ValuationOut(BaseModel):
     windows: list[ValuationWindowOut] = Field(default_factory=list)
 
 
+class PastMovesOut(BaseModel):
+    available: bool = False
+    reason: Optional[str] = None
+
+
+class EarningsDetailOut(BaseModel):
+    """Built from the SAME single lookup as the scan's earnings gate (never a second one)."""
+    date: Optional[_dt.date] = None         # None = unknown (no date, failed lookup or past date)
+    days_away: Optional[int] = None
+    inside_window: Optional[bool] = None    # the scan's own red/yellow zones; None when unknown
+    confirmed: str = "not stated"
+    past_moves: PastMovesOut = Field(default_factory=PastMovesOut)
+
+
+class RewardRiskOut(BaseModel):
+    available: bool
+    reason: Optional[str] = None
+    target_distance_pct: Optional[float] = None   # |target - entry| / entry, from the scan's strategy
+    stop_distance_pct: Optional[float] = None
+    ratio: Optional[float] = None                 # the strategy's own rr_ratio
+
+
+class QuarterRowOut(BaseModel):
+    end: Optional[date] = None              # None = a quarter missing from every concept
+    revenue: Optional[float] = None
+    revenue_growth_pct: Optional[float] = None    # versus the same quarter a year earlier
+    eps: Optional[float] = None                   # GAAP, today's share basis
+    operating_margin_pct: Optional[float] = None
+    gross_margin_pct: Optional[float] = None
+    implied: bool = False                         # Q4 worked out as fiscal year minus Q1-Q3
+
+
+class QuarterlyTrendOut(BaseModel):
+    available: bool
+    reason: Optional[str] = None
+    note: str = ""
+    eps_note: Optional[str] = None
+    quarters: list[QuarterRowOut] = Field(default_factory=list)
+
+
 class StockAnalysisOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     symbol: str
@@ -392,6 +433,10 @@ class StockAnalysisOut(BaseModel):
     profile_overridden: bool = False
     # ANALYSIS-REDESIGN-P1 T4: additive and read-only; never feeds score, status or gates.
     valuation: Optional[ValuationOut] = None
+    # ANALYSIS-REDESIGN-P1 T5: additive and read-only, same rule.
+    earnings_detail: Optional[EarningsDetailOut] = None
+    reward_risk: Optional[RewardRiskOut] = None
+    quarterly_trend: Optional[QuarterlyTrendOut] = None
 
 
 class StockPipeline(BaseModel):

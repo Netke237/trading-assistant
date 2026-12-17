@@ -45,6 +45,7 @@ from app.schemas.stock_scan import (
     RegimeHorizonBlock, SectorTileOut, SectorRsOut, MarketBackdropOut,
 )
 from app.data.sector_map import sector_for_symbol
+from app.services.analysis_sections import build_earnings_detail, build_quarterly_trend, build_reward_risk
 from app.services.valuation_section import build_valuation
 from app.routers.regime import _ema as _regime_ema, compute_overall_regime
 from app.schemas import SentimentData, ScanSessionStatus, StockExplanation
@@ -477,28 +478,34 @@ def _resolve_stock_reject_days(req) -> int | None:
         return None
 
 
-async def _earnings_days_for(symbol: str) -> int | None:
-    """Days to the symbol's next earnings date, or None when unknown.
+async def _earnings_lookup_for(symbol: str) -> tuple[date | None, int | None]:
+    """(next earnings date, days to it) from ONE lookup; (None, None) when unknown.
 
     The fire path's lookup (`auto_trader._fetch_earnings_date`: Tradier
     fundamentals, then yfinance, each under its own deadline, with failure
     backoff), looked up at call time so the suite's patch on it lands. The
     batch quote carries no earnings date. A raised lookup, None, or a past
-    date is UNKNOWN."""
+    date is UNKNOWN. The Analysis page takes the gate AND its earnings card from
+    this one answer, so the two can never disagree (T5)."""
     from app.services import auto_trader
     try:
         found = await asyncio.to_thread(auto_trader._fetch_earnings_date, symbol)
     except Exception as exc:  # noqa: BLE001 -- a failed lookup is unknown, never a crash
         logger.warning("stock earnings lookup for %s failed: %s", symbol, exc)
-        return None
+        return None, None
     if found is None:
-        return None
+        return None, None
     try:
         ev = found.date() if isinstance(found, datetime) else date.fromisoformat(str(found)[:10])
     except (ValueError, TypeError):
-        return None
+        return None, None
     days = (ev - date.today()).days
-    return days if days >= 0 else None
+    return (ev, days) if days >= 0 else (None, None)
+
+
+async def _earnings_days_for(symbol: str) -> int | None:
+    """Days to the symbol's next earnings date, or None when unknown (see `_earnings_lookup_for`)."""
+    return (await _earnings_lookup_for(symbol))[1]
 
 
 def _stock_earnings_veto(status: str, earnings_days: int | None, veto_days: int,
@@ -1025,6 +1032,8 @@ class _AnalyzeCore:
     earnings_days: int | None = None
     earnings_veto: bool = False
     earnings_hold: bool = False
+    # The date behind earnings_days: the SAME lookup (T5).
+    earnings_date: date | None = None
     # The hold passed to bt_result's backtest (hold_for_backtest; None = no hold).
     bt_hold: int | None = None
     # STOCKS-HORIZON-T2: {cell_verdict, cell_grant, profile_overridden} (see _cell_fields).
@@ -1277,7 +1286,7 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
 
     # Earnings veto over the hold (B6), as the scan applies it. Unknown
     # earnings is not a veto on stocks (see _stock_earnings_veto).
-    earnings_days = await _earnings_days_for(symbol)
+    earnings_date, earnings_days = await _earnings_lookup_for(symbol)
     _veto_days = _resolve_stock_veto_days(req)
     _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, _veto_days,
                                                _resolve_stock_hold_caution_days(req),
@@ -1308,6 +1317,7 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
         sector_rs_pct=None, next_event_days=next_event_days, next_event_label=next_event_label,
         daily_bars=bars, intraday_bars=_intraday_bars, daily_regime_bars=daily_regime_bars, gate_flags=gate_flags,
         earnings_days=earnings_days, earnings_veto=_earn_red, earnings_hold=_earn_yellow,
+        earnings_date=earnings_date,
         bt_hold=_bt_hold,
         cell=_cell_fields(symbol, req, _cell_v, _overridden),
     )
@@ -1479,6 +1489,13 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
 
     # ANALYSIS-REDESIGN-P1 T4: read-only section, built after the card; it cannot alter it.
     valuation_out = await build_valuation(symbol, is_index=is_index)
+    # ANALYSIS-REDESIGN-P1 T5: same rule. The earnings card reads the core's single lookup.
+    earnings_detail_out = build_earnings_detail(
+        getattr(core, "earnings_date", None), core.earnings_days, core.earnings_veto, getattr(core, "earnings_hold", False))
+    reward_risk_out = build_reward_risk(strategy_out)
+    trend_out = await build_quarterly_trend(
+        symbol, is_index=is_index,
+        newest_bar_date=valuation_out.price_as_of if valuation_out is not None else None)
 
     return StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
@@ -1496,7 +1513,9 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         ema_trend=_ema_trend(closes), iv_rank=None,
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,
-        market_backdrop=backdrop, valuation=valuation_out, **(getattr(core, "cell", None) or {}))
+        market_backdrop=backdrop, valuation=valuation_out,
+        earnings_detail=earnings_detail_out, reward_risk=reward_risk_out, quarterly_trend=trend_out,
+        **(getattr(core, "cell", None) or {}))
 
 
 def _position_size(account: float, risk_pct: float | None, risk_fixed: float | None,

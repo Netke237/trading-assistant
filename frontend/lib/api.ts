@@ -423,6 +423,40 @@ export interface Valuation {
   windows: ValuationWindow[];
 }
 
+/** ANALYSIS-REDESIGN-P1 T5: from the scan's own single earnings lookup (same value as the gate). */
+export interface EarningsDetail {
+  date: string | null;
+  days_away: number | null;
+  /** The scan's own red/yellow zones; null when the date is unknown (not "false"). */
+  inside_window: boolean | null;
+  confirmed: string;
+  past_moves: { available: boolean; reason: string | null };
+}
+export interface RewardRisk {
+  available: boolean;
+  reason: string | null;
+  target_distance_pct: number | null;
+  stop_distance_pct: number | null;
+  ratio: number | null;
+}
+export interface QuarterRow {
+  /** null = a quarter missing from every concept. */
+  end: string | null;
+  revenue: number | null;
+  revenue_growth_pct: number | null;
+  eps: number | null;
+  operating_margin_pct: number | null;
+  gross_margin_pct: number | null;
+  implied: boolean;
+}
+export interface QuarterlyTrend {
+  available: boolean;
+  reason: string | null;
+  note: string;
+  eps_note: string | null;
+  quarters: QuarterRow[];
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -459,6 +493,10 @@ export interface StockAnalysis {
   market_backdrop: MarketBackdrop | null;
   /** ANALYSIS-REDESIGN-P1 T4: additive; absent on an older backend. */
   valuation?: Valuation | null;
+  /** ANALYSIS-REDESIGN-P1 T5: additive; absent on an older backend. */
+  earnings_detail?: EarningsDetail | null;
+  reward_risk?: RewardRisk | null;
+  quarterly_trend?: QuarterlyTrend | null;
 }
 
 /** A5: the stock scan's own request body with `symbol` in place of `universe`,
