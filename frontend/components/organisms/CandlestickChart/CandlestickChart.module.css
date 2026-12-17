@@ -67,3 +67,15 @@
 .valFoot {
   color: var(--text-tertiary, var(--text-secondary));
 }
+
+.valCheap {
+  color: var(--text-pass);
+}
+
+.valFair {
+  color: var(--accent-text);
+}
+
+.valRich {
+  color: var(--text-reject);
+}

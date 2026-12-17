@@ -387,9 +387,9 @@ function ValuationLegend({ v, w, direction }: { v: Valuation; w: ValuationWindow
             Sample {w.sample_start ?? '—'} to {w.sample_end ?? '—'} · {w.readings} readings
           </div>
           <div>
-            <span style={{ color: 'var(--pass)' }}>Cheap {fmt2(last?.cheap)}</span>{' · '}
-            <span style={{ color: 'var(--accent)' }}>Fair {fmt2(last?.fair)}</span>{' · '}
-            <span style={{ color: 'var(--reject)' }}>Rich {fmt2(last?.rich)}</span>
+            <span className={styles.valCheap}>Cheap {fmt2(last?.cheap)}</span>{' · '}
+            <span className={styles.valFair}>Fair {fmt2(last?.fair)}</span>{' · '}
+            <span className={styles.valRich}>Rich {fmt2(last?.rich)}</span>
             {' (last reading, price axis)'}
           </div>
           <div>
