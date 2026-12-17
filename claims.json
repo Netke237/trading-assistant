@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "spec/895-board-idle-restart",
       "claimed_at": "2026-12-17T10:44:24Z",
-      "expires_at": "2026-12-17T14:28:28Z",
+      "expires_at": "2026-12-17T14:30:53Z",
       "note": "#895 build T1-T4",
       "task": "BOARD-IDLE-RESTART"
     },
