@@ -1,0 +1,158 @@
+[
+  {
+    "name": "integrated-prebreakout-AAPL-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:prebreakout:AAPL",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "e1143ca5068020a44925e62a1edff48f341f71249f7c2b745c527d6a6f1661df",
+    "controls": 62,
+    "ledger": "13183d53753c1f6973a875c9ee59d802cfbd10401577c20dfe648457a23ee5a1"
+  },
+  {
+    "name": "integrated-prebreakout-AAPL-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:prebreakout:AAPL",
+    "observation": "actual nested raw close hides pre",
+    "png": "d5496ab853ceead7c86ce2bc405a61ac647092e433b720f01d0618d21da82f31",
+    "controls": 62,
+    "ledger": "f2c64e88da459821c76ef850bd8d5ff41ee0056b3d47dbd1c1cc5f05babfa4de"
+  },
+  {
+    "name": "integrated-prebreakout-MSFT-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:prebreakout:MSFT",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "2ef6159c51ebd0ea31dfa30d9f093e33ae3e0f537febc1721f5e0bc9bcaeda6b",
+    "controls": 62,
+    "ledger": "933e7986a73bf99c6391e776d53ff1feb674fe5caf1f46f7a1c17dbdc4077571"
+  },
+  {
+    "name": "integrated-prebreakout-MSFT-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:prebreakout:MSFT",
+    "observation": "actual nested raw close hides pre",
+    "png": "2f3cfa668640d04592021f42d581fb4db5943c6ecec07c2aaaa6b9ef45aaf494",
+    "controls": 62,
+    "ledger": "719010ce6da0d385a0e9cf36c82a868efdeda7b167fee1ddb514d48b69f7678e"
+  },
+  {
+    "name": "integrated-pullback-AAPL-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:pullback:AAPL",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "86b318cc3fb64ea2972dc73fabb2827bcb58871b14da9f6847d992c288918340",
+    "controls": 61,
+    "ledger": "cde8cc7e6b561d673d831955f3317b973f8a254c166446054e2f97c5a65704e1"
+  },
+  {
+    "name": "integrated-pullback-AAPL-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:pullback:AAPL",
+    "observation": "actual nested raw close hides pre",
+    "png": "8e8a0ea9e279026a0b8356d39ae5f585f280fc0d058c1fd5ec0dbf9128dbe181",
+    "controls": 61,
+    "ledger": "5549f5e79574ca50b160297796e7693a8920dc835cc7b89df27f9e9db8d15064"
+  },
+  {
+    "name": "integrated-pullback-MSFT-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:pullback:MSFT",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "0ed2de80ab7ec3fca6245bbb0b3476f9033c43c81e21d1641c91679655e5d5d4",
+    "controls": 61,
+    "ledger": "eecb9dbe2058ffb649d40b19e056ed8c4fff47c04f41606da7a8b7622fe5d35e"
+  },
+  {
+    "name": "integrated-pullback-MSFT-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:pullback:MSFT",
+    "observation": "actual nested raw close hides pre",
+    "png": "e50db21806d0315df6835ff7a877fe700c589e8770b4096eea20bf15abbaa3b5",
+    "controls": 61,
+    "ledger": "b310d1351234e7a2a746a2431a2300bf58d9abb582d658f6bd4c3973c2352166"
+  },
+  {
+    "name": "integrated-fib-AAPL-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:fib:AAPL",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "4fbd44815ec3f0a43effe948868e3f9a1489770bcd50f6a0aa348fe454eeb083",
+    "controls": 61,
+    "ledger": "0e8dccbafcc58d2e7f98aec2d4bd2f180046fdfd55f21d8f4c85f786ae4f2c72"
+  },
+  {
+    "name": "integrated-fib-AAPL-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:fib:AAPL",
+    "observation": "actual nested raw close hides pre",
+    "png": "d19ec19ee8ead751361f5753931d032b2eda473d1808a9788f0edead9ececdbb",
+    "controls": 61,
+    "ledger": "8b640b31b1f12d11045a64768881476994425d784a7b619a030de8e14f25f247"
+  },
+  {
+    "name": "integrated-fib-MSFT-raw-open",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:fib:MSFT",
+    "observation": "actual nested raw disclosure open; parsed raw symbol and fixture identity match current selected row",
+    "png": "102489fb655dc9b9c5c344eda555c8191ecb7434ce40ea509ad7b6215b47d67c",
+    "controls": 61,
+    "ledger": "98946bc510d53b3300d650c6fd88828e5c4bb1c0ea06b4a768139b6fae52df80"
+  },
+  {
+    "name": "integrated-fib-MSFT-raw-closed",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup:fib:MSFT",
+    "observation": "actual nested raw close hides pre",
+    "png": "ebe9fe015ab4a58839070dc66f77fca6fa7530130af2935fb0c2ec7981027d06",
+    "controls": 61,
+    "ledger": "6fcfa16af87256808562cc6a342e75559347d99eaef1dd0201eaa4a2cecf3712"
+  },
+  {
+    "name": "error",
+    "inventory": [
+      "I05"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "error",
+    "observation": "Run with blank Custom universe",
+    "png": "c79862caaf62246e61f84f5cf7350ede5276b2d0956558ef0508d802687e1e92",
+    "controls": 61,
+    "ledger": "5e3437c78f90116779b3a33b3e82a1e9dc8e15c9ae4afcded6e3c89869c3863e"
+  }
+]

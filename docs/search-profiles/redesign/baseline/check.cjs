@@ -1,0 +1,33 @@
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+process.chdir(__dirname)
+const suites = ['classic','setup','other','phone']
+const rows = suites.flatMap(s=>JSON.parse(fs.readFileSync(s+'-screens.json')))
+for (const name of ['ranking','empty','error','stocks','inspector','keyboard','mobile','mobile-stale','mobile-card','mobile-missing','options-contract-explanation','backtest','report-legacy-empty',
+  ...['prebreakout','pullback','fib'].flatMap(mode => ['AAPL','MSFT'].flatMap(symbol =>
+    ['open','closed'].map(state => 'integrated-'+mode+'-'+symbol+'-raw-'+state)))]) {
+  assert(rows.some(row => row.name === name), name)
+}
+for (let i=1;i<=17;i++) {
+  const id = 'I'+String(i).padStart(2,'0')
+  assert(rows.some(row => row.inventory.includes(id)),id)
+}
+assert(rows.find(row=>row.name==='ranking').export.includes('AAPL'))
+const sha = value=>require('node:crypto').createHash('sha256').update(value).digest('hex')
+const controls = suites.flatMap(s=>fs.readFileSync(s+'-controls.jsonl','utf8').trimEnd().split('\n').map(l=>JSON.parse(l)))
+assert.equal(new Set(rows.map(r=>r.name)).size,rows.length)
+for(const row of rows){
+  const filename='before/'+row.name+'.png'
+  assert.equal(sha(fs.readFileSync(filename)),row.png,filename)
+  const found=controls.filter(c=>c[0]===row.name)
+  assert(found.length>0 && found.length===row.controls,row.name)
+  assert.equal(sha(found.map(c=>JSON.stringify(c)).join('\n')),row.ledger,row.name)
+}
+assert.equal(controls.length,rows.reduce((n,r)=>n+r.controls,0))
+assert.deepEqual(rows.find(r=>r.name==='ranking').export,['AAPL',82])
+assert(controls.some(c=>c[0]==='keyboard' && c[4].includes('Filter Breakdown') && c[8]))
+assert(controls.some(c=>c[0]==='ranking' && c[4]==='Export .xlsx' && !c[6]))
+assert(controls.some(c=>c[0]==='3-direction' && c[2]==='rail'))
+assert(controls.some(c=>c[0]==='mobile-stale' && c[4]==='Open trade card for AAPL'))
+assert.deepEqual(fs.readdirSync('before').sort(),rows.map(r=>r.name+'.png').sort())
+console.log(rows.length,'screens,',controls.length,'controls')
