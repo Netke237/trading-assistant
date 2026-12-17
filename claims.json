@@ -7,14 +7,6 @@
       "expires_at": "2026-12-17T20:47:33Z",
       "note": "#900 Analysis redesign Phase 1 coordinator",
       "task": "ANALYSIS-REDESIGN-P1"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/mobile-p4-live-orders-d8c5e5bc",
-      "claimed_at": "2026-12-17T18:23:53Z",
-      "expires_at": "2026-12-17T21:23:53Z",
-      "note": "needs-kenneth questions",
-      "task": "MOBILE-P4-LIVE-ORDERS"
     }
   ]
 }
