@@ -350,7 +350,7 @@ function ValuationCard({ result }: { result: StockAnalysis }) {
 
 export default function AnalysisPage() {
   const router = useRouter();
-  const { result, basis, loading, error, analyze } = useAnalysisStore();
+  const { result, basis, loading, error, analyze, openedFrom } = useAnalysisStore();
   const [input, setInput] = useState('');
   const [candles, setCandles] = useState<Candle[]>([]);
   const [stockNews, setStockNews] = useState<NewsItem[]>([]);
@@ -397,6 +397,11 @@ export default function AnalysisPage() {
       </div>
 
       {error && <Text size={12} tone="reject">{error}</Text>}
+
+      {/* T10: shown only when opened by Deep dive from a scan row. */}
+      {openedFrom && (
+        <Text size={11} tone="dim">Opened from scan: {openedFrom.horizon}, {openedFrom.direction}</Text>
+      )}
 
       {/* A5: which settings this analysis ran on — the last stock scan's own
           request, or (no request on record) the current settings, said aloud. */}
