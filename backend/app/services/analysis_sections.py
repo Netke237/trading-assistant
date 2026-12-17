@@ -17,6 +17,7 @@ from app.schemas.stock_scan import (
     EarningsDetailOut, PastMovesOut, QuarterlyTrendOut, QuarterRowOut, RewardRiskOut,
 )
 from app.services.valuation import Quarter, build_quarters
+from app.services.valuation_section import latest_raw_close, lookup_splits
 
 _log = logging.getLogger(__name__)
 
@@ -128,7 +129,8 @@ def assemble_trend(series: dict[str, ConceptSeries], splits) -> QuarterlyTrendOu
     return QuarterlyTrendOut(available=True, note=GAAP_NOTE, eps_note=eps_note, quarters=rows)
 
 
-async def build_quarterly_trend(symbol: str, *, is_index: bool, newest_bar_date: date | None) -> QuarterlyTrendOut:
+async def build_quarterly_trend(symbol: str, *, is_index: bool, newest_bar_date: date | None,
+                                live_price: float | None = None) -> QuarterlyTrendOut:
     """Never raises: any failure is an unavailable section with a reason."""
     if is_index:
         return _unavailable_trend("index")
@@ -140,11 +142,9 @@ async def build_quarterly_trend(symbol: str, *, is_index: bool, newest_bar_date:
         return _unavailable_trend("eps_fetch_failed")
     if series is None:
         return _unavailable_trend("no_cik" if why == "no_cik" else "eps_fetch_failed")
-    try:
-        splits = await asyncio.wait_for(
-            asyncio.to_thread(get_splits, symbol, newest_bar_date), FETCH_TIMEOUT_SECONDS)
-    except Exception as exc:  # noqa: BLE001 -- unknown, never an empty list
-        _log.warning("quarterly trend split lookup for %s failed: %s", symbol, exc)
+    last_close = await latest_raw_close(symbol) if live_price and newest_bar_date else None
+    splits, inconsistent = await lookup_splits(get_splits, symbol, newest_bar_date, last_close, live_price)
+    if inconsistent:        # an unexplained price jump: the share basis is unknown, same as a failed lookup
         splits = None
     try:
         return assemble_trend(series, splits)

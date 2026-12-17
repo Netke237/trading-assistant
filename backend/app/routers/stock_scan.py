@@ -1490,14 +1490,15 @@ async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundT
             risk_score=_fh.risk_score, safety_flags=_fh.safety_flags, detail=_fh.detail)
 
     # ANALYSIS-REDESIGN-P1 T4: read-only section, built after the card; it cannot alter it.
-    valuation_out = await build_valuation(symbol, is_index=is_index)
+    valuation_out = await build_valuation(symbol, is_index=is_index, live_price=core.price)
     # ANALYSIS-REDESIGN-P1 T5: same rule. The earnings card reads the core's single lookup.
     earnings_detail_out = build_earnings_detail(
         getattr(core, "earnings_date", None), core.earnings_days, core.earnings_veto, getattr(core, "earnings_hold", False))
     reward_risk_out = build_reward_risk(strategy_out)
     trend_out = await build_quarterly_trend(
         symbol, is_index=is_index,
-        newest_bar_date=valuation_out.price_as_of if valuation_out is not None else None)
+        newest_bar_date=valuation_out.price_as_of if valuation_out is not None else None,
+        live_price=core.price)
 
     # ANALYSIS-REDESIGN-P1 T6: the verdict reads the finished card and sections; it cannot alter them.
     _cell = (getattr(core, "cell", None) or {}).get("cell_verdict") or {}

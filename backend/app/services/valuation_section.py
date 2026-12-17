@@ -29,12 +29,14 @@ from app.schemas.stock_scan import (
     ValuationWindowOut,
 )
 from app.services.config_loader import load_valuation_cfg
-from app.services.valuation import NOT_MEANINGFUL_SECTORS, RawBar, ValuationResult, assess
+from app.services.valuation import NOT_MEANINGFUL_SECTORS, RawBar, Split, ValuationResult, assess
 
 _log = logging.getLogger(__name__)
 
 RAW_SOURCES = ("alpaca", "tiingo")
 FETCH_TIMEOUT_SECONDS = 30.0
+PRICE_JUMP = 1.3              # live price vs last raw close: this far off = a split may have gone ex today
+JUMP_EXPLAINED_TOLERANCE = 0.15
 _CIK_RESOLVED = "resolved-by-eps-fetch"   # get_eps_series only returns a series for a symbol with a CIK
 
 REASON_TEXT = {
@@ -108,16 +110,71 @@ def _to_out(res: ValuationResult) -> ValuationOut:
                     for p in w.points]) for w in res.windows])
 
 
-async def build_valuation(symbol: str, *, is_index: bool) -> ValuationOut:
+async def latest_raw_close(symbol: str) -> float | None:
+    """Newest raw close, or None (no raw bar, or the read failed)."""
+    try:
+        async with AsyncSessionLocal() as db:
+            res = await db.execute(
+                select(OhlcvDailyModel.close)
+                .where(OhlcvDailyModel.symbol == symbol.upper(), OhlcvDailyModel.source.in_(RAW_SOURCES),
+                       OhlcvDailyModel.close > 0)
+                .order_by(OhlcvDailyModel.date.desc()).limit(1))
+            row = res.first()
+        return float(row[0]) if row else None
+    except Exception as exc:  # noqa: BLE001 -- unreadable: the jump check is skipped, not guessed
+        _log.warning("latest raw close for %s unreadable: %s", symbol, exc)
+        return None
+
+
+def _jumped(live_price: float | None, last_close: float | None) -> bool:
+    if not live_price or not last_close or live_price <= 0 or last_close <= 0:
+        return False
+    r = live_price / last_close
+    return r >= PRICE_JUMP or r <= 1 / PRICE_JUMP
+
+
+def _jump_explained(splits: list[Split], newest: date, live_price: float, last_close: float) -> bool:
+    """A split with an ex-date after the last raw bar whose ratio accounts for the move."""
+    r = live_price / last_close
+    return any(s.ex_date > newest and abs(r * s.ratio - 1.0) <= JUMP_EXPLAINED_TOLERANCE for s in splits)
+
+
+async def lookup_splits(getter, symbol: str, newest: date | None, last_close: float | None,
+                        live_price: float | None) -> tuple[list[Split] | None, bool]:
+    """`getter` is the module's own `get_splits` (so each section's tests can patch it).
+    (splits, inconsistent). splits None = unknown, never an empty list.
+
+    The cached list can pre-date a split that goes ex today (the ex-date bar only arrives after
+    the close). When the live price is >= 1.3x or <= 1/1.3 of the last raw close the cache is
+    bypassed once; if no listed split with an ex-date after the last raw bar explains the move,
+    `inconsistent` is True and the caller must show no numbers."""
+    async def _get(**kw):
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(getter, symbol, newest, **kw), FETCH_TIMEOUT_SECONDS)
+        except Exception as exc:        # timeout or a raise: unknown, never an empty list
+            _log.warning("split lookup for %s failed: %s", symbol, exc)
+            return None
+
+    splits = await _get()
+    if splits is None or newest is None or not _jumped(live_price, last_close):
+        return splits, False
+    splits = await _get(force_refresh=True)
+    if splits is None:
+        return None, False
+    return splits, not _jump_explained(splits, newest, live_price, last_close)
+
+
+async def build_valuation(symbol: str, *, is_index: bool, live_price: float | None = None) -> ValuationOut:
     """Never raises: any failure is an unavailable section with a reason."""
     try:
-        return await _build(symbol.upper(), is_index)
+        return await _build(symbol.upper(), is_index, live_price)
     except Exception:
         _log.exception("valuation for %s failed", symbol)
         return unavailable("valuation_failed")
 
 
-async def _build(symbol: str, is_index: bool) -> ValuationOut:
+async def _build(symbol: str, is_index: bool, live_price: float | None = None) -> ValuationOut:
     if is_index:
         return unavailable("index")
     sector, _etf = sector_for_symbol(symbol)
@@ -141,12 +198,10 @@ async def _build(symbol: str, is_index: bool) -> ValuationOut:
                            price_as_of=bars[-1].day if bars else None)
 
     newest: date = bars[-1].day
-    try:
-        splits = await asyncio.wait_for(
-            asyncio.to_thread(get_splits, symbol, newest), FETCH_TIMEOUT_SECONDS)
-    except Exception as exc:        # timeout or a raise: unknown, never an empty list
-        _log.warning("split lookup for %s failed: %s", symbol, exc)
-        splits = None
+    splits, inconsistent = await lookup_splits(get_splits, symbol, newest, bars[-1].close, live_price)
+    if inconsistent:
+        return unavailable("split_history_inconsistent", price_as_of=newest,
+                           splits=[ValuationSplitOut(ex_date=x.ex_date, ratio=x.ratio) for x in splits])
 
     res = assess(cik=_CIK_RESOLVED, sector=sector, series=series.get("eps"), splits=splits,
                  bars=bars, non_raw_bars=non_raw, cfg=cfg)

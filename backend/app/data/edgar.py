@@ -446,19 +446,21 @@ def _fetch_splits_from_history(symbol: str) -> list[tuple[date, float]] | None:
 
 
 def get_splits(symbol: str, newest_bar_date: date | None = None, *,
-               now: datetime | None = None):
+               now: datetime | None = None, force_refresh: bool = False):
     """Split list (list[valuation.Split]) or None for "split history unknown".
 
     Own cache entry, TTL `split_cache_ttl_days`; always refetched when the newest
     raw price bar date is on or after the date the cached list was fetched (a split
     since then must not be missed). Only a successful fetch is stored.
+    `force_refresh` skips the cache read (the live price jumped off the last raw close:
+    a split may have gone ex today). A failed forced fetch is None, never the old list.
     """
     from app.services.config_loader import load_valuation_cfg
     from app.services.valuation import Split
     now = now or _utcnow()
     ttl = timedelta(days=float(load_valuation_cfg()["split_cache_ttl_days"]))
     path = _cache_path("splits", symbol)
-    doc = _read_json(path)
+    doc = None if force_refresh else _read_json(path)
     if doc is not None:
         at = _fetched_at(doc)
         if (at is not None and timedelta(0) <= now - at < ttl

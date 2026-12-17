@@ -262,3 +262,55 @@ def test_an_index_has_no_quarterly_trend(client, lookups, monkeypatch):
     monkeypatch.setattr(ss, "_is_index", lambda s: True)
     data = _analyze(client)
     assert data["quarterly_trend"]["available"] is False and data["quarterly_trend"]["reason"] == "index"
+
+
+# ------------------------------- F1: live price jumps off the last raw close (trend follows valuation)
+
+def _jump_trend(monkeypatch, *, live, last_close=100.0, first=None, forced=None, newest=date(2026, 12, 14)):
+    import asyncio
+    calls: list[bool] = []
+
+    def _splits(sym, newest_bar=None, **k):
+        calls.append(bool(k.get("force_refresh")))
+        if k.get("force_refresh"):
+            if isinstance(forced, Exception):
+                raise forced
+            return forced
+        return [] if first is None else first
+
+    async def _last(sym):
+        return last_close
+
+    monkeypatch.setattr(sections, "get_eps_series", lambda sym, **k: (_series(), None))
+    monkeypatch.setattr(sections, "get_splits", _splits)
+    monkeypatch.setattr(sections, "latest_raw_close", _last)
+    out = asyncio.run(sections.build_quarterly_trend("TEST", is_index=False, newest_bar_date=newest, live_price=live))
+    return out, calls
+
+
+EX = date(2026, 12, 15)
+
+
+def test_trend_refetches_on_a_jump_and_uses_the_restated_basis(monkeypatch):
+    out, calls = _jump_trend(monkeypatch, live=50.0, forced=[Split(EX, 2.0)])
+    assert calls == [False, True]
+    assert out.available is True and all(r.eps is not None for r in out.quarters)
+
+
+def test_trend_nulls_eps_when_the_jump_stays_unexplained(monkeypatch):
+    out, calls = _jump_trend(monkeypatch, live=50.0, forced=[])
+    assert calls == [False, True]
+    assert all(r.eps is None for r in out.quarters) and all(r.revenue is not None for r in out.quarters)
+    assert "split history" in out.eps_note
+
+
+def test_trend_nulls_eps_when_the_forced_fetch_fails(monkeypatch):
+    out, calls = _jump_trend(monkeypatch, live=50.0, forced=None)
+    assert calls == [False, True]
+    assert all(r.eps is None for r in out.quarters)
+
+
+def test_trend_makes_no_extra_fetch_on_a_normal_day(monkeypatch):
+    out, calls = _jump_trend(monkeypatch, live=105.0)
+    assert calls == [False]
+    assert all(r.eps is not None for r in out.quarters)

@@ -49,14 +49,24 @@ class Env:
         self.eps = (_eps(), None)
         self.splits: object = []
         self.split_calls: list = []
+        self.forced: list = []                 # replies to a forced (cache-bypassing) split fetch
+        self.live: float | None = None         # live quote; None = the last seeded close
+        self.last_close: float | None = None
         monkeypatch.setattr(vs, "get_eps_series", lambda sym, **k: self.eps)
 
         def _get_splits(sym, newest=None, **k):
-            self.split_calls.append((sym, newest))
+            self.split_calls.append((sym, newest, bool(k.get("force_refresh"))))
+            if k.get("force_refresh"):
+                reply = self.forced.pop(0) if self.forced else self.splits
+                if isinstance(reply, Exception):
+                    raise reply
+                return reply
             if isinstance(self.splits, Exception):
                 raise self.splits
             return self.splits
         monkeypatch.setattr(vs, "get_splits", _get_splits)
+        monkeypatch.setattr(ss, "fetch_quotes", lambda syms: {
+            s: {"last": self.live if self.live is not None else self.last_close} for s in syms})
         self.monkeypatch = monkeypatch
 
     async def _create(self):
@@ -68,6 +78,7 @@ class Env:
                                 close=Decimal(str(round(price(i), 4))), volume=1, source=source, **extra)
                 for i in range(n)]
 
+        self.last_close = round(price(n - 1), 4)
         async def _go():
             async with self.maker() as db:
                 db.add_all(rows)
@@ -173,7 +184,7 @@ def test_a_listed_split_keeps_the_pe_continuous(client, lookups, env):
     pes = [q["pe"] for q in v["windows"][-1]["points"]]
     assert max(pes) / min(pes) < 2.5           # a missed restatement would give a 2x step
     # the newest bar must have been asked with its date (a split since the fetch is refetched)
-    assert env.split_calls[-1] == ("TEST", NEWEST)
+    assert env.split_calls[-1] == ("TEST", NEWEST, False)
 
 
 def test_an_unlisted_split_is_inconsistent_not_a_number(client, lookups, env):
@@ -290,7 +301,7 @@ def test_the_score_and_status_are_the_same_with_and_without_valuation(client, lo
     with_val = _post(client)
     assert with_val["valuation"]["available"] is True
 
-    async def _none(symbol, *, is_index):
+    async def _none(symbol, *, is_index, live_price=None):
         return None
     monkeypatch.setattr(ss, "build_valuation", _none)
     without = _post(client)
@@ -309,3 +320,72 @@ def test_an_unavailable_valuation_does_not_change_the_card_either(client, lookup
     assert bad["valuation"]["available"] is False
     for key in ("stock_score", "stock_status", "gate_flags"):
         assert ok[key] == bad[key], key
+
+
+# ------------------------------------------- F1: live price jumps off the last raw close
+
+EX = NEWEST + timedelta(days=1)         # ex-date is today; the newest raw bar is yesterday
+
+
+def _pre_split_world(env):
+    env.seed()                           # raw bars all on the pre-split basis, newest = NEWEST
+    ends = quarter_ends("2023-09-30", 13)
+    env.eps = ({"eps": ConceptSeries(quarters=[
+        qfig(str(e), 1.0 + 0.04 * i, str(e + timedelta(days=35))) for i, e in enumerate(ends)])}, None)
+    env.splits = []                      # cached list written before the split was published
+    env.live = env.last_close / 2        # the 2-for-1 is live today
+
+
+def test_live_price_half_the_last_close_refetches_and_restates(client, lookups, env):
+    _pre_split_world(env)
+    env.forced = [[Split(EX, 2.0)]]
+    v = _val(client)
+    assert v["available"] is True
+    assert v["splits"] == [{"ex_date": EX.isoformat(), "ratio": 2.0}]
+    assert [c[2] for c in env.split_calls] == [False, True]
+    ttm_unrestated = sum(1.0 + 0.04 * i for i in range(9, 13))
+    assert v["latest_ttm_eps"] == pytest.approx(ttm_unrestated / 2)       # EPS on the post-split basis
+    w = v["windows"][-1]
+    last = max(w["points"], key=lambda p: p["day"])
+    assert last["cheap"] < last["fair"] < last["rich"]
+    assert last["fair"] == pytest.approx(env.live, rel=0.5)               # lines near the live price, not 2x it
+
+
+def test_jump_still_unexplained_after_refetch_is_split_history_inconsistent(client, lookups, env):
+    _pre_split_world(env)
+    env.forced = [[]]
+    v = _val(client)
+    assert v["available"] is False and v["reason"] == "split_history_inconsistent"
+    assert v["windows"] == [] and v["percentile"] is None and v["latest_ttm_eps"] is None
+    assert "split" in v["reason_text"]
+
+
+def test_jump_explained_only_by_an_old_split_is_still_inconsistent(client, lookups, env):
+    _pre_split_world(env)
+    env.forced = [[Split(NEWEST - timedelta(days=400), 2.0)]]      # ex-date before the last raw bar
+    assert _val(client)["reason"] == "split_history_inconsistent"
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError("yahoo down")])
+def test_failed_forced_fetch_is_split_history_unknown(client, lookups, env, failure):
+    _pre_split_world(env)
+    env.forced = [failure]
+    v = _val(client)
+    assert v["available"] is False and v["reason"] == "split_history_unknown"
+    assert [c[2] for c in env.split_calls] == [False, True]
+
+
+def test_a_normal_five_percent_day_makes_no_extra_fetch(client, lookups, env):
+    env.seed()
+    env.live = env.last_close * 1.05
+    v = _val(client)
+    assert v["available"] is True
+    assert [c[2] for c in env.split_calls] == [False]
+
+
+def test_reverse_split_morning_is_explained_by_the_listed_ratio(client, lookups, env):
+    _pre_split_world(env)
+    env.live = env.last_close * 10       # 1-for-10 today
+    env.forced = [[Split(EX, 0.1)]]
+    v = _val(client)
+    assert v["available"] is True and v["splits"] == [{"ex_date": EX.isoformat(), "ratio": 0.1}]

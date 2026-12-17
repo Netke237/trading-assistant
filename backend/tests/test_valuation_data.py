@@ -229,6 +229,29 @@ def test_failed_refetch_never_serves_the_old_cached_list(yf):
     assert edgar.get_splits("ACME", date(2026, 12, 18), now=NOW + timedelta(hours=2)) is None
 
 
+def test_force_refresh_bypasses_a_fresh_cache_and_stores_the_new_list(yf):
+    """Ex-date morning: cache fetched on D (no split yet), newest bar D-1 -> normally reused."""
+    yf.frame = NO_SPLIT()
+    assert edgar.get_splits("ACME", None, now=NOW) == []
+    assert edgar.get_splits("ACME", date(2026, 12, 16), now=NOW + timedelta(hours=1)) == []
+    assert yf.history_calls == 1
+    yf.frame = WITH_SPLIT()
+    got = edgar.get_splits("ACME", date(2026, 12, 16), now=NOW + timedelta(hours=2), force_refresh=True)
+    assert got == [Split(date(2026, 12, 15), 4.0)]
+    assert yf.history_calls == 2
+    assert edgar.get_splits("ACME", date(2026, 12, 16), now=NOW + timedelta(hours=3)) == got
+    assert yf.history_calls == 2          # the forced result was cached
+
+
+def test_failed_forced_fetch_is_unknown_never_the_cached_list_never_stored(yf):
+    yf.frame = NO_SPLIT()
+    assert edgar.get_splits("ACME", None, now=NOW) == []
+    yf.frame = pd.DataFrame()
+    assert edgar.get_splits("ACME", None, now=NOW + timedelta(hours=1), force_refresh=True) is None
+    yf.frame = NO_SPLIT()
+    assert edgar.get_splits("ACME", None, now=NOW + timedelta(hours=2)) == []   # old cache untouched, still valid
+
+
 # ---------------------------------------------------------------- nightly hook
 
 def test_prefetch_universe_fills_the_valuation_caches(sec, yf, cache_dir, monkeypatch):
