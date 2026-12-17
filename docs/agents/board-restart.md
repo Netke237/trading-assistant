@@ -14,7 +14,7 @@ Codex is not restarted by this job. When Codex stalls you still get the `STALLED
 
 1. Open claude.ai and go to the scheduled tasks (routines) list.
 2. Create a new scheduled task.
-3. Message: exactly `work the board`, nothing more.
+3. Message: exactly `work the board (scheduled)`, nothing more. The words in brackets tell the session it was started by the timer, so it runs the START/SKIP check first. A session you start by hand with plain "work the board" never runs that check.
 4. Schedule: every 2 hours, from 06:00 to 22:00, Berlin time. That is 06:00, 08:00, ... 22:00, at most 9 runs a day. Check that the time zone is Berlin; if the form only offers UTC, use the matching UTC hours and check them again after the clock changes in spring and autumn.
 5. Each run starts one new cloud session.
 6. Repository: `trading-assistant` only.
