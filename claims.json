@@ -15,6 +15,14 @@
       "expires_at": "2026-12-18T01:10:13Z",
       "note": "#919 skeleton and safety",
       "task": "INCOME-SCANNER-T1"
+    },
+    {
+      "agent": "gemini",
+      "branch": "chart-levels-atr-a8eab780",
+      "claimed_at": "2026-12-17T22:26:17Z",
+      "expires_at": "2026-12-18T01:26:17Z",
+      "note": "T2 #830 levels store and hydration",
+      "task": "CHART-LEVELS-ATR"
     }
   ]
 }
