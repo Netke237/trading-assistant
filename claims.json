@@ -7,14 +7,6 @@
       "expires_at": "2026-12-17T15:04:02Z",
       "note": "#900 Analysis redesign Phase 1 coordinator",
       "task": "ANALYSIS-REDESIGN-P1"
-    },
-    {
-      "agent": "claude",
-      "branch": "main",
-      "claimed_at": "2026-12-17T12:54:12Z",
-      "expires_at": "2026-12-17T15:54:12Z",
-      "note": "Spec + tickets for Giannino income/wheel scanner (stage 1, no orders)",
-      "task": "INCOME-WHEEL-SCAN-SPEC"
     }
   ]
 }
