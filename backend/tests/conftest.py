@@ -304,6 +304,18 @@ def _no_verdict_history_writes(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_live_valuation_fetches(monkeypatch):
+    """The analyze endpoint builds a valuation and a quarterly trend (ANALYSIS-REDESIGN-P1
+    T4/T5), which would fetch SEC and yfinance data. Default both fetches to "failed" so no
+    analyze test reaches the network or the real cache folder; tests that need data patch
+    these names themselves (tests/test_analyze_valuation.py and friends)."""
+    from app.services import analysis_sections, valuation_section
+    for mod in (valuation_section, analysis_sections):
+        monkeypatch.setattr(mod, "get_eps_series", lambda sym, **k: (None, "eps_fetch_failed"))
+        monkeypatch.setattr(mod, "get_splits", lambda sym, *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _reset_market_data_caches():
     """Clear market.py's module-level day-scoped caches before and after every
     test.
