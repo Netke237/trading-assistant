@@ -192,6 +192,107 @@ function VerdictBlock({ result }: { result: StockAnalysis }) {
   );
 }
 
+/* ── Earnings, quarterly trend, freshness (ANALYSIS-REDESIGN-P1 T8) ────────
+   Read-only views of `earnings_detail`, `quarterly_trend` and `valuation`
+   freshness. Each renders nothing when its section is absent (older backend).
+   A null number is always a gap ("—"), never zero. */
+const GAP = '—';
+function fmtPct(v: number | null | undefined, signed = false): string {
+  if (v == null) return GAP;
+  return `${signed && v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+}
+
+function EarningsCard({ result }: { result: StockAnalysis }) {
+  const e = result.earnings_detail;
+  if (!e) return null;
+  const known = e.date != null;
+  return (
+    <article className={styles.ctxCard} data-testid="earnings-card">
+      <Text size={11} tone="dim">Next earnings</Text>
+      {known ? (
+        <>
+          <Data size={14}>{e.date}</Data>
+          <Text size={12} tone="secondary">
+            {e.days_away != null ? `${e.days_away} days away` : 'days away not stated'}
+          </Text>
+          {e.inside_window === true && <Text size={12} tone="caution">Inside the holding window</Text>}
+          {e.inside_window === false && <Text size={12} tone="secondary">Outside the holding window</Text>}
+        </>
+      ) : (
+        <Data size={14} tone="caution">Date unknown</Data>
+      )}
+      <Text size={11} tone="secondary">Date status: {e.confirmed || 'not stated'}</Text>
+      <Text size={11} tone="dim">
+        Past earnings-day moves: {e.past_moves.available ? 'see backend' : 'not available'}
+        {!e.past_moves.available && e.past_moves.reason ? ` — ${e.past_moves.reason}` : ''}
+      </Text>
+    </article>
+  );
+}
+
+function QuarterlyTrendCard({ result }: { result: StockAnalysis }) {
+  const t = result.quarterly_trend;
+  if (!t) return null;
+  return (
+    <article className={`${styles.ctxCard} ${styles.trendCard}`} data-testid="trend-card">
+      <Text size={11} tone="dim">Quarterly trend (last 8 quarters)</Text>
+      {!t.available ? (
+        <Text size={12} tone="dim">{t.reason ?? 'Not available.'}</Text>
+      ) : (
+        <>
+          <table className={styles.trendTable}>
+            <thead>
+              <tr><th>Quarter</th><th>Revenue growth</th><th>EPS</th><th>Operating margin</th><th>Gross margin</th></tr>
+            </thead>
+            <tbody>
+              {t.quarters.map((r, i) => (
+                <tr key={i} data-testid="trend-row">
+                  {r.end == null ? (
+                    <td colSpan={5}>Missing quarter — no data</td>
+                  ) : (
+                    <>
+                      <td>{r.end}{r.implied ? ' (implied Q4)' : ''}</td>
+                      <td>{fmtPct(r.revenue_growth_pct, true)}</td>
+                      <td>{r.eps == null ? GAP : r.eps.toFixed(2)}</td>
+                      <td>{fmtPct(r.operating_margin_pct)}</td>
+                      <td>{fmtPct(r.gross_margin_pct)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {t.eps_note && <Text size={11} tone="caution">{t.eps_note}</Text>}
+        </>
+      )}
+      {t.note && <Text size={11} tone="dim">{t.note}</Text>}
+    </article>
+  );
+}
+
+function FreshnessLine({ result }: { result: StockAnalysis }) {
+  const v = result.valuation;
+  if (!v) return null;
+  return (
+    <div className={styles.freshness} data-testid="freshness">
+      <Text size={11} tone="dim">
+        {v.price_as_of ? `Prices as of ${v.price_as_of}` : 'Price date not stated'}
+        {v.available && v.eps_as_of ? ` · EPS as of ${v.eps_as_of}` : ''}
+      </Text>
+      {v.available && v.stale_eps && (
+        <span data-testid="stale-warning">
+          <Text size={11} tone="caution">Warning: the latest earnings figure is stale, so valuation is treated as not assessed.</Text>
+        </span>
+      )}
+      {!v.available && (
+        <Text size={11} tone="caution">
+          Valuation unavailable: {v.reason_text ?? v.reason ?? 'no reason given'}
+        </Text>
+      )}
+    </div>
+  );
+}
+
 export default function AnalysisPage() {
   const router = useRouter();
   const { result, basis, loading, error, analyze } = useAnalysisStore();
@@ -274,6 +375,12 @@ export default function AnalysisPage() {
           </div>
 
           <VerdictBlock result={result} />
+
+          <FreshnessLine result={result} />
+          <div className={styles.contextRow}>
+            <EarningsCard result={result} />
+            <QuarterlyTrendCard result={result} />
+          </div>
 
           {/* ── Context row ──────────────────────────────────────────── */}
           <div className={styles.contextRow}>
