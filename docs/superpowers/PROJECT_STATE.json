@@ -126,9 +126,9 @@
     {
       "id": "TREND-VALIDATION-SPEC",
       "name": "Horizon screening redesign and preservation (#875)",
-      "status": "not_started",
+      "status": "in_progress",
       "tracking_issue": 875,
-      "branch": "codex/screening-workflow",
+      "branch": "integration/trend-validation-875",
       "size": "XL",
       "complexity": 5,
       "priority": "P2",
@@ -152,9 +152,41 @@
         "kind": "present",
         "path": "backend/app/scoring/trend_assessment.py",
         "pattern": "^def ",
-        "note": "Planned shared engine module. Reconcile this presence probe with phase-specific implementation records before the first build. No behavior guarantee."
+        "note": "P02 engine presence only. Replace with an integrated completion probe before P02. P00 evidence tracked separately."
       },
-      "note": "Planning only. Interview closed, 87 decisions. No active build, code audit, visual signoff or production acceptance. XL and one-way approval required before ticket creation. Do not start a build from this record alone."
+      "note": "Ticket creation approved on #875. P00 evidence underway. The original plan audit is separate from phase reviews. No release approval."
+    },
+    {
+      "id": "TREND-VALIDATION-P00",
+      "name": "Screening baseline and safety prerequisites (#932–934)",
+      "status": "in_progress",
+      "tracking_issue": 875,
+      "branch": "integration/trend-validation-875",
+      "size": "XL",
+      "complexity": 4,
+      "priority": "P2",
+      "completion_pct": 20,
+      "plan": "docs/search-profiles/redesign/P00.md",
+      "audit_rounds": 1,
+      "audit_clean": false,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "p00plan (independent Codex gate auditor)",
+        "reviewed": "P00.md scope, plan.md P00.1–3, inventory.md and acceptance.md against b259173c1cd6a2a5d9a4f6548822ca57d5817cb0",
+        "findings": 0,
+        "fixes": [],
+        "outstanding": [],
+        "closure_evidence": "Rechecked ranking, UPS arithmetic, horizon mapping, contract storage and phone reads, database isolation and restoration. Reconcile contract fixes already on main."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "docs/search-profiles/redesign/baseline/P00-evidence.md",
+        "pattern": "^# P00 evidence",
+        "note": "Final phase evidence record after #934. Presence alone does not establish approval."
+      }
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
