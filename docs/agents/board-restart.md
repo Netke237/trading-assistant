@@ -1,6 +1,6 @@
 # Scheduled restart of the Board (setup for Kenneth)
 
-Problem: a cloud agent stops because a usage limit is hit, the limit lifts later, and nobody restarts the work. The fix is one scheduled job on claude.ai that starts a cloud Claude session every 2 hours with the message `work the board`. The session follows `board.md` exactly as if you had started it. The job has no extra rights, and the door rule and hard limits are unchanged: one-way doors still wait for your merge.
+Problem: a cloud agent stops because a usage limit is hit, the limit lifts later, and nobody restarts the work. The fix is one scheduled job on claude.ai that starts a cloud Claude session every 2 hours with the message `work the board (scheduled)`. The session follows `board.md`; the `(scheduled)` tag makes it run the START/SKIP check first, so it stops within seconds when someone is already working, an item is on hold, or nothing is ready. The job has no extra rights, and the door rule and hard limits are unchanged: one-way doors still wait for your merge.
 
 Most runs end within seconds. The first thing a scheduled session does is run `python scripts/board_start_check.py`. It prints one line:
 
