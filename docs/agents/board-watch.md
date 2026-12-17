@@ -28,7 +28,7 @@ The watcher also stores a small record per ready board item (since when it has b
 
 ## START/SKIP check (for the scheduled restart)
 
-`python scripts/board_start_check.py` reads the same snapshot and prints exactly one line: `START: <reason>` when a board item is ready and nobody is on it (a stalled item to resume counts as ready), `SKIP: <reason>` when a live claim exists, only a `hold` item is left, or nothing is ready, and `ERROR: cannot verify (<class>)` with exit 1 when the snapshot cannot be read (no token, GitHub error, claims ledger unreadable; the session then stops). Order of checks: live claim, ready item, hold, nothing. Token: `GITHUB_TOKEN`, else `GH_TOKEN`, else `gh auth token`; it is never printed. The watcher itself keeps reading with a lenient ledger (`gather(strict=False)`); only this check is strict.
+`python scripts/board_start_check.py` reads the same snapshot and prints exactly one line: `START: <reason>` when a board item is ready and nobody is on it (a stalled item to resume counts as ready), `SKIP: <reason>` when a live claim exists, only a `hold` item is left, or nothing is ready, and `ERROR: cannot verify (<class>)` with exit 1 when the snapshot cannot be read (no token, GitHub error, claims ledger unreadable; the session then stops). Order of checks: live claim, ready item, hold, nothing. Token: `GITHUB_TOKEN`, else `GH_TOKEN`, else `gh auth token`; it is never printed. The watcher itself keeps reading with a lenient ledger (`gather(strict=False)`); only this check is strict. How Kenneth sets up and pauses the scheduled job, and what to do about the two new alerts: `board-restart.md`.
 
 ## One-time setup (Kenneth, about 10 minutes)
 
