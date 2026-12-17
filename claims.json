@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "integration/trend-validation-875",
+      "claimed_at": "2026-12-17T21:19:13Z",
+      "expires_at": "2026-12-18T00:19:13Z",
+      "note": "Issue #875 P00 baseline and safety prerequisites",
+      "task": "TREND-VALIDATION-SPEC"
+    }
+  ]
 }
