@@ -45,3 +45,4 @@ After 7 days, review two things and tighten or loosen the schedule:
 
 - The schedule: did runs find work when it was there? Were most runs `SKIP`? Is every 2 hours too often or not often enough?
 - The usage cost: the restarter spends the same usage budget as the sessions you start by hand. Check that it has not used up the budget you need yourself. If it has, run it less often or pause it.
+- The no-self-merge rule: scheduled runs may not merge anything in their first week (`board.md` step 7, "Temporary (first week)"). Decide whether to remove the no-self-merge rule. Look at the `waiting-merge` PRs the scheduled runs left: if they were all fine to merge, remove it; if not, keep it.
