@@ -298,6 +298,177 @@ def test_update_ticks_new_record_reset_on_activity_and_dropped_when_not_candidat
     assert bw.update_ticks(keep, bw.board_candidates(same, NOW), same, NOW)["20"]["seen"] == "2026-12-16T07:00:00Z"
 
 
+# ---- stuck alert: slots, counting, event
+
+from datetime import timedelta  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+def bt(h, m=0, day=16, month=12):
+    """A Berlin wall-clock time (2026) as UTC."""
+    return datetime(2026, month, day, h, m, tzinfo=BERLIN).astimezone(timezone.utc)
+
+
+def srec(slot, n=0, c=False, u="2026-12-16T05:00:00Z"):
+    return {"u": u, "seen": "2026-12-15T07:00:00Z", "n": n, "slot": slot.strftime("%Y-%m-%dT%H:%M:%SZ"), "c": c}
+
+
+def step(ticks, d, now):
+    return bw.update_ticks(ticks, bw.board_candidates(d, now), d, now)
+
+
+WAIT = data(issues=[item(20, updated="2026-12-16T05:00:00Z")])
+LIVE_C = data(issues=[item(20, updated="2026-12-16T05:00:00Z"), item(30, ["agent-in-progress"], phase="P-30")],
+              claims=[claim("P-30", "2030-01-01T00:00:00Z")])
+
+
+def stuck_events(d, ticks, now):
+    return [e for e in bw.compute_events(d, now, ticks) if e.kind == "stuck"]
+
+
+def test_scheduled_slots_are_berlin_even_hours_in_summer_and_winter():
+    lo = datetime(2026, 7, 14, 22, 30, tzinfo=timezone.utc)
+    summer = bw.scheduled_slots(lo, lo + timedelta(days=1))
+    assert [s.astimezone(BERLIN).hour for s in summer] == [6, 8, 10, 12, 14, 16, 18, 20, 22] and len(summer) == 9
+    assert summer[0] == datetime(2026, 7, 15, 4, tzinfo=timezone.utc)      # CEST = UTC+2
+    lo = datetime(2026, 12, 15, 23, 30, tzinfo=timezone.utc)
+    winter = bw.scheduled_slots(lo, lo + timedelta(days=1))
+    assert winter[0] == datetime(2026, 12, 16, 5, tzinfo=timezone.utc) and len(winter) == 9   # CET = UTC+1
+    # interval is open at the start, closed at the end
+    assert bw.scheduled_slots(winter[0], winter[1]) == [winter[1]]
+    assert bw.scheduled_slots(winter[0] - timedelta(seconds=1), winter[0]) == [winter[0]]
+
+
+def test_scheduled_slots_on_the_clock_change_days():
+    spring = bw.scheduled_slots(datetime(2026, 3, 28, 22, tzinfo=timezone.utc), datetime(2026, 3, 29, 23, tzinfo=timezone.utc))
+    assert spring[0] == datetime(2026, 3, 29, 4, tzinfo=timezone.utc) and len(spring) == 9   # already CEST
+    autumn = bw.scheduled_slots(datetime(2026, 10, 24, 22, tzinfo=timezone.utc), datetime(2026, 10, 25, 23, tzinfo=timezone.utc))
+    assert autumn[0] == datetime(2026, 10, 25, 5, tzinfo=timezone.utc) and len(autumn) == 9  # back to CET
+
+
+def test_new_record_takes_latest_slot_at_or_before_now_and_c_from_claims():
+    out = step({}, WAIT, bt(10, 15))
+    assert out["20"]["slot"] == bt(10).strftime("%Y-%m-%dT%H:%M:%SZ") and out["20"]["n"] == 0 and out["20"]["c"] is False
+    assert step({}, LIVE_C, bt(10, 15))["20"]["c"] is True            # created under a live claim
+    night = step({}, WAIT, bt(3))                                       # before 06:00: yesterday 22:00
+    assert night["20"]["slot"] == bt(22, day=15).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_slots_past_the_grace_window_are_counted_in_a_row():
+    t = {"20": srec(bt(8), n=0)}
+    out = step(t, WAIT, bt(10, 20))                    # 10:00 + 20 min grace: counts
+    assert out["20"]["n"] == 1 and out["20"]["slot"] == bt(10).strftime("%Y-%m-%dT%H:%M:%SZ") and out["20"]["c"] is False
+    assert step(t, WAIT, bt(10, 19))["20"]["n"] == 0  # inside grace: not counted yet
+    again = step(out, WAIT, bt(10, 50))                 # same slot is never counted twice
+    assert again["20"]["n"] == 1
+    assert step(out, WAIT, bt(14, 5))["20"]["n"] == 2   # 12:00 counts, 14:00 is still inside the grace window
+
+
+def test_two_slots_one_run_both_count():
+    out = step({"20": srec(bt(8), n=0)}, WAIT, bt(12, 30))
+    assert out["20"]["n"] == 2
+
+
+def test_claim_seen_then_released_inside_grace_never_counts_that_slot():
+    t = step({"20": srec(bt(8))}, LIVE_C, bt(9, 45))   # claim seen 09:45
+    assert t["20"]["c"] is True
+    t = step(t, WAIT, bt(10, 15))                       # released 10:05, slot 10:00 still in grace
+    assert t["20"]["n"] == 0 and t["20"]["c"] is False and t["20"]["slot"] == bt(10).strftime("%Y-%m-%dT%H:%M:%SZ")
+    t = step(t, WAIT, bt(10, 45))
+    assert t["20"]["n"] == 0
+
+
+def test_live_claim_on_another_item_resets_the_count():
+    out = step({"20": srec(bt(8), n=2)}, LIVE_C, bt(12, 30))
+    assert out["20"]["n"] == 0 and out["20"]["c"] is True
+    assert stuck_events(LIVE_C, out, bt(12, 30)) == []
+
+
+def test_c_true_on_previous_run_means_slots_are_not_counted_but_slot_moves():
+    out = step({"20": srec(bt(8), n=1, c=True)}, WAIT, bt(12, 30))
+    assert out["20"]["n"] == 1 and out["20"]["c"] is False and out["20"]["slot"] == bt(12).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_claim_gap_on_three_different_days_never_reaches_three():
+    t = {"20": srec(bt(22, day=14))}
+    for day in (15, 16, 17):
+        t = step(t, LIVE_C, bt(10, 10, day=day))   # claim on C seen after the 10:00 slot
+        t = step(t, WAIT, bt(10, 40, day=day))      # ... and gone by the next run
+        t = {k: {**v, "u": "2026-12-16T05:00:00Z"} for k, v in t.items()}
+        assert t["20"]["n"] == 0
+        assert stuck_events(WAIT, t, bt(10, 40, day=day)) == []
+
+
+def test_ledger_outage_sequence_counts_nothing_for_slots_that_passed():
+    t = {"20": srec(bt(8), n=2)}
+    down = data(issues=[item(20, updated="2026-12-16T05:00:00Z")], claims_ok=False)
+    t = step(t, down, bt(10, 15))
+    assert t["20"]["n"] == 2 and t["20"]["c"] is True and t["20"]["slot"] == bt(8).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert t["20"]["seen"] == "2026-12-15T07:00:00Z" and t["20"]["u"] == "2026-12-16T05:00:00Z"
+    assert stuck_events(down, {"20": {**t["20"], "n": 5}}, bt(10, 15)) == []   # no stuck while unreadable
+    t = step(t, WAIT, bt(10, 45))
+    assert t["20"]["n"] == 2 and t["20"]["slot"] == bt(10).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert stuck_events(WAIT, t, bt(10, 45)) == []
+
+
+def test_new_record_during_outage_has_c_true():
+    down = data(issues=[item(20)], claims_ok=False)
+    assert step({}, down, bt(10, 15))["20"]["c"] is True
+
+
+def test_stuck_fires_at_three_with_key_text_and_link():
+    t = {"20": srec(bt(8), n=2)}
+    d = data(issues=[item(20, updated="2026-12-16T05:00:00Z", title="Fix it")])
+    t = step(t, d, bt(10, 20))
+    (e,) = stuck_events(d, t, bt(10, 20))
+    assert e.key == "stuck:20:2026-12-16T05:00:00Z"
+    assert e.line == ("RESTARTER STUCK: #20 Fix it had no sign of progress over 3 scheduled runs "
+                      f"(usage limit not lifted, or the job is paused)\n{URL}/issues/20")
+    # n=2 with no new slot, or a slot still inside the grace window: no event
+    t2 = step({"20": srec(bt(8), n=2)}, d, bt(10, 19))
+    assert stuck_events(d, t2, bt(10, 19)) == []
+    t3 = step({"20": srec(bt(10), n=2)}, d, bt(10, 50))
+    assert stuck_events(d, t3, bt(10, 50)) == []
+
+
+def test_item_held_for_hours_under_a_claim_elsewhere_does_not_trigger_stuck():
+    t = {"20": srec(bt(6))}
+    for h in (8, 10, 12):
+        t = step(t, LIVE_C, bt(h, 10))
+        t = step(t, LIVE_C, bt(h, 40))
+    assert t["20"]["n"] == 0 and stuck_events(LIVE_C, t, bt(12, 40)) == []
+
+
+def test_night_adds_no_slots_but_morning_slot_counts():
+    t = {"20": srec(bt(22))}
+    assert step(t, WAIT, bt(6, 5, day=17))["20"]["n"] == 0          # 06:00 still in grace
+    assert step(t, WAIT, bt(5, 50, day=17))["20"]["n"] == 0
+    assert step(t, WAIT, bt(6, 30, day=17))["20"]["n"] == 1          # only 06:00, not the night
+    assert step({"20": srec(bt(20))}, WAIT, bt(6, 30, day=17))["20"]["n"] == 2   # 22:00 and 06:00
+
+
+def test_summer_and_winter_slots_count_the_same():
+    for month in (7, 12):
+        t = {"20": srec(bt(8, month=month, day=15))}
+        out = step(t, WAIT, bt(10, 30, month=month, day=15))
+        assert out["20"]["n"] == 1
+
+
+def test_activity_resets_record_and_changes_the_key():
+    d = data(issues=[item(20, updated="2026-12-16T09:00:00Z")])
+    out = step({"20": srec(bt(8), n=5, u="2026-12-16T05:00:00Z")}, d, bt(12, 30))
+    assert out["20"]["n"] == 0 and out["20"]["u"] == "2026-12-16T09:00:00Z"
+    assert stuck_events(d, out, bt(12, 30)) == []
+
+
+def test_old_item_just_ready_never_fires_stuck_on_first_run():
+    d = data(issues=[item(20, updated="2026-11-01T10:00:00Z", blockers=0)])
+    out = step({}, d, bt(12, 30))
+    assert out["20"]["n"] == 0 and stuck_events(d, out, bt(12, 30)) == []
+
+
 def ticks_comment(cid, body_extra, login="github-actions[bot]"):
     return {"id": cid, "user": {"login": login}, "body": bw.render_state({"a"}, NOW) + body_extra}
 

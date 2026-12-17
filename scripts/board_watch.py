@@ -59,6 +59,9 @@ MAX_MSG = 3900  # under Telegram's 4096, leaving room for a link line
 REVERT_WINDOW = timedelta(days=7)
 STALE_AFTER = timedelta(hours=1)  # a claim expired this long ago, item still "in progress"
 IDLE_AFTER = timedelta(hours=2)  # ready work, nobody on it, for at least this long
+SLOT_GRACE = timedelta(minutes=20)  # a slot counts only this long after it, so a started session can touch the item
+SLOT_HOURS = range(6, 23, 2)  # Berlin hours of the scheduled restarter runs
+STUCK_RUNS = 3  # scheduled runs in a row without progress
 HELD = {"hold", "needs-kenneth", "blocked", "waiting-merge"}
 
 
@@ -133,11 +136,32 @@ def _iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def scheduled_slots(after: datetime, upto: datetime) -> list[datetime]:
+    """Scheduled restarter runs (Berlin 06:00, 08:00 ... 22:00) in (after, upto], as UTC, oldest first."""
+    from zoneinfo import ZoneInfo
+    berlin = ZoneInfo("Europe/Berlin")
+    day = after.astimezone(berlin).date() - timedelta(days=1)
+    last = upto.astimezone(berlin).date() + timedelta(days=1)
+    out: list[datetime] = []
+    while day <= last:
+        for hour in SLOT_HOURS:
+            slot = datetime(day.year, day.month, day.day, hour, tzinfo=berlin).astimezone(timezone.utc)
+            if after < slot <= upto:
+                out.append(slot)
+        day += timedelta(days=1)
+    return out
+
+
+def latest_slot(now: datetime) -> datetime:
+    return scheduled_slots(now - timedelta(days=3), now)[-1]
+
+
 def update_ticks(ticks: dict, candidates: list[dict], data: dict, now: datetime) -> dict:
     """The watch record after this run. Pure. Non-candidates are dropped.
 
-    A new candidate, or one whose updated_at moved, starts fresh (seen now). Counting of
-    scheduled runs (`n`, `slot`) is not done here yet; the fields are only carried.
+    A new candidate, or one whose updated_at moved, starts fresh (seen now, n 0, slot = the latest
+    scheduled slot, c = a live claim seen now). For an existing record `n` counts scheduled slots
+    in a row that passed (past SLOT_GRACE) with no live claim and no sign of progress; see the plan.
     """
     claim_now = has_live_claim(data, now)
     claims_ok = data.get("claims_ok", True)
@@ -145,12 +169,29 @@ def update_ticks(ticks: dict, candidates: list[dict], data: dict, now: datetime)
     for i in candidates:
         key, old = str(i["number"]), ticks.get(str(i["number"]))
         if not isinstance(old, dict) or old.get("u") != i.get("updated_at"):
-            out[key] = {"u": i.get("updated_at"), "seen": _iso(now), "n": 0, "slot": _iso(now), "c": claim_now}
+            out[key] = {"u": i.get("updated_at"), "seen": _iso(now), "n": 0,
+                        "slot": _iso(latest_slot(now)), "c": claim_now or not claims_ok}
         elif not claims_ok:
             out[key] = {**old, "c": True}
         else:
-            out[key] = {**old, "n": 0 if claim_now else old.get("n", 0), "c": claim_now}
+            out[key] = _count(old, claim_now, now)
     return out
+
+
+def _count(old: dict, claim_now: bool, now: datetime) -> dict:
+    try:
+        last = parse_ts(old["slot"])
+    except (KeyError, ValueError, TypeError):
+        last = latest_slot(now)
+    n = old.get("n", 0) if isinstance(old.get("n", 0), int) else 0
+    passed = scheduled_slots(last, now - SLOT_GRACE)
+    if claim_now:
+        n, c, slot = 0, True, (passed[-1] if passed else last)
+    elif old.get("c"):
+        c, slot = False, max(last, latest_slot(now))
+    else:
+        n, c, slot = n + len(passed), False, (passed[-1] if passed else last)
+    return {**old, "n": n, "slot": _iso(slot), "c": c}
 
 
 def compute_events(data: dict, now: datetime, ticks: dict | None = None) -> list[Event]:
@@ -253,6 +294,17 @@ def compute_events(data: dict, now: datetime, ticks: dict | None = None) -> list
             events.append(Event(f"idle:{fresh[0]['number']}", "idle",
                                 f"BOARD IDLE: {len(fresh)} item(s) ready, nobody on them: "
                                 f"{', '.join(nums)}\n{url_of(fresh[0])}"))
+
+    # The restarter ran on schedule STUCK_RUNS times and nothing moved (ledger readable, no claim).
+    if data.get("claims_ok", True):
+        for i in board_candidates(data, now):
+            rec = (ticks or {}).get(str(i["number"]))
+            n = rec.get("n", 0) if isinstance(rec, dict) else 0
+            if isinstance(n, int) and n >= STUCK_RUNS:
+                events.append(Event(f"stuck:{i['number']}:{rec.get('u')}", "stuck",
+                                    f"RESTARTER STUCK: #{i['number']} {short(i['title'])} had no sign of "
+                                    f"progress over {n} scheduled runs (usage limit not lifted, or the job "
+                                    f"is paused)\n{url_of(i)}"))
 
     return events
 

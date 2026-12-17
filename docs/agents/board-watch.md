@@ -13,6 +13,7 @@ A GitHub job (`.github/workflows/board-watch.yml`, logic in `scripts/board_watch
 | `BLOCKED` | Any issue or PR labelled `blocked`. |
 | `STALLED` | A board item still marked `agent-in-progress` whose claim ran out an hour or more ago. |
 | `BOARD IDLE` | Ready board items exist (nothing holds or blocks them), no board item has a live claim, and each ready item has been seen ready for at least 2 hours. Skipped when the claims ledger cannot be read. |
+| `RESTARTER STUCK` | A ready board item showed no sign of progress over 3 scheduled restarter runs in a row (Berlin 06:00 to 22:00, every 2 hours; a run counts 20 minutes after its slot, only with no live claim anywhere and the item untouched). Usually the usage limit is not lifted or the job is paused. Any activity on the item starts the count again. Skipped when the claims ledger cannot be read. |
 | `MAIN IS RED` | The latest finished run of a workflow on `main` failed. |
 | `REVERTED` | A "Revert ..." PR was merged in the last 7 days. |
 | Morning summary | Once a day at 08:00 Berlin time: everything still waiting, or "nothing needs you" (proof the watcher is alive). |
