@@ -1078,7 +1078,7 @@
       "complexity": 4,
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-17-analysis-redesign-p1-plan.md",
-      "audit_rounds": 0,
+      "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
       "verify": {
@@ -1086,6 +1086,12 @@
         "path": "backend/app/services/analysis_verdict.py",
         "pattern": "def build_verdict",
         "note": "Absent until T6 lands. Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 3,
+        "clean": false,
+        "closed_by": "cap, nonclean",
+        "reviewer": "fresh gate-auditors: a25c8a03ea3c81817 (round 1, whole plan at 0ba1ad30, 4 findings, fixed in dc40e6c9), a070afad3929ed3b7 (round 2, 0ba1ad30..dc40e6c9, 2 findings, fixed in 662ede37), a9020065d07521d0e (round 3, dc40e6c9..662ede37, 1 finding: T3 text did not carry the split-cache rule; text fixed afterwards, NOT re-audited)"
       }
     }
   ],
