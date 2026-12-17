@@ -1071,7 +1071,7 @@
     {
       "id": "ANALYSIS-REDESIGN-P1",
       "name": "Analysis page redesign Phase 1: one verdict on whether a stock is worth buying now (#900)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 900,
       "branch": "claude/analysis-redesign-p1-a17743",
       "size": "XL",
@@ -1082,10 +1082,10 @@
       "audit_clean": false,
       "plan_audit_clean": false,
       "verify": {
-        "kind": "absent",
+        "kind": "present",
         "path": "backend/app/services/analysis_verdict.py",
         "pattern": "def build_verdict",
-        "note": "Absent until T6 lands. Presence only; not proof of behaviour, audit or merge."
+        "note": "Probe is the verdict engine (T6); T7-T13 are still open. Presence only; not proof of behaviour, audit or merge."
       },
       "plan_stage": {
         "rounds": 5,

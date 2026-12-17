@@ -393,6 +393,45 @@ class QuarterlyTrendOut(BaseModel):
     quarters: list[QuarterRowOut] = Field(default_factory=list)
 
 
+class VerdictLaneOut(BaseModel):
+    """One lane of the verdict. `outcome` is set on the setup lane only; `lowers` says whether
+    this lane moved the result down (valuation and timing can only lower Buy now / Short now)."""
+    lane: str
+    state: str
+    outcome: Optional[str] = None
+    lowers: bool = False
+    stretched: Optional[bool] = None      # valuation lane only: the reading, even when it is not counted
+    reason: Optional[str] = None
+
+
+class VerdictHeldBackOut(BaseModel):
+    gate: str
+    status: str
+    detail: str
+
+
+class VerdictNotAvailableOut(BaseModel):
+    state: Literal["not_available"] = "not_available"
+    reason: str
+
+
+class VerdictOut(BaseModel):
+    """Additive Analysis-page section: one answer on whether the stock is worth acting on now.
+    Read-only: it never feeds back into the score, status, gates, ranking or orders."""
+    outcome: Literal["Buy now", "Short now", "Watch", "Avoid"]
+    direction: str
+    horizon: str
+    setup: VerdictLaneOut
+    valuation: VerdictLaneOut
+    timing: VerdictLaneOut
+    reasons: list[str] = Field(default_factory=list)          # at most three, in order of effect
+    held_back: list[VerdictHeldBackOut] = Field(default_factory=list)
+    entry_note: str = ""
+    maturity: VerdictNotAvailableOut
+    reversal_risk: VerdictNotAvailableOut
+    scoring_version: str
+
+
 class StockAnalysisOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     symbol: str
@@ -437,6 +476,8 @@ class StockAnalysisOut(BaseModel):
     earnings_detail: Optional[EarningsDetailOut] = None
     reward_risk: Optional[RewardRiskOut] = None
     quarterly_trend: Optional[QuarterlyTrendOut] = None
+    # ANALYSIS-REDESIGN-P1 T6: additive and read-only, same rule.
+    verdict: Optional[VerdictOut] = None
 
 
 class StockPipeline(BaseModel):

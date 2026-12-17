@@ -46,6 +46,7 @@ from app.schemas.stock_scan import (
 )
 from app.data.sector_map import sector_for_symbol
 from app.services.analysis_sections import build_earnings_detail, build_quarterly_trend, build_reward_risk
+from app.services.analysis_verdict import build_verdict
 from app.services.valuation_section import build_valuation
 from app.routers.regime import _ema as _regime_ema, compute_overall_regime
 from app.schemas import SentimentData, ScanSessionStatus, StockExplanation
@@ -93,7 +94,7 @@ from app.scoring.first_passage import estimate_stock_first_passage
 from app.scoring.exit_plan import compute_final_stop, compute_target_row
 from app.services.config_loader import (
     load_first_passage_cfg as _fp_cfg, load_exit_plan_cfg,
-    load_direction_conviction_min_trend,
+    load_direction_conviction_min_trend, load_valuation_cfg,
 )
 # _load_config is lru_cached AND cache_cleared by POST /settings/risk, so the
 # risk budget below follows a saved settings change without a restart. A
@@ -1497,6 +1498,21 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         symbol, is_index=is_index,
         newest_bar_date=valuation_out.price_as_of if valuation_out is not None else None)
 
+    # ANALYSIS-REDESIGN-P1 T6: the verdict reads the finished card and sections; it cannot alter them.
+    _cell = (getattr(core, "cell", None) or {}).get("cell_verdict") or {}
+    try:
+        _stretched_pct = load_valuation_cfg()["stretched_percentile"]
+    except Exception as exc:  # noqa: BLE001 -- a bad valuation.yaml must not take the page down
+        logger.warning("ANALYZE %s: valuation.yaml unreadable, percentile not used: %s", symbol, exc)
+        _stretched_pct = None
+    verdict_out = build_verdict(
+        direction=req.direction, horizon=_params_horizon(req) or req.horizon,
+        stock_status=card.status, stock_score=card.score, cell_state=_cell.get("state"),
+        gate_flags=[GateFlag(**g) for g in core.gate_flags],
+        earnings_veto=core.earnings_veto, earnings_hold=getattr(core, "earnings_hold", False),
+        earnings_days=core.earnings_days, valuation=valuation_out, price=core.price,
+        stretched_percentile=_stretched_pct)
+
     return StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
         stock_score=card.score, stock_status=card.status, is_index=is_index,
@@ -1515,6 +1531,7 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,
         market_backdrop=backdrop, valuation=valuation_out,
         earnings_detail=earnings_detail_out, reward_risk=reward_risk_out, quarterly_trend=trend_out,
+        verdict=verdict_out,
         **(getattr(core, "cell", None) or {}))
 
 

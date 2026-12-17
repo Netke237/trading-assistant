@@ -457,6 +457,40 @@ export interface QuarterlyTrend {
   quarters: QuarterRow[];
 }
 
+export interface VerdictLane {
+  lane: string;
+  state: string;
+  outcome: string | null;
+  lowers: boolean;
+  stretched: boolean | null;
+  reason: string | null;
+}
+export interface VerdictHeldBack {
+  gate: string;
+  status: string;
+  detail: string;
+}
+export interface VerdictNotAvailable {
+  state: 'not_available';
+  reason: string;
+}
+/** ANALYSIS-REDESIGN-P1 T6: read-only; never feeds the score, status or gates. */
+export interface Verdict {
+  outcome: 'Buy now' | 'Short now' | 'Watch' | 'Avoid';
+  direction: string;
+  horizon: string;
+  setup: VerdictLane;
+  valuation: VerdictLane;
+  timing: VerdictLane;
+  /** At most three, in order of effect. */
+  reasons: string[];
+  held_back: VerdictHeldBack[];
+  entry_note: string;
+  maturity: VerdictNotAvailable;
+  reversal_risk: VerdictNotAvailable;
+  scoring_version: string;
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -497,6 +531,8 @@ export interface StockAnalysis {
   earnings_detail?: EarningsDetail | null;
   reward_risk?: RewardRisk | null;
   quarterly_trend?: QuarterlyTrend | null;
+  /** ANALYSIS-REDESIGN-P1 T6: additive; absent on an older backend. */
+  verdict?: Verdict | null;
 }
 
 /** A5: the stock scan's own request body with `symbol` in place of `universe`,
