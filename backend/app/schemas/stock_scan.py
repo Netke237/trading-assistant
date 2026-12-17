@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.schemas.payload_depth import validate_payload_depth
+from datetime import date
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas import SentimentData, FundamentalsOut, StockExplanation
@@ -294,6 +295,63 @@ class StockAnalysisRequest(StockScanRequest):
     strategy: Strategy = "pullback_ema"
 
 
+class ValuationSplitOut(BaseModel):
+    ex_date: date
+    ratio: float          # new shares per old share: 4-for-1 = 4.0, 1-for-10 = 0.1
+
+
+class ValuationPointOut(BaseModel):
+    day: date
+    cheap: float          # stepped lines, on today's share basis
+    fair: float
+    rich: float
+    pe: float
+
+
+class ValuationWindowOut(BaseModel):
+    years: float
+    available: bool
+    reason: Optional[str] = None
+    window_start: Optional[date] = None
+    sample_start: Optional[date] = None
+    sample_end: Optional[date] = None
+    readings: int = 0
+    excluded_bars: int = 0
+    multiple_cap: Optional[float] = None
+    reference: Optional[float] = None
+    sigma: Optional[float] = None
+    k: Optional[float] = None
+    latest_reading_date: Optional[date] = None
+    current: bool = False
+    no_reading_reason: Optional[str] = None
+    points: list[ValuationPointOut] = Field(default_factory=list)
+
+
+class ValuationPercentileOut(BaseModel):
+    richer_than: float    # share of long-history readings strictly below today's P/E
+    cheaper_than: float
+    years: float
+    first: date
+    last: date
+    readings: int
+
+
+class ValuationOut(BaseModel):
+    """Additive Analysis-page section. `available` False carries a reason and NO number."""
+    available: bool
+    reason: Optional[str] = None          # code (valuation.REASONS plus index, eps_fetch_failed, valuation_failed)
+    reason_text: Optional[str] = None     # plain language
+    note: str = ""
+    price_as_of: Optional[date] = None
+    eps_as_of: Optional[date] = None
+    stale_eps: bool = False
+    latest_ttm_eps: Optional[float] = None
+    non_raw_bars: int = 0
+    splits: list[ValuationSplitOut] = Field(default_factory=list)
+    percentile: Optional[ValuationPercentileOut] = None
+    windows: list[ValuationWindowOut] = Field(default_factory=list)
+
+
 class StockAnalysisOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     symbol: str
@@ -332,6 +390,8 @@ class StockAnalysisOut(BaseModel):
     cell_verdict: Optional[CellVerdictOut] = None
     cell_grant: Optional[str] = None
     profile_overridden: bool = False
+    # ANALYSIS-REDESIGN-P1 T4: additive and read-only; never feeds score, status or gates.
+    valuation: Optional[ValuationOut] = None
 
 
 class StockPipeline(BaseModel):

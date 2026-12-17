@@ -45,6 +45,7 @@ from app.schemas.stock_scan import (
     RegimeHorizonBlock, SectorTileOut, SectorRsOut, MarketBackdropOut,
 )
 from app.data.sector_map import sector_for_symbol
+from app.services.valuation_section import build_valuation
 from app.routers.regime import _ema as _regime_ema, compute_overall_regime
 from app.schemas import SentimentData, ScanSessionStatus, StockExplanation
 from app.data.market import (
@@ -1476,6 +1477,9 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
             growth_score=_fh.growth_score, quality_score=_fh.quality_score,
             risk_score=_fh.risk_score, safety_flags=_fh.safety_flags, detail=_fh.detail)
 
+    # ANALYSIS-REDESIGN-P1 T4: read-only section, built after the card; it cannot alter it.
+    valuation_out = await build_valuation(symbol, is_index=is_index)
+
     return StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
         stock_score=card.score, stock_status=card.status, is_index=is_index,
@@ -1492,7 +1496,7 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         ema_trend=_ema_trend(closes), iv_rank=None,
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,
-        market_backdrop=backdrop, **(getattr(core, "cell", None) or {}))
+        market_backdrop=backdrop, valuation=valuation_out, **(getattr(core, "cell", None) or {}))
 
 
 def _position_size(account: float, risk_pct: float | None, risk_fixed: float | None,

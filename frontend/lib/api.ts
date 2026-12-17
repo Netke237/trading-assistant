@@ -379,6 +379,50 @@ export interface HorizonCellView {
   state_version: string;
 }
 
+/** ANALYSIS-REDESIGN-P1 T4: dates are ISO strings (YYYY-MM-DD). */
+export interface ValuationPoint { day: string; cheap: number; fair: number; rich: number; pe: number }
+export interface ValuationWindow {
+  years: number;
+  available: boolean;
+  reason: string | null;
+  window_start: string | null;
+  sample_start: string | null;
+  sample_end: string | null;
+  readings: number;
+  excluded_bars: number;
+  multiple_cap: number | null;
+  reference: number | null;
+  sigma: number | null;
+  k: number | null;
+  latest_reading_date: string | null;
+  current: boolean;
+  no_reading_reason: string | null;
+  points: ValuationPoint[];
+}
+export interface ValuationPercentile {
+  richer_than: number;
+  cheaper_than: number;
+  years: number;
+  first: string;
+  last: string;
+  readings: number;
+}
+/** `available` false carries a reason and never a number. */
+export interface Valuation {
+  available: boolean;
+  reason: string | null;
+  reason_text: string | null;
+  note: string;
+  price_as_of: string | null;
+  eps_as_of: string | null;
+  stale_eps: boolean;
+  latest_ttm_eps: number | null;
+  non_raw_bars: number;
+  splits: { ex_date: string; ratio: number }[];
+  percentile: ValuationPercentile | null;
+  windows: ValuationWindow[];
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -413,6 +457,8 @@ export interface StockAnalysis {
   sector: SectorTileLite | null;
   sector_rs: SectorRs | null;
   market_backdrop: MarketBackdrop | null;
+  /** ANALYSIS-REDESIGN-P1 T4: additive; absent on an older backend. */
+  valuation?: Valuation | null;
 }
 
 /** A5: the stock scan's own request body with `symbol` in place of `universe`,
