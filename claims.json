@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "spec/895-board-idle-restart",
-      "claimed_at": "2026-12-17T10:03:33Z",
-      "expires_at": "2026-12-17T13:03:33Z",
-      "note": "#895 plan, audit, tickets",
-      "task": "BOARD-IDLE-RESTART"
-    }
-  ]
+  "claims": []
 }
