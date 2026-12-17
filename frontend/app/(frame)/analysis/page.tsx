@@ -14,6 +14,7 @@ import { formatRegimeAge, formatRegimeAverage } from '@/lib/regimeDuration';
 import { GENERIC_STATUS_TOOLTIP, regimeStatusTooltip, regimeNoDataTooltip, ruleContributionTooltip } from '@/lib/statusTooltips';
 import type { FundamentalsOut } from '@/types/domain';
 import { api } from '@/lib/api';
+import type { StockAnalysis, GateFlag } from '@/lib/api';
 import type { Candle } from '@/types/chart';
 import type { NewsItem } from '@/types/domain';
 import styles from './page.module.css';
@@ -46,6 +47,149 @@ function signalLabel(sig: 'pos' | 'neu' | 'neg'): string {
   if (sig === 'pos') return 'Positive';
   if (sig === 'neg') return 'Negative';
   return 'Neutral';
+}
+
+/* ── Verdict block (ANALYSIS-REDESIGN-P1 T7) ─────────────────────────────
+   Read-only view of `result.verdict`. The scan status badge and the market
+   backdrop moved here from the header strip (shown once); the gate flags moved
+   here as "what held it back" with the full list one click away. */
+type Tone = 'pass' | 'caution' | 'reject';
+function outcomeTone(outcome: string): Tone {
+  if (outcome === 'Buy now' || outcome === 'Short now') return 'pass';
+  if (outcome === 'Avoid') return 'reject';
+  return 'caution';
+}
+
+const DECISION_TABLE: { lane: string; key: 'setup' | 'valuation' | 'timing'; rule: string }[] = [
+  {
+    lane: 'Setup', key: 'setup',
+    rule: 'Scan status after its gates: PASS = Buy now (Short now for a bearish scan), CAUTION = Watch, REJECT = Avoid. An unvalidated cell can show at most Watch. Only this lane can say Avoid.',
+  },
+  {
+    lane: 'Valuation', key: 'valuation',
+    rule: 'Can only lower Buy now / Short now to Watch, when the price is stretched against the company’s own history. Counts fully for Position and longer; informational for Swing; ignored for Intraday. No valuation or stale earnings = not assessed, no effect.',
+  },
+  {
+    lane: 'Timing', key: 'timing',
+    rule: 'Can only lower Buy now / Short now to Watch, when the next earnings date falls inside the holding window (the scan’s own earnings zones). Unknown date = no change, shown as unknown.',
+  },
+];
+
+function VerdictBlock({ result }: { result: StockAnalysis }) {
+  const v = result.verdict ?? null;
+  const heldBack: { gate: string; status: GateFlag['status']; detail: string }[] =
+    v
+      ? v.held_back.map((g) => ({ ...g, status: (g.status === 'PASS' || g.status === 'REJECT' ? g.status : 'CAUTION') as GateFlag['status'] }))
+      : result.gate_flags.filter((g) => g.status !== 'PASS');
+  const rr = result.reward_risk ?? null;
+  return (
+    <section className={styles.verdictBlock} data-testid="verdict-block" aria-label="Verdict">
+      <div className={styles.verdictTop}>
+        {v ? (
+          <span data-testid="verdict-outcome" className={`${styles.verdictOutcome} ${styles[`outcome_${outcomeTone(v.outcome)}`]}`}>
+            {v.outcome}
+          </span>
+        ) : (
+          <Text size={12} tone="dim">Verdict not available from this backend.</Text>
+        )}
+        <span data-testid="scan-status">
+          <StatusBadge status={result.stock_status} tooltip={GENERIC_STATUS_TOOLTIP[result.stock_status]} />
+        </span>
+        {v && <Text size={11} tone="dim">{v.direction} · {v.horizon}</Text>}
+        {result.market_backdrop && (
+          <span className={styles.backdropChip}>
+            Market: <StatusBadge
+              status={result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA'}
+              tooltip={regimeStatusTooltip(result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA')}
+            />
+          </span>
+        )}
+      </div>
+
+      {v && v.reasons.length > 0 && (
+        <div data-testid="verdict-reason">
+          <Text size={13}>{v.reasons.join(' · ')}</Text>
+        </div>
+      )}
+
+      <div className={styles.verdictGrid}>
+        <div className={styles.verdictCol}>
+          <Text size={11} tone="dim" weight={500}>WHAT HELD IT BACK</Text>
+          <div className={styles.verdictCol} data-testid="held-back">
+            {heldBack.length === 0 && <Text size={12} tone="secondary">Nothing: no gate flagged.</Text>}
+            {heldBack.map((g, i) => (
+              <span key={i} className={styles.gateFlag}>
+                <StatusBadge status={g.status} tooltip={g.detail} />
+                <Text size={12} tone="secondary">{g.gate}</Text>
+              </span>
+            ))}
+          </div>
+          <details className={styles.allGates} data-testid="all-gates">
+            <summary>Show all gates ({result.gate_flags.length})</summary>
+            {result.gate_flags.length === 0 && <Text size={11} tone="dim">No gate flags.</Text>}
+            {result.gate_flags.map((g, i) => (
+              <span key={i} className={styles.gateFlag}>
+                <StatusBadge status={g.status} tooltip={g.detail} />
+                <Text size={11} tone="secondary">{g.gate}: {g.detail}</Text>
+              </span>
+            ))}
+          </details>
+        </div>
+
+        <div className={styles.verdictCol}>
+          <Text size={11} tone="dim" weight={500}>ENTRY</Text>
+          {v ? <Text size={12}>{v.entry_note}</Text> : <Text size={12} tone="dim">—</Text>}
+          <div data-testid="reward-risk" className={styles.rewardRisk}>
+            <Text size={11} tone="dim" weight={500}>REWARD / RISK</Text>
+            {rr && rr.available && rr.ratio != null ? (
+              <Text size={12}>
+                Target {rr.target_distance_pct?.toFixed(1)}% away · stop {rr.stop_distance_pct?.toFixed(1)}% away · ratio {rr.ratio.toFixed(1)}
+              </Text>
+            ) : (
+              <Text size={12} tone="dim">{rr?.reason ?? 'Not available.'}</Text>
+            )}
+          </div>
+        </div>
+
+        <div className={styles.verdictCol}>
+          {([
+            ['row-maturity', 'Setup maturity', v?.maturity],
+            ['row-reversal-risk', 'Reversal risk', v?.reversal_risk],
+          ] as const).map(([id, label, row]) => (
+            <div key={id} data-testid={id} className={styles.naRow}>
+              <Text size={12} weight={500}>{label}</Text>
+              <Text size={12} tone="dim">
+                not available yet{row?.reason ? ` — ${row.reason}` : ''}
+              </Text>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <table className={styles.decisionTable} data-testid="decision-table">
+        <caption>How the verdict is decided (fixed rules; the lowest lane wins)</caption>
+        <thead>
+          <tr><th>Lane</th><th>Rule</th><th>This stock</th></tr>
+        </thead>
+        <tbody>
+          {DECISION_TABLE.map((row) => {
+            const lane = v?.[row.key];
+            return (
+              <tr key={row.key}>
+                <td>{row.lane}</td>
+                <td>{row.rule}</td>
+                <td>{lane ? `${lane.outcome ?? lane.state}${lane.reason ? ` — ${lane.reason}` : ''}` : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <Text size={11} tone="dim">
+        Valuation is a separate lane and is not part of the 0-100 score; it never changes the score.
+      </Text>
+    </section>
+  );
 }
 
 export default function AnalysisPage() {
@@ -119,16 +263,7 @@ export default function AnalysisPage() {
               <Text size={14} tone="secondary">{result.company}</Text>
             </div>
             <Data size={14}>${result.price.toFixed(2)}</Data>
-            <StatusBadge status={result.stock_status} tooltip={GENERIC_STATUS_TOOLTIP[result.stock_status]} />
             <span className={styles.dirPill}>{result.direction}</span>
-            {result.market_backdrop && (
-              <span className={styles.backdropChip}>
-                Market: <StatusBadge
-                  status={result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA'}
-                  tooltip={regimeStatusTooltip(result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA')}
-                />
-              </span>
-            )}
             <button
               className={styles.chartLinkBtn}
               title="Open in Chart"
@@ -137,6 +272,8 @@ export default function AnalysisPage() {
               Open in Chart ↗
             </button>
           </div>
+
+          <VerdictBlock result={result} />
 
           {/* ── Context row ──────────────────────────────────────────── */}
           <div className={styles.contextRow}>
@@ -286,18 +423,6 @@ export default function AnalysisPage() {
                 <Data size={12}>{result.backtest ? `${Math.abs(result.backtest.max_drawdown_pct).toFixed(1)}%` : 'N/A'}</Data>
                 <Data size={12}>{result.fundamentals?.score ?? (result.is_index ? 'N/A' : '—')}</Data>
               </div>
-
-              {result.gate_flags.length > 0 && (
-                <div className={styles.gateFlags}>
-                  <Text size={11} tone="dim">Advisory — would not pass scanner:</Text>
-                  {result.gate_flags.map((g, i) => (
-                    <span key={i} className={styles.gateFlag}>
-                      <StatusBadge status={g.status} tooltip={g.detail} />
-                      <Text size={11} tone="secondary">{g.gate}: {g.detail}</Text>
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div className={styles.chartCol}>
