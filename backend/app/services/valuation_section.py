@@ -136,7 +136,9 @@ async def _build(symbol: str, is_index: bool) -> ValuationOut:
     cfg = load_valuation_cfg()
     bars, non_raw = await read_raw_bars(symbol)
     if len(bars) < cfg["min_bars"]:
-        return unavailable("price_history_not_raw", price_as_of=bars[-1].day if bars else None)
+        # non-raw rows were excluded: say so; otherwise there are simply too few bars (a new listing)
+        return unavailable("price_history_not_raw" if non_raw > 0 else "thin_window",
+                           price_as_of=bars[-1].day if bars else None)
 
     newest: date = bars[-1].day
     try:

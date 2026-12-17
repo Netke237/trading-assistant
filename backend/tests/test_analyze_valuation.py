@@ -254,8 +254,16 @@ def test_thin_window_is_unavailable(client, lookups, env):
     assert v["available"] is False and v["reason"] == "thin_window"
 
 
-def test_too_few_raw_bars_says_price_history_not_raw(client, lookups, env):
+def test_too_few_raw_bars_and_nothing_excluded_says_thin_window(client, lookups, env):
+    env.seed(n=20, start=NEWEST - timedelta(days=19))      # a new listing: nothing non-raw was stored
+    v = _val(client)
+    assert v["available"] is False and v["reason"] == "thin_window"
+    assert env.split_calls == []
+
+
+def test_too_few_raw_bars_with_non_raw_rows_excluded_says_price_history_not_raw(client, lookups, env):
     env.seed(n=20, start=NEWEST - timedelta(days=19))
+    env.seed(n=5, start=NEWEST - timedelta(days=60), source="yfinance")
     v = _val(client)
     assert v["available"] is False and v["reason"] == "price_history_not_raw"
     assert env.split_calls == []

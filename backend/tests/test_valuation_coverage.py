@@ -99,7 +99,8 @@ def test_every_no_valuation_reason_is_counted_once(world):
     world.stock("FEWQ", eps=_eps(n=3))
     world.stock("LOSS", eps=_eps(eps_of=lambda i: 0.5 if i < 8 else -0.4))
     world.stock("ZERO", eps=_eps(eps_of=lambda i: 1.0 if i < 9 else 0.0025))
-    world.stock("RAW", n=20, start=NEWEST - timedelta(days=19))
+    world.stock("RAW", n=20, start=NEWEST - timedelta(days=19), source="yfinance")   # non-raw rows excluded
+    world.stock("NEWL", n=20, start=NEWEST - timedelta(days=19))                      # new listing: too few raw bars
     world.stock("NOSPL", splits=None)                                   # no split cache: unknown
     ex = START + timedelta(days=600)
     world.stock("INCON", price=lambda i: _price(i) * (1.0 if START + timedelta(days=i) < ex else 0.25))
@@ -108,12 +109,12 @@ def test_every_no_valuation_reason_is_counted_once(world):
     world.stock("NOREAD", eps={"eps": ConceptSeries(quarters=[
         qfig(str(e), 1.0, str(NEWEST + timedelta(days=30))) for e in late])})
     world.stock("GOOD")
-    syms = ["FEWQ", "LOSS", "ZERO", "RAW", "NOSPL", "INCON", "STALE", "NOREAD", "GOOD"]
+    syms = ["FEWQ", "LOSS", "ZERO", "RAW", "NEWL", "NOSPL", "INCON", "STALE", "NOREAD", "GOOD"]
     r = world.run(syms)
-    assert r.total == 9 and r.readings == 1
+    assert r.total == 10 and r.readings == 1
     assert dict(r.reasons) == {
         "too_few_quarters": 1, "losing_money": 1, "near_zero": 1, "price_history_not_raw": 1,
-        "split_history_unknown": 1, "split_history_inconsistent": 1, "stale_eps": 1,
+        "thin_window": 1, "split_history_unknown": 1, "split_history_inconsistent": 1, "stale_eps": 1,
         "no_reading_today": 1}
     assert world.traffic == []
 
