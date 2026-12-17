@@ -123,7 +123,7 @@ Connected to the frontend via `frontend/lib/api.ts`.
 | Database | PostgreSQL via AsyncPG; aiosqlite fallback |
 | Tests | pytest + pytest-asyncio |
 
-Key paths: `backend/app/main.py` (entry), `backend/app/routers/` (endpoints), `backend/app/services/` (business logic), `backend/app/scoring/` (scoring algorithms), `backend/app/data/` (data adapters), `backend/config/*.yaml` (contract_rules, risk_rules, scoring_rules, strategy_params, strategy_watches, settings).
+Key paths: `backend/app/main.py` (entry), `backend/app/routers/` (endpoints), `backend/app/services/` (business logic), `backend/app/scoring/` (scoring algorithms), `backend/app/data/` (data adapters), `backend/config/*.yaml` (contract_rules, risk_rules, scoring_rules, strategy_params, strategy_watches, valuation, settings).
 
 Test fixtures live in `backend/tests/fixtures/` (OHLCV JSON files per symbol).
 
@@ -188,8 +188,14 @@ All stock-mode logic lives in `backend/app/`:
 | `strategy_param_optimizer` | `services/strategy_param_optimizer.py` | Grid-search param tuning driven by WFO |
 | `strategy_watch_evaluator` | `services/strategy_watch_evaluator.py` | State-machine evaluator — emits transition events (idle→entry, armed→exit) for strategy watches |
 | `fundamentals_gate` | `services/fundamentals_gate.py` | Applies `fundamentalsGate` thresholds (caution/reject/D-E cap) as a status cap |
+| `valuation` | `services/valuation.py` | Analysis-page valuation lines maths (TTM EPS steps, trailing P/E per bar, median and IQR bands). Pure; its `REASONS` are the codes of the `valuation` section |
+| `valuation_section` | `services/valuation_section.py` | Builds the `valuation` section of `/api/analyze-stock` from raw-source `ohlcv_daily` closes, the cached SEC EPS series and splits. Read-only; never raises, a failure is an unavailable section with a reason |
+| `analysis_sections` | `services/analysis_sections.py` | Other read-only Analysis-page sections: earnings detail, reward/risk, quarterly trend |
+| `analysis_verdict` | `services/analysis_verdict.py` | Pure verdict engine (setup, valuation and timing lanes to Buy now / Short now / Watch / Avoid); never feeds back into score, status or gates |
+| `verdict_history` | `services/verdict_history.py` | Appends a row to the `verdict_history` table after each `/api/analyze-stock` (FastAPI background task, own session, best effort: a failure is logged and never fails the analysis). Append-only; a row is skipped when the latest row of the same symbol/horizon/direction/strategy/scoring version has the same content hash (day-varying text is not hashed) |
+| `valuation_coverage` | `cli/valuation_coverage.py` | Read-only command (`python -m app.cli.valuation_coverage [--fetch] [--symbols A,B]`): how many scan-universe symbols get a valuation reading, and how many per reason |
 
-Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml` (strategy defaults), `strategy_watches.yaml` (per-symbol watch subscriptions).
+Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml` (strategy defaults), `strategy_watches.yaml` (per-symbol watch subscriptions). `valuation.yaml` (valuation lines: windows, `min_bars`, cap, band width `k`; every key required, validated by `config_loader.load_valuation_cfg`, watched by config_health, restart to apply).
 
 ---
 
