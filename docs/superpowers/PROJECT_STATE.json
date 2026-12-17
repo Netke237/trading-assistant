@@ -1079,7 +1079,12 @@
         "reviewer": "round 1 fresh gate-auditor (origin/main..1f80b173) 1 finding + 15-way sabotage check all red; round 2 fresh gate-auditor (1f80b173..87ac7724) 1 finding; round 3 fresh gate-auditor (87ac7724..4e6e0a1e) 0 findings.",
         "reviewed": "git diff origin/main..1f80b173, then 1f80b173..87ac7724, then 87ac7724..4e6e0a1e"
       },
-      "verify": "cd backend && python -m pytest tests/test_board_watch.py tests/test_board_notify.py -q"
+      "verify": {
+      "kind": "present",
+      "path": "scripts/board_start_check.py",
+      "pattern": "START: ",
+      "note": "Presence only; not proof of behaviour, audit or merge."
+    }
     }
   ],
   "already_shipped": [
