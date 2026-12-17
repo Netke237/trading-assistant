@@ -20,7 +20,7 @@ from typing import Any, Literal, Optional
 
 import httpx
 import yaml as _yaml
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +47,7 @@ from app.schemas.stock_scan import (
 from app.data.sector_map import sector_for_symbol
 from app.services.analysis_sections import build_earnings_detail, build_quarterly_trend, build_reward_risk
 from app.services.analysis_verdict import build_verdict
+from app.services.verdict_history import record_verdict_snapshot
 from app.services.valuation_section import build_valuation
 from app.routers.regime import _ema as _regime_ema, compute_overall_regime
 from app.schemas import SentimentData, ScanSessionStatus, StockExplanation
@@ -1410,7 +1411,7 @@ async def _market_backdrop() -> "MarketBackdropOut | None":
 
 
 @router.post("/analyze-stock")
-async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
+async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundTasks = None) -> StockAnalysisOut:
     _reject_unsupported_multi_variants(req)
     # DOCC-1 S3: the Analysis page mirrors the scan (A5-ANALYSIS-MIRRORS-SCAN),
     # so it must not show PASS where the scan refuses on a missing or
@@ -1513,7 +1514,7 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         earnings_days=core.earnings_days, valuation=valuation_out, price=core.price,
         stretched_percentile=_stretched_pct)
 
-    return StockAnalysisOut(
+    result = StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
         stock_score=card.score, stock_status=card.status, is_index=is_index,
         stock_explanation=_stock_explanation_out(symbol, card),
@@ -1533,6 +1534,11 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         earnings_detail=earnings_detail_out, reward_risk=reward_risk_out, quarterly_trend=trend_out,
         verdict=verdict_out,
         **(getattr(core, "cell", None) or {}))
+    # ANALYSIS-REDESIGN-P1 T13: best-effort history row, after the response is sent (own session,
+    # never raises). A direct call without a BackgroundTasks writes nothing.
+    if background_tasks is not None:
+        background_tasks.add_task(record_verdict_snapshot, result, req.strategy)
+    return result
 
 
 def _position_size(account: float, risk_pct: float | None, risk_fixed: float | None,
