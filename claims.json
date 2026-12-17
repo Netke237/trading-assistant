@@ -9,14 +9,6 @@
       "task": "TREND-VALIDATION-SPEC"
     },
     {
-      "agent": "claude",
-      "branch": "claude/heuristic-snyder-dd9ec5",
-      "claimed_at": "2026-12-17T22:10:13Z",
-      "expires_at": "2026-12-18T02:18:14Z",
-      "note": "#919 skeleton and safety",
-      "task": "INCOME-SCANNER-T1"
-    },
-    {
       "agent": "gemini",
       "branch": "chart-levels-atr-a8eab780",
       "claimed_at": "2026-12-17T22:26:17Z",
