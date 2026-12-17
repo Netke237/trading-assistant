@@ -58,6 +58,13 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
         >
           Pre-Breakout
         </button>
+        <button
+          type="button"
+          className={`${styles.modeBtn} ${mode === 'income' ? styles.modeBtnActive : ''}`}
+          onClick={() => setMode('income')}
+        >
+          Income
+        </button>
       </div>
       <div className={styles.scroll}>
         <ScreenerStepGate>{children}</ScreenerStepGate>

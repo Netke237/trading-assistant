@@ -61,6 +61,7 @@ from app.routers.push            import router as push_router
 from app.routers.journal         import router as journal_router
 from app.routers.backtest_artifacts import router as backtest_artifacts_router
 from app.routers.scan_reports    import router as scan_reports_router
+from app.routers.income          import router as income_router
 
 
 _portfolio_monitor_task: asyncio.Task | None = None
@@ -504,6 +505,7 @@ def create_app() -> FastAPI:
     app.include_router(journal_router)
     app.include_router(scan_reports_router)
     app.include_router(backtest_artifacts_router)
+    app.include_router(income_router)
 
     # MOBILE-P1A: phone passkey login, mounted only when fully configured. With
     # a valid secret but WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing the guard is

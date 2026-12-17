@@ -415,8 +415,8 @@ interface ScanStoreState {
    *  stored null. See `clearCardPick` in lib/cardEdits.ts. */
   clearCardPick: (mode: CardEditMode, key: string) => void;
   setContractsBySymbol: (map: Record<string, OptionContract[]>) => void;
-  screenerMode:        'options' | 'stocks' | 'prebreakout';
-  setScreenerMode:     (m: 'options' | 'stocks' | 'prebreakout') => void;
+  screenerMode:        'options' | 'stocks' | 'prebreakout' | 'income';
+  setScreenerMode:     (m: 'options' | 'stocks' | 'prebreakout' | 'income') => void;
   stockScanResult:          StockScanResult | null;
   /** Previous stock scan result for delta calculation (rankDelta / scoreDelta). */
   previousStockScanResult:  StockScanResult | null;

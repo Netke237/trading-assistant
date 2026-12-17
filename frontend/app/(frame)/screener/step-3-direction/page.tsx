@@ -1040,7 +1040,7 @@ export default function Step3Page() {
               )}
             </div>
           </div>
-          <SavedScanReportInspector category={screenerMode} tableRunId={screenerMode === 'options' ? shownResult?.report_run_id : undefined} />
+          {screenerMode !== 'income' && <SavedScanReportInspector category={screenerMode} tableRunId={screenerMode === 'options' ? shownResult?.report_run_id : undefined} />}
         </div>
       )}
 

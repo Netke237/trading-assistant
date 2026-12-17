@@ -1,0 +1,135 @@
+"""INCOME-SCANNER-T1 (#919): the Income rules file, its loader and its health check.
+
+Spec #915: thresholds are in 0-100 units, Ripster cloud 2 is 5/12, clouds 3 and 4 are
+carried as UNVERIFIED defaults, the credit assumption defaults to the bid, and the
+existing long-premium rules stay exactly as they were.
+"""
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.services import income_config
+
+MODES = ("monthly_churn", "low_risk_weekly", "set_and_forget", "aggressive_assignment")
+
+
+@pytest.fixture()
+def doc() -> dict:
+    return copy.deepcopy(income_config.load_income_rules())
+
+
+def test_four_modes_with_their_bands(doc):
+    assert tuple(doc["put_selection"]["modes"]) == MODES
+    m = doc["put_selection"]["modes"]
+    assert (m["monthly_churn"]["dte_min"], m["monthly_churn"]["dte_max"]) == (25, 35)
+    assert m["monthly_churn"]["min_yield_pct"] == 5
+    assert m["monthly_churn"]["min_chance_of_profit_pct"] == 70
+    assert (m["low_risk_weekly"]["dte_min"], m["low_risk_weekly"]["dte_max"]) == (7, 15)
+    assert m["low_risk_weekly"]["min_chance_of_profit_pct"] == 85
+    assert (m["set_and_forget"]["dte_min"], m["set_and_forget"]["dte_max"]) == (60, 90)
+    assert m["set_and_forget"]["dte_hard_max"] == 120
+    assert (m["aggressive_assignment"]["dte_min"], m["aggressive_assignment"]["dte_max"]) == (7, 14)
+
+
+def test_ripster_periods_and_unverified_flags(doc):
+    r = doc["ripster"]
+    assert (r["cloud2"]["fast"], r["cloud2"]["slow"]) == (5, 12)
+    assert r["cloud2"]["verified"] is True
+    assert (r["cloud3"]["fast"], r["cloud3"]["slow"]) == (34, 50)
+    assert (r["cloud4"]["fast"], r["cloud4"]["slow"]) == (72, 89)
+    assert r["cloud3"]["verified"] is False and r["cloud4"]["verified"] is False
+    assert "cloud1" not in r  # cloud 1 is off
+
+
+def test_credit_assumption_defaults_to_the_bid(doc):
+    assert doc["put_selection"]["credit_fill_pct_between_bid_and_ask"] == 0
+
+
+def test_thresholds_are_in_0_to_100_units(doc):
+    # An IV of 0.5 (a fraction) would silently pass everything: pin the scale.
+    assert doc["universe"]["min_iv_pct"] == 50
+    assert doc["universe"]["min_market_cap_billion"] == 200
+    for v in (doc["universe"]["min_iv_pct"], doc["entry_timing"]["day_drop_min_pct"],
+              doc["rsi_tiers"]["wait_at_or_above"]):
+        assert v > 1
+
+
+def test_leveraged_mapping_and_fixed_lists(doc):
+    assert doc["leveraged_mapping"]["NVDA"] == "NVDL"
+    assert doc["leveraged_mapping"]["QQQ"] == "TQQQ"
+    assert set(doc["universe"]["beginner_etfs"]) >= {"QQQ", "IWM", "SMH"}
+    assert doc["universe"]["mega_caps"]
+
+
+def test_macro_events_and_cash_reserve_present(doc):
+    assert isinstance(doc["market_safety"]["macro_events"], list)
+    assert doc["cash_reserve"]["healthy_max_pct"] == 20
+    assert doc["cash_reserve"]["risky_pct"] == 40
+
+
+def test_labels(doc):
+    assert doc["labels"]["unvalidated"] == "Unvalidated"
+    assert "nothing is sent anywhere" in doc["labels"]["nothing_sent"].lower()
+
+
+# -- health check ---------------------------------------------------------------
+
+def test_shipped_file_has_no_errors():
+    report = income_config.health()
+    assert report["errors"] == []
+    assert report["ok"] is True
+    assert report["checked"]
+
+
+def test_unverified_cloud_periods_are_reported_as_a_warning():
+    msgs = " ".join(w["message"] for w in income_config.health()["warnings"])
+    assert "cloud3" in msgs and "cloud4" in msgs and "unverified" in msgs.lower()
+
+
+def test_empty_macro_list_is_reported_as_out_of_date():
+    msgs = " ".join(w["message"] for w in income_config.health()["warnings"])
+    assert "macro" in msgs.lower()
+
+
+@pytest.mark.parametrize("mutate,needle", [
+    (lambda d: d["universe"].update(min_iv_pct=0.5), "min_iv_pct"),
+    (lambda d: d["universe"].update(min_iv_pct=150), "min_iv_pct"),
+    (lambda d: d["put_selection"]["modes"].pop("set_and_forget"), "modes"),
+    (lambda d: d["put_selection"]["modes"]["monthly_churn"].update(dte_min=40), "monthly_churn"),
+    (lambda d: d["ripster"]["cloud2"].update(fast=12, slow=5), "cloud2"),
+    (lambda d: d["put_selection"].update(credit_fill_pct_between_bid_and_ask=-1), "credit_fill"),
+    (lambda d: d["leveraged_mapping"].update(NVDA=""), "leveraged_mapping"),
+    (lambda d: d.pop("ripster"), "ripster"),
+])
+def test_bad_values_are_errors(doc, mutate, needle):
+    mutate(doc)
+    errors = income_config.validate(doc)["errors"]
+    assert errors, "a bad file must not validate"
+    assert any(needle in e["message"] or needle in e["path"] for e in errors)
+
+
+def test_unreadable_doc_is_an_error_not_a_crash():
+    assert income_config.validate(None)["errors"]
+    assert income_config.validate([1, 2])["errors"]
+
+
+# -- existing rules untouched -----------------------------------------------------
+
+def test_long_premium_rules_are_untouched():
+    cfg = Path(income_config.CONFIG_PATH).parent
+    contract = yaml.safe_load((cfg / "contract_rules.yaml").read_text())
+    assert contract["hard_reject"]["min_dte"] == 21
+    assert contract["hard_reject"]["max_dte"] == 90
+    assert contract["hard_reject"]["max_iv_abs"] == 70
+    assert contract["hard_reject"]["min_open_interest"] == 200
+    assert contract["hard_reject"]["max_bid_ask_spread_pct"] == 0.20
+    assert "income" not in contract
+
+
+def test_existing_health_report_does_not_list_the_income_file():
+    from app.services import config_health
+    assert config_health.FILES == ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml")
