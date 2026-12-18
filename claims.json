@@ -7,14 +7,6 @@
       "expires_at": "2026-12-18T09:55:34Z",
       "note": "Issue #935 fixture-only characterization stage",
       "task": "TREND-VALIDATION-SPEC"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/mobile-order-block-reasons-aade31",
-      "claimed_at": "2026-12-18T07:49:45Z",
-      "expires_at": "2026-12-18T10:49:45Z",
-      "note": "spec: phone order-block reasons",
-      "task": "MOBILE-ORDER-BLOCK-REASONS"
     }
   ]
 }
