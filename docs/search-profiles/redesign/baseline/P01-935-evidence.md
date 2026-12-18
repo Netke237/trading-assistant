@@ -47,3 +47,7 @@ run_fixture_tests -q --tb=short tests/test_scan_job_runner.py -k preserve_option
 ```
 
 The pytest process starts with an allowlisted environment and unique temporary database and schedule paths before `conftest.py` imports the app. The job fixture shares a disposable SQLite session factory between the runner and report lifecycle and replaces the runner/router schedule store with disposable storage. The new job identity cases deny Python socket connect and DNS calls and check for zero attempts. The app uses ASGI transport without lifespan startup. The notification boundary records only the synthetic job summary and bypasses channel dispatch and push. The scan core is a fake. The socket guard applies at Python's socket boundary during the new job identity tests.
+
+## Independent code audit
+
+Round 1 reviewed the exact `bdff0824..834ba988` test and evidence diff. Reviewer `p935codeaudit` found zero gate issues. The independent Python 3.11 run repeated the 80 passes and 8 expected failures. A separate `--runxfail` run reproduced all eight with the intended identity assertions. This verdict covers the fixture stage. The original P01 audit cap and unresolved product changes remain in [P01](../P01.md).
