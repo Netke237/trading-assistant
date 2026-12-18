@@ -112,7 +112,7 @@ type StockSendArgs = {
   action: 'BUY' | 'SELL';
   addPosition: AddPosition;
   /** STOCKS-HORIZON-P0B B7 — the caller's `stockEarningsGate(...).veto` for
-   *  this card: earnings inside the scan's veto window max(reject_days, hold).
+   *  this card: earnings inside the scan's veto window (`veto_days`).
    *  Required, so no caller can forget it; refuses the ORDER even if a
    *  disabled button is bypassed (Step 7's belt-and-braces early return). */
   earningsVeto: boolean;

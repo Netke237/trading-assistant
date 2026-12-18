@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import Step7TradeCardPage from '../page';
 import { useScanStore } from '@/lib/scanStore';
 import { emptyCardEdits } from '@/lib/cardEdits';
@@ -13,6 +13,9 @@ import {
   confirmReview, decisionRegion, findInDecision, profitTargetMethods,
 } from '../../../../../test-utils/tradeCardQueries';
 import { useRiskStore } from '@/lib/riskStore';
+import { STATUS_LABEL, type Status } from '@/lib/status';
+import { useEarningsOverrideStore } from '@/lib/earningsOverrideStore';
+import { RED_EARNINGS, YELLOW_EARNINGS, scannedToday } from '../../../../../test-utils/earningsTierFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — this suite is isolating the INVALIDATION
@@ -629,10 +632,10 @@ describe('audit round 1 F4/F8 — the earnings gate is judged as of today', () =
     await expectVetoed();
   });
 
-  it('B7: without veto_days it falls back to max(reject_days, the scan hold) -- Custom 60-185 -> 185', async () => {
+  it('B7: without veto_days it falls back to max(reject_days, the scan hold) -- Custom 60-85 -> 85', async () => {
     mountWithWindow({ reject_days: 30, caution_days: 60 },
-      { horizonPreset: 'Custom', holdMin: 60, holdMax: 185 },
-      { earningsDays: 120, earningsVeto: false, isEtf: false });
+      { horizonPreset: 'Custom', holdMin: 60, holdMax: 85 },
+      { earningsDays: 70, earningsVeto: false, isEtf: false });
     await expectVetoed();
   });
 
@@ -648,3 +651,183 @@ describe('audit round 1 F4/F8 — the earnings gate is judged as of today', () =
 });
 
 const BEARISH_REASON = 'Bearish setups are Unvalidated: no bearish strategy has passed validation yet (decision STOCKS-PARAMS-PER-HORIZON-2026-10-05). Visible for research; no PASS, no auto-trade, no opening order.';
+
+/* EARNINGS-HOLD-TIERS (plan E5) -- red is refused until a per-symbol override
+ * opens Pin and Track only; yellow sends, with the warning, and cannot arm. */
+describe('EARNINGS-HOLD-TIERS -- red override and yellow warning on Step 7', () => {
+  const VETO_REASON = 'Earnings inside the reject window — no send';
+  const HOLD_ARM = 'Holding through earnings — auto-trade will not fire';
+  const CONFIRM = `Confirm earnings override: ${RED_EARNINGS.reason}`;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useEarningsOverrideStore.getState().clear();
+    (api.getStockQuote as jest.Mock).mockResolvedValue({ price: 150 });
+    (api.getContractQuote as jest.Mock).mockResolvedValue({
+      quoteLive: true, price: 2.5, delta: 0.45, theta: -0.09, ivRank: 45, spread: 0.1, volume: 100,
+    });
+    (api.postOptionOrder as jest.Mock).mockResolvedValue({ order_id: 'ORD-1' });
+    (api.getAutoTradeStatus as jest.Mock).mockResolvedValue({ armed: false });
+    global.fetch = echoFetch();
+  });
+  afterEach(() => { global.fetch = originalFetch; });
+
+  async function mountTier(tier: typeof RED_EARNINGS | typeof YELLOW_EARNINGS) {
+    mount(140, { extra: tier.card });
+    act(() => {
+      useScanStore.setState((s: any) => ({
+        scanResult: { ...s.scanResult, timestamp: scannedToday(), event_window: tier.eventWindow },
+      }));
+    });
+    await waitFor(() => expect(screen.getByLabelText('Edit Limit')).toBeInTheDocument());
+    await selectBroker();
+  }
+
+  const finalStatus = () => document.querySelector('[data-identity="final-status"]') as HTMLElement;
+  const pinButton = () => screen.getByRole('button', { name: /pin to basket|pinned/i });
+
+  it('red: the reason sits under Final Status, the tooltip names earnings, and Pin is refused', async () => {
+    await mountTier(RED_EARNINGS);
+    const line = screen.getByText(`REJECT — ${RED_EARNINGS.reason}`);
+    expect(finalStatus().nextElementSibling).toContainElement(line);
+    expect(finalStatus().querySelector('[role="tooltip"]')?.textContent)
+      .toContain(`Earnings rejects this trade: ${RED_EARNINGS.reason}.`);
+    expect(screen.getByRole('button', { name: CONFIRM })).toBeEnabled();
+    expect(pinButton()).toBeDisabled();
+    fireEvent.click(pinButton());
+    expect(screen.getByText('Basket — empty')).toBeInTheDocument();
+  });
+
+  it('red: the override opens Pin only -- Place Limit, Market and Arm stay refused', async () => {
+    await mountTier(RED_EARNINGS);
+    fireEvent.click(screen.getByRole('button', { name: CONFIRM }));
+
+    expect(useEarningsOverrideStore.getState().overrides.AAA?.reason).toBe(RED_EARNINGS.reason);
+    expect(pinButton()).toBeEnabled();
+    fireEvent.click(pinButton());
+    expect(screen.getByText('Basket (1)')).toBeInTheDocument();
+
+    for (const name of [/place limit/i, /right now — market/i]) {
+      const button = decisionRegion().getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', VETO_REASON);
+      fireEvent.click(button);
+      await confirmReview();
+    }
+    act(() => { useAutoTradeStore.setState({ autoMode: 'armed' }); });
+    const arm = await findInDecision('button', { name: /^Arm —/ });
+    expect(arm).toBeDisabled();
+    expect(arm).toHaveAttribute('title', VETO_REASON);
+    fireEvent.click(arm);
+    await act(async () => {});
+    expect(api.postOptionOrder).not.toHaveBeenCalled();
+    expect(api.armAutoTrade).not.toHaveBeenCalled();
+    expect(usePortfolioStore.getState().positions).toEqual([]);
+  });
+
+  it('red: Fire now stays refused after the override', async () => {
+    (api.getAutoTradeStatus as jest.Mock).mockResolvedValue({ armed: true, symbol: 'AAA', direction: 'Bullish' });
+    await mountTier(RED_EARNINGS);
+    fireEvent.click(screen.getByRole('button', { name: CONFIRM }));
+    const fire = await findInDecision('button', { name: 'Fire now' });
+    expect(fire).toBeDisabled();
+    expect(fire).toHaveAttribute('title', VETO_REASON);
+  });
+
+  it('red: a new scan result drops the override and refuses Pin again', async () => {
+    await mountTier(RED_EARNINGS);
+    fireEvent.click(screen.getByRole('button', { name: CONFIRM }));
+    expect(pinButton()).toBeEnabled();
+
+    act(() => {
+      const prev = useScanStore.getState().scanResult!;
+      useScanStore.getState().setScanResult({ ...prev, timestamp: scannedToday(11) });
+    });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: CONFIRM })).toBeInTheDocument());
+    expect(pinButton()).toBeDisabled();
+  });
+
+  it('yellow: warns under Final Status and beside Place; Place and Pin work', async () => {
+    await mountTier(YELLOW_EARNINGS);
+    const line = screen.getByText(`CAUTION — ${YELLOW_EARNINGS.reason}`);
+    expect(finalStatus().nextElementSibling).toContainElement(line);
+    expect(finalStatus().querySelector('[role="tooltip"]')?.textContent)
+      .toContain(`Earnings caps it at CAUTION: ${YELLOW_EARNINGS.reason}.`);
+    expect(decisionRegion().getByText('You will hold through earnings (earnings in 63d)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm earnings override/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(VETO_REASON)).not.toBeInTheDocument();
+
+    expect(pinButton()).toBeEnabled();
+    const limit = decisionRegion().getByRole('button', { name: /place limit/i });
+    await waitFor(() => expect(limit).toBeEnabled());
+    expect(decisionRegion().getByRole('button', { name: /right now — market/i })).toBeEnabled();
+    fireEvent.click(limit);
+    await confirmReview();
+    await waitFor(() => expect(api.postOptionOrder).toHaveBeenCalledTimes(1));
+    expect(usePortfolioStore.getState().positions[0]!.earningsOverride).toBeUndefined();
+  });
+
+  it('yellow: Arm is refused with the hold-through reason', async () => {
+    await mountTier(YELLOW_EARNINGS);
+    act(() => { useAutoTradeStore.setState({ autoMode: 'armed' }); });
+    const arm = await findInDecision('button', { name: /^Arm —/ });
+    expect(arm).toBeDisabled();
+    expect(arm).toHaveAttribute('title', HOLD_ARM);
+    fireEvent.click(arm);
+    await act(async () => {});
+    expect(api.armAutoTrade).not.toHaveBeenCalled();
+  });
+
+  /* The badge is judged as of today, like the reason line under it and the
+   * rail: the worst of the scan's finalStatus and the aged zone. */
+  async function mountAged(daysOld: number, extra: Partial<TradeCardData>) {
+    const d = new Date();
+    d.setDate(d.getDate() - daysOld);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timestamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T10:00:00`;
+    mount(140, { extra: { isEtf: false, ...extra } });
+    act(() => {
+      useScanStore.setState((s: any) => ({
+        scanResult: { ...s.scanResult, timestamp, event_window: YELLOW_EARNINGS.eventWindow },
+      }));
+    });
+    await waitFor(() => expect(screen.getByLabelText('Edit Limit')).toBeInTheDocument());
+  }
+  const expectBadge = (status: Status) => {
+    expect(within(finalStatus()).getByText(STATUS_LABEL[status])).toBeInTheDocument();
+    for (const other of (['PASS', 'CAUTION', 'REJECT'] as Status[]).filter((s) => s !== status)) {
+      expect(within(finalStatus()).queryByText(STATUS_LABEL[other])).not.toBeInTheDocument();
+    }
+  };
+  const storedStatus = () => useScanStore.getState().scanResult!.candidates[0]!.finalStatus;
+
+  it('a PASS card aged into yellow shows CAUTION, without changing the stored card', async () => {
+    await mountAged(3, { earningsDays: 107, earningsVeto: false, earningsHold: false, finalStatus: 'PASS' });
+    expect(screen.getByText(`CAUTION — ${YELLOW_EARNINGS.reason}`)).toBeInTheDocument();
+    expectBadge('CAUTION');
+    expect(finalStatus().querySelector('[role="tooltip"]')?.textContent)
+      .toContain(`The scan said PASS; as of today earnings caps it at CAUTION: ${YELLOW_EARNINGS.reason}.`);
+    expect(storedStatus()).toBe('PASS');
+  });
+
+  it('a yellow card aged into red shows REJECT', async () => {
+    await mountAged(3, { earningsDays: 23, earningsVeto: false, earningsHold: true, finalStatus: 'CAUTION' });
+    expect(screen.getByText('REJECT — Earnings in 20d, inside the 21d reject window')).toBeInTheDocument();
+    expectBadge('REJECT');
+    expect(storedStatus()).toBe('CAUTION');
+  });
+
+  it('a yellow zone never upgrades a REJECT card', async () => {
+    await mountAged(0, { ...YELLOW_EARNINGS.card, finalStatus: 'REJECT' });
+    expectBadge('REJECT');
+  });
+
+  it('no earnings zone: no reason line, no override control, the plain tooltip', async () => {
+    mount(140);
+    await waitFor(() => expect(screen.getByLabelText('Edit Limit')).toBeInTheDocument());
+    expect(screen.queryByText(/^(REJECT|CAUTION) — /)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm earnings override/i })).not.toBeInTheDocument();
+    expect(finalStatus().querySelector('[role="tooltip"]')?.textContent).not.toMatch(/earnings/i);
+  });
+});

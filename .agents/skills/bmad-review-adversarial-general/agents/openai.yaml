@@ -1,0 +1,3 @@
+# Added by claude-dotfiles build-zips.py: manual-only in Codex.
+policy:
+  allow_implicit_invocation: false

@@ -72,10 +72,10 @@ describe('the saved-scan list', () => {
     await settle();
     const runs = within(screen.getByRole('article', { name: 'Swing options' })).getAllByRole('group');
     expect(runs).toHaveLength(2);
-    expect(runs[0].textContent).toMatch(/^Phone/);
+    expect(runs[0].textContent).toMatch(/^Phone run/);
     expect(runs[0].textContent).toMatch(/Latest/);
     expect(within(runs[0]).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/${JOB_ID}`);
-    expect(runs[1].textContent).toMatch(/^Scheduled/);
+    expect(runs[1].textContent).toMatch(/^Scheduled run/);
     expect(runs[1].textContent).not.toMatch(/Latest/);
     expect(within(runs[1]).getByRole('link', { name: 'Open results' })).toHaveAttribute('href', `#/scan/scheduled/${RUN_ID}`);
   });
@@ -88,7 +88,7 @@ describe('the saved-scan list', () => {
     render(<ScanScreen />);
     await settle();
     const runs = within(screen.getByRole('article', { name: 'Swing options' })).getAllByRole('group');
-    expect(runs.map((r) => r.textContent?.match(/^(Phone|Scheduled)(Latest)?/)?.[0])).toEqual(['ScheduledLatest', 'Phone']);
+    expect(runs.map((r) => r.textContent?.match(/^(Phone run|Scheduled run)(Latest)?/)?.[0])).toEqual(['Scheduled runLatest', 'Phone run']);
   });
 
   it.each([

@@ -15,10 +15,10 @@ from app.data.alpaca import (
 from app.data.tiingo import fetch_historical_candles
 
 
-START = date(2016, 1, 4)
-END = date(2016, 1, 12)
-DATES = ["2016-01-04", "2016-01-05", "2016-01-06", "2016-01-07",
-         "2016-01-08", "2016-01-11", "2016-01-12"]
+START = date(2021, 1, 4)
+END = date(2021, 1, 12)
+DATES = ["2021-01-04", "2021-01-05", "2021-01-06", "2021-01-07",
+         "2021-01-08", "2021-01-11", "2021-01-12"]
 MISSING = object()
 INVALID_CLOSES = [MISSING, None, 0, -1, float("nan"), float("inf"), float("-inf"), "invalid"]
 INVALID_IDS = ["missing", "null", "zero", "negative", "nan", "inf", "negative-inf", "invalid"]

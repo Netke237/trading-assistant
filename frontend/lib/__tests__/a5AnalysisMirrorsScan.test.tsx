@@ -188,9 +188,10 @@ describe('T-F4 — StoreHydration attaches the backend record only on scan_id ma
   }
 
   it('match (recovered from the backend) → attached', async () => {
-    await hydrate(null, { scan_id: 'BK', request: { strategy: 'breakout_base', direction: 'Bullish', horizon: 'Swing' } });
+    const request = { universe: ['SP500'], strategy: 'breakout_base', direction: 'Bullish', horizon: 'Swing' };
+    await hydrate(null, { scan_id: 'BK', request });
     expect(useScanStore.getState().stockScanResult?.scan_id).toBe('BK');
-    expect(useScanStore.getState().stockScanRequest).toEqual({ strategy: 'breakout_base', direction: 'Bullish', horizon: 'Swing' });
+    expect(useScanStore.getState().stockScanRequest).toEqual(request);
   });
 
   it('match (persisted pre-v17 result) → attached', async () => {

@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { HistoryPrefetchRow } from '../HistoryPrefetchRow';
 import { useScanStore } from '@/lib/scanStore';
+import { useUniverseStore } from '@/lib/universeStore';
 import { api, getLastDataRefresh } from '@/lib/api';
 
 jest.mock('@/lib/api', () => ({
@@ -15,11 +16,12 @@ beforeEach(() => {
   // are still recorded when test 2 asserts none happened.
   jest.clearAllMocks();
   jest.useFakeTimers();
+  useUniverseStore.setState({ pick: 'NDX100' });
   useScanStore.setState({ context: { universe: 'NDX100', direction: 'Bullish', horizon: 'Swing (5–15d)' } } as never);
 });
 afterEach(() => jest.useRealTimers());
 
-it('shows not pre-warmed and the last refresh, then warms the context universe and polls to ready', async () => {
+it('shows not pre-warmed and the last refresh, then warms the picked universe and polls to ready', async () => {
   (api.getHistoryPrefetchStatus as jest.Mock)
     .mockResolvedValueOnce({ status: 'running', done: 3, total: 100 })
     .mockResolvedValueOnce({ status: 'completed', done: 100, total: 100 });

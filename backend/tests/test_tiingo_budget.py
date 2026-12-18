@@ -305,6 +305,148 @@ async def test_invalid_config_refuses_without_sending(ledger, gov, http, monkeyp
     assert http.calls == []
 
 
+# ── 6b. HISTORY-NIGHTLY-LIVE-FIXES 5.4: the nightly's own daily share ─────────
+
+SHARE_KEY = "data_providers.tiingo.nightly_bytes_per_day"
+
+
+def test_nightly_share_default_when_absent():
+    assert budget.DEFAULT_NIGHTLY_BYTES_PER_DAY == 25_000_000
+    for settings in ({}, {"data_providers": {}}, {"data_providers": {"tiingo": None}}, SMALL):
+        assert budget.load_limits(settings).nightly_bytes_per_day == 25_000_000
+
+
+def test_nightly_share_custom_value_and_other_limits_unchanged():
+    limits = budget.load_limits(config(nightly_bytes_per_day=123_456))
+    assert limits.nightly_bytes_per_day == 123_456
+    plain = budget.load_limits(SMALL)
+    assert (limits.limits, limits.reserve) == (plain.limits, plain.reserve)
+    assert limits.limits == {"requests_per_hour": 3, "requests_per_day": 5,
+                             "symbols_per_month": 2, "bytes_per_month": 1000}
+    assert limits.reserve == {"requests_per_day": 2, "symbols_per_month": 1,
+                              "bytes_per_month": 400}
+
+
+@pytest.mark.parametrize("value", [0, -1, "5", True, 1.5, None, [1]])
+def test_nightly_share_invalid_values_name_the_key(value):
+    with pytest.raises(budget.TiingoBudgetConfigError) as exc:
+        budget.load_limits(config(nightly_bytes_per_day=value))
+    assert SHARE_KEY in str(exc.value)
+
+
+def test_example_settings_document_the_nightly_share():
+    import yaml
+    from app.services.scheduling_tz import _SETTINGS_EXAMPLE_PATH
+    text = _SETTINGS_EXAMPLE_PATH.read_text(encoding="utf-8")
+    assert "nightly_bytes_per_day" in text
+    example = yaml.safe_load(text)
+    assert example["data_providers"]["tiingo"]["nightly_bytes_per_day"] == 25_000_000
+
+
+async def seed_callers(factory, *rows):
+    """rows: (age, caller, bytes) tuples, recorded as tiingo 200 replies."""
+    async with factory() as db:
+        for age, caller_name, size in rows:
+            db.add(Log(provider="tiingo", requested_at=NOW - age, symbol="ONE",
+                       response_bytes=size, status_code=200, caller=caller_name))
+        await db.commit()
+
+
+@pytest.fixture
+def share(monkeypatch):
+    """Roomy classic limits, a 500-byte nightly share."""
+    monkeypatch.setattr(budget, "_load_settings", lambda: config(
+        requests_per_hour=100, requests_per_day=100, symbols_per_month=100,
+        bytes_per_month=10 ** 9, nightly_reserve={"requests_per_day": 1, "symbols_per_month": 1,
+                                                  "bytes_per_month": 1},
+        nightly_bytes_per_day=500))
+
+
+@pytest.mark.asyncio
+async def test_share_refuses_the_nightly_exactly_at_the_limit(ledger, gov, http, share):
+    h = timedelta(hours=1)
+    await seed_callers(ledger, (2 * h, "nightly", 499))
+    assert await fetch("ONE", caller="nightly")            # 499 < 500: admitted (and adds bytes)
+    with pytest.raises(g.ProviderUnavailable,
+                       match=r"nightly_bytes_per_day budget exhausted \(\d+/500\)"):
+        await fetch("ONE", caller="nightly")
+    assert len(http.calls) == 1
+    reason = await budget._refusal("ONE", "nightly", NOW)
+    used = sum(r.response_bytes for r in await rows(ledger) if r.caller == "nightly")
+    assert used >= 500 and reason == f"tiingo nightly_bytes_per_day budget exhausted ({used}/500)"
+
+
+@pytest.mark.asyncio
+async def test_share_at_exactly_the_limit_is_refused_and_one_below_is_admitted(ledger, share):
+    h = timedelta(hours=1)
+    await seed_callers(ledger, (2 * h, "nightly", 499))
+    assert await budget._refusal("ONE", "nightly", NOW) is None
+    await seed_callers(ledger, (3 * h, "nightly", 1))
+    assert await budget._refusal("ONE", "nightly", NOW) == (
+        "tiingo nightly_bytes_per_day budget exhausted (500/500)")
+
+
+@pytest.mark.asyncio
+async def test_share_refuses_the_nightly_only(ledger, gov, http, share):
+    await seed_callers(ledger, (timedelta(hours=2), "nightly", 500))
+    with pytest.raises(g.ProviderUnavailable, match="nightly_bytes_per_day"):
+        await fetch("ONE", caller="nightly")
+    with pytest.raises(g.ProviderUnavailable, match="nightly_bytes_per_day"):
+        await budget.ensure_room("ONE", "nightly")
+    assert await fetch("ONE", caller="on_demand")           # same ledger: admitted
+    assert await fetch("ONE")                               # default caller is on_demand
+    assert await budget._refusal("ONE", "on_demand", NOW) is None
+    assert await budget._refusal(None, "probe", NOW) is None
+    assert len(http.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_share_counts_only_the_nightlys_own_bytes_of_the_last_24_hours(ledger, share):
+    h = timedelta(hours=1)
+    await seed_callers(ledger, (25 * h, "nightly", 10_000),      # older than 24 h
+                       (2 * h, "on_demand", 10_000), (2 * h, "probe", 10_000),
+                       (2 * h, "nightly", 499))
+    assert await budget._refusal("ONE", "nightly", NOW) is None
+    # The old row leaves the window while a 23 h row is still in it.
+    await seed_callers(ledger, (23 * h, "nightly", 1))
+    assert await budget._refusal("ONE", "nightly", NOW) is not None
+    later = NOW + timedelta(hours=1, minutes=1)
+    assert await budget._refusal("ONE", "nightly", later) is None   # 23 h row left the window
+
+
+@pytest.mark.asyncio
+async def test_other_limits_still_refuse_the_nightly_first(ledger, monkeypatch, share):
+    monkeypatch.setattr(budget, "_load_settings", lambda: config(
+        requests_per_hour=100, requests_per_day=3, nightly_bytes_per_day=10 ** 9))
+    await seed_callers(ledger, *[(timedelta(hours=2), "on_demand", 1)] * 3)
+    assert await budget._refusal("ONE", "nightly", NOW) == (
+        "tiingo requests_per_day budget exhausted (3/1)")   # 3 - reserve 2
+
+
+@pytest.mark.asyncio
+async def test_usage_summary_keeps_its_four_limits(ledger, share):
+    await seed_callers(ledger, (timedelta(hours=2), "nightly", 500))
+    summary = await budget.usage_summary()
+    assert list(summary) == ["requests_per_hour", "requests_per_day", "symbols_per_month",
+                             "bytes_per_month"]
+    assert all(set(v) == {"used", "limit", "nightly_stop_at", "window"} for v in summary.values())
+
+
+@pytest.mark.asyncio
+async def test_share_with_an_unreadable_ledger_admits(gov, http, monkeypatch):
+    class Broken:
+        async def __aenter__(self):
+            raise RuntimeError("database down")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(budget, "AsyncSessionLocal", Broken)
+    monkeypatch.setattr(budget, "_load_settings", lambda: config(nightly_bytes_per_day=1))
+    assert await fetch("ONE", caller="nightly")
+    assert len(http.calls) == 1
+
+
 # ── 7. Prune deletes only rows older than 40 days ─────────────────────────────
 
 @pytest.mark.asyncio

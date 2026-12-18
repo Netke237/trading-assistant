@@ -36,7 +36,6 @@ class TestScheduleStoreRollback:
         [
             (IngestionScheduleStore, "02:00"),
             (EdgarScheduleStore, "03:00"),
-            (Sp500ScheduleStore, "04:00"),
         ],
     )
     def test_standard_stores_normal_save_and_rollback(
@@ -77,6 +76,28 @@ class TestScheduleStoreRollback:
         # Fresh store instance also sees prior committed state
         fresh_after_fail = store_cls(path=file_path)
         assert fresh_after_fail.get() == {"enabled": True, "time": "01:17"}
+
+    def test_sp500_schedule_store_normal_save_and_rollback(self, temp_config_dir: Path) -> None:
+        """Same contract as the standard stores, with the INDEX-LISTS-AUTO-UPDATE fields in the file."""
+        file_path = temp_config_dir / "sp500.yaml"
+        store = Sp500ScheduleStore(path=file_path)
+        extra = {"days_of_week": [0, 1, 2, 3, 4, 5, 6], "timezone": None, "membership_enabled": True}
+        assert store.get() == {"enabled": False, "time": "04:00", **extra}
+
+        store.set(enabled=True, time="01:17")
+        expected = {"enabled": True, "time": "01:17", **extra}
+        assert store.get() == expected
+        assert yaml.safe_load(file_path.read_text(encoding="utf-8")) == expected
+        assert Sp500ScheduleStore(path=file_path).get() == expected
+
+        sidecar = file_path.with_suffix(".yaml.tmp")
+        with patch("os.replace", side_effect=OSError("Injected replace error")):
+            with pytest.raises(OSError, match="Injected replace error"):
+                store.set(enabled=False, time="22:59")
+        assert store.get() == expected
+        assert yaml.safe_load(file_path.read_text(encoding="utf-8")) == expected
+        assert not sidecar.exists()
+        assert Sp500ScheduleStore(path=file_path).get() == expected
 
     def test_tuning_schedule_store_normal_save_and_rollback(
         self, temp_config_dir: Path

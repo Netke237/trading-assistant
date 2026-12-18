@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import re
 from dataclasses import dataclass
 from typing import Literal, Optional
 
@@ -37,6 +39,14 @@ _EQUITY_SIDE = {
 }
 
 
+class OrderQueryError(RuntimeError):
+    """An order status or cancel call gave no usable answer.
+
+    Nothing about the order may be inferred from it: it may be working, filled
+    or canceled.
+    """
+
+
 @dataclass
 class BrokerOrder:
     symbol: str
@@ -60,7 +70,7 @@ class OrderResult:
 
 
 class TradierPaperAdapter:
-    """Places orders on Tradier sandbox (paper) account.
+    """Places, reads and cancels orders on Tradier sandbox (paper) account.
 
     Sandbox endpoint: https://sandbox.tradier.com/v1/
     Get a sandbox token at: https://developer.tradier.com/
@@ -151,3 +161,67 @@ class TradierPaperAdapter:
             broker="tradier_paper",
             message=str(data.get("partner_id", "")),
         )
+
+    def get_order(self, order_id: str) -> dict:
+        """Return {status, quantity, exec_quantity, avg_fill_price} of one order.
+
+        Numbers are returned as parsed from the broker's JSON (quantities are
+        decimals); the caller decides whether they are whole.
+        """
+        order = self._order_call("GET", order_id)
+        status = order.get("status")
+        if not isinstance(status, str) or not status:
+            raise self._query_error("response had no order status")
+        result: dict = {"status": status}
+        for key in ("quantity", "exec_quantity", "avg_fill_price"):
+            value = order.get(key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise self._query_error(f"response had no usable {key}")
+            result[key] = value
+        return result
+
+    def cancel_order(self, order_id: str) -> None:
+        """Ask Tradier to cancel one order.
+
+        Returning means the request was accepted, not that the order is
+        canceled: read it back with get_order.
+        """
+        if self._order_call("DELETE", order_id).get("status") != "ok":
+            raise self._query_error("cancel was not acknowledged")
+
+    @staticmethod
+    def _query_error(reason: str) -> OrderQueryError:
+        msg = f"Tradier paper order query failed: {reason}"
+        logger.error(msg)
+        return OrderQueryError(msg)
+
+    def _order_call(self, method: Literal["GET", "DELETE"], order_id: str) -> dict:
+        """One request on /orders/{id}; returns the response's "order" object.
+
+        Error text never includes the response body or the transport error's
+        message: either can echo the Authorization header.
+        """
+        from app.data.governor import get_governor
+        # The id goes into the URL path, so only Tradier's numeric form is sent.
+        if not isinstance(order_id, str) or not re.fullmatch(r"[0-9]+", order_id):
+            raise self._query_error("not a usable order id")
+        if not get_governor().admit_sync("tradier_paper", admit_timeout=float(self._timeout)):
+            raise self._query_error("rate-limit budget busy, request not sent")
+        url = f"{_SANDBOX_BASE}/accounts/{self._account}/orders/{order_id}"
+        try:
+            if method == "GET":
+                resp = httpx.get(url, headers=self._headers(), timeout=self._timeout)
+            else:
+                resp = httpx.delete(url, headers=self._headers(), timeout=self._timeout)
+        except Exception as exc:
+            raise self._query_error(f"connection error ({type(exc).__name__})") from None
+        if not 200 <= resp.status_code < 300:
+            raise self._query_error(f"HTTP {resp.status_code}")
+        try:
+            data = resp.json()
+        except ValueError:
+            raise self._query_error("response was not JSON") from None
+        order = data.get("order") if isinstance(data, dict) else None
+        if not isinstance(order, dict) or str(order.get("id")) != order_id:
+            raise self._query_error("response did not describe the requested order")
+        return order

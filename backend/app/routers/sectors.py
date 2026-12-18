@@ -1,14 +1,13 @@
 import asyncio
-import csv
 import time
 from datetime import date, timedelta
-from pathlib import Path
 
 import httpx
 from fastapi import APIRouter
 from app.schemas import IndexChangeTile, SectorTile
 from app.data.market import get_tradier_creds, _fetch_daily_yf, _tradier_get_async
-from app.data.sector_names import NORMALIZE
+from app.data import index_lists, sector_map
+from app.data.sector_map import sector_for_symbol
 # The ONE curated ETF set (app/data/etfs.py) owns these lists, so the D4
 # earnings rule and the sector/index tiles cannot drift apart.
 from app.data.etfs import INDEX_ETFS, SECTOR_ETFS
@@ -34,37 +33,37 @@ _INDEX_NAME: dict[str, str] = {
     "QQQ": "Nasdaq-100",
 }
 
-_SP500_CSV = Path(__file__).parent.parent / "data" / "sp500.csv"
-
 # ── Sector symbol counts ──────────────────────────────────────────────────────
-# Rebuilt automatically when sp500.csv's mtime changes (e.g. after the
-# liquidity update script runs) — no server restart required.
+# Rebuilt automatically when any file the sector resolver reads changes (the three
+# index lists, retired.csv, sector_overrides.csv: e.g. after the liquidity update or a
+# membership refresh) — no server restart required.
 
 _counts_cache: dict[str, int] = {}
-_counts_mtime: float = 0.0
+_counts_sig: tuple | None = None
 
 
 def _build_sector_counts() -> dict[str, int]:
-    if not _SP500_CSV.exists():
+    """Members per sector, resolved exactly as the SECTOR:<ETF> scan universe does
+    (sector_map: list files first, then retired.csv, then the GICS fill), so a tile never
+    claims a different count than the scan will run."""
+    try:
+        members = index_lists.symbols("sp500")
+    except index_lists.IndexListError:
         return {}
     counts: dict[str, int] = {}
-    with open(_SP500_CSV, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            raw = row.get("sector", "").strip()
-            s = NORMALIZE.get(raw, raw) if raw else ""
-            if s and s != "Unknown":
-                counts[s] = counts.get(s, 0) + 1
+    for sym in members:
+        s = sector_for_symbol(sym)[0]
+        if s:
+            counts[s] = counts.get(s, 0) + 1
     return counts
 
 
 def _get_sector_counts() -> dict[str, int]:
-    global _counts_cache, _counts_mtime
-    if not _SP500_CSV.exists():
-        return {}
-    mtime = _SP500_CSV.stat().st_mtime
-    if mtime != _counts_mtime:
+    global _counts_cache, _counts_sig
+    sig = sector_map.source_signature()
+    if sig != _counts_sig:
         _counts_cache = _build_sector_counts()
-        _counts_mtime = mtime
+        _counts_sig = sig
     return _counts_cache
 
 

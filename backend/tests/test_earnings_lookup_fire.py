@@ -371,5 +371,5 @@ def test_p0b_real_calendar_lookup_vetoes_inside_custom_hold(monkeypatch):
     strategy = _Strategy()
     strategy.horizon = "Position"
     strategy.hold_max_days = 105
-    with pytest.raises(at.EventVetoError, match="hold window.*105d"):
+    with pytest.raises(at.EventVetoError, match="holding through earnings.*105d hold"):
         at._apply_event_veto(strategy)

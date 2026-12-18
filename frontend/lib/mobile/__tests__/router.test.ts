@@ -1,4 +1,8 @@
-import { TABS, chartHash, parseRoute, scanJobHash, scanRunHash } from '../router';
+import {
+  TABS, cardHash, chartHash, orderHash, orderListHash, orderStatusHash, parseRoute, scanJobHash, scanManualHash, scanRunHash,
+} from '../router';
+import type { OrderRef } from '../phoneOrders';
+import type { CardSource } from '../scanJobs';
 
 const ID = 'a1'.repeat(16);
 /** A scheduled run's id: canonical lowercase uuid text. */
@@ -48,5 +52,90 @@ describe('parseRoute', () => {
   it('registers the five tabs, each pointing at its own screen', () => {
     expect(TABS.map((t) => t.screen)).toEqual(['home', 'portfolio', 'watch', 'scan', 'more']);
     for (const tab of TABS) expect(parseRoute(tab.hash)).toEqual({ screen: tab.screen });
+  });
+});
+
+describe('manual runs and trade cards', () => {
+  const SCAN = '20261201-ab12cd34';
+  const home = { screen: 'home' };
+
+  it('reads #/scan/manual/<mode> and builds it', () => {
+    expect(parseRoute('#/scan/manual/options')).toEqual({ screen: 'scan-manual', mode: 'options' });
+    expect(parseRoute('#/scan/manual/stocks')).toEqual({ screen: 'scan-manual', mode: 'stocks' });
+    expect(scanManualHash('stocks')).toBe('#/scan/manual/stocks');
+    expect(parseRoute(scanManualHash('options'))).toEqual({ screen: 'scan-manual', mode: 'options' });
+  });
+
+  const sources: CardSource[] = [
+    { kind: 'manual', mode: 'options', scanId: SCAN, symbol: 'AAPL' },
+    { kind: 'manual', mode: 'stocks', scanId: 'REC-20261201-AB12CD34', symbol: 'BRK.B' },
+    { kind: 'job', jobId: ID, symbol: 'AAPL' },
+    { kind: 'scheduled', runId: RUN, symbol: 'A^B' },
+  ];
+
+  it.each(sources)('round-trips the card hash of %j', (source) => {
+    expect(parseRoute(cardHash(source))).toEqual({ screen: 'scan-card', source });
+  });
+
+  it('builds exact card hashes, encoding the symbol', () => {
+    expect(cardHash(sources[0])).toBe(`#/scan/manual/options/${SCAN}/AAPL`);
+    expect(cardHash(sources[2])).toBe(`#/scan/${ID}/AAPL`);
+    expect(cardHash(sources[3])).toBe(`#/scan/scheduled/${RUN}/A%5EB`);
+  });
+
+  it('keeps the list routes as they were', () => {
+    expect(parseRoute(`#/scan/${ID}`)).toEqual({ screen: 'scan-job', jobId: ID });
+    expect(parseRoute(`#/scan/scheduled/${RUN}`)).toEqual({ screen: 'scan-run', runId: RUN });
+  });
+
+  it.each([
+    '#/scan/manual', '#/scan/manual/', '#/scan/manual/bonds', '#/scan/manual/options/', '#/scan/manual/options/x y/AAPL',
+    `#/scan/manual/options/${SCAN}`, `#/scan/manual/options/${SCAN}/aapl`, `#/scan/manual/options/${SCAN}/AAPL/x`,
+    `#/scan/manual/options/${'a'.repeat(65)}/AAPL`, `#/scan/manual/options/${SCAN}/1ABC`, `#/scan/manual/options/${SCAN}/%E0`,
+    `#/scan/manual/options/${SCAN}/${'A'.repeat(16)}`, `#/scan/manual/options/${SCAN}/`,
+    `#/scan/${ID}/`, `#/scan/${ID}/aapl`, `#/scan/${ID}/AAPL/x`, `#/scan/${ID.toUpperCase()}/AAPL`, `#/scan/${'a'.repeat(31)}/AAPL`,
+    `#/scan/scheduled/${RUN}/`, `#/scan/scheduled/${RUN}/aapl`, `#/scan/scheduled/${RUN}/AAPL/x`,
+    `#/scan/scheduled/${RUN.toUpperCase()}/AAPL`, '#/scan/scheduled/AAPL', '#/scan/scheduled/x/AAPL',
+    '#/scan/manual/options/..%2F/AAPL',
+  ])('sends %s to Home', (hash) => {
+    expect(parseRoute(hash)).toEqual(home);
+  });
+});
+
+describe('phone order routes (MOBILE-P3-PAPER-TRADE T6)', () => {
+  const SCAN = '20261201-ab12cd34';
+  const REC = 'REC-1765450000000-AB12';
+  const refs: OrderRef[] = [
+    { origin: 'manual', id: SCAN, symbol: 'AAPL' },
+    { origin: 'phone', id: ID, symbol: 'BRK.B' },
+    { origin: 'schedule', id: RUN, symbol: 'A^B' },
+  ];
+
+  it.each(refs)('round-trips every step of %j', (ref) => {
+    for (const step of ['card', 'exit', 'contract', 'review'] as const) {
+      expect(parseRoute(orderHash(ref, step))).toEqual({ screen: 'order', order: ref, step });
+    }
+  });
+
+  it('builds the hashes of the plan', () => {
+    expect(orderHash(refs[1])).toBe(`#/order/phone/${ID}/BRK.B`);
+    expect(orderHash(refs[2], 'exit')).toBe(`#/order/schedule/${RUN}/A%5EB/exit`);
+    expect(orderStatusHash(REC)).toBe(`#/order/status/${REC}`);
+    expect(parseRoute(orderStatusHash(REC))).toEqual({ screen: 'order-status', recId: REC });
+  });
+
+  it('has a list of the phone orders', () => {
+    expect(orderListHash()).toBe('#/order/list');
+    expect(parseRoute('#/order/list')).toEqual({ screen: 'order-list' });
+    expect(parseRoute('#/order/list/x')).toEqual({ screen: 'home' });
+  });
+
+  it.each([
+    '#/order', '#/order/', '#/order/phone', `#/order/phone/${ID}`, `#/order/phone/${ID}/aapl`,
+    `#/order/phone/${RUN}/AAPL`, `#/order/schedule/${ID}/AAPL`, `#/order/manual/x y/AAPL`,
+    `#/order/other/${ID}/AAPL`, `#/order/phone/${ID}/AAPL/x`, `#/order/phone/${ID}/AAPL/card`,
+    `#/order/phone/${ID}/AAPL/exit/x`, '#/order/status', '#/order/status/REC-1-AB12', `#/order/status/${REC}/x`,
+  ])('sends %s to Home', (hash) => {
+    expect(parseRoute(hash)).toEqual({ screen: 'home' });
   });
 });

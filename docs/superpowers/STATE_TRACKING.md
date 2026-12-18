@@ -10,9 +10,38 @@ This is the fix. It has three parts and one rule.
 
 ## The single source of truth
 
-**`docs/superpowers/PROJECT_STATE.json`.** Phase status, audit status, decisions,
+**`docs/superpowers/PROJECT_STATE.json`** (the live file) **plus the archive
+files it lists in `archive_files`.** Phase status, audit status, decisions,
 open questions, what is waiting on Kenneth, the authoritative document list, and
 the traps.
+
+The live file stays under 100 KB because it is read at every session start. It
+holds the `audit_rule` (the source of truth for the audit gate), the active
+target, work that is unmerged or not audit-clean, and everything new. Finished
+history lives in `docs/superpowers/archive/PROJECT_STATE-history-*.json`:
+shipped and audit-clean phases and `already_shipped` entries, all older
+`decisions`, `open_questions` and `pending_kenneth` items, per-round
+`audit_history` and the long notes of clean entries, and the old round-record
+dumps. Archive files are **read-only history**: never edit or delete them. New
+decisions and questions are appended to the live file's lists as before.
+`scripts/state.py` reads live and archive as one state (archive first), so
+nothing in the archive can drift unnoticed. Binding decisions are also written
+up as short ADRs in `docs/adr/`; work status belongs in GitHub issues.
+
+**Moving more history out.** When the live file nears 100 KB: `python
+scripts/state_archive.py PROJECT_STATE-history-YYYY-MM.json` (dry run), then
+`--write`. It never moves the `active_phase` entry (the audit-bookkeeping check
+finds that entry's introducing commit in the live file), and it refuses to
+overwrite an existing archive.
+
+Besides finished entries it moves the prose records of audit-clean live
+entries (`note`, `notes`, `summary`, `code_stage`, `code_stages`) into the
+archive's `entry_details`; `state.py` puts them back on load, a live value
+winning, and a later archive winning over an earlier one for the same field.
+`plan_stage` / `plan_stages` never move (the hard cap reads them) and the
+active target keeps `summary` / `code_stage(s)` live. An entry made active
+again later shows its archived `summary` / `code_stage(s)` until you write a
+live value; the archived one stays in its file.
 
 **Do not restate any of this in prose anywhere else.** A second copy is exactly
 how drift starts. Handoffs describe *what happened in a session*; the state file
@@ -34,9 +63,16 @@ blocks doing the same; a passing `state.py` is evidence the symbols are there,
 not that the descriptions are true. Read the code for that.
 
 ```
-python3 scripts/state.py           # render + check, exit 1 on drift
+python3 scripts/state.py           # render live entries + check everything, exit 1 on drift
 python3 scripts/state.py --quiet   # check only, silent when clean
+python3 scripts/state.py --brief   # check + a short (<2 KB) summary: what the hook prints
+python3 scripts/state.py --all     # render archived entries too
 ```
+
+Archived entries are probed exactly like live ones (the default, `--quiet` and
+`--brief` all check all of them and exit 1 on drift); only the rendering hides
+them. A probe that searches `PROJECT_STATE.json` itself also searches its
+archive files.
 
 Three probe kinds:
 
@@ -232,8 +268,9 @@ object instead has `rounds: 2` and omits `closed_by`; keep the total truthful.
 
 **`.claude/hooks/session-start.sh`**, registered in `.claude/settings.json`. On
 every session start it installs `backend/.venv` and `frontend/node_modules` when
-they are missing (remote only), then prints the state table. Drift is printed
-loudly and never swallowed.
+they are missing (remote only), then prints the short state brief
+(`scripts/state.py --brief`, under 2 KB) after the active claims. Drift is
+printed loudly and never swallowed.
 
 ## The rule
 
@@ -245,11 +282,11 @@ is listed under UNAUDITED WORK every single session until someone audits it — 
 so does any `already_shipped` entry with `audit_clean: false`. Shipping is not
 the finish line in either list.
 
-Use the `K-adversarial-audit-loop` skill; it is what the rule is written against.
+Use the `k-adversarial-audit-loop` skill (plain copy for every agent: `docs/agents/audit/k-adversarial-audit-loop.md`); it is what the rule is written against.
 
 ## What every session must do
 
-1. **Start:** read the state table the hook printed. If it reports drift, fix
+1. **Start:** read the state brief the hook printed (`python3 scripts/state.py` for the full table). If it reports drift, fix
    that before anything else — every other claim in the file is suspect.
 2. **During:** when you build, fix, or audit something, update
    `PROJECT_STATE.json` in the *same commit* as the change. Bump `audit_rounds`

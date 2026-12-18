@@ -67,6 +67,17 @@ def operator_zone() -> ZoneInfo:
         return ZoneInfo(_DEFAULT_OPERATOR_TZ)
 
 
+SCHEDULE_ZONE_NAMES = ("Europe/Berlin", "America/New_York")  # the zones a schedule may name explicitly
+
+
+def resolve_schedule_zone(name: "str | None") -> ZoneInfo:
+    """The zone a schedule's own ``timezone`` field means: one of the two named zones, or (absent or
+    anything else) the operator zone. Named zones switch CET/CEST and EST/EDT by themselves."""
+    if name in SCHEDULE_ZONE_NAMES:
+        return ZoneInfo(name)
+    return operator_zone()
+
+
 def get_or_rebuild_scheduler(
     current: "AsyncIOScheduler | None", current_tz_key: str | None,
 ) -> tuple["AsyncIOScheduler", str]:

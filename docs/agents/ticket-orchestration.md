@@ -1,12 +1,21 @@
 # Ticket orchestration — trading-assistant contract
 
-The user-level `k-ticket-coordinator` skill (Kenneth's `~/.claude/skills/` and claude.ai account; deliberately not stored in this repo) runs multi-ticket builds here. This file holds the repo-specific values it reads; where it and the skill differ, **this file wins**.
+Multi-ticket builds here run on Pocock's skills (`/to-spec`, `/to-tickets`, `/implement-spec` with `/tdd`, `/pocock-code-review`, `/pr`) plus Kenneth's gate audit loop (`docs/agents/audit/`). This file holds the repo-specific values they read; where a skill and this file differ, **this file wins**. Codex and other agents read the same skills as plain files in `.agents/skills/`.
 
 ## Who does what
 
-- **Coordinator** = the session Kenneth is talking to. Only it edits `docs/superpowers/PROJECT_STATE.json`, the tracking issue, and runs audits.
-- **Implementer** = the `ticket-implementer` agent type where installed (user level), else `general-purpose` with the implementer brief (skill `templates.md`, or the repo copy `docs/agents/agent-briefs.md`); one fresh subagent per ticket.
-- **Gate auditor** = the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief (skill `templates.md`, or `docs/agents/agent-briefs.md`); one fresh subagent per audit round, applying `.claude/skills/bmad-review-adversarial-general/SKILL.md`.
+- **Coordinator** = the session that runs `/implement-spec` (the board worker, or the session Kenneth is talking to). Only it edits `docs/superpowers/PROJECT_STATE.json`, the tracking issue, and runs audits.
+- **Implementer** = one fresh subagent per ticket, spawned by `/implement-spec`, building test-first with `/tdd`. Where installed, the `ticket-implementer` agent type; else `general-purpose` with the implementer brief in `docs/agents/agent-briefs.md`.
+- **Gate auditor** = one fresh subagent per audit round: the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief in `docs/agents/agent-briefs.md`, applying `docs/agents/audit/bmad-review-adversarial-general.md`.
+
+## Order of a phase
+
+1. `/to-spec` (plan), then a clean plan audit (cap 3 rounds) before any ticket is cut.
+2. `/to-tickets`, automatic (rules: `issue-tracker.md` "From spec to tickets").
+3. `/implement-spec` builds every ticket test-first with `/tdd`, on one integration branch.
+4. One `/pocock-code-review` of the integrated diff; its findings are fixed once.
+5. The gate audit loop on `origin/main..<branch>` (cap 3 rounds, includes the sabotage check: break the change on purpose, the tests must go red).
+6. `/pr`, then the door rule in `board.md`.
 
 ## Units
 
@@ -16,7 +25,7 @@ The user-level `k-ticket-coordinator` skill (Kenneth's `~/.claude/skills/` and c
 
 ## Required task ratings and progress
 
-Follow [task-ratings.md](task-ratings.md) for every board phase, confirmed defect and build ticket. Before publishing or starting a task, apply exactly one `size:*` and one `complexity:*` label, explain the estimate, and record an evidence-based completion milestone. Recheck ratings after plan approval and scope changes. Include completion, size and complexity in tracking updates and stop reports. These requirements supplement the user-level `k-ticket-coordinator` skill; existing claims, audit caps and merge gates remain authoritative.
+Follow [task-ratings.md](task-ratings.md) for every board phase, confirmed defect and build ticket. Before publishing or starting a task, apply exactly one `size:*` and one `complexity:*` label, explain the estimate, and record an evidence-based completion milestone. Recheck ratings after plan approval and scope changes. Include completion, size and complexity in tracking updates and stop reports. These requirements supplement the Pocock skills; existing claims, audit caps and merge gates remain authoritative.
 
 ## Commands
 
@@ -24,7 +33,7 @@ Follow [task-ratings.md](task-ratings.md) for every board phase, confirmed defec
 |---|---|
 | Frontend typecheck | `cd frontend && npm run typecheck` |
 | Frontend tests | `cd frontend && npm run test` |
-| Backend tests | `cd backend && pytest` (Python **3.11** only — see `CLAUDE.md` "Backend runtime") |
+| Backend tests | `cd backend && pytest` (Python **3.11** only — see `AGENTS.md` "Backend runtime") |
 | State check | `python3 scripts/state.py` (on Windows: `python scripts/state.py`; `python3` there is the Microsoft Store stub) |
 | Claim | `python3 scripts/claim.py take <ID>` · `renew` (no id; renews this branch's claims) · `release <ID>` · `list` (same Windows note). Exit 1 = held by another branch; exit 2 = git/push failure → stop |
 
@@ -45,10 +54,21 @@ Every tool authenticates as Kenneth's account, so GitHub shows the same author f
 ## Housekeeping
 
 - `python3 scripts/claim.py renew` every ~2h during the build loop (claims expire after 3h).
-- `python3 .k-session/k_session.py checkpoint -m "…"` after each closed ticket **if** `.k-session/` exists on the branch.
 - Push the branch after each closed ticket so other sessions can see the work.
 - Merge to `main` only through the self-merge conditions in `board.md` step 7 (decision `AGENT-SELF-MERGE-2026-10-11`; they apply to every phase, board item or not), or on Kenneth's explicit go in your own session's chat.
 
 ## Existing NO-LIVE-QUOTE split exception
 
 User decision `NO-LIVE-QUOTE-SCOPED-AUDITS-2026-10-09` explicitly authorizes the existing NLQ split to keep NLQ-1 closure and audit NLQ-2/3/4 independently, each with at most three code rounds, followed by NLQ-5 integration verification. Historical rounds remain counted. This exception applies only to this existing split; the phase-only rule remains in force elsewhere. The state checker currently has no scoped-cap model, so its phase-level cap warning is retained and explained while this exception is active. Overall audit_clean stays false until all remaining scopes and integration pass.
+
+## Required audit workflow (all agents)
+
+Before implementing or declaring a target done, read `docs/superpowers/PROJECT_STATE.json`'s `audit_rule` and `docs/agents/audit/k-adversarial-audit-loop.md` (with its repo notes in `docs/agents/audit/README.md`). Apply that procedure for the required code audit; do not substitute your own review for it.
+
+- Each qualifying round must use a **fresh independent subagent** applying `docs/agents/audit/bmad-review-adversarial-general.md`, briefed on the project's numeric/persistence gate. The implementing agent's self-review and passing tests are not qualifying audits and do not increment `audit_rounds`.
+- Record the reviewer, exact reviewed diff, findings, fixes and outstanding findings. Set `audit_clean: true` only after a qualifying independent round reports zero gate findings and its scope is verified. Until then, state clearly that the work is unfinished and not ready to merge, even if the code is built or pushed.
+- Round 1 covers the whole target; later rounds cover only the previous round's fixes and their interactions. Honor the three-round cap **per stage** in `audit_rule`: if not clean at the cap, stop auditing, keep `audit_clean: false`, record the unresolved findings and tell the user. Do not run a fourth round or reset counters to bypass the cap.
+- If independent review cannot be run, record that limitation and leave the target unaudited. Never label self-review as independent review or use it to clear the shipping gate.
+- A single code review (`pocock-code-review`) is **not** the audit. On the build route the review runs once, then the audit loop, before the PR (`board.md` "Build route").
+
+This prevents recurrence of the `ALERT-INDICATOR-ID-MAP` incident: author self-reviews were incorrectly recorded as audit-clean before the required independent audit found blocking defects. The current target remains governed by its recorded cap and unresolved findings; this clarification does not reopen it.

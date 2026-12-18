@@ -2,6 +2,36 @@
 
 Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.json.
 
+## Screening
+
+**Pullback Stage** — How far a setup has progressed toward an entry signal. Early and Developing precede confirmation, Confirmed means the trigger has fired, and Invalidated means the setup has broken down.
+
+**Decision status** — The overall qualification grade of PASS, CAUTION or REJECT. A confirmed setup can still receive CAUTION or REJECT when other checks fail.
+
+**Anticipatory entry** — A discretionary entry before the setup's trigger is confirmed, subject to the applicable risk and order rules.
+
+**Primary trend** — The prevailing direction of the underlying over the broader timeframe selected for the intended hold.
+
+**Secondary trend** — The direction on the pullback timeframe. It can oppose the primary trend while the broader structure remains intact.
+
+**Trend strength** — The intensity of a trend, independent of whether prices are rising or falling.
+
+**Trend alignment** — The degree of agreement among the directions measured across the selected timeframes.
+
+**Multi-Factor Trend** — A proposed assessment of how well the underlying supports the requested direction across multiple timeframes. Its score measures qualification on a 0–100 scale and carries no probability interpretation.
+
+**Pullback health** - The quality of a correction, independent of how far recovery has progressed.
+
+**Trading setup** - One underlying market movement for a particular direction and holding horizon. Several profiles can assess the same setup.
+
+**Entry signal** - One confirmed entry opportunity within a setup. A later qualifying entry has its own identity and validity history.
+
+**Scan assessment** - A profile and engine's recorded evaluation of a symbol at a specific time, including unavailable evidence.
+
+**Entry Validity** - Whether a particular confirmed entry remains timely under the applicable conditions.
+
+**Setup Lifecycle** - The monitoring state of a setup, independent of its grade and Pullback Stage.
+
 ## Stocks parameter tuning
 
 **Horizon** — A holding-period preset chosen on Step 3: Swing 5–15d, Position 15–45d, Quarterly 45–60d, Semi-annual 90–105d, Annual 165–200d (Intraday 0–2d is Options-only for tuning). Defined in `frontend/lib/horizonPresets.ts`. Not the same as the *scoring horizon* (Intraday / Swing / Position), which is what the scorer understands.
@@ -25,3 +55,7 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 **Default-value results** — Evidence measured with the untuned parameters in `strategy_params.yaml` (e.g. the 2026-10-05 Phase C reports). Kept as a baseline to compare tuned values against; never used to label, gate or hide a cell.
 
 **Exclusion list** — One shared list of symbols (bad or unadjusted bars, delisted, ticker reused) that scans, evidence scripts and tuning all skip.
+
+## Phone paper orders
+
+**Order check** — The read-only run of the paper-order gates that says whether a phone trade card can be ordered now and why not: ready, needs your OK (REJECT), only another contract on the card passes, or blocked. It drafts, saves and sends nothing; the review runs every gate again. Avoid: "pre-check" (it is the same gates, not a lighter copy).

@@ -156,17 +156,15 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
 _UNMATCHED_UNKNOWN = {
     "AAL", "ALV", "AXL", "BCB", "BLDR", "BWA", "CE", "CTLT", "CTRA", "CTVA", "CZR",
     "DAY", "DFS", "EMN", "EPAM", "ETSY", "FBHS", "FI", "FMC", "GT", "H", "ICLR",
-    "IPG", "JNPR", "L3H", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
+    "IPG", "JNPR", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
     "MRO", "NWL", "OVV", "PAYC", "PKI", "POOL", "PRGO", "PTVE", "QRVO", "RS",
     "SAIC", "SGEN", "SWN", "TAP", "VC", "VFC", "VIAV", "VWO", "WEX", "WHR", "WU",
 }
 
 
 def _universe() -> set[str]:
-    import csv
-    from app.data.universe_presets import NDX100
-    with (_BACKEND / "app" / "data" / "sp500.csv").open(newline="", encoding="utf-8") as f:
-        return {r["symbol"].strip().upper() for r in csv.DictReader(f)} | set(NDX100)
+    from app.data import index_lists
+    return {s.strip().upper() for s in index_lists.symbols("sp500")} | set(index_lists.symbols("ndx100"))
 
 
 def test_unknown_covers_no_symbol_of_sp500_csv_or_ndx100_except_the_unmatched():

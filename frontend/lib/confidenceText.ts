@@ -5,10 +5,20 @@ import type { DataTone } from '@/components/primitives';
 // backend/app/scoring/signal_confidence.py.
 export type ConfidenceTier = 'unknown' | 'low' | 'moderate' | 'high';
 
-export function confidenceTier(confidence: number | null | undefined): ConfidenceTier {
+export interface ConfidenceThresholds {
+  cautionBelow: number;
+  rejectBelow: number;
+}
+
+export const DEFAULT_CONFIDENCE_THRESHOLDS: ConfidenceThresholds = { cautionBelow: 50, rejectBelow: 35 };
+
+export function confidenceTier(
+  confidence: number | null | undefined,
+  thresholds: ConfidenceThresholds = DEFAULT_CONFIDENCE_THRESHOLDS,
+): ConfidenceTier {
   if (confidence === null || confidence === undefined) return 'unknown';
-  if (confidence >= 50) return 'high';
-  if (confidence >= 35) return 'moderate';
+  if (confidence >= thresholds.cautionBelow) return 'high';
+  if (confidence >= thresholds.rejectBelow) return 'moderate';
   return 'low';
 }
 

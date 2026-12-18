@@ -115,3 +115,37 @@
   display: flex; flex-direction: column; gap: 6px;
   padding: 12px; border: 1px solid var(--border-subtle); border-radius: 8px;
 }
+
+/* ── Verdict block (T7) ─────────────────────────────────────────────── */
+.verdictBlock {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--bg-surface);
+}
+.verdictTop { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.verdictOutcome { font-size: 22px; font-weight: 600; }
+.outcome_pass { color: var(--text-pass); }
+.outcome_caution { color: var(--text-caution); }
+.outcome_reject { color: var(--text-reject); }
+.verdictGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.verdictCol { display: flex; flex-direction: column; gap: 6px; }
+.allGates { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.allGates summary { cursor: pointer; }
+.rewardRisk { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.naRow { display: flex; flex-direction: column; gap: 2px; }
+.decisionTable { border-collapse: collapse; font-size: 12px; color: var(--text-secondary); }
+.decisionTable caption { text-align: left; font-size: 11px; color: var(--text-dim); padding-bottom: 4px; }
+.decisionTable th, .decisionTable td {
+  text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--border-subtle);
+}
+.decisionTable th { font-weight: 500; color: var(--text-dim); font-size: 11px; }
+
+/* ── Earnings, trend, freshness (T8) ────────────────────────────────── */
+.freshness { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.trendCard { grid-column: span 2; }
+.trendTable { border-collapse: collapse; font-size: 12px; color: var(--text-secondary); }
+.trendTable th, .trendTable td { text-align: left; padding: 4px 8px; border-top: 1px solid var(--border-subtle); }
+.trendTable th { font-weight: 500; color: var(--text-dim); font-size: 11px; border-top: none; }
+
+/* ── Valuation card (T9) ── */
+.dimmed { opacity: 0.55; }

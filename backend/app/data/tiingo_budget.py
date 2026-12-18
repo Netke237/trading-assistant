@@ -12,7 +12,9 @@ would be exceeded (plan 2026-10-19-history-incremental-nightly, section 4):
 
 The nightly (caller "nightly") stops at limit - nightly_reserve, leaving the
 reserve for daytime scans; on-demand callers and the health probe may use the
-full limit. A refusal surfaces to callers as `ProviderUnavailable`.
+full limit. A fifth, nightly-only limit (live-fixes plan 5.4): the nightly's own
+recorded response bytes in the last 24 h stay below `nightly_bytes_per_day`
+(optional, default 25 MB). A refusal surfaces to callers as `ProviderUnavailable`.
 
 Assumptions, stated:
 - **Single backend process.** Check-and-record runs under one `asyncio.Lock`
@@ -61,6 +63,9 @@ DEFAULT_LIMITS = {"requests_per_hour": 50, "requests_per_day": 1000,
                   "symbols_per_month": 500, "bytes_per_month": 1_000_000_000}
 DEFAULT_RESERVE = {"requests_per_day": 100, "symbols_per_month": 25,
                    "bytes_per_month": 100_000_000}
+NIGHTLY_SHARE_KEY = "nightly_bytes_per_day"
+NIGHTLY_SHARE_WINDOW = timedelta(days=1)
+DEFAULT_NIGHTLY_BYTES_PER_DAY = 25_000_000
 
 _CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("tiingo_caller", default="on_demand")
 
@@ -125,6 +130,7 @@ class TiingoBudgetConfigError(ValueError):
 class TiingoLimits:
     limits: dict = field(default_factory=lambda: dict(DEFAULT_LIMITS))
     reserve: dict = field(default_factory=lambda: dict(DEFAULT_RESERVE))
+    nightly_bytes_per_day: int = DEFAULT_NIGHTLY_BYTES_PER_DAY
 
     def stop_at(self, key: str, caller_name: str) -> int:
         held_back = self.reserve.get(key, 0) if caller_name == "nightly" else 0
@@ -168,7 +174,9 @@ def load_limits(settings: dict | None = None) -> TiingoLimits:
             raise TiingoBudgetConfigError(
                 f"{path}.nightly_reserve.{key} must be below {path}.{key} "
                 f"({reserve[key]} >= {limits[key]})")
-    return TiingoLimits(limits, reserve)
+    share = (_int(block, NIGHTLY_SHARE_KEY, path, 1) if NIGHTLY_SHARE_KEY in block
+             else DEFAULT_NIGHTLY_BYTES_PER_DAY)
+    return TiingoLimits(limits, reserve, share)
 
 
 # ── Ledger ──────────────────────────────────────────────────────────────────
@@ -198,7 +206,8 @@ def _get_lock() -> asyncio.Lock:
 
 
 async def _usage(now: datetime, symbol: str | None) -> tuple[dict, bool]:
-    """Used amount per limit, and whether `symbol` was seen in the 31-day window."""
+    """Used amount per limit (plus the nightly's own bytes of the last 24 h under
+    `nightly_bytes_per_day`), and whether `symbol` was seen in the 31-day window."""
     def since(key):
         return (Log.provider == PROVIDER, Log.requested_at >= now - WINDOWS[key])
 
@@ -213,6 +222,9 @@ async def _usage(now: datetime, symbol: str | None) -> tuple[dict, bool]:
                 *since("symbols_per_month"), Log.symbol.is_not(None))),
             "bytes_per_month": await scalar(select(func.sum(Log.response_bytes)).where(
                 *since("bytes_per_month"))),
+            NIGHTLY_SHARE_KEY: await scalar(select(func.sum(Log.response_bytes)).where(
+                Log.provider == PROVIDER, Log.caller == "nightly",
+                Log.requested_at >= now - NIGHTLY_SHARE_WINDOW)),
         }
         seen = symbol is not None and await scalar(select(func.count()).where(
             *since("symbols_per_month"), Log.symbol == symbol)) > 0
@@ -227,6 +239,10 @@ def _first_exhausted(limits: TiingoLimits, used: dict, caller_name: str,
         stop = limits.stop_at(key, caller_name)
         if used[key] >= stop:
             return f"tiingo {key} budget exhausted ({used[key]}/{stop})"
+    if (caller_name == "nightly"
+            and used[NIGHTLY_SHARE_KEY] >= limits.nightly_bytes_per_day):
+        return (f"tiingo {NIGHTLY_SHARE_KEY} budget exhausted "
+                f"({used[NIGHTLY_SHARE_KEY]}/{limits.nightly_bytes_per_day})")
     return None
 
 

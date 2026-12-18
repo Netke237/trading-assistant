@@ -1,0 +1,14 @@
+.flag {
+  display: inline-block;
+  padding: 1px 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--font-dm), system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.red    { color: var(--text-reject); }
+.yellow { color: var(--text-caution); }

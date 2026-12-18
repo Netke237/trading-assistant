@@ -9,11 +9,12 @@
 import { screen } from '@testing-library/react';
 import {
   missingReadingClause, headSentence, causesSentence, ivThresholdSentence,
-  eventWindowSentence, thresholdsUnavailableSentence, ivOverrideSentence,
+  eventWindowSentence, thresholdsUnavailableSentence, ivOverrideSentence, earningsRowNote,
   MISSING_READING_CLAIM, rowDecidingReason, rowCombinationPhrase, formatRulesStripData,
   type MissingReadingClaim, type GateCause, type GateCounts, type IvBand, type ThresholdsAvail,
 } from '../gateSummary';
-import { STATUS_LABEL, type Status } from '@/lib/status';
+import { STATUS_LABEL, worstStatus, type Status } from '@/lib/status';
+import { earningsGateFor, scanVetoDays, scanHoldCautionDays } from '@/lib/earningsGate';
 import { ivBasesOf, type IvBasis } from '@/lib/ivBasis';
 import { formatGateIv } from '../gateSummary';
 import { eventVolGateTooltip, gateDrivers } from '@/lib/statusTooltips';
@@ -30,6 +31,34 @@ import { useScanStore } from '@/lib/scanStore';
  *  Scoping to this container also keeps the per-row tooltip out of the match:
  *  it deliberately shares the banner's wording, so an unscoped query finds
  *  two nodes and throws. */
+/** The scan's earnings thresholds, from the store (EARNINGS-HOLD-TIERS). */
+function earningsThresholds() {
+  const { scanResult, context } = useScanStore.getState();
+  return {
+    vetoDays: scanVetoDays(scanResult?.event_window, context),
+    holdCautionDays: scanHoldCautionDays(scanResult?.event_window, context),
+  };
+}
+
+/** Step 7's earnings gate for one symbol, rebuilt from the store. */
+function earningsOf(symbol: string | null | undefined) {
+  const { scanResult } = useScanStore.getState();
+  return earningsGateFor(
+    scanResult?.candidates.find((x) => x.symbol === symbol),
+    scanResult?.timestamp,
+    { rejectDays: scanResult?.event_window?.reject_days, ...earningsThresholds() },
+  );
+}
+
+function cardOf(symbol: string | null | undefined) {
+  return useScanStore.getState().scanResult?.candidates.find((x) => x.symbol === symbol);
+}
+
+/** What the page SHOULD say about this row's earnings. */
+function earningsNoteOf(symbol: string | null | undefined): string | null {
+  return earningsRowNote(earningsOf(symbol), cardOf(symbol)?.isEtf);
+}
+
 /** What the page SHOULD publish as `data-avail`, derived from the stores
  *  rather than read back off the page (DOCC-3 plan §2.4). */
 export function availFromStores(): ThresholdsAvail {
@@ -163,7 +192,7 @@ export const PART_PINS: Record<string, (el: HTMLElement) => void> = {
     const w = echoed ? { ...getEventWindow(horizon, ev), ...echoed } : getEventWindow(horizon, ev);
 
     // 1. The sentence, by equality, over the window the gate reads.
-    expect(el.textContent).toBe(eventWindowSentence(w));
+    expect(el.textContent).toBe(eventWindowSentence(w, earningsThresholds()));
 
     /* 2. The pair the row tooltips quote is that same window. Measured as
      *    LARGELY REDUNDANT and kept deliberately: publishing `evReject + 1`
@@ -194,10 +223,20 @@ export const PART_PINS: Record<string, (el: HTMLElement) => void> = {
       const raw = row.querySelector('[data-cell="event"]')?.getAttribute('data-days') ?? '';
       if (raw === '') continue;
       const days = Number(raw);
+      const sym = row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value');
+      const eg = earningsOf(sym);
+      const earningsSide: Status = eg.veto ? 'REJECT'
+        : eg.hold || (eg.unknown && cardOf(sym)?.isEtf !== true)
+          || (eg.daysNow != null && eg.daysNow < w.caution_days) ? 'CAUTION'
+        : 'PASS';
+      const printPassed = eg.passedSinceScan
+        && row.querySelector('[data-cell="event"]')?.getAttribute('data-label') !== 'Dividend';
+      const eventSide: Status = printPassed ? 'PASS'
+        : days < w.reject_days ? 'REJECT'
+        : days < w.caution_days ? 'CAUTION'
+        : 'PASS';
       expect([raw, row.querySelector('[data-cell="gate"]')?.getAttribute('data-side-event')])
-        .toEqual([raw, days < w.reject_days ? 'REJECT'
-                     : days < w.caution_days ? 'CAUTION'
-                     : 'PASS']);
+        .toEqual([raw, worstStatus(eventSide, earningsSide)]);
     }
   },
 
@@ -365,6 +404,7 @@ export const CELL_PINS: Record<string, (el: HTMLElement, row: HTMLElement) => vo
         hasIv: basis !== 'none',
         ivGated: root.getAttribute('data-iv-gated') === 'true',
       }),
+      earningsReason: earningsNoteOf(row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value')),
     }));
 
     // The badge's own word, beside the verdict it was given.
@@ -424,6 +464,15 @@ export const CELL_PINS: Record<string, (el: HTMLElement, row: HTMLElement) => vo
     expect(btn).not.toBeNull();
     expect(btn?.getAttribute('aria-controls')).toBe(`disclosure-${sym}`);
     expect(btn?.getAttribute('aria-expanded')).toBeDefined();
+  },
+
+  'earnings-reason': (el, row) => {
+    const sym = row.querySelector('[data-cell="symbol"]')?.getAttribute('data-value');
+    const eg = earningsOf(sym);
+    expect(earningsNoteOf(sym)).not.toBeNull();
+    expect([el.getAttribute('data-zone'), el.getAttribute('data-days')])
+      .toEqual([eg.zone, eg.daysNow === null ? '' : String(eg.daysNow)]);
+    expect(el.textContent).toBe(`Earnings: ${earningsNoteOf(sym)}`);
   },
 
   'pctl-context': (el) => {
@@ -549,6 +598,7 @@ export function expectPageCopy() {
         hasScanResult: hasScan,
         ivOverride,
         basesPresent,
+        earnings: earningsThresholds(),
       });
       expect(owner.textContent).toContain(expected.rankInterval);
       expect(owner.textContent).toContain(expected.absInterval);

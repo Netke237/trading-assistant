@@ -46,6 +46,7 @@ from app.routers.auto_trade    import router as auto_trade_router
 from app.routers.historical_data import router as historical_data_router
 from app.routers.chart_drawings  import router as chart_drawings_router
 from app.routers.ingestion       import router as ingestion_router
+from app.routers.index_lists     import router as index_lists_router
 from app.routers.strategy_watch  import router as strategy_watch_router
 from app.routers.composite_watch import router as composite_watch_router
 from app.routers.strategy_tuning import router as strategy_tuning_router
@@ -60,6 +61,7 @@ from app.routers.push            import router as push_router
 from app.routers.journal         import router as journal_router
 from app.routers.backtest_artifacts import router as backtest_artifacts_router
 from app.routers.scan_reports    import router as scan_reports_router
+from app.routers.income          import router as income_router
 
 
 _portfolio_monitor_task: asyncio.Task | None = None
@@ -165,10 +167,12 @@ async def lifespan(app: FastAPI):
         from app.models.scan_report import ScanReportBase
         from app.models.scan_job import ScanJobBase
         from app.models.push_subscription import PushBase
+        from app.models.verdict_history import VerdictHistoryBase
         async with engine.begin() as conn:
             await conn.run_sync(ScanReportBase.metadata.create_all)
             await conn.run_sync(ScanJobBase.metadata.create_all)
             await conn.run_sync(PushBase.metadata.create_all)
+            await conn.run_sync(VerdictHistoryBase.metadata.create_all)
     await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))
@@ -191,6 +195,15 @@ async def lifespan(app: FastAPI):
         )
     except Exception as _exc:
         logger.warning("settings.yaml migration failed: %s", _exc)
+
+    # ── Index lists: copy the committed seeds to the runtime folder on first start ──
+    try:
+        from app.data import index_lists as _index_lists
+        _copied = _index_lists.ensure_runtime_files()
+        if _copied:
+            logger.info("startup: index lists copied from the committed seeds: %s", ", ".join(_copied))
+    except Exception as _exc:
+        logger.warning("index lists runtime files not prepared: %s", _exc)
 
     from app.services.scan_report_lifecycle import recover_interrupted
     await recover_interrupted()
@@ -268,7 +281,8 @@ async def lifespan(app: FastAPI):
         from app.services.sp500_schedule_store import sp500_schedule_store as _sp500_store
         from app.services import sp500_scheduler as _sp500_sched
         _sp500_cfg = _sp500_store.get()
-        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"])
+        _sp500_sched.configure(_sp500_cfg["enabled"], _sp500_cfg["time"],
+                               _sp500_cfg.get("days_of_week"), _sp500_cfg.get("timezone"))
         _sp500_sched.start()
     except Exception as _exc:
         logger.warning("sp500_scheduler startup failed: %s", _exc)
@@ -281,6 +295,15 @@ async def lifespan(app: FastAPI):
         _tuning_sched.start()
     except Exception as _exc:
         logger.warning("tuning_scheduler startup failed: %s", _exc)
+    # ── Nightly Options confidence scheduler ──────────────────────────────────
+    try:
+        from app.services import confidence_schedule_store as _conf_store_mod
+        from app.services import confidence_scheduler as _conf_sched
+        _conf_cfg = _conf_store_mod.confidence_schedule_store.get()
+        _conf_sched.configure(_conf_cfg["enabled"], _conf_cfg["time"])
+        _conf_sched.start()
+    except Exception as _exc:
+        logger.warning("confidence_scheduler startup failed: %s", _exc)
     # ── Strategy-watch scheduler ──────────────────────────────────────────
     try:
         from app.services.strategy_watch_scheduler import strategy_watch_scheduler
@@ -313,6 +336,11 @@ async def lifespan(app: FastAPI):
     try:
         from app.services import tuning_scheduler as _tuning_sched
         _tuning_sched.shutdown()
+    except Exception:
+        pass
+    try:
+        from app.services import confidence_scheduler as _conf_sched
+        _conf_sched.shutdown()
     except Exception:
         pass
     try:
@@ -467,6 +495,7 @@ def create_app() -> FastAPI:
     app.include_router(symbol_notes_router)
     app.include_router(search_profiles_router)
     app.include_router(ingestion_router)
+    app.include_router(index_lists_router)
     app.include_router(strategy_watch_router)
     app.include_router(composite_watch_router)
     app.include_router(strategy_tuning_router)
@@ -478,6 +507,7 @@ def create_app() -> FastAPI:
     app.include_router(journal_router)
     app.include_router(scan_reports_router)
     app.include_router(backtest_artifacts_router)
+    app.include_router(income_router)
 
     # MOBILE-P1A: phone passkey login, mounted only when fully configured. With
     # a valid secret but WEBAUTHN_RP_ID / WEBAUTHN_ORIGIN missing the guard is
@@ -486,6 +516,10 @@ def create_app() -> FastAPI:
     if login_available:
         from app.routers.mobile_auth import router as mobile_auth_router
         app.include_router(mobile_auth_router)
+        # MOBILE-P3-PAPER-TRADE: phone paper orders need a passkey session.
+        from app.routers.phone_orders import router as phone_orders_router
+
+        app.include_router(phone_orders_router)
     policy_logger().info(describe_policy(
         mobile_policy, session_days=settings.MOBILE_SESSION_DAYS, login_available=login_available))
     if mobile_policy.active and not login_available:

@@ -23,7 +23,7 @@ import { api } from '@/lib/api';
 import { runStockScanWithContinuation, isStockManualScanCurrent, stockScanFailureReason } from '@/lib/stockScan';
 import { presetByKey, resolveParamsHorizon } from '@/lib/horizonPresets';
 import { buildOptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
-import { parseSymbols, resolveUniverseSymbols, isUniverseEmpty, universeEmptyReason } from '@/lib/universeResolution';
+import { parseSymbols, resolveUniverseSymbols, isUniverseEmpty, universeEmptyReason, universeScopeKey, UNIVERSE_CHANGED_MESSAGE } from '@/lib/universeResolution';
 import styles from './index.module.css';
 
 function nowLocalISO(): string {
@@ -54,7 +54,7 @@ export function RunScanButton() {
   const scanning    = scanState === 'SCANNING';
   const router = useRouter();
   const watchlistCount = useWatchlistStore((s) => s.added.length);
-  const activePick = context?.universe ?? pick;
+  const activePick = pick;
   const isEmpty = isUniverseEmpty(activePick, customRaw, watchlistCount);
 
   const [showRegimeConfirm, setShowRegimeConfirm] = useState(false);
@@ -71,6 +71,11 @@ export function RunScanButton() {
 
     if (screenerMode === 'prebreakout') {
       router.push('/screener/step-4-prebreakout');
+      return;
+    }
+
+    if (screenerMode === 'income') {
+      router.push('/screener/step-1-income');
       return;
     }
 
@@ -175,8 +180,23 @@ export function RunScanButton() {
     const startISO = nowLocalISO();        // capture start time before the async call
     setScanState('SCANNING', startISO);   // scanAt = START time (not end)
     useScanStore.getState().setRejectedLog([]);
+    const scope = universeScopeKey(activePick, customRaw);
     api.postScanBody(requestBody)
       .then((result) => {
+        // The pick changed while the request ran: do not show these
+        // candidates under the new universe.
+        const now = useUniverseStore.getState();
+        if (universeScopeKey(now.pick, now.customRaw) !== scope) {
+          setScanState('FAILED', startISO, Date.now() - t0);
+          useAlertStore.getState().addToast({
+            kind: 'Critical',
+            symbol: 'SYSTEM',
+            reason: UNIVERSE_CHANGED_MESSAGE,
+            recId: 'SCAN-FAILED',
+            alertType: 'SCAN_FAILED',
+          });
+          return;
+        }
         setScanResult(result);
         useScanStore.getState().setRejectedLog(result.rejected ?? []);
         const portfolioSymbols = new Set(usePortfolioStore.getState().positions.map((p) => p.symbol));
@@ -244,15 +264,15 @@ export function RunScanButton() {
         type="button"
         className={styles.fab}
         onClick={onClick}
-        disabled={scanning || (screenerMode !== 'prebreakout' && isEmpty)}
+        disabled={scanning || (screenerMode !== 'prebreakout' && screenerMode !== 'income' && isEmpty)}
         title={isEmpty ? universeEmptyReason(activePick) : undefined}
-        aria-label={scanning ? 'Scan in progress' : screenerMode === 'stocks' ? 'Run stock scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : 'Run scan'}
+        aria-label={scanning ? 'Scan in progress' : screenerMode === 'stocks' ? 'Run stock scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : screenerMode === 'income' ? 'Go to Income Scan' : 'Run scan'}
         aria-live="polite"
       >
         <span className={`${styles.icon} ${scanning ? styles.spin : ''}`} aria-hidden>
           {scanning ? <SpinnerIcon /> : <PlayIcon />}
         </span>
-        <span>{scanning ? 'Scanning…' : screenerMode === 'stocks' ? 'Run Stock Scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : 'Run Scan'}</span>
+        <span>{scanning ? 'Scanning…' : screenerMode === 'stocks' ? 'Run Stock Scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : screenerMode === 'income' ? 'Go to Income Scan' : 'Run Scan'}</span>
       </button>
     </>
   );

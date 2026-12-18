@@ -32,7 +32,7 @@ from app.services.config_health import CanonicalError, canonical, config_health
 
 BACKEND = Path(__file__).resolve().parent.parent
 SHIPPED = BACKEND / "config"
-FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml")
+FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
 
 REGISTERED = {
     "config_loader.load_scoring_cfg", "stock_scan._load_full_scoring_cfg",
@@ -40,6 +40,7 @@ REGISTERED = {
     "entry_quality._load_config", "signal_confidence._cfg",
     "config_loader.load_reward_risk_cfg", "config_loader.load_exit_plan_cfg",
     "config_loader.load_reprice_horizon_cfg", "config_loader.load_first_passage_cfg",
+    "config_loader.load_valuation_cfg",
     "portfolio_risk._load_config", "alert_generator._load_risk_config",
     "auto_trader.AutoTradeService._max_arm_age_minutes",
     "auto_trader.AutoTradeService._risk_config",
@@ -53,8 +54,9 @@ CHECKED = [
     "horizons tree: unknown keys",
     "stock_score_thresholds, confidence_backtest, entry_quality: unknown keys",
     "risk_rules.yaml parses", "risk_rules.yaml: unknown keys",
-    "contract_rules.yaml parses", "contract_rules.yaml: unknown keys", "duplicate keys",
-    "running config vs disk",
+    "contract_rules.yaml parses", "contract_rules.yaml: unknown keys",
+    "valuation.yaml parses", "valuation.yaml: unknown keys", "valuation.yaml: keys and values",
+    "duplicate keys", "running config vs disk",
 ]
 NOT_CHECKED = [
     "money blocks other than regime_sizing: values",
@@ -199,6 +201,8 @@ def test_t7_unparseable_and_empty(cfg_dir):
                                         "stock_scorer._load_config"]
     assert rep["checked"] == ["risk_rules.yaml parses", "risk_rules.yaml: unknown keys",
                               "contract_rules.yaml parses", "contract_rules.yaml: unknown keys",
+                              "valuation.yaml parses", "valuation.yaml: unknown keys",
+                              "valuation.yaml: keys and values",
                               "duplicate keys", "running config vs disk"]
     (cfg_dir / "scoring_rules.yaml").write_text("")
     rep = config_health.report()
@@ -413,11 +417,11 @@ def test_t14_memo_parses_once_per_content(cfg_dir, monkeypatch):
     monkeypatch.setattr(ch_mod.yaml, "safe_load", spy)
     config_health.report()
     config_health.report()
-    assert len(calls) == 3              # one per file, once
+    assert len(calls) == 4              # one per file, once
     with open(cfg_dir / "risk_rules.yaml", "a") as f:
         f.write("\n# changed\n")
     config_health.report()
-    assert len(calls) == 4
+    assert len(calls) == 5
 
 
 # ── T15: the endpoint ──────────────────────────────────────────────────────
@@ -543,7 +547,7 @@ def test_t17_registration_identity_and_reload():
         from app.services.config_health import config_health
         importlib.reload(config_loader)
         reg = config_health.registered()
-        assert len(reg) == 15, len(reg)
+        assert len(reg) == 16, len(reg)
         assert reg["config_loader.load_scoring_cfg"][1] is config_loader.load_scoring_cfg
         print("ok")
     ''')
@@ -712,6 +716,7 @@ def test_t23_caller_errors_stay_plain_valueerror():
 SECTION_EDIT = {
     "scoring_rules.yaml": lambda d: d["horizons"]["swing"]["event"].__setitem__("caution_days", 61),
     "contract_rules.yaml": lambda d: d.__setitem__("dte_holding_multiplier", 2.5),
+    "valuation.yaml": lambda d: d.__setitem__("k", 2),
 }
 RISK_SECTION = {
     "config_loader.load_reward_risk_cfg": "reward_risk",
@@ -937,3 +942,32 @@ def test_setup_window_shipped_files_do_not_warn():
     rep = config_health.report()
     assert not any(w["path"].endswith("setup_window_bars") for w in rep["warnings"])
     assert rep["warnings"] == []
+
+
+# ── T1 of #902: valuation.yaml is a watched file ────────────────────────────
+
+def test_valuation_shipped_file_is_green_and_listed():
+    rep = config_health.report()
+    assert rep["ok"] is True
+    assert "valuation.yaml: keys and values" in rep["checked"]
+
+
+def test_valuation_unknown_key_warns_with_hint(cfg_dir):
+    _replace(cfg_dir, "valuation.yaml", "min_bars:", "min_barz:")
+    rep = config_health.report()
+    assert any(w["file"] == "valuation.yaml" and w["path"] == "min_barz"
+               and "min_bars" in w["message"] for w in rep["warnings"])
+
+
+def test_valuation_bad_value_is_an_error_naming_the_key(cfg_dir):
+    rewrite(cfg_dir, "valuation.yaml", lambda doc: doc.__setitem__("k", -1))
+    rep = config_health.report()
+    assert [e["file"] for e in rep["errors"]] == ["valuation.yaml"]
+    assert "'k'" in rep["errors"][0]["message"]
+
+
+def test_valuation_edit_after_load_is_stale(cfg_dir):
+    config_loader.load_valuation_cfg()
+    rewrite(cfg_dir, "valuation.yaml", lambda doc: doc.__setitem__("k", 2))
+    rep = config_health.report()
+    assert stale_names(rep) == ["config_loader.load_valuation_cfg"]

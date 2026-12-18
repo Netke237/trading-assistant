@@ -7,6 +7,7 @@ import { useIvThresholdsStore } from '@/lib/ivThresholdsStore';
 import { api } from '@/lib/api';
 import { IV_SHIPPED, echoStoredThresholds } from '@/lib/testFixtures/thresholds';
 import type { TradeCardData } from '@/types/domain';
+import { RED_EARNINGS, YELLOW_EARNINGS, scannedToday } from '../../../../../../test-utils/earningsTierFixtures';
 
 // DOCC-3: the rail fetches the IV store on mount; the fetch answers with the
 // record the test set, so it re-sets the test's values rather than clearing them.
@@ -353,15 +354,15 @@ describe('P0B B7 — the earnings row uses the veto window over the hold', () =>
     expect(screen.getByText(/Earnings in 40d — veto <60d/)).toBeInTheDocument();
   });
 
-  it('without veto_days it falls back to max(reject_days, the scan hold): Custom 60-185 -> 185', () => {
-    scanWithWindow({ reject_days: 30, caution_days: 60 }, { horizonPreset: 'Custom', holdMin: 60, holdMax: 185 });
-    publish({ earningsDays: 120 });
+  it('without veto_days it falls back to max(reject_days, the scan hold): Custom 60-85 -> 85', () => {
+    scanWithWindow({ reject_days: 30, caution_days: 60 }, { horizonPreset: 'Custom', holdMin: 60, holdMax: 85 });
+    publish({ earningsDays: 70 });
     const first = render(<TradeCardContextRail />);
     expect(earningsStatus()).toBe('REJECT');
-    expect(screen.getByText(/Earnings in 120d — veto <185d/)).toBeInTheDocument();
+    expect(screen.getByText(/Earnings in 70d — veto <85d/)).toBeInTheDocument();
     first.unmount();
 
-    publish({ earningsDays: 190 });
+    publish({ earningsDays: 90 });
     render(<TradeCardContextRail />);
     expect(earningsStatus()).toBe('PASS');
   });
@@ -371,4 +372,39 @@ it('B4 leaves Bullish cards without a Direction refusal', () => {
   useTradeCardUiStore.setState({ activeCard: { card: card(), rrPending: false } });
   render(<TradeCardContextRail />);
   expect(document.querySelector('[data-gate-label="Direction"]')).toBeNull();
+});
+
+/* EARNINGS-HOLD-TIERS -- the same two fixtures Step 7 is asserted on
+ * (direct-send-stop-gate.test.tsx): same zone, same sentence. */
+describe('EARNINGS-HOLD-TIERS -- the rail shows Step 7\'s zone and sentence', () => {
+  function show(tier: typeof RED_EARNINGS | typeof YELLOW_EARNINGS) {
+    act(() => {
+      useScanStore.setState({
+        scanResult: { scan_id: 's', timestamp: scannedToday(), candidates: [AUTO], event_window: tier.eventWindow } as any,
+      } as any);
+    });
+    publish(tier.card);
+    render(<TradeCardContextRail />);
+  }
+
+  it('red is REJECT with the reason', () => {
+    show(RED_EARNINGS);
+    expect(earningsStatus()).toBe('REJECT');
+    expect(screen.getByText(RED_EARNINGS.reason)).toBeInTheDocument();
+  });
+
+  it('yellow is CAUTION with the reason, although 63d is past the 45d caution window', () => {
+    show(YELLOW_EARNINGS);
+    expect(earningsStatus()).toBe('CAUTION');
+    expect(screen.getByText(YELLOW_EARNINGS.reason)).toBeInTheDocument();
+    expect(screen.getByText(
+      "Earnings in 63d — you will hold through it (hold up to 105d, reject <21d, this scan's window).",
+    )).toBeInTheDocument();
+  });
+
+  it('no zone: no reason sentence', () => {
+    show({ ...YELLOW_EARNINGS, card: { ...YELLOW_EARNINGS.card, earningsDays: 200, earningsHold: false } });
+    expect(earningsStatus()).toBe('PASS');
+    expect(screen.queryByText(YELLOW_EARNINGS.reason)).not.toBeInTheDocument();
+  });
 });

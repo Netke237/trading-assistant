@@ -128,3 +128,56 @@ export function universeCaption(
   const name = SECTOR_LABELS[pick] ?? pick;
   return `Scanning full ${name} universe for stock setups`;
 }
+
+/**
+ * One line saying what the NEXT scan will cover. Built from the same
+ * resolveUniverseSymbols() call the request builders use, so it cannot drift
+ * from what is sent. Preset universes are expanded by the backend, so no
+ * symbol count is claimed for them.
+ */
+export function scanCoverageLine(
+  pick: Universe | string,
+  customRaw: string,
+  watchlistSymbols: string[] = [],
+): string {
+  const resolved = resolveUniverseSymbols(pick, customRaw, watchlistSymbols);
+  if (pick === 'Custom') {
+    return `Will scan: ${resolved.length} custom ${resolved.length === 1 ? 'symbol' : 'symbols'}`;
+  }
+  if (pick === 'Watchlist') {
+    return `Will scan: ${resolved.length} watchlist ${resolved.length === 1 ? 'symbol' : 'symbols'}`;
+  }
+  const key = resolved[0] ?? pick;
+  const name = SECTOR_LABELS[key] ?? key;
+  if (key.startsWith('SECTOR:')) return `Will scan: ${name} sector (S&P 500 members)`;
+  return `Will scan: ${name}`;
+}
+
+export const UNIVERSE_CHANGED_MESSAGE =
+  'The universe was changed while the scan was running, so its results were discarded. Run the scan again.';
+
+/** Identity of what a pick would scan. A scan response whose key no longer
+ *  matches was produced for a universe the user has since changed. */
+export function universeScopeKey(pick: Universe | string, customRaw: string): string {
+  return pick === 'Custom' ? `Custom:${parseSymbols(customRaw).join(',')}` : pick;
+}
+
+/**
+ * Did a saved scan (its recorded request universe) cover the current pick?
+ * No record cannot be checked and counts as covered (legacy options results;
+ * the stock restore requires a record before asking). Symbol lists must match
+ * exactly; an unknown or empty watchlist matches nothing.
+ */
+export function recordedUniverseMatchesPick(
+  recorded: readonly string[] | null | undefined,
+  pick: Universe | string,
+  customRaw: string,
+  watchlistSymbols: string[] = [],
+): boolean {
+  if (!Array.isArray(recorded) || recorded.length === 0) return true;
+  if (pick === 'Custom' || pick === 'Watchlist') {
+    const wanted = resolveUniverseSymbols(pick, customRaw, watchlistSymbols);
+    return wanted.length === recorded.length && wanted.every((x) => recorded.includes(x));
+  }
+  return recorded.length === 1 && recorded[0] === pick;
+}

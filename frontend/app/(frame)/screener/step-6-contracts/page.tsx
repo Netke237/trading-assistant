@@ -6,6 +6,7 @@ import { Title, Text, Data } from '@/components/primitives';
 import { TableRow } from '@/components/molecules/TableRow';
 import { NoLiveQuoteTag } from '@/components/atoms/NoLiveQuoteTag';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
+import { EarningsFlag } from '@/components/atoms/EarningsFlag';
 import { DTEProgressBar } from '@/components/molecules/DTEProgressBar';
 import { ContractStar } from '@/components/atoms/ContractStar';
 import { ContractExplanationToggle } from '@/components/atoms/ContractExplanationToggle';
@@ -420,6 +421,7 @@ export default function Step6Page() {
                         <Text size={10} weight={500}>{badge}</Text>
                       </span>
                     )}
+                    <EarningsFlag card={candidate} />
                     <Text size={11} tone="secondary">
                       {contracts.length - rescuedIds.length} contracts{rescuedIds.length > 0 ? ' + card' : ''}
                     </Text>

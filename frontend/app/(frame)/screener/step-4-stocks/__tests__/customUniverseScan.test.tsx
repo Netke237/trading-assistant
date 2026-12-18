@@ -32,6 +32,7 @@ jest.mock('@/lib/api', () => ({
     getIndexChanges: jest.fn().mockResolvedValue([]),
   },
   getLastDataRefresh: jest.fn().mockResolvedValue({ last_refresh: null }),
+  getIndexListStatus: jest.fn().mockResolvedValue({ lists: {} }),
   API_BASE_URL: 'http://localhost:8000',
 }));
 

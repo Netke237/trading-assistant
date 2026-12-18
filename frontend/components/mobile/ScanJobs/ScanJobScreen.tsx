@@ -43,7 +43,7 @@ export function ScanJobScreen({ jobId }: { jobId: string }) {
           {isLive(job.status) && (
             <button type="button" className={styles.button} disabled={busy} onClick={() => { void cancel(); }}>Cancel</button>
           )}
-          <Candidates job={job} />
+          <Candidates job={job} cardSource={(symbol) => ({ kind: 'job', jobId, symbol })} />
         </>
       )}
     </ScreenFrame>

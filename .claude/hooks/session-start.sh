@@ -39,7 +39,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 # exist and a reinstall would be pure latency.
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
   if [ ! -x backend/.venv/bin/python ]; then
-    # Python 3.11 is pinned (.python-version, CLAUDE.md "Backend runtime"), so
+    # Python 3.11 is pinned (.python-version, AGENTS.md "Backend runtime"), so
     # no other version may build the backend venv.
     if venv_python=$(first_python 'sys.version_info[:2] == (3, 11)' python3 python3.11 python); then
       echo "[session-start] creating backend venv…"
@@ -68,19 +68,22 @@ if ! python_cmd=$(first_python 'sys.version_info[0] == 3' python3 python); then
   exit 0
 fi
 
-# Who is working on what right now. Printed BEFORE the (long) state table so
-# it lands in the visible preview. Never fails the hook.
+# Who is working on what right now. Printed first so it lands in the visible
+# preview. Never fails the hook.
 if [ -f scripts/claim.py ]; then
   "$python_cmd" scripts/claim.py list --quiet
 fi
 
-# Always print the state, local or remote. Non-zero exit means a declared
-# status disagrees with the code — surfaced, never swallowed.
+# Always print the state, local or remote: a SHORT brief (under 2 KB), not the
+# table. The brief still runs every probe over the live file AND its archive, so
+# a non-zero exit means a declared status disagrees with the code - surfaced,
+# never swallowed. Full table: `python scripts/state.py` (add --all for the
+# archived entries).
 if [ -f scripts/state.py ]; then
-  "$python_cmd" scripts/state.py || {
+  "$python_cmd" scripts/state.py --brief || {
     echo ""
     echo "[session-start] ^^ STATE DRIFT. Reconcile docs/superpowers/PROJECT_STATE.json"
-    echo "[session-start]    with the code before trusting any status claim in it."
+    echo "[session-start]    (and its archive) with the code before trusting any status claim in it."
   }
 fi
 

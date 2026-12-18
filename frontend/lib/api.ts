@@ -379,6 +379,118 @@ export interface HorizonCellView {
   state_version: string;
 }
 
+/** ANALYSIS-REDESIGN-P1 T4: dates are ISO strings (YYYY-MM-DD). */
+export interface ValuationPoint { day: string; cheap: number; fair: number; rich: number; pe: number }
+export interface ValuationWindow {
+  years: number;
+  available: boolean;
+  reason: string | null;
+  window_start: string | null;
+  sample_start: string | null;
+  sample_end: string | null;
+  readings: number;
+  excluded_bars: number;
+  multiple_cap: number | null;
+  reference: number | null;
+  sigma: number | null;
+  k: number | null;
+  latest_reading_date: string | null;
+  current: boolean;
+  no_reading_reason: string | null;
+  points: ValuationPoint[];
+}
+export interface ValuationPercentile {
+  richer_than: number;
+  cheaper_than: number;
+  years: number;
+  first: string;
+  last: string;
+  readings: number;
+}
+/** `available` false carries a reason and never a number. */
+export interface Valuation {
+  available: boolean;
+  reason: string | null;
+  reason_text: string | null;
+  note: string;
+  price_as_of: string | null;
+  eps_as_of: string | null;
+  stale_eps: boolean;
+  latest_ttm_eps: number | null;
+  non_raw_bars: number;
+  splits: { ex_date: string; ratio: number }[];
+  percentile: ValuationPercentile | null;
+  windows: ValuationWindow[];
+}
+
+/** ANALYSIS-REDESIGN-P1 T5: from the scan's own single earnings lookup (same value as the gate). */
+export interface EarningsDetail {
+  date: string | null;
+  days_away: number | null;
+  /** The scan's own red/yellow zones; null when the date is unknown (not "false"). */
+  inside_window: boolean | null;
+  confirmed: string;
+  past_moves: { available: boolean; reason: string | null };
+}
+export interface RewardRisk {
+  available: boolean;
+  reason: string | null;
+  target_distance_pct: number | null;
+  stop_distance_pct: number | null;
+  ratio: number | null;
+}
+export interface QuarterRow {
+  /** null = a quarter missing from every concept. */
+  end: string | null;
+  revenue: number | null;
+  revenue_growth_pct: number | null;
+  eps: number | null;
+  operating_margin_pct: number | null;
+  gross_margin_pct: number | null;
+  implied: boolean;
+}
+export interface QuarterlyTrend {
+  available: boolean;
+  reason: string | null;
+  note: string;
+  eps_note: string | null;
+  quarters: QuarterRow[];
+}
+
+export interface VerdictLane {
+  lane: string;
+  state: string;
+  outcome: string | null;
+  lowers: boolean;
+  stretched: boolean | null;
+  reason: string | null;
+}
+export interface VerdictHeldBack {
+  gate: string;
+  status: string;
+  detail: string;
+}
+export interface VerdictNotAvailable {
+  state: 'not_available';
+  reason: string;
+}
+/** ANALYSIS-REDESIGN-P1 T6: read-only; never feeds the score, status or gates. */
+export interface Verdict {
+  outcome: 'Buy now' | 'Short now' | 'Watch' | 'Avoid';
+  direction: string;
+  horizon: string;
+  setup: VerdictLane;
+  valuation: VerdictLane;
+  timing: VerdictLane;
+  /** At most three, in order of effect. */
+  reasons: string[];
+  held_back: VerdictHeldBack[];
+  entry_note: string;
+  maturity: VerdictNotAvailable;
+  reversal_risk: VerdictNotAvailable;
+  scoring_version: string;
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -400,6 +512,7 @@ export interface StockAnalysis {
    *  from before B6. */
   earnings_days?: number | null;
   earnings_veto?: boolean;
+  earnings_hold?: boolean;
   /** STOCKS-HORIZON-T2: as on PositionCardData. */
   cell_verdict?: import('@/types/stockDomain').CellVerdict | null;
   cell_grant?: string | null;
@@ -412,6 +525,14 @@ export interface StockAnalysis {
   sector: SectorTileLite | null;
   sector_rs: SectorRs | null;
   market_backdrop: MarketBackdrop | null;
+  /** ANALYSIS-REDESIGN-P1 T4: additive; absent on an older backend. */
+  valuation?: Valuation | null;
+  /** ANALYSIS-REDESIGN-P1 T5: additive; absent on an older backend. */
+  earnings_detail?: EarningsDetail | null;
+  reward_risk?: RewardRisk | null;
+  quarterly_trend?: QuarterlyTrend | null;
+  /** ANALYSIS-REDESIGN-P1 T6: additive; absent on an older backend. */
+  verdict?: Verdict | null;
 }
 
 /** A5: the stock scan's own request body with `symbol` in place of `universe`,
@@ -1318,6 +1439,46 @@ export async function getLastDataRefresh(): Promise<{ last_refresh: string | nul
   return get<{ last_refresh: string | null }>('/api/data/ingest/last-refresh');
 }
 
+/* ---------- Options confidence schedule (OPTIONS-CONFIDENCE-NIGHTLY, #852) ---------- */
+
+/** GET/POST /api/data/confidence/schedule. `timezone` is the operator zone `next_run` is in. */
+export interface ConfidenceSchedule extends IngestionSchedule {
+  timezone: string;
+  next_run_et: string | null;
+  time_et: string | null;
+}
+
+export type ConfidenceRunState = 'idle' | 'waiting' | 'running' | 'completed' | 'skipped' | 'failed';
+
+/** GET /api/data/confidence/status (backend services/confidence_job.py get_state()). */
+export interface ConfidenceStatus {
+  status: ConfidenceRunState;
+  total: number;
+  done: number;
+  failed: number;
+  no_data: number;
+  current_symbol: string | null;
+  started_at: string | null;
+  elapsed_secs: number;
+}
+
+export async function getConfidenceSchedule(): Promise<ConfidenceSchedule> {
+  return get<ConfidenceSchedule>('/api/data/confidence/schedule');
+}
+
+export async function saveConfidenceSchedule(s: Pick<IngestionSchedule, 'enabled' | 'time'>): Promise<ConfidenceSchedule> {
+  return post<ConfidenceSchedule>('/api/data/confidence/schedule', s);
+}
+
+/** 202 {"status":"started"}; rejects (409) when a run is already waiting or running. */
+export async function triggerConfidenceRun(): Promise<{ status: string }> {
+  return post<{ status: string }>('/api/data/confidence/run', {});
+}
+
+export async function getConfidenceStatus(): Promise<ConfidenceStatus> {
+  return get<ConfidenceStatus>('/api/data/confidence/status');
+}
+
 /* ---------- EDGAR schedule ---------- */
 
 export async function getEdgarSchedule(): Promise<IngestionSchedule> {
@@ -1336,14 +1497,92 @@ export async function getEdgarStatus(): Promise<{ total: number; done: number; f
   return get('/api/data/edgar/status');
 }
 
-/* ---------- S&P 500 schedule ---------- */
+/* ---------- S&P 500 schedule and index lists ---------- */
 
-export async function getSp500Schedule(): Promise<IngestionSchedule> {
-  return get<IngestionSchedule>('/api/data/sp500/schedule');
+/** The S&P 500 / index-list schedule: the common fields plus the weekdays (0 = Monday), the zone the
+ *  time follows (null = the operator setting) and the membership switch. */
+export interface Sp500Schedule extends IngestionSchedule {
+  days_of_week?: number[];
+  timezone?: 'Europe/Berlin' | 'America/New_York' | null;
+  membership_enabled?: boolean;
 }
 
-export async function saveSp500Schedule(s: Pick<IngestionSchedule, 'enabled' | 'time'>): Promise<IngestionSchedule> {
-  return post<IngestionSchedule>('/api/data/sp500/schedule', s);
+export async function getSp500Schedule(): Promise<Sp500Schedule> {
+  return get<Sp500Schedule>('/api/data/sp500/schedule');
+}
+
+export async function saveSp500Schedule(
+  s: Pick<Sp500Schedule, 'enabled' | 'time' | 'days_of_week' | 'timezone' | 'membership_enabled'>,
+): Promise<Sp500Schedule> {
+  return post<Sp500Schedule>('/api/data/sp500/schedule', s);
+}
+
+export type IndexListName = 'sp500' | 'ndx100' | 'dow30';
+
+export interface IndexListStatus {
+  lists: Record<IndexListName, { count: number | null; source: 'runtime' | 'seed' | null; error: string | null }>;
+}
+
+/** Member count and source of each index list (Step 2 shows the counts). */
+export async function getIndexListStatus(): Promise<IndexListStatus> {
+  return get<IndexListStatus>('/api/data/index-lists/status');
+}
+
+export interface IndexListPreviewItem {
+  status: string;               // preview | rejected | ...
+  added: string[];
+  removed: string[];
+  reason: string;
+  current_count: number;
+  fetched_count: number | null;
+  limit: number;
+  over_limit: boolean;
+}
+
+export interface IndexListPreview {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  lists: Record<IndexListName, IndexListPreviewItem>;
+}
+
+/** Fetch the three pages and diff them against the current lists. Writes no list. */
+export async function previewIndexLists(): Promise<IndexListPreview> {
+  return post<IndexListPreview>('/api/data/index-lists/preview', {});
+}
+
+/** Run the pipeline from a previewed membership (the change limit and the two-sightings wait are skipped). */
+export async function applyIndexLists(previewId: string): Promise<{ status: string }> {
+  return post<{ status: string }>('/api/data/index-lists/apply', { preview_id: previewId });
+}
+
+export interface IndexListReportList {
+  status: string;               // applied | updated | unchanged | held | waiting | rejected | skipped
+  added: string[];
+  removed: string[];
+  reason: string;
+  sector_changes: number;
+}
+
+export interface IndexListRunReport {
+  mode: string;
+  started_at: string;
+  finished_at: string | null;
+  ok: boolean;
+  error: string | null;
+  membership: { ran: boolean; error: string | null; lists: Partial<Record<IndexListName, IndexListReportList>> };
+  volume: { status: string; updated: number; error: string | null };
+  follow_up: { symbols: string[]; ingestion: string; fundamentals: string };
+  notification: string;
+}
+
+export interface IndexListReport {
+  last_run: IndexListRunReport | null;
+  last_skip: { mode: string; at: string; reason: string } | null;
+}
+
+export async function getIndexListReport(): Promise<IndexListReport> {
+  return get<IndexListReport>('/api/data/index-lists/report');
 }
 
 export async function triggerSp500Update(): Promise<{ status: string }> {

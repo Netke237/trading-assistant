@@ -31,7 +31,7 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
   useEffect(() => {
     const ctxUniverse = useScanStore.getState().context?.universe;
     if (ctxUniverse && isValidUniverse(ctxUniverse)) {
-      useUniverseStore.getState().setPick(ctxUniverse);
+      useUniverseStore.getState().restorePick(ctxUniverse);
     }
   }, []);
   return (
@@ -57,6 +57,13 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
           onClick={() => setMode('prebreakout')}
         >
           Pre-Breakout
+        </button>
+        <button
+          type="button"
+          className={`${styles.modeBtn} ${mode === 'income' ? styles.modeBtnActive : ''}`}
+          onClick={() => setMode('income')}
+        >
+          Income
         </button>
       </div>
       <div className={styles.scroll}>

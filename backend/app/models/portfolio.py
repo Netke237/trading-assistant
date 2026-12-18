@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Integer, DateTime, JSON
+from sqlalchemy import Boolean, Column, String, Float, Integer, DateTime, JSON, false
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 from datetime import datetime, timezone
@@ -63,6 +63,11 @@ class PortfolioPositionModel(Base):
     # has been held this many days. NULL (options rows, rows opened before H6,
     # paths with no scan) => no hold, never a time stop.
     hold_max_days = Column(Integer, nullable=True)
+    # EARNINGS-HOLD-TIERS -- true when the row was tracked through a confirmed
+    # override of a red earnings gate, with the reason sentence the trader saw.
+    # Set at creation only; no update path touches it.
+    earnings_override = Column(Boolean, nullable=False, default=False, server_default=false())
+    earnings_override_reason = Column(String, nullable=True)
     # Save-before-order marker and its attempt owner. Both stay NULL on rows
     # that were not server-prepared for one order; migration does not backfill.
     prepared_order = Column(JSON, nullable=True)

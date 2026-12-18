@@ -184,6 +184,22 @@ class DailyRiskService:
                 continue
         raise DailyRiskError('UTC day changed repeatedly; opening order refused')
 
+    async def remaining(self) -> int:
+        """Cents `reserve` would still accept today. Read-only: today's losses and
+        legacy auto history are counted exactly as `reserve` imports them, then
+        the transaction is rolled back."""
+        day = _utc(self.clock()).date().isoformat()
+        async with self.sessions() as db:
+            try:
+                await self._lock_day(db, day)
+                await self._bootstrap(db, day)
+                used = (await db.execute(
+                    select(DailyRiskBudget.reserved_cents + DailyRiskBudget.loss_cents)
+                    .where(DailyRiskBudget.day == day))).scalar_one()
+                return max(0, self._limit() - used)
+            finally:
+                await db.rollback()
+
     async def resolve(self, attempt_id: str, *, definitely_not_submitted: bool, outcome: str = '') -> None:
         async with self.sessions() as db:
             async with db.begin():

@@ -111,15 +111,37 @@ async def _snapshot(engine, names, start, end):
     return out, sources
 
 
+def _index_list_files() -> list[str]:
+    """The list files the universe and sector code actually read right now, repo-relative: per
+    list the runtime file or the seed (whichever app.data.index_lists loads), plus retired.csv.
+    sector_overrides.csv is named separately in _provenance."""
+    from app.data import index_lists
+    candidates: list[Path] = []
+    for name in index_lists.LIST_NAMES:
+        try:
+            candidates.append(index_lists.source_path(name))
+        except index_lists.IndexListError:
+            continue
+    candidates.append(index_lists.retired_path())
+    out: list[str] = []
+    for path in candidates:
+        try:
+            out.append(path.resolve().relative_to(REPO.resolve()).as_posix())
+        except ValueError:      # a file outside the repo (a relocated runtime directory) is not repo evidence
+            continue
+    return out
+
+
 def _provenance() -> dict:
     # Only an explicit allowlist of non-secret research inputs; never the DB URL.
     paths = ["backend/scripts/export_tuning_bars.py", "backend/scripts/tune_horizons.py",
              "backend/app/services/historical_store.py", "backend/app/models/ohlcv_daily.py",
              "backend/app/services/horizon_tuning/basket.py", "backend/app/data/sector_map.py",
              "backend/app/data/sector_names.py", "backend/app/data/universe_presets.py",
-             "backend/app/data/universe_exclusions.py", "backend/app/data/sp500.csv",
+             "backend/app/data/universe_exclusions.py", "backend/app/data/index_lists.py",
              "backend/app/data/sector_overrides.csv", "backend/config/universe_exclusions.yaml",
              "backend/config/strategy_params.yaml", "backend/config/scoring_rules.yaml"]
+    paths += _index_list_files()
     hashes = {p: hashlib.sha256((REPO / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
               for p in paths if (REPO / p).is_file()}
     return {"git_commit": _git_commit(), "python": sys.version.split()[0],

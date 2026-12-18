@@ -12,6 +12,7 @@ import type { HorizonKey } from './horizonPresets';
 import { migrateLegacyHorizon, presetByKey, horizonDisplayString, resolveParamsHorizon } from './horizonPresets';
 import { stripLegacyIvFields, stripLegacyIvDetail } from './ivBasis';
 import type { IvBasis } from './ivBasis';
+import { useEarningsOverrideStore } from './earningsOverrideStore';
 import {
   // Aliased: the store has an ACTION named `clearCardPick` that calls this.
   clearCardPick as clearCardPickIn, clearPicksForSymbol, currentScanIdFor, emptyCardEdits,
@@ -124,7 +125,16 @@ export interface ScanResult {
   /** The earnings/dividend window the scan's event rule applied (horizon
    *  default, replaced by any Step-3 override). Absent on results from before
    *  2026-09-29. Step 5 gates on it. */
-  event_window?: { reject_days: number; caution_days: number; veto_days?: number | null };
+  event_window?: {
+    reject_days: number; caution_days: number;
+    /** Earnings red below this. */
+    veto_days?: number | null;
+    /** EARNINGS-HOLD-TIERS: earnings yellow from veto_days up to below this;
+     *  null = no band. Absent on a result saved before it existed. */
+    hold_caution_days?: number | null;
+    /** The hold the scan applied (display only). */
+    hold_max_days?: number | null;
+  };
   /** The contract-rule overrides the scan graded contracts with (Step-3
    *  liquidity, spread, delta, IV and min-stock-score rules; `{}` when it
    *  overrode none). Absent, or null from the backend, on results from before
@@ -405,8 +415,8 @@ interface ScanStoreState {
    *  stored null. See `clearCardPick` in lib/cardEdits.ts. */
   clearCardPick: (mode: CardEditMode, key: string) => void;
   setContractsBySymbol: (map: Record<string, OptionContract[]>) => void;
-  screenerMode:        'options' | 'stocks' | 'prebreakout';
-  setScreenerMode:     (m: 'options' | 'stocks' | 'prebreakout') => void;
+  screenerMode:        'options' | 'stocks' | 'prebreakout' | 'income';
+  setScreenerMode:     (m: 'options' | 'stocks' | 'prebreakout' | 'income') => void;
   stockScanResult:          StockScanResult | null;
   /** Previous stock scan result for delta calculation (rankDelta / scoreDelta). */
   previousStockScanResult:  StockScanResult | null;
@@ -527,10 +537,14 @@ export const useScanStore = create<ScanStoreState>()(
       setPreBreakoutResults: (results) => set({ preBreakoutResults: results }),
       fibPullbackResults: [],
       setFibPullbackResults: (results) => set({ fibPullbackResults: results }),
-      setScanResult:   (r) => set((state) => ({
-        scanResult: r,
-        previousRun: r !== null ? state.scanResult : state.previousRun,
-      })),
+      setScanResult:   (r) => {
+        // EARNINGS-HOLD-TIERS: an override lasts only as long as its scan result.
+        useEarningsOverrideStore.getState().clear();
+        set((state) => ({
+          scanResult: r,
+          previousRun: r !== null ? state.scanResult : state.previousRun,
+        }));
+      },
       setPreviousRun:  (r) => set({ previousRun: r }),
       setSelectedSymbol: (s) => set({ selectedSymbol: s }),
       setConflictedSymbols: (symbols) => set({ conflictedSymbols: symbols }),
@@ -705,6 +719,8 @@ export const useScanStore = create<ScanStoreState>()(
       })),
       clearStockBasket:      () => set({ stockBasket: [], stockBasketSources: {} }),
       clearScanResults:      () => set({
+        preBreakoutResults:      [],
+        fibPullbackResults:      [],
         previousRun:             null,
         previousStockScanResult: null,
         scanResult:              null,

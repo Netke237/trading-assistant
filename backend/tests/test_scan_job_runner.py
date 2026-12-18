@@ -502,7 +502,7 @@ async def test_list_has_last_by_entry_and_detail_has_compact_candidates(env):
     assert detail["candidates"] == [{
         "symbol": "AAPL", "price": 190.5, "score": 81, "status": "CAUTION", "regime_alignment": "Aligned",
         "iv_rank": 42, "event_days": 30, "event_label": "earnings", "event_veto": False,
-        "reward_risk": 2.4}]
+        "reward_risk": 2.4, "order_hint": None}]                   # unversioned result: untrusted
     assert "stockBreakdown" not in json.dumps(detail) and "result" not in detail
     assert (await env.client.get(f"/api/scan-jobs/{'f' * 32}")).status_code == 404
 
@@ -518,7 +518,8 @@ async def test_stocks_candidate_projection(env):
     detail = (await env.client.get(f"/api/scan-jobs/{job['id']}")).json()
     assert detail["candidates"] == [{
         "symbol": "MSFT", "price": 410.0, "score": 77, "status": "PASS", "regime_alignment": "Diverging",
-        "iv_rank": None, "event_days": 3, "event_label": "dividend", "event_veto": True, "reward_risk": 1.8}]
+        "iv_rank": None, "event_days": 3, "event_label": "dividend", "event_veto": True, "reward_risk": 1.8,
+        "order_hint": None}]                                          # no fields_unavailable: untrusted
 
 
 async def test_entries_lists_saved_scans(env):

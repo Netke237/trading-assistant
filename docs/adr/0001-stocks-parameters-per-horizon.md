@@ -23,3 +23,7 @@ Stocks mode ran on one hand-set parameter set per strategy and direction, the sa
 - The C4 round 2 verdicts, the two-pass retune on the old grids and the robustness-matrix alternative are dropped. C4 Q3/Q4/Q6 and confidence de-overlap remain as error fixes.
 - The final report must state how many cells passed against how many would pass by chance.
 - The 2020-10..2026-10 sample is mostly a bull market and survivorship-biased; results carry that label until longer history is ingested (logged, not scheduled).
+
+## Later change
+
+- 2026-12-09, decision `EARNINGS-HOLD-TIERS-2026-12-09`: the earnings veto over the hold added alongside this ADR no longer applies to holds of 90 days or more. There, earnings inside the reject window still reject; later earnings inside the hold are a caution ("You will hold through earnings").

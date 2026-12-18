@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Title, Text, Data } from '@/components/primitives';
 import { useScanStore } from '@/lib/scanStore';
+import { useAnalysisStore } from '@/lib/analysisStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { SavedScanReportInspector } from '@/components/organisms/SavedScanReportInspector';
@@ -19,7 +20,7 @@ import { splitStockRejected } from '@/lib/stockShortlist';
 import { computeStockDeltas } from '@/lib/stockDelta';
 import { stockScanGateTooltip, fundamentalScoreTooltip, winRateTooltip } from '@/lib/statusTooltips';
 import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
-import { stockEarningsGate, EARNINGS_VETO_MESSAGE } from '@/lib/earningsGate';
+import { stockEarningsGate, EARNINGS_HOLD_TEXT, EARNINGS_VETO_MESSAGE, type EarningsWindow } from '@/lib/earningsGate';
 import type { PositionCardData } from '@/types/stockDomain';
 import styles from './page.module.css';
 
@@ -40,15 +41,15 @@ function _labelWithDate(iso: string): string {
   return sameYear ? `${mon} ${day} · ${timeStr}` : `${mon} ${day} ${scan.getFullYear()} · ${timeStr}`;
 }
 
-function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, vetoDays }: {
+function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, earningsWindow }: {
   card: PositionCardData;
   minTrades: number | null | undefined;
   minWinRate: number | null | undefined;
   scanTimestamp: string | null | undefined;
-  vetoDays: number | null | undefined;
+  earningsWindow: EarningsWindow;
 }) {
   const bt = card.backtest;
-  const earningsVeto = stockEarningsGate(card, scanTimestamp, vetoDays).veto;
+  const earningsGate = stockEarningsGate(card, scanTimestamp, earningsWindow);
   const thresholds = typeof minTrades === 'number' && typeof minWinRate === 'number'
     ? `Scan thresholds: ≥ ${minTrades} trades · ≥ ${(minWinRate * 100).toFixed(0)}% win rate · expectancy ≥ 0`
     : 'Threshold provenance unavailable for this scan';
@@ -98,7 +99,8 @@ function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, vetoDays }: 
       </div>
       <Text size={12}>{thresholds}</Text>
       <Text size={12}>{bt.passes_gate ? 'Backtest gate PASS' : 'Backtest gate REJECT'}</Text>
-      {earningsVeto && <Text size={12}>{EARNINGS_VETO_MESSAGE}</Text>}
+      {earningsGate.veto && <Text size={12}>{EARNINGS_VETO_MESSAGE}</Text>}
+      {earningsGate.hold && <Text size={12} tone="caution">{EARNINGS_HOLD_TEXT}</Text>}
       <Text size={12}>{fundamentals}</Text>
       {card.gate_flags?.length
         ? card.gate_flags.map((flag, index) => (
@@ -150,6 +152,13 @@ export default function Step6BacktestPage() {
     : 'Threshold provenance unavailable for this scan';
   const eventFilterLabel = eventFilter === 'include' ? 'Include' : eventFilter === 'avoid' ? 'Avoid' : eventFilter === 'only_pre_event' ? 'Events only' : eventFilter;
   function onAfterScanToggle(symbol: string, armed: boolean) { useScanStore.getState().setStockAfterScanIntent(symbol, armed); }
+  // Deep dive (ANALYSIS-REDESIGN-P1 T10): hand this row's symbol, and the scan's
+  // horizon and direction, to /analysis. No scan request on record = no chip.
+  function deepDive(symbol: string) {
+    const from = request?.horizon && request?.direction ? { horizon: request.horizon, direction: request.direction } : null;
+    void useAnalysisStore.getState().openFromScan(symbol, from);
+    router.push('/analysis');
+  }
   function proceedWith(symbol: string) { setSelectedSymbol(symbol); router.push('/screener/step-7-position-card'); }
   return <div className={styles.main}>
     <div className={styles.header}>
@@ -214,7 +223,7 @@ export default function Step6BacktestPage() {
         <span aria-hidden />
         {['SYMBOL','SUMMARY','SCORE','STATUS','Δ','WIN %','TRADES','RETURN','MAX DD'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
         <Text size={11} tone="dim">HEALTH</Text>
-        {['VS SPX','EVENT','CONF','GATE','DETAILS','POSITION'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
+        {['VS SPX','EVENT','CONF','GATE','DETAILS','DEEP DIVE','POSITION'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
       </div>
       <div className={styles.tableBody}>
             {[...filteredCandidates].sort((a, b) => {
@@ -297,6 +306,7 @@ export default function Step6BacktestPage() {
                       })}
                     />
                     <button type="button" className={styles.actionBtn} aria-expanded={open} aria-label={`Expand ${c.symbol}`} onClick={() => setOpenSymbol(open ? null : c.symbol)}>{open ? 'Collapse' : 'Expand'}</button>
+                    <button type="button" className={styles.actionBtn} aria-label={`Deep dive ${c.symbol}`} onClick={() => deepDive(c.symbol)}>Deep dive</button>
                     <button type="button" className={styles.actionBtn} onClick={() => proceedWith(c.symbol)}>Open Position</button>
                   </div>
                   {open && (
@@ -305,7 +315,11 @@ export default function Step6BacktestPage() {
                       minTrades={minTrades}
                       minWinRate={minWinRate}
                       scanTimestamp={result?.timestamp}
-                      vetoDays={result?.veto_days}
+                      earningsWindow={{
+                        rejectDays: result?.reject_days,
+                        vetoDays: result?.veto_days,
+                        holdCautionDays: result?.hold_caution_days,
+                      }}
                     />
                   )}
                   {open && <CellVerdictPanel verdict={c.cell_verdict} profileOverridden={c.profile_overridden} label={c.symbol} />}

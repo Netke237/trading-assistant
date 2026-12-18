@@ -7,7 +7,7 @@ import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.services.scheduling_tz import get_or_rebuild_scheduler
+from app.services.scheduling_tz import get_or_rebuild_scheduler, operator_zone
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ def configure(enabled: bool, time_str: str) -> None:
             hour, minute = 3, 0
         sched.add_job(
             _run_nightly,
-            CronTrigger(hour=hour, minute=minute),
+            CronTrigger(hour=hour, minute=minute, timezone=operator_zone()),
             id=_JOB_ID,
             replace_existing=True,
         )

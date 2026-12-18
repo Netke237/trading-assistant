@@ -121,7 +121,7 @@ export default function Step4StocksPage() {
   const customSymbols = useMemo(() => parseSymbols(customRaw), [customRaw]);
   const watchlistCount = useWatchlistStore((s) => s.added.length);
   const universePick = useUniverseStore((s) => s.pick);
-  const activePick = context?.universe ?? universePick;
+  const activePick = universePick;
   const isEmpty = isUniverseEmpty(activePick, customRaw, watchlistCount);
   const caption = useMemo(
     () => universeCaption(activePick, customRaw, watchlistCount, customSymbols),

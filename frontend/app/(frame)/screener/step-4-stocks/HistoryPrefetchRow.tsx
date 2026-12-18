@@ -11,7 +11,6 @@ import styles from './page.module.css';
 
 /** The Pre-warm history row, moved verbatim from Step 5 (step-5-strategy). */
 export function HistoryPrefetchRow() {
-  const context = useScanStore((s) => s.context);
 
   const [lastRefreshTs, setLastRefreshTs] = useState<string | null>(null);
   const [prefetchStatus, setPrefetchStatus] = useState<
@@ -35,7 +34,7 @@ export function HistoryPrefetchRow() {
   async function startPrefetch() {
     try {
       const uStore = useUniverseStore.getState();
-      const activePick = context?.universe ?? uStore.pick;
+      const activePick = uStore.pick;
       const universe = resolveUniverseSymbols(activePick, uStore.customRaw, useWatchlistStore.getState().added);
       if (universe.length === 0) return;
       await api.startHistoryPrefetch({ universe });

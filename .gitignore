@@ -47,9 +47,9 @@ Thumbs.db
 *.swo
 *~
 
-# Session / tool metadata (local settings/cache) — but track project-scoped skills so they travel with the repo
+# Session / tool metadata (local settings/cache). Skills come from Kenneth's claude.ai account,
+# not this repo; the audit procedure is plain files in docs/agents/audit/.
 .claude/*
-!.claude/skills/
 # The SessionStart hook and its registration MUST be tracked: they are how every
 # future session (and Kenneth's second account) gets the project-state check and
 # the dependency install. Ignored, they exist only in whichever container made
@@ -69,6 +69,7 @@ backend/config/local_credentials.yaml
 # edgar_schedule.yaml/sp500_schedule.yaml are the same kind of runtime file
 # and share this same gap today — pre-existing, out of scope here.
 backend/config/scan_schedule.yaml
+backend/config/confidence_schedule.yaml
 
 # Atomic-write sidecars (app/services/atomic_yaml.py). Normally transient, but
 # a process killed mid-write leaks one until the next write sweeps it — and for
@@ -111,3 +112,9 @@ backend/data/tuning_cache/
 # Per-horizon tuner run outputs (STOCKS-HORIZON-T1 H10): per-cell JSON with
 # trade lists, written by backend/scripts/tune_horizons.py --data.
 backend/data/tuning_runs/
+
+# Runtime copies of the S&P 500 / Nasdaq-100 / Dow lists, retired.csv and refresh state
+# (INDEX-LISTS-AUTO-UPDATE): rewritten while the backend runs, so never tracked. The committed
+# seeds are backend/app/data/{sp500,ndx100,dow30}.csv.
+backend/data/index_lists/
+backend/data/valuation_cache/

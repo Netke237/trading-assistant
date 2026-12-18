@@ -5,6 +5,7 @@ import {
 import { useScanStore } from '@/lib/scanStore';
 import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { api } from '@/lib/api';
+import { useUniverseStore } from '@/lib/universeStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { useScanParamsStore, NO_OVERRIDES } from '@/lib/scanParamsStore';
 import type { PositionCardData } from '@/types/stockDomain';
@@ -22,8 +23,9 @@ describe('runStockScan', () => {
     (api.getLastStockScanStatus as jest.Mock).mockResolvedValue(
       { status: 'idle', updated_at: null, strategy: null },
     );
+    useUniverseStore.setState({ pick: 'NDX100' });
     useScanStore.setState({
-      context: { universe: 'NAS100', direction: 'Bullish', horizon: 'Swing (5–15d)' },
+      context: { universe: 'NDX100', direction: 'Bullish', horizon: 'Swing (5–15d)' },
       scanOverrides: {},
       stockScanResult: null,
       previousStockScanResult: null,
@@ -43,7 +45,7 @@ describe('runStockScan', () => {
     expect(api.postStockScan).toHaveBeenCalledTimes(1);
     const arg = (api.postStockScan as jest.Mock).mock.calls[0][0];
     expect(arg.strategy).toBe('pullback_ema');
-    expect(arg.universe).toEqual(['NAS100']);
+    expect(arg.universe).toEqual(['NDX100']);
     expect(arg.direction).toBe('Bullish');
     expect(arg.horizon).toBe('Swing');
     expect(useScanStore.getState().stockScanResult).toEqual(fake);

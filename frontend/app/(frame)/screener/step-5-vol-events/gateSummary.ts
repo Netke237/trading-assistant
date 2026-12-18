@@ -6,6 +6,7 @@
  * its tests import from here.
  */
 import type { Status } from '@/lib/status';
+import type { EarningsGate } from '@/lib/earningsGate';
 import { formatIv, type IvBasis, type ResolvedIv } from '@/lib/ivBasis';
 import type { HorizonEventThresholds, ThresholdHorizon } from '@/lib/eventThresholdsStore';
 import type { HorizonIvThresholds } from '@/lib/ivThresholdsStore';
@@ -147,9 +148,31 @@ export function formatGateIv(iv: ResolvedIv, symbol?: string): ReturnType<typeof
  * on the event boundary at all -- the IV boundary has a table of its own.
  * Stated now as the inequality the stack actually applies, the way the IV
  * sentence above states `<=` and the tooltip states `<`. */
-export function eventWindowSentence(w: HorizonEventThresholds): string {
-  return `Earnings ${eventInterval(w)}.`;
+export function eventWindowSentence(w: HorizonEventThresholds, earnings?: EarningsThresholds): string {
+  // EARNINGS-HOLD-TIERS: with a hold, earnings are graded on wider numbers than
+  // the other events -- red below `vetoDays`, yellow up to `holdCautionDays`.
+  const reject = earnings?.vetoDays ?? w.reject_days;
+  const caution = Math.max(w.caution_days, earnings?.holdCautionDays ?? 0);
+  if (reject === w.reject_days && caution === w.caution_days) return `Earnings ${eventInterval(w)}.`;
+  return `Earnings ${eventInterval({ reject_days: reject, caution_days: caution })}. Other events ${eventInterval(w)}.`;
 }
+
+/** What Step 5 says about earnings on one row: the gate's sentence, else why a
+ *  single stock with no known date is capped at CAUTION (an ETF has none). The
+ *  cap is the Step 7 rail's. Null when there is nothing to say. */
+export function earningsRowNote(
+  gate: Pick<EarningsGate, 'reason' | 'unknown' | 'passedSinceScan'>,
+  isEtf: boolean | undefined,
+): string | null {
+  if (gate.reason !== null) return gate.reason;
+  if (!gate.unknown || isEtf === true) return null;
+  return gate.passedSinceScan
+    ? 'date unknown — the print may already have passed since the scan; re-run the scan'
+    : 'date unknown — no earnings date on file';
+}
+
+/** The scan's earnings thresholds (`scanVetoDays`, `scanHoldCautionDays`). */
+export type EarningsThresholds = { vetoDays: number | undefined; holdCautionDays: number | null };
 
 /** Whether both threshold records are in hand. `ready` does not require the
  *  stores' status to be 'ready': a re-fetch in flight keeps the last good
@@ -251,6 +274,7 @@ export function formatRulesStripData(args: {
   hasScanResult: boolean;
   ivOverride?: { value: number; yaml: number } | null;
   basesPresent?: IvBasis[];
+  earnings?: EarningsThresholds;
 }): RulesStripData {
   const {
     horizon,
@@ -260,6 +284,7 @@ export function formatRulesStripData(args: {
     hasScanResult,
     ivOverride,
     basesPresent = [],
+    earnings,
   } = args;
 
   const provenance = scanEventWindow
@@ -287,7 +312,7 @@ export function formatRulesStripData(args: {
   // Event interval
   let eventInterval = 'No event window';
   if (eventWindow) {
-    eventInterval = eventWindowSentence(eventWindow).slice(0, -1);
+    eventInterval = eventWindowSentence(eventWindow, earnings).slice(0, -1);
   }
 
   // Override notice
@@ -375,6 +400,8 @@ export function formatRowExplanation(args: {
   gateDisabled: boolean;
   pctl: number | null | undefined;
   avail?: ThresholdsAvail;
+  /** `earningsRowNote(...)`: a red or yellow zone, or an unknown date. */
+  earningsReason?: string | null;
 }): RowExplanation {
   const {
     iv,
@@ -390,6 +417,7 @@ export function formatRowExplanation(args: {
     gateDisabled,
     pctl,
     avail = 'ready',
+    earningsReason = null,
   } = args;
 
   const basisLabel = iv.basis === 'rank' ? 'IV rank' : iv.basis === 'absolute' ? 'IV' : '—';
@@ -433,6 +461,10 @@ export function formatRowExplanation(args: {
   let eventRuleExplanation = '';
   if (avail !== 'ready') {
     eventRuleExplanation = 'Thresholds unavailable; rule cannot be evaluated';
+  } else if (earningsReason !== null) {
+    eventRuleExplanation = eventWindow
+      ? `Earnings: ${earningsReason}. Other events: ${eventInterval(eventWindow)}`
+      : `Earnings: ${earningsReason}`;
   } else if (nextEventDays === null) {
     eventRuleExplanation = 'No event date available; existing gate applies no event penalty';
   } else if (eventWindow) {

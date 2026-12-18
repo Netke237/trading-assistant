@@ -14,6 +14,7 @@ import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { useSettingsStore, DEFAULT_CONFIDENCE_GATE } from '@/lib/settingsStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { api } from '@/lib/api';
+import { useUniverseStore } from '@/lib/universeStore';
 
 jest.mock('@/lib/api', () => ({
   api: {
@@ -43,6 +44,7 @@ function reset(portfolioValue = 50_000) {
   m(api.postStockScan).mockResolvedValue({ scan_id: 'S', timestamp: '2026-09-24T10:00:00+00:00', rejected: [], candidates: [] });
   m(api.getLastStockScanStatus).mockReset();
   m(api.getLastStockScanStatus).mockResolvedValue({ status: 'idle', updated_at: null, strategy: null });
+  useUniverseStore.setState({ pick: 'NDX100' });
   useScanStore.setState({
     context: { universe: 'NDX100', direction: 'Bearish', horizon: 'Position (1–6m)' },
     scanOverrides: { ...STEP3 },

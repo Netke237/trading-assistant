@@ -33,7 +33,7 @@ export function SearchProfileBar() {
   // params today (SearchProfile.mode is 'options' | 'stocks' only) — hide
   // the bar entirely rather than force a cast onto a third mode it can't
   // represent.
-  if (screenerMode === 'prebreakout') return null;
+  if (screenerMode === 'prebreakout' || screenerMode === 'income') return null;
   const activeMode = screenerMode as 'options' | 'stocks';
 
   const modeProfiles = profiles

@@ -234,11 +234,16 @@ export function eventVolGateTooltip(args: {
   /** Computed ONCE by the caller (the page's gate memo) and passed in, so the
    *  banner and this tooltip cannot derive it differently. */
   drivers: GateDrivers;
+  /** `earningsGateFor(...).reason`: set when earnings are in the red or yellow
+   *  zone, where the horizon's reject window alone does not explain the verdict. */
+  earningsReason?: string | null;
 }): string {
   // `gate` stays in the argument type -- callers pass the row's verdict and it
   // documents what `drivers` was derived from -- but it is no longer destructured
   // here: since drivers arrive precomputed, nothing in this function reads it.
-  const { ivRank, ivBasis, ivStatus, nextEventDays, proxStatus, evReject, evCaution, drivers } = args;
+  const {
+    ivRank, ivBasis, ivStatus, nextEventDays, proxStatus, evReject, evCaution, drivers, earningsReason,
+  } = args;
   // Name the quantity actually being judged. An absolute IV shown as "IV rank"
   // is the misreading Phase A exists to end: 45% IV is not the 45th percentile
   // of this name's own range (PHASE-A-NULL-IVRANK-2026-09-06).
@@ -248,7 +253,9 @@ export function eventVolGateTooltip(args: {
     : ivBasis === 'rank'
       ? `IV rank ${ivRank} (${ivStatus})`
       : `IV ${ivRank.toFixed(1)}% — an absolute level, no rank source available (${ivStatus})`;
-  const evPart = nextEventDays == null
+  const evPart = earningsReason
+    ? `earnings: ${earningsReason} (event side ${proxStatus}; other events reject <${evReject}d / caution <${evCaution}d)`
+    : nextEventDays == null
     ? 'no known upcoming event'
     : `next event in ${nextEventDays}d vs. this horizon's reject <${evReject}d / caution <${evCaution}d window (${proxStatus})`;
   return `Gate shows the worse of ${ivNoun} and event proximity. ${ivPart}; ${evPart}. Driven by: ${gateDriverPhrase(drivers, ivNoun)}.`;

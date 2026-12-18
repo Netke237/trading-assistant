@@ -20,7 +20,7 @@ from typing import Any, Literal, Optional
 
 import httpx
 import yaml as _yaml
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +45,10 @@ from app.schemas.stock_scan import (
     RegimeHorizonBlock, SectorTileOut, SectorRsOut, MarketBackdropOut,
 )
 from app.data.sector_map import sector_for_symbol
+from app.services.analysis_sections import build_earnings_detail, build_quarterly_trend, build_reward_risk
+from app.services.analysis_verdict import build_verdict
+from app.services.verdict_history import record_verdict_snapshot
+from app.services.valuation_section import build_valuation
 from app.routers.regime import _ema as _regime_ema, compute_overall_regime
 from app.schemas import SentimentData, ScanSessionStatus, StockExplanation
 from app.data.market import (
@@ -58,7 +62,7 @@ from app.services.historical_store import get_bars as get_historical_bars
 # implementation. The two endpoints must build their ATR floor on one number.
 from app.scoring.stock_scorer import (
     score_stock, _atr, resolve_rs_benchmark, effective_event_window, effective_veto_days,
-    Horizon as ScoringHorizon,
+    effective_hold_caution_days, Horizon as ScoringHorizon,
 )
 from app.services.strategy_engine import (
     pullback_ema_signal, breakout_base_signal,
@@ -91,7 +95,7 @@ from app.scoring.first_passage import estimate_stock_first_passage
 from app.scoring.exit_plan import compute_final_stop, compute_target_row
 from app.services.config_loader import (
     load_first_passage_cfg as _fp_cfg, load_exit_plan_cfg,
-    load_direction_conviction_min_trend,
+    load_direction_conviction_min_trend, load_valuation_cfg,
 )
 # _load_config is lru_cached AND cache_cleared by POST /settings/risk, so the
 # risk budget below follows a saved settings change without a restart. A
@@ -439,7 +443,8 @@ def _min_score_drop(symbol: str, card, min_stock_score: float | None) -> dict | 
 # ── Earnings veto over the hold (STOCKS-HORIZON-P0B B6) ──────────────────────
 
 def _resolve_stock_veto_days(req) -> int:
-    """veto_days = max(reject_days, hold_max_days) for this request.
+    """The RED earnings threshold for this request (`effective_veto_days`):
+    max(reject_days, hold) under a 90d hold, reject_days alone from 90d.
 
     Never fails the scan; the same fail-toward-vetoing fallback as the options
     scan (`scan._resolve_earnings_veto_days`): the event window's reject_days,
@@ -455,42 +460,90 @@ def _resolve_stock_veto_days(req) -> int:
         return max(effective_veto_days(h, None, None) for h in get_args(ScoringHorizon))
 
 
-async def _earnings_days_for(symbol: str) -> int | None:
-    """Days to the symbol's next earnings date, or None when unknown.
+def _resolve_stock_hold_caution_days(req) -> int | None:
+    """End of the yellow band, or None. A failed resolution means no yellow band:
+    the red fallback above is the one that must err toward vetoing."""
+    try:
+        return effective_hold_caution_days(req.horizon, req.overrides, req.hold_max_days)
+    except Exception as exc:
+        logger.warning("stock earnings hold-caution window unavailable: %s", exc)
+        return None
+
+
+def _resolve_stock_reject_days(req) -> int | None:
+    """The reject window echoed on the result (the client's red sentence needs
+    it), or None when unavailable. Display only; never fails the scan."""
+    try:
+        return effective_event_window(req.horizon, req.overrides)[0]
+    except Exception as exc:
+        logger.warning("stock earnings reject window unavailable: %s", exc)
+        return None
+
+
+async def _earnings_lookup_for(symbol: str) -> tuple[date | None, int | None]:
+    """(next earnings date, days to it) from ONE lookup; (None, None) when unknown.
 
     The fire path's lookup (`auto_trader._fetch_earnings_date`: Tradier
     fundamentals, then yfinance, each under its own deadline, with failure
     backoff), looked up at call time so the suite's patch on it lands. The
     batch quote carries no earnings date. A raised lookup, None, or a past
-    date is UNKNOWN."""
+    date is UNKNOWN. The Analysis page takes the gate AND its earnings card from
+    this one answer, so the two can never disagree (T5)."""
     from app.services import auto_trader
     try:
         found = await asyncio.to_thread(auto_trader._fetch_earnings_date, symbol)
     except Exception as exc:  # noqa: BLE001 -- a failed lookup is unknown, never a crash
         logger.warning("stock earnings lookup for %s failed: %s", symbol, exc)
-        return None
+        return None, None
     if found is None:
-        return None
+        return None, None
     try:
         ev = found.date() if isinstance(found, datetime) else date.fromisoformat(str(found)[:10])
     except (ValueError, TypeError):
-        return None
+        return None, None
     days = (ev - date.today()).days
-    return days if days >= 0 else None
+    return (ev, days) if days >= 0 else (None, None)
 
 
-def _stock_earnings_veto(status: str, earnings_days: int | None, veto_days: int) -> tuple[str, dict | None]:
-    """(status, gate flag or None). Earnings inside the veto window cap the
-    status at CAUTION (a REJECT stays REJECT) and add an `earnings` flag.
+async def _earnings_days_for(symbol: str) -> int | None:
+    """Days to the symbol's next earnings date, or None when unknown (see `_earnings_lookup_for`)."""
+    return (await _earnings_lookup_for(symbol))[1]
+
+
+def _stock_earnings_veto(status: str, earnings_days: int | None, veto_days: int,
+                         hold_caution_days: int | None,
+                         reject_days: int | None) -> tuple[str, dict | None]:
+    """(status, gate flag or None). Earnings in either zone cap the status at
+    CAUTION (a REJECT stays REJECT) and add an `earnings` flag: red is
+    `d < veto_days`, yellow is `veto_days <= d < hold_caution_days`
+    (EARNINGS-HOLD-TIERS). Which zone a flag is: `_earnings_zones`.
 
     UNKNOWN EARNINGS (None) IS NOT A VETO ON STOCKS. Decision D4's
     unknown-date rule is an options auto-fire policy; extending it to the
     stocks path was not decided (STOCKS-HORIZON-P0B B6)."""
-    if earnings_days is None or earnings_days >= veto_days:
+    if earnings_days is None:
         return status, None
-    flag = {"gate": "earnings", "status": "CAUTION",
-            "detail": f"earnings in {earnings_days}d is inside the hold window (<{veto_days}d)"}
+    if earnings_days < veto_days:
+        # Name the window that applies, as options' `_earnings_reason` does:
+        # on a long hold the red threshold is the reject window, not the hold.
+        if reject_days is not None and earnings_days < reject_days:
+            detail = f"earnings in {earnings_days}d is inside the {reject_days}d reject window"
+        else:
+            detail = f"earnings in {earnings_days}d is inside your {veto_days}d hold"
+    elif hold_caution_days is not None and earnings_days < hold_caution_days:
+        detail = f"holding through earnings (in {earnings_days}d)"
+    else:
+        return status, None
+    flag = {"gate": "earnings", "status": "CAUTION", "detail": detail}
     return ("CAUTION" if status == "PASS" else status), flag
+
+
+def _earnings_zones(flag: dict | None, earnings_days: int | None, veto_days: int) -> tuple[bool, bool]:
+    """(earnings_veto, earnings_hold) for `_stock_earnings_veto`'s flag."""
+    if flag is None:
+        return False, False
+    red = earnings_days < veto_days
+    return red, not red
 
 
 async def _rs_benchmark_candles(req) -> list[dict] | None:
@@ -740,6 +793,10 @@ _last_stock_request: StockScanRequest | None = None
 _last_stock_result: StockScanResult | None = None
 _last_stock_status: str = "idle"
 _last_stock_updated_at: str | None = None
+# MOBILE-SCAN-RESULTS-812: scan_id of the last result THIS process completed (never restored, never
+# persisted). The phone shows the held stocks result only while its scan_id equals this: a result restored
+# after a restart carries no version stamp and may predate current sizing, so it is "unavailable".
+_completed_scan_id: str | None = None
 
 
 async def _upsert_stock_session(
@@ -976,6 +1033,9 @@ class _AnalyzeCore:
     gate_flags: list[dict]
     earnings_days: int | None = None
     earnings_veto: bool = False
+    earnings_hold: bool = False
+    # The date behind earnings_days: the SAME lookup (T5).
+    earnings_date: date | None = None
     # The hold passed to bt_result's backtest (hold_for_backtest; None = no hold).
     bt_hold: int | None = None
     # STOCKS-HORIZON-T2: {cell_verdict, cell_grant, profile_overridden} (see _cell_fields).
@@ -1228,9 +1288,12 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
 
     # Earnings veto over the hold (B6), as the scan applies it. Unknown
     # earnings is not a veto on stocks (see _stock_earnings_veto).
-    earnings_days = await _earnings_days_for(symbol)
-    _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days,
-                                               _resolve_stock_veto_days(req))
+    earnings_date, earnings_days = await _earnings_lookup_for(symbol)
+    _veto_days = _resolve_stock_veto_days(req)
+    _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, _veto_days,
+                                               _resolve_stock_hold_caution_days(req),
+                                               _resolve_stock_reject_days(req))
+    _earn_red, _earn_yellow = _earnings_zones(_earn_flag, earnings_days, _veto_days)
     if _status != card.status:
         card = dataclasses.replace(card, status=_status)
     if _earn_flag is not None:
@@ -1255,7 +1318,8 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
         fundamentals=_fh, signal=signal, bt_result=bt_result, conf_val=conf_val, conf_txt=conf_txt,
         sector_rs_pct=None, next_event_days=next_event_days, next_event_label=next_event_label,
         daily_bars=bars, intraday_bars=_intraday_bars, daily_regime_bars=daily_regime_bars, gate_flags=gate_flags,
-        earnings_days=earnings_days, earnings_veto=_earn_flag is not None,
+        earnings_days=earnings_days, earnings_veto=_earn_red, earnings_hold=_earn_yellow,
+        earnings_date=earnings_date,
         bt_hold=_bt_hold,
         cell=_cell_fields(symbol, req, _cell_v, _overridden),
     )
@@ -1347,7 +1411,7 @@ async def _market_backdrop() -> "MarketBackdropOut | None":
 
 
 @router.post("/analyze-stock")
-async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
+async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundTasks = None) -> StockAnalysisOut:
     _reject_unsupported_multi_variants(req)
     # DOCC-1 S3: the Analysis page mirrors the scan (A5-ANALYSIS-MIRRORS-SCAN),
     # so it must not show PASS where the scan refuses on a missing or
@@ -1425,7 +1489,33 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
             growth_score=_fh.growth_score, quality_score=_fh.quality_score,
             risk_score=_fh.risk_score, safety_flags=_fh.safety_flags, detail=_fh.detail)
 
-    return StockAnalysisOut(
+    # ANALYSIS-REDESIGN-P1 T4: read-only section, built after the card; it cannot alter it.
+    valuation_out = await build_valuation(symbol, is_index=is_index, live_price=core.price)
+    # ANALYSIS-REDESIGN-P1 T5: same rule. The earnings card reads the core's single lookup.
+    earnings_detail_out = build_earnings_detail(
+        getattr(core, "earnings_date", None), core.earnings_days, core.earnings_veto, getattr(core, "earnings_hold", False))
+    reward_risk_out = build_reward_risk(strategy_out)
+    trend_out = await build_quarterly_trend(
+        symbol, is_index=is_index,
+        newest_bar_date=valuation_out.price_as_of if valuation_out is not None else None,
+        live_price=core.price)
+
+    # ANALYSIS-REDESIGN-P1 T6: the verdict reads the finished card and sections; it cannot alter them.
+    _cell = (getattr(core, "cell", None) or {}).get("cell_verdict") or {}
+    try:
+        _stretched_pct = load_valuation_cfg()["stretched_percentile"]
+    except Exception as exc:  # noqa: BLE001 -- a bad valuation.yaml must not take the page down
+        logger.warning("ANALYZE %s: valuation.yaml unreadable, percentile not used: %s", symbol, exc)
+        _stretched_pct = None
+    verdict_out = build_verdict(
+        direction=req.direction, horizon=_params_horizon(req) or req.horizon,
+        stock_status=card.status, stock_score=card.score, cell_state=_cell.get("state"),
+        gate_flags=[GateFlag(**g) for g in core.gate_flags],
+        earnings_veto=core.earnings_veto, earnings_hold=getattr(core, "earnings_hold", False),
+        earnings_days=core.earnings_days, valuation=valuation_out, price=core.price,
+        stretched_percentile=_stretched_pct)
+
+    result = StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
         stock_score=card.score, stock_status=card.status, is_index=is_index,
         stock_explanation=_stock_explanation_out(symbol, card),
@@ -1435,12 +1525,21 @@ async def analyze_stock(req: StockAnalysisRequest) -> StockAnalysisOut:
         fundamentals=fundamentals_out,
         next_event_days=core.next_event_days, next_event_label=core.next_event_label,
         earnings_days=core.earnings_days, earnings_veto=core.earnings_veto,
+        earnings_hold=getattr(core, "earnings_hold", False),
         rules=[RuleContribution(name=r.name, status=r.status, score=r.score, detail=r.detail or {})
                for r in card.rules],
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         ema_trend=_ema_trend(closes), iv_rank=None,
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,
-        market_backdrop=backdrop, **(getattr(core, "cell", None) or {}))
+        market_backdrop=backdrop, valuation=valuation_out,
+        earnings_detail=earnings_detail_out, reward_risk=reward_risk_out, quarterly_trend=trend_out,
+        verdict=verdict_out,
+        **(getattr(core, "cell", None) or {}))
+    # ANALYSIS-REDESIGN-P1 T13: best-effort history row, after the response is sent (own session,
+    # never raises). A direct call without a BackgroundTasks writes nothing.
+    if background_tasks is not None:
+        background_tasks.add_task(record_verdict_snapshot, result, req.strategy)
+    return result
 
 
 def _position_size(account: float, risk_pct: float | None, risk_fixed: float | None,
@@ -1476,6 +1575,9 @@ async def _process_stock(
     rs_benchmark_candles: list[dict] | None = None,
     veto_days: int | None = None,
     cell: tuple[Any, bool] | None = None,
+    # Yellow band end, resolved with veto_days. Only read when veto_days is
+    # given; a direct caller without veto_days gets both resolved.
+    hold_caution_days: int | None = None,
 ) -> PositionCardOut | dict:
     # Resolved OUTSIDE the `try` below, which converts every exception into a
     # per-symbol rejection: a malformed threshold has to propagate as an error,
@@ -1491,6 +1593,7 @@ async def _process_stock(
     # direct caller (the test suite) gets the same resolution here.
     if veto_days is None:
         veto_days = _resolve_stock_veto_days(req)
+        hold_caution_days = _resolve_stock_hold_caution_days(req)
     observe_configuration("stocks.earnings_veto", {"veto_days": veto_days})
     _daily_count = (daily_regime_bar_count(_load_full_scoring_cfg())
                     if _load_regime_cfg(req.horizon)["timeframe"] == "daily" else None)
@@ -1828,7 +1931,10 @@ async def _process_stock(
             # the candidate. Unknown earnings is not a veto on stocks (see
             # _stock_earnings_veto).
             earnings_days = await _earnings_days_for(symbol)
-            _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, veto_days)
+            _status, _earn_flag = _stock_earnings_veto(card.status, earnings_days, veto_days,
+                                                       hold_caution_days,
+                                                       _resolve_stock_reject_days(req))
+            _earn_red, _earn_yellow = _earnings_zones(_earn_flag, earnings_days, veto_days)
             if _status != card.status:
                 card = dataclasses.replace(card, status=_status)
             if _earn_flag is not None:
@@ -1865,7 +1971,7 @@ async def _process_stock(
                 confidence=conf_val, confidence_text=conf_txt,
                 sector_rs_pct=sector_rs_pct,
                 next_event_days=next_event_days, next_event_label=next_event_label,
-                earnings_days=earnings_days, earnings_veto=_earn_flag is not None,
+                earnings_days=earnings_days, earnings_veto=_earn_red, earnings_hold=_earn_yellow,
                 sentiment=SentimentData(**regime_signal) if regime_signal else None,
                 fundamentals=FundamentalsOut(
                     score=_fh.score, quality_label=_fh.quality_label, risk_label=_fh.risk_label,
@@ -1920,6 +2026,7 @@ async def get_last_stock_scan_status() -> ScanSessionStatus:
 
 @router.post("/stock-scan")
 async def run_stock_scan(req: StockScanRequest, db: AsyncSession = Depends(get_db)) -> StockScanResult:
+    global _completed_scan_id
     _reject_unsupported_multi_variants(req)
     # NOTE: nothing serializes overlapping requests to this endpoint (unlike
     # scan.py's run_scan(), _SCAN_SEM above only throttles per-symbol work
@@ -1937,6 +2044,7 @@ async def run_stock_scan(req: StockScanRequest, db: AsyncSession = Depends(get_d
         result = await run_reported_scan(req, category=req.category, trigger="manual",
             callback=lambda: _execute_stock_scan_core(req, db, previous_result=_prev_result))
         await _upsert_stock_session(db, req, result, status="complete")
+        _completed_scan_id = result.scan_id
         return result
     except Exception:
         # Revert to the request/result/status that were current before THIS
@@ -2085,13 +2193,15 @@ async def _execute_stock_scan_core(
     # Fetched once for the whole universe; None unless the trend method is
     # relative_strength (see _rs_benchmark_candles).
     rs_benchmark_candles = await _rs_benchmark_candles(req)
-    # Earnings veto window, max(reject_days, hold), resolved once (B6).
+    # Earnings windows (red threshold and yellow band end), resolved once (B6).
     veto_days = _resolve_stock_veto_days(req)
+    hold_caution_days = _resolve_stock_hold_caution_days(req)
     observe_configuration("stocks.earnings_veto", {"veto_days": veto_days})
     # The cell verdict is the same for every symbol: resolved once, not per worker.
     cell = _cell_context(req)
     tasks = [_process_stock(s, req, scan_id, price_map, benchmark_closes, fund_gate=fund_gate,
-                            rs_benchmark_candles=rs_benchmark_candles, veto_days=veto_days, cell=cell)
+                            rs_benchmark_candles=rs_benchmark_candles, veto_days=veto_days, cell=cell,
+                            hold_caution_days=hold_caution_days)
              for s in symbols]
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -2205,6 +2315,7 @@ async def _execute_stock_scan_core(
         candidates=candidates, rejected=rejected, pipeline=_pipeline,
         original_count=original_count, shortlist_truncated=shortlist_truncated,
         direction_banner=_direction_banner, veto_days=veto_days,
+        hold_caution_days=hold_caution_days, reject_days=_resolve_stock_reject_days(req),
     )
     return result
 

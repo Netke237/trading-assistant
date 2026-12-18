@@ -6,7 +6,8 @@
  */
 
 import { Text } from '@/components/primitives';
-import type { ScanJob, ScanJobDetail } from '@/lib/mobile/scanJobs';
+import { cardHash } from '@/lib/mobile/router';
+import type { CardSource, ScanJob, ScanJobDetail } from '@/lib/mobile/scanJobs';
 import { CandidateCard } from './CandidateCard';
 import {
   RESULT_UNAVAILABLE, countsText, errorText, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
@@ -20,7 +21,7 @@ export function Summary({ job }: { job: ScanJob }) {
   const stale = staleText(job);
   return (
     <div className={styles.card}>
-      <Text size={14} weight={500}>{job.summary ?? job.profile_name ?? 'Scan'}</Text>
+      <Text size={14} weight={500}>{job.summary ?? job.profile_name ?? (job.origin === 'manual' ? `${job.mode === 'stocks' ? 'Stocks' : 'Options'} scan` : 'Scan')}</Text>
       <Text size={12} tone="secondary">{originLabel(job)}</Text>
       <Text size={13}>{stateLabel(job.status)}</Text>
       {job.status === 'succeeded' && result && <Text size={12} tone="secondary">{`${job.candidate_count} candidates`}</Text>}
@@ -33,8 +34,15 @@ export function Summary({ job }: { job: ScanJob }) {
   );
 }
 
-/** The candidate cards, or "No candidates" for a trusted empty result. */
-export function Candidates({ job }: { job: ScanJobDetail }) {
+/** A symbol the server accepts in a card URL; anything else gets no link. */
+const CARD_SYMBOL = /^[A-Z][A-Z0-9.\-^]{0,14}$/;
+
+/**
+ * The candidate cards, or "No candidates" for a trusted empty result. `cardSource`
+ * says where this run's trade cards come from; each candidate with a usable symbol
+ * links to its card.
+ */
+export function Candidates({ job, cardSource }: { job: ScanJobDetail; cardSource: (symbol: string) => CardSource }) {
   const result = hasResult(job);
   return (
     <>
@@ -42,7 +50,13 @@ export function Candidates({ job }: { job: ScanJobDetail }) {
         <Text size={13} tone="dim">No candidates</Text>
       )}
       <div className={styles.cards}>
-        {result && job.candidates.map((card, i) => <CandidateCard key={`${card.symbol}-${i}`} card={card} />)}
+        {result && job.candidates.map((card, i) => (
+          <CandidateCard
+            key={`${card.symbol}-${i}`}
+            card={card}
+            cardHref={typeof card.symbol === 'string' && CARD_SYMBOL.test(card.symbol) ? cardHash(cardSource(card.symbol)) : null}
+          />
+        ))}
       </div>
     </>
   );

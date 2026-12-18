@@ -8,6 +8,8 @@ import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import { useRiskStore } from '@/lib/riskStore';
+import { useEarningsOverrideStore } from '@/lib/earningsOverrideStore';
+import { RED_EARNINGS, YELLOW_EARNINGS, scannedToday } from '../../../../../test-utils/earningsTierFixtures';
 import { api } from '@/lib/api';
 import type { MethodPick, TradeCardData } from '@/types/domain';
 // Role queries scoped to the section each test targets.
@@ -225,5 +227,90 @@ describe('#609 — basket request parity after the review re-arrangement', () =>
     expect(sent.map((c) => c.fingerprint)).toEqual(['v1:AAA:1:1', 'v1:BBB:1:1']);
     expect(normalised(sent.map((c) => c.body))).toBe(BASKET_CREATE_BODIES);
     expect(api.postOptionOrder).not.toHaveBeenCalled();
+  });
+});
+
+/* EARNINGS-HOLD-TIERS -- AAA is red, BBB is clean. The override opens Track for
+ * AAA; only AAA's saved row carries the mark, and only while it is active. */
+describe('EARNINGS-HOLD-TIERS -- tracking under an earnings override', () => {
+  beforeEach(() => { localStorage.clear(); setup(); useEarningsOverrideStore.getState().clear(); });
+  afterEach(() => { cleanup(); global.fetch = originalFetch; });
+
+  function scanWithAaa(tier: typeof RED_EARNINGS | typeof YELLOW_EARNINGS) {
+    act(() => {
+      useScanStore.setState((s: any) => ({
+        scanResult: {
+          ...s.scanResult, timestamp: scannedToday(), event_window: tier.eventWindow,
+          candidates: [{ ...makeCard('AAA'), ...tier.card }, makeCard('BBB')],
+        },
+      }) as never);
+    });
+  }
+
+  async function openDialog() {
+    fireEvent.click(await findInDecision('button', { name: /basket \(2\)/i }));
+    return within(screen.getByRole('dialog', { name: 'Track basket in Portfolio' }));
+  }
+
+  async function pinBoth({ override }: { override: boolean }) {
+    render(<Step7TradeCardPage />);
+    await waitFor(() => expect(screen.getByLabelText('Edit Limit')).toBeInTheDocument());
+    await settle();
+    if (override) fireEvent.click(screen.getByRole('button', { name: `Confirm earnings override: ${RED_EARNINGS.reason}` }));
+    fireEvent.click(await screen.findByRole('button', { name: /pin to basket/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next candidate' }));
+    await waitFor(() => expect(screen.getByText('BBB Inc.')).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: /pin to basket/i }));
+  }
+
+  it('marks exactly the overridden row, in the reviewed and the saved body', async () => {
+    scanWithAaa(RED_EARNINGS);
+    await pinBoth({ override: true });
+    const dialog = await openDialog();
+    expect(dialog.getByText(`Earnings override confirmed: ${RED_EARNINGS.reason}. Saved with an earnings override mark.`)).toBeInTheDocument();
+    const submit = dialog.getByRole('button', { name: /^(Add 2 to Portfolio|Override & Submit)$/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(creates()).toHaveLength(2));
+
+    const [aaa, bbb] = creates().map((c) => c.body);
+    expect(aaa).toMatchObject({ symbol: 'AAA', earningsOverride: true, earningsOverrideReason: RED_EARNINGS.reason });
+    expect(bbb).not.toHaveProperty('earningsOverride');
+    expect(bbb).not.toHaveProperty('earningsOverrideReason');
+    const previews = (global.fetch as jest.Mock).mock.calls
+      .filter(([u]) => String(u).endsWith('/api/portfolio/preview'))
+      .map(([, init]) => JSON.parse(String(init.body)));
+    expect(previews.find((b) => b.symbol === 'AAA')).toMatchObject({ earningsOverride: true });
+    expect(api.postOptionOrder).not.toHaveBeenCalled();
+  });
+
+  it('a row pinned under an override cannot be tracked once the override is gone', async () => {
+    scanWithAaa(RED_EARNINGS);
+    await pinBoth({ override: true });
+    const dialog = await openDialog();
+    const submit = dialog.getByRole('button', { name: /^(Add 2 to Portfolio|Override & Submit)$/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+
+    act(() => { useEarningsOverrideStore.getState().clear(); });
+    await settle();
+
+    expect(submit).toBeDisabled();
+    expect(dialog.getByText(`${RED_EARNINGS.reason}. Confirm the earnings override on its card, or remove it from the basket.`)).toBeInTheDocument();
+    fireEvent.click(submit);
+    await settle();
+    expect(creates()).toHaveLength(0);
+    expect(usePortfolioStore.getState().positions).toEqual([]);
+  });
+
+  it('a yellow row tracks with the warning shown and no mark', async () => {
+    scanWithAaa(YELLOW_EARNINGS);
+    await pinBoth({ override: false });
+    const dialog = await openDialog();
+    expect(dialog.getByText('You will hold through earnings (earnings in 63d)')).toBeInTheDocument();
+    const submit = dialog.getByRole('button', { name: /^(Add 2 to Portfolio|Override & Submit)$/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() => expect(creates()).toHaveLength(2));
+    for (const c of creates()) expect(c.body).not.toHaveProperty('earningsOverride');
   });
 });

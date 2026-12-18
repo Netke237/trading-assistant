@@ -14,6 +14,7 @@ import {
   BROKER_ORDER_REVIEW, decisionRegion, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
 import { useRiskStore } from '@/lib/riskStore';
+import { YELLOW_EARNINGS, scannedToday } from '../../../../../test-utils/earningsTierFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
@@ -391,6 +392,23 @@ describe('#583 — nothing later rebuilds or bypasses the reviewed request', () 
     await settle();
     expect(persistCalls()).toHaveLength(0);
     expect(api.postOptionOrder).not.toHaveBeenCalled();
+  });
+
+  it('a yellow earnings card is reviewed and sent, with no override mark', async () => {
+    act(() => {
+      useScanStore.setState((s: any) => ({
+        scanResult: {
+          ...s.scanResult, timestamp: scannedToday(), event_window: YELLOW_EARNINGS.eventWindow,
+          candidates: s.scanResult.candidates.map((c: TradeCardData) => ({ ...c, ...YELLOW_EARNINGS.card })),
+        },
+      }) as any);
+    });
+    await renderPage();
+    await openReview();
+    expect(screen.getByText('You will hold through earnings (earnings in 63d)')).toBeInTheDocument();
+    fireEvent.click(confirmBtn());
+    await waitFor(() => expect(api.postOptionOrder).toHaveBeenCalledTimes(1));
+    expect(persistBodies()[0]).not.toHaveProperty('earningsOverride');
   });
 
   it('a second click on the final action saves and sends once', async () => {

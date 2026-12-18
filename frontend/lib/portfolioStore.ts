@@ -50,6 +50,9 @@ type BackendPosition = {
   pickedAt?: string | null;
   /** STOCKS-HORIZON-T1 H6 -- null = no hold. */
   holdMaxDays?: number | null;
+  /** EARNINGS-HOLD-TIERS -- the earnings override mark. */
+  earningsOverride?: boolean;
+  earningsOverrideReason?: string | null;
   alertOverrides?: AlertOverrides | null;
   targets: TargetLevel[];
   dteTotal: number | null;
@@ -104,6 +107,7 @@ function fromBackend(p: BackendPosition): PortfolioPosition {
     pickedStopBasis: p.pickedStopBasis ?? null,
     pickedAt: p.pickedAt ?? null,
     holdMaxDays: p.holdMaxDays ?? null,
+    ...earningsOverrideFields(p),
     alertOverrides: p.alertOverrides ?? {},
     targets:      p.targets ?? [],
     dteTotal:     p.dteTotal ?? 0,
@@ -333,6 +337,14 @@ function floorStop(value: number | null | undefined): number | null {
   return value != null && value > 0 ? value : null;
 }
 
+/** EARNINGS-HOLD-TIERS -- both fields when the mark is set, nothing otherwise,
+ *  so an unmarked row and its create body are unchanged. */
+function earningsOverrideFields(p: { earningsOverride?: boolean; earningsOverrideReason?: string | null }) {
+  return p.earningsOverride
+    ? { earningsOverride: true, earningsOverrideReason: p.earningsOverrideReason ?? null }
+    : {};
+}
+
 function toBackendPayload(p: PortfolioPosition, portfolioValue: number) {
   return {
     recId:          p.recId,
@@ -422,6 +434,7 @@ function toBackendPayload(p: PortfolioPosition, portfolioValue: number) {
     pickedAt: p.pickedAt ?? null,
     // STOCKS-HORIZON-T1 H6 -- the scan's hold (stock sends only); null = none.
     holdMaxDays: p.holdMaxDays ?? null,
+    ...earningsOverrideFields(p),
   };
 }
 
@@ -593,6 +606,7 @@ export function adoptSavedRow(local: PortfolioPosition, saved: BackendPosition):
     pickedStopBasis: s.pickedStopBasis,
     pickedAt: s.pickedAt,
     holdMaxDays: s.holdMaxDays,
+    ...earningsOverrideFields(s),
     alertOverrides: s.alertOverrides,
     targets: s.targets,
     ...(saved.dteTotal != null ? { dteTotal: saved.dteTotal } : {}),

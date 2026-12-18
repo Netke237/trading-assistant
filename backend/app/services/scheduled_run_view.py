@@ -31,6 +31,13 @@ _TICKER = re.compile(r"[A-Z][A-Z0-9.\-^]{0,14}")
 # The text the scheduler stores for _LegacyCapUnitsError (the same words as the job code's message).
 _LEGACY_CAP_MESSAGE = ERROR_MESSAGES["legacy_cap_units"]
 _STATUS = {"success": "succeeded", "error": "failed"}
+# The list line on each card (MOBILE-ORDER-BLOCK-REASONS T4): the states and the
+# codes `phone_order.order_hint` can give from stored data. Kept here, not in
+# phone_order, because phone_order imports this module.
+ORDER_HINT_STATES = frozenset({"blocked", "confirm", "open_card", "not_phone"})
+ORDER_HINT_CODES = frozenset({"stale_run", "bearish", "spread_card", "earnings_red",
+                              "earnings_unverifiable", "no_contract", "put_contract",
+                              "reject_unconfirmed"})
 
 
 def _get(d, *path):
@@ -78,6 +85,11 @@ def trusted_result(result_json, mode) -> dict | None:
         result = json.loads(result_json)
     except (ValueError, TypeError, RecursionError):
         return None
+    return trusted_parsed(result, mode)
+
+
+def trusted_parsed(result, mode) -> dict | None:
+    """`trusted_result` for an already-parsed result dict (rules (a)-(c) above)."""
     if not isinstance(result, dict) or not isinstance(result.get("candidates"), list):
         return None
     if mode == "options":
@@ -100,6 +112,15 @@ def _label(v):
     return v[:LABEL_MAX] if isinstance(v, str) else None
 
 
+def _order_hint(hint):
+    """The card's order hint only with a known state, a known code (or none) and a string text."""
+    if (not isinstance(hint, dict) or hint.get("state") not in ORDER_HINT_STATES
+            or not (hint.get("code") is None or hint.get("code") in ORDER_HINT_CODES)
+            or not isinstance(hint.get("text"), str)):
+        return None
+    return {"state": hint["state"], "code": hint.get("code"), "text": hint["text"]}
+
+
 def _sanitise_card(card: dict) -> dict:
     """Every value type-checked. A bad symbol becomes None (the card is kept,
     so the card list always matches candidate_count)."""
@@ -115,6 +136,7 @@ def _sanitise_card(card: dict) -> dict:
         "event_label": _label(card.get("event_label")),
         "event_veto": card.get("event_veto") if isinstance(card.get("event_veto"), bool) else None,
         "reward_risk": _number(card.get("reward_risk")),
+        "order_hint": _order_hint(card.get("order_hint")),
     }
 
 
@@ -182,8 +204,15 @@ def run_detail(row, entry: dict, *, now: datetime | None = None) -> dict | None:
         return None
     summary, result = view
     cards = result["candidates"] if result is not None else []
-    summary["candidates"] = [_sanitise_card(compact_candidate(c, summary["mode"]))
-                             for c in cards if isinstance(c, dict)]
+    # Late import: phone_order imports this module. A listed card comes from a
+    # trusted result only, the order path's trust rule for a scheduled run.
+    from app.services.phone_order import order_hint
+
+    summary["candidates"] = [_sanitise_card({
+        **compact_candidate(c, summary["mode"]),
+        "order_hint": order_hint(result, c, summary["mode"], origin="schedule", run_id=row.id,
+                                 finished_at=summary["finished_at"], now=now),
+    }) for c in cards if isinstance(c, dict)]
     return summary
 
 

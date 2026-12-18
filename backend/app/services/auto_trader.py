@@ -356,6 +356,14 @@ def _apply_event_veto(strategy) -> None:
             strategy.symbol, veto_days,
         )
     if days < veto_days:
+        # EARNINGS-HOLD-TIERS: the blocking window is unchanged (red AND yellow
+        # both refuse an auto-fire); only the wording tells the zones apart.
+        from app.scoring.stock_scorer import LONG_HOLD_DAYS
+        if hold_days >= LONG_HOLD_DAYS and days >= reject_days:
+            raise EventVetoError(
+                f"holding through earnings: earnings in {days}d, inside your "
+                f"{hold_days}d hold -- auto-trade will not fire"
+            )
         raise EventVetoError(
             f"earnings in {days}d is inside the hold window "
             f"(<{veto_days}d: max(reject {reject_days}d, hold {hold_days}d))"

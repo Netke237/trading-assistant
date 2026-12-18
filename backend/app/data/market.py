@@ -2165,7 +2165,8 @@ async def fetch_company_name_async(
     Lookup order:
     1. In-process cache (already resolved this session).
     2. KNOWN_NAMES hardcoded table (covers ~150 common S&P 500 / NAS 100 tickers).
-    3. Tradier beta/fundamentals/company API call (requires higher API tier).
+    3. The name in the index lists (S&P 500 / Nasdaq-100 / Dow 30 members).
+    4. Tradier beta/fundamentals/company API call (requires higher API tier).
     """
     cached_name = _company_cache.get(symbol)
     if cached_name is not None:
@@ -2176,6 +2177,13 @@ async def fetch_company_name_async(
     if known:
         _company_cache[symbol] = known
         return known
+
+    # The index lists carry a name for every member, so a stock added by the list update has one at once.
+    from app.data import index_lists
+    listed = index_lists.member_name(symbol)
+    if listed:
+        _company_cache[symbol] = listed
+        return listed
 
     try:
         resp = await _tradier_get_async(

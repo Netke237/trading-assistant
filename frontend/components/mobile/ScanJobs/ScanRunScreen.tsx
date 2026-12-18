@@ -28,7 +28,7 @@ export function ScanRunScreen({ runId }: { runId: string }) {
       {run && (
         <>
           <Summary job={run} />
-          <Candidates job={run} />
+          <Candidates job={run} cardSource={(symbol) => ({ kind: 'scheduled', runId, symbol })} />
         </>
       )}
     </ScreenFrame>

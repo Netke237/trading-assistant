@@ -70,9 +70,10 @@ from app.models.black_scholes import bs_delta  # kept for other callers in this 
 from app.data.etfs import is_etf
 from app.data.augment import _augment, opt_float, opt_int
 from app.data.strike import canonical_strike, format_strike
-from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days
+from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache
+from app.services.confidence_history import has_complete_history, window_start as _confidence_window_start
 from app.data.universe_exclusions import ExclusionListError, filter_symbols
 from app.scoring.contract_validator import validate_contract, ContractScoreCard
 from app.scoring.contract_validator import contract_caution_threshold, effective_contract_overrides, effective_dte_limits, is_finite_rule_value
@@ -157,12 +158,40 @@ def _final_status(*statuses: str) -> str:
 
 
 def _earnings_veto(card, veto_days: int) -> bool:
-    """Earnings inside max(reject, hold) vetoes options; dividends remain a score penalty."""
+    """Earnings inside the RED threshold vetoes options (REJECT); dividends
+    remain a score penalty. `veto_days` is max(reject, hold) for a hold under
+    90d and reject alone for a longer one (`effective_veto_days`)."""
     r = next((r for r in card.rules if r.name == "event"), None)
     if r is None:
         return False
     days = r.detail.get("earnings_days")
     return days is not None and 0 <= days < veto_days
+
+
+def _earnings_hold(card, veto_days: int, hold_caution_days: int | None) -> bool:
+    """Yellow: earnings past the red threshold but inside a long hold
+    (`veto_days <= d < hold_caution_days`). Caps finalStatus at CAUTION only."""
+    if hold_caution_days is None:
+        return False
+    r = next((r for r in card.rules if r.name == "event"), None)
+    if r is None:
+        return False
+    days = r.detail.get("earnings_days")
+    return days is not None and veto_days <= days < hold_caution_days
+
+
+EARNINGS_HOLD_TEXT = "You will hold through earnings"
+
+
+def _earnings_reason(days: int, reject_days: int | None, veto_days: int, red: bool) -> str:
+    """The sentence for a red or yellow card, chosen from the numbers (the
+    frontend mirrors this): inside the reject window -> name it; any other red
+    -> the hold; yellow -> the hold-through text."""
+    if not red:
+        return EARNINGS_HOLD_TEXT
+    if reject_days is not None and days < reject_days:
+        return f"Earnings in {days}d, inside the {reject_days}d reject window"
+    return f"Earnings in {days}d, inside your {veto_days}d hold"
 
 
 def _resolve_earnings_veto_days(horizon, overrides, hold_max_days, reject_days) -> int:
@@ -175,6 +204,16 @@ def _resolve_earnings_veto_days(horizon, overrides, hold_max_days, reject_days) 
             return reject_days
         from typing import get_args
         return max(effective_veto_days(h, None, None) for h in get_args(Horizon))
+
+
+def _resolve_hold_caution_days(horizon, overrides, hold_max_days) -> int | None:
+    """End of the yellow band, or None. A failed resolution means no yellow band:
+    the red fallback above is the one that must err toward vetoing."""
+    try:
+        return effective_hold_caution_days(horizon, overrides, hold_max_days)
+    except Exception as exc:
+        _log.warning("earnings hold-caution window unavailable: %s", exc)
+        return None
 
 
 def _earnings_unknown_caps(card, symbol: str) -> bool:
@@ -579,6 +618,9 @@ async def _process_symbol(
     hold_min_days: int | None = None,
     hold_max_days: int | None = None,
     veto_days: int | None = None,
+    # Yellow band end, resolved once per scan next to veto_days. Only read when
+    # veto_days is given; a direct caller without veto_days gets both resolved.
+    hold_caution_days: int | None = None,
     # The HOLDING preset key ("Swing", "Annual", "Custom", ...), NOT `horizon`
     # above — that one is the collapsed scoring horizon and cannot express
     # Quarterly/SemiAnnual/Annual/Custom. Only the repricing horizon reads it.
@@ -593,6 +635,9 @@ async def _process_symbol(
     regime_headwind_reject_pct: float | None = None,
     price_map: dict | None = None,
     bars_map: dict | None = None,
+    # The longer history of the same symbols, read only by the confidence
+    # computation (services/confidence_history.py). Nothing else uses it.
+    confidence_bars_map: dict | None = None,
     fund_map: dict | None = None,
     fund_gate: dict | None = None,
     spread_width: float = 5.0,
@@ -903,12 +948,15 @@ async def _process_symbol(
         )
         _cached = confidence_cache.get_cached(_ck)
         if _cached is None:
+            # Long stored history when there is one, else `candles` (provider fallback).
+            _conf_bars = (confidence_bars_map or {}).get(symbol) or candles
             _res = await asyncio.to_thread(
-                compute_confidence, candles, direction=direction, horizon=horizon,
+                compute_confidence, _conf_bars, direction=direction, horizon=horizon,
                 atr_mult_target=atr_mult_target, atr_mult_stop=atr_mult_stop,
             )
             _cached = {"confidence": _res.confidence, "sample_size": _res.sample_size}
-            await confidence_cache.set_cached(_ck, _cached, bars_generation=bars_generation)
+            if has_complete_history(horizon, _conf_bars):
+                await confidence_cache.set_cached(_ck, _cached, bars_generation=bars_generation)
         _conf = _cached["confidence"]
         _conf_n = _cached["sample_size"]
 
@@ -1294,6 +1342,16 @@ async def _process_symbol(
         veto_days = _resolve_earnings_veto_days(
             horizon, overrides, hold_max_days, rule_detail.get("event", {}).get("reject_days"),
         )
+        hold_caution_days = _resolve_hold_caution_days(horizon, overrides, hold_max_days)
+
+    _earn_red = _earnings_veto(card, veto_days)
+    _earn_yellow = (not _earn_red) and _earnings_hold(card, veto_days, hold_caution_days)
+    _earn_days = rule_detail.get("event", {}).get("earnings_days")
+    _earn_reason = (
+        _earnings_reason(_earn_days, rule_detail.get("event", {}).get("reject_days"),
+                         veto_days, _earn_red)
+        if (_earn_red or _earn_yellow) else None
+    )
 
     trade_card = TradeCardData(
         symbol=symbol,
@@ -1367,13 +1425,17 @@ async def _process_symbol(
         rrModel=rr.model_used,
         finalStatus=_final_status(
             card.status, contract_card.status, entry.quality_status,
-            "REJECT" if _earnings_veto(card, veto_days) else "PASS",
+            "REJECT" if _earn_red else "PASS",
+            # EARNINGS-HOLD-TIERS yellow: holding through earnings caps at CAUTION.
+            "CAUTION" if _earn_yellow else "PASS",
             # D4 amended 2026-10-03: unknown earnings caps a single stock.
             "CAUTION" if _earnings_unknown_caps(card, symbol) else "PASS",
             "CAUTION" if direction == "Bearish" else "PASS",
         ),
         unvalidatedReason=BEARISH_UNVALIDATED_MESSAGE if direction == "Bearish" else None,
-        earningsVeto=_earnings_veto(card, veto_days),
+        earningsVeto=_earn_red,
+        earningsHold=_earn_yellow,
+        earningsReason=_earn_reason,
         earningsUnknown=bool(rule_detail.get("event", {}).get("earnings_unknown", False)),
         isEtf=is_etf(symbol),
         earningsDays=rule_detail.get("event", {}).get("earnings_days"),
@@ -1868,15 +1930,23 @@ async def _execute_scan_core(
     # fetch later): a refresh evicting a symbol after it makes set_cached drop the
     # confidence computed from these bars (audit R2-F1).
     _bars_generation = confidence_cache.generation()
+    # One read, long enough for confidence; everything else gets the rows from
+    # _bar_start on.
+    _long_start = min(_bar_start, _confidence_window_start(req.horizon, _bar_end))
     _bars_results = await asyncio.gather(
-        *[_get_bars(sym, _bar_start, _bar_end) for sym in symbols],
+        *[_get_bars(sym, _long_start, _bar_end) for sym in symbols],
         return_exceptions=True,
     )
-    bars_map = {
-        sym: result
-        for sym, result in zip(symbols, _bars_results)
-        if isinstance(result, list) and result
-    }
+    _bar_start_iso = _bar_start.isoformat()
+    bars_map: dict[str, list[dict]] = {}
+    confidence_bars_map: dict[str, list[dict]] = {}
+    for sym, result in zip(symbols, _bars_results):
+        if not isinstance(result, list):
+            continue
+        recent = [b for b in result if b["time"] >= _bar_start_iso]
+        if recent:
+            bars_map[sym] = recent
+            confidence_bars_map[sym] = result
     _bars_from_db = len(bars_map)
     _bars_missed = len(symbols) - _bars_from_db
 
@@ -1948,8 +2018,12 @@ async def _execute_scan_core(
         req.horizon, req.overrides, req.hold_max_days,
         _event_win.reject_days if _event_win is not None else None,
     )
+    hold_caution_days = _resolve_hold_caution_days(req.horizon, req.overrides, req.hold_max_days)
     if _event_win is not None:
         _event_win.veto_days = veto_days
+        _event_win.hold_caution_days = hold_caution_days
+        _event_win.hold_max_days = req.hold_max_days if req.hold_max_days is not None \
+            else DEFAULT_HOLD_MAX.get(req.horizon)
 
     # The contract rules every symbol below is graded with (before the hold-days
     # DTE widening, which /api/contracts re-derives from the same hold days),
@@ -2024,6 +2098,7 @@ async def _execute_scan_core(
                 hold_min_days=req.hold_min_days,
                 hold_max_days=req.hold_max_days,
                 veto_days=veto_days,
+                hold_caution_days=hold_caution_days,
                 horizon_preset=req.horizon_preset,
                 gate=gate,
                 atr_mult_target=_atr_target,
@@ -2032,6 +2107,7 @@ async def _execute_scan_core(
                 regime_headwind_reject_pct=req.regime_headwind_reject_pct,
                 price_map=price_map,
                 bars_map=bars_map,
+                confidence_bars_map=confidence_bars_map,
                 fund_map=fund_map,
                 fund_gate=fund_gate,
                 spread_width=req.spread_width,
