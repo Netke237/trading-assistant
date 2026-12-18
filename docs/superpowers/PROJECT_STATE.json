@@ -210,6 +210,11 @@
       "priority": "P2",
       "completion_pct": 10,
       "plan": "docs/search-profiles/redesign/P01.md",
+      "verify": {
+        "kind": "absent",
+        "path": "docs/search-profiles/redesign/baseline/P01-evidence.md",
+        "note": "Placeholder for the P01 evidence record. Replace with a phase completion presence probe when implementation starts."
+      },
       "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
