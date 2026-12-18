@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 process.chdir(__dirname)
-const suites = ['classic','setup','other','phone','populated']
+const suites = ['classic','setup','other','phone','populated','followup']
 const rows = suites.flatMap(s=>JSON.parse(fs.readFileSync(s+'-screens.json')))
 for (const name of ['portfolio-populated','journal-populated','strategy-watch-populated','alerts-populated','ranking','empty','error','stocks','inspector','keyboard','mobile','mobile-stale','mobile-card','mobile-missing','options-contract-explanation','backtest','report-legacy-empty',
   ...['prebreakout','pullback','fib'].flatMap(mode => ['AAPL','MSFT'].flatMap(symbol =>
@@ -36,5 +36,17 @@ assert(controls.some(c=>c[0]==='alerts-populated' && c[7]==='17' && !c[6]))
 for(const name of ['scan-settings-ready','data-ready','tuning-ready','direction-ready','setup-context-ready']){
   assert(rows.some(r=>r.name===name),name)
 }
+for(const name of ['inspector-complete','keyboard-complete','trade-card-json','search-profile-loaded',
+  'search-profile-override','search-profile-reset','chart-standalone']){
+  assert(rows.some(r=>r.name===name),name)
+}
+assert.deepEqual(rows.find(r=>r.name==='trade-card-json').export,
+  ['AAPL-trade-card.json','AAPL','AAPL|185|2025-05-16|C'])
+assert(controls.some(c=>c[0]==='trade-card-json' && c[4]==='Export JSON' && !c[6]))
+assert(controls.some(c=>c[0]==='keyboard-complete' && c[4].includes('Filter Breakdown') && c[8]))
+assert(controls.some(c=>c[0]==='search-profile-loaded' && c[7]==='fixture-profile'))
+assert(controls.some(c=>c[0]==='search-profile-override' && c[4]==='Min stock score' && c[7]==='71'))
+assert(controls.some(c=>c[0]==='search-profile-reset' && c[4]==='Min stock score' && c[7]==='35'))
+assert.equal(rows.find(r=>r.name==='chart-standalone').path,'/chart/standalone')
 assert.deepEqual(fs.readdirSync('before').sort(),rows.map(r=>r.name+'.png').sort())
 console.log(rows.length,'screens,',controls.length,'controls')
