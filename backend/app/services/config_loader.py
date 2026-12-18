@@ -590,3 +590,65 @@ def resolve_entry_config(overrides: dict | None = None) -> EntryConfig:
             kwargs[cfg_key] = val
 
     return EntryConfig(**kwargs)
+
+
+# ── Valuation lines (valuation.yaml) ─────────────────────────────────────────
+# Validates on load (a bad file raises ValueError naming the key) and is watched
+# by config_health like the other config files.
+
+_VALUATION_KEYS = ("windows_years", "min_bars", "max_multiple_factor", "k", "iqr_divisor",
+                   "max_eps_stale_days", "ttl_hours", "split_cache_ttl_days",
+                   "stretched_percentile", "max_ttm_span_days")
+_VALUATION_MIN_BARS_FLOOR = 4
+
+
+def _is_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def validate_valuation_cfg(doc) -> dict:
+    """Return the validated valuation config; raise ValueError naming the key."""
+    if not isinstance(doc, dict):
+        raise ValueError(f"valuation.yaml must be a mapping, got {type(doc).__name__}")
+    for key in _VALUATION_KEYS:
+        if key not in doc:
+            raise ValueError(f"valuation.yaml: missing required key '{key}'")
+    unknown = sorted(str(k) for k in doc if k not in _VALUATION_KEYS)
+    if unknown:
+        raise ValueError(f"valuation.yaml: unknown key(s) {unknown}")
+    out = dict(doc)
+
+    w = doc["windows_years"]
+    if (not isinstance(w, list) or not w
+            or not all(_is_num(x) and x > 0 for x in w)):
+        raise ValueError("valuation.yaml: 'windows_years' must be a non-empty list of positive numbers")
+
+    for key in ("min_bars", "max_eps_stale_days", "ttl_hours", "split_cache_ttl_days",
+                "max_ttm_span_days", "k", "iqr_divisor"):
+        v = doc[key]
+        if not _is_num(v) or v <= 0:
+            raise ValueError(f"valuation.yaml: '{key}' must be a number greater than 0, got {v!r}")
+    v = doc["max_multiple_factor"]
+    if not _is_num(v) or v < 0:
+        raise ValueError(f"valuation.yaml: 'max_multiple_factor' must be a number >= 0, got {v!r}")
+    v = doc["stretched_percentile"]
+    if not _is_num(v) or not 0 < v < 1:
+        raise ValueError(f"valuation.yaml: 'stretched_percentile' must be a number between 0 and 1 (exclusive), got {v!r}")
+
+    out["min_bars"] = max(_VALUATION_MIN_BARS_FLOOR, int(doc["min_bars"]))
+    return out
+
+
+@lru_cache(maxsize=1)
+def load_valuation_cfg() -> dict:
+    """Return the validated valuation.yaml (cached; a restart picks up edits)."""
+    import yaml
+    return validate_valuation_cfg(yaml.safe_load((_CONFIG_DIR / "valuation.yaml").read_text()))
+
+
+config_health.watch(
+    file="valuation.yaml",
+    loader="config_loader.load_valuation_cfg",
+    fn=load_valuation_cfg,
+    project=lambda doc: validate_valuation_cfg(doc),
+)

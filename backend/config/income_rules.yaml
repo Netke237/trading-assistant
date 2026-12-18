@@ -1,0 +1,131 @@
+# backend/config/income_rules.yaml
+#
+# Rules for the Income / Wheel scanner (option SELLING: cash-secured puts). Spec: GitHub #915.
+# Source: Kenneth's note "Matt Giannino Options Selling Workflow". These numbers are a
+# YouTuber's claims, NOT validated by Bamendjou: every Income result is labelled Unvalidated.
+#
+# SEPARATE from contract_rules.yaml on purpose: that file holds the long-premium (buying)
+# rules, pinned by tests. Income never edits it. Liquidity and bid-ask limits for the put
+# filter (open interest, spread) are READ from contract_rules.yaml hard_reject, not copied here.
+#
+# UNITS: every threshold ending in _pct is on a 0-100 scale (50 means 50%), never a fraction.
+# The health check refuses a value outside 0-100.
+#
+# Restart the backend after editing (same as the other rules files).
+
+labels:
+  unvalidated: Unvalidated
+  unvalidated_message: >-
+    Income results are Unvalidated: the entry rules come from a YouTuber's method and have
+    not been tested by Bamendjou (stage 2 of #915). Visible for research only.
+  nothing_sent: >-
+    Nothing is sent anywhere. This screen shows numbers only; no order is placed and no
+    broker is called.
+
+# Gate 1: market safety (whole scan).
+market_safety:
+  qqq_weekly_green_clouds_min: 2     # of the 3 Ripster clouds in use
+  vix_spike_pct: 20                  # one-day VIX rise (percent) that counts as spiking. PROPOSED default.
+  event_window_days: 2               # a listed macro event this many days ahead stops the scan
+  # Maintained by hand (spec question 2, proposed default). One entry per event:
+  #   - {name: FOMC, date: "2027-01-27"}      (name: FOMC | CPI | JOBS)
+  macro_events: []
+  macro_events_valid_through: null   # "YYYY-MM-DD": the last date this list covers. null = never set.
+
+# Shown as text only, never enforced.
+cash_reserve:
+  healthy_max_pct: 20
+  risky_pct: 40
+
+# Gate 2: universe. Fixed lists (spec question 3, proposed default), editable here.
+universe:
+  min_market_cap_billion: 200
+  min_iv_pct: 50                     # absolute at-the-money IV, 0-100
+  iv_sweet_spot_low_pct: 40
+  iv_sweet_spot_high_pct: 70
+  iv_flag_above_pct: 70              # above this: flag for a quality check
+  beginner_etfs: [QQQ, IWM, SMH, TQQQ, TNA, SOXL]
+  mega_caps: [NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AVGO]
+
+# A stock under min_iv_pct is replaced by its leveraged partner. NOT verified against a
+# live listing by ticket T1: confirm before relying on a pair.
+leveraged_mapping:
+  NVDA: NVDL
+  TSLA: TSLL
+  AAPL: AAPU
+  MSFT: MSFU
+  AMZN: AMZU
+  GOOGL: GGLL
+  META: FBL
+  AVGO: AVL
+  QQQ: TQQQ
+  IWM: TNA
+  SMH: SOXL
+
+# Gate 3: trend. Cloud 1 is off. Cloud 2 (5/12) is stated in the videos; clouds 3 and 4 are not,
+# so they carry the commonly used pairs flagged unverified until Kenneth confirms (spec question 1).
+ripster:
+  weekly_green_clouds_min: 2         # of clouds 2, 3, 4
+  daily_green_clouds_min: 2
+  cloud2: {fast: 5,  slow: 12, verified: true}
+  cloud3: {fast: 34, slow: 50, verified: false}
+  cloud4: {fast: 72, slow: 89, verified: false}
+
+# Gate 4: entry timing.
+entry_timing:
+  day_drop_min_pct: 5
+  day_drop_max_pct: 10
+  pullback_min_pct: 10
+  pullback_max_pct: 20
+
+# Gate 5: RSI tier router on weekly RSI (0-100). Tier lower bounds, highest first.
+rsi_tiers:
+  wait_at_or_above: 70               # wait
+  otm_put: 60                        # sell an out-of-the-money put
+  atm_put: 50                        # sell an at-the-money put
+  buy_shares: 40                     # different instrument, not an income setup
+  long_call: 30                      # different instrument, not an income setup
+
+# Gate 6: put selection.
+put_selection:
+  # Where the credit sits between the bid and the ask: 0 = the bid (what a seller realistically
+  # receives), 100 = the ask. Default 0. Credit is NEVER rebuilt from mid price and spread.
+  credit_fill_pct_between_bid_and_ask: 0
+  profit_take_pct: 50                # buy back at this share of the credit gone
+  modes:
+    monthly_churn:
+      dte_min: 25
+      dte_max: 35
+      min_yield_pct: 5
+      min_chance_of_profit_pct: 70
+      breakeven_buffer_min_pct: 10
+      breakeven_buffer_max_pct: 15
+    low_risk_weekly:
+      dte_min: 7
+      dte_max: 15
+      min_yield_pct: 1               # per week
+      min_chance_of_profit_pct: 85
+      breakeven_buffer_min_pct: 15
+      breakeven_buffer_max_pct: 15
+    set_and_forget:
+      dte_min: 60
+      dte_max: 90
+      dte_hard_max: 120
+      min_yield_pct: 10
+      max_yield_pct: 30
+      min_chance_of_profit_pct: 50
+      max_chance_of_profit_pct: 65
+      breakeven_buffer_min_pct: 24
+      breakeven_buffer_max_pct: 33
+    aggressive_assignment:
+      dte_min: 7
+      dte_max: 14
+      min_yield_pct: 8
+      min_chance_of_profit_pct: 50
+      max_chance_of_profit_pct: 60
+      breakeven_buffer_min_pct: 0    # "narrow" in the note: PROPOSED 0-5, not stated
+      breakeven_buffer_max_pct: 5
+
+# Gate 7: earnings inside the put's life.
+earnings:
+  action: flag                       # flag | drop

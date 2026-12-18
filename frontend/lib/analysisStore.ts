@@ -72,6 +72,9 @@ export function analysisRequestFor(symbol: string): { req: AnalyzeStockRequest; 
   return { req: { ...rest, symbol, horizon: _horizonEnum(ctx?.horizon) }, basis: 'current-settings' };
 }
 
+/** Where an explicit hand-off came from (T10): the scan row's horizon and direction. */
+export interface OpenedFrom { horizon: string; direction: string }
+
 interface AnalysisState {
   symbol: string;
   result: StockAnalysis | null;
@@ -79,18 +82,17 @@ interface AnalysisState {
   basis: AnalysisBasis | null;
   loading: boolean;
   error: string | null;
+  /** Set only by `openFromScan` (Step 5 "Deep dive"), cleared by any other
+   *  `analyze`. Not persisted, so no store version bump. */
+  openedFrom?: OpenedFrom;
   analyze: (symbol: string) => Promise<void>;
+  /** Deep dive: analyse `symbol` and remember which scan row it came from.
+   *  The request is the same one `analyze` builds. */
+  openFromScan: (symbol: string, from: OpenedFrom | null) => Promise<void>;
 }
 
-export const useAnalysisStore = create<AnalysisState>((set) => ({
-  symbol: '',
-  result: null,
-  basis: null,
-  loading: false,
-  error: null,
-  analyze: async (raw: string) => {
-    const symbol = raw.trim().toUpperCase();
-    if (!symbol) return;
+export const useAnalysisStore = create<AnalysisState>((set) => {
+  async function run(symbol: string): Promise<void> {
     set({ loading: true, error: null, symbol });
     try {
       const { req, basis } = analysisRequestFor(symbol);
@@ -99,5 +101,25 @@ export const useAnalysisStore = create<AnalysisState>((set) => ({
     } catch (e) {
       set({ result: null, basis: null, loading: false, error: e instanceof Error ? e.message : 'Analysis failed' });
     }
-  },
-}));
+  }
+  return {
+    symbol: '',
+    result: null,
+    basis: null,
+    loading: false,
+    error: null,
+    openedFrom: undefined,
+    analyze: async (raw: string) => {
+      const symbol = raw.trim().toUpperCase();
+      if (!symbol) return;
+      set({ openedFrom: undefined });
+      await run(symbol);
+    },
+    openFromScan: async (raw: string, from: OpenedFrom | null) => {
+      const symbol = raw.trim().toUpperCase();
+      if (!symbol) return;
+      set({ openedFrom: from ?? undefined });
+      await run(symbol);
+    },
+  };
+});

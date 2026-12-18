@@ -65,11 +65,22 @@ def manual_view(result, mode: str, *, stocks_marker_ok: bool = False,
     return summary, trusted
 
 
-def manual_detail(summary: dict, trusted: dict | None) -> dict:
-    """The summary plus sanitised compact candidates ([] when the result is not shown)."""
+def manual_detail(summary: dict, trusted: dict | None, *, now: datetime | None = None) -> dict:
+    """The summary plus sanitised compact candidates ([] when the result is not shown),
+    each with its order hint (MOBILE-ORDER-BLOCK-REASONS T4)."""
     cards = trusted["candidates"] if trusted is not None else []
+    # Late import: phone_order imports this module.
+    from app.services.phone_order import order_hint
+
+    run_id = summary.get("id")
+    # The order path loads a manual card only under an id it accepts (phone_order._load_result).
+    orderable = isinstance(run_id, str) and SCAN_ID.fullmatch(run_id) is not None
     return {**summary, "candidates": [
-        run_view._sanitise_card(run_view.compact_candidate(c, summary["mode"]))
+        run_view._sanitise_card({
+            **run_view.compact_candidate(c, summary["mode"]),
+            "order_hint": order_hint(trusted, c, summary["mode"], origin="manual", run_id=run_id,
+                                     finished_at=summary["finished_at"], now=now) if orderable else None,
+        })
         for c in cards if isinstance(c, dict)]}
 
 

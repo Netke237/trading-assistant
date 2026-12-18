@@ -24,13 +24,14 @@ frontend/
   app/
     (frame)/              # Persistent shell (TopBar, NavRail, ContextRail)
       layout.tsx          # Frame layout with parallel @contextRail slot
-      screener/           # Multi-mode screener (Options / Stocks / Pre-Breakout toggle in layout)
+      screener/           # Multi-mode screener (Options / Stocks / Pre-Breakout / Income toggle in layout)
         layout.tsx        # Mode toggle + StepNavBar
         step-1-regime/    # Market regime (Markov/HMM, SPX/NDX charts, sector heatmap)
         step-2-universe/  # Universe picker + price/cap filters
         step-3-direction/ # Direction + horizon + Execution Parameters panel
         step-4-stocks/    # [Stocks mode] Strategy picker + scan + results table, StockPositionCard
         step-4-ranking/   # [Options mode] Sortable ranked candidates table
+        step-1-income/      # [Income mode] Income / Wheel scanner (put selling), one screen, scan and display only, no order path
         step-4-prebreakout/ # [Pre-Breakout mode] Setup scanner (prebreakout/pullback/fib sub-modes) — self-contained, no steps 5-7
         step-5-vol-events/# [Options mode] IV rank, IV percentile, event proximity gate
         step-6-backtest/  # [Stocks mode] Backtest results + confidence gate
@@ -75,7 +76,7 @@ frontend/
 
 | File | Purpose |
 |---|---|
-| `scanStore.ts` | Scan state, scan context (universe/direction/horizon), regime status, `screenerMode` ('options'\|'stocks'\|'prebreakout') |
+| `scanStore.ts` | Scan state, scan context (universe/direction/horizon), regime status, `screenerMode` ('options'\|'stocks'\|'prebreakout'\|'income') |
 | `scanParamsStore.ts` | Execution parameters (strategy params, horizon preset) fed into stock scan |
 | `settingsStore.ts` | Broker config (IBKR/Tradier/Alpaca/Tastytrade paper+live), `premiumStopPct`, `confidenceGate`, `fundamentalsGate`, `markov` config, shortlist/contract/price limits |
 | `watchlistStore.ts` | Starred symbols — the backend (`/api/watchlist`) is the truth, **no `persist()`**; optimistic add/remove that reverts on failure; the old `bamendjou-watchlist-v1` copy is uploaded once by `lib/legacyUpload.ts` (merge by key) and then removed |
@@ -91,7 +92,7 @@ frontend/
 | `autoTradeStore.ts` | Auto-trade state |
 | `universeStore.ts` | Selected universe + custom symbols |
 | `structureStore.ts` | Market structure cache |
-| `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error |
+| `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error; non-persisted `openedFrom` (the scan's horizon and direction) set by `openFromScan` when Deep dive opens the page from a Step 5 row, cleared by a free search |
 | `eventThresholdsStore.ts` | Per-horizon event-proximity reject/caution day windows, fetched from the backend at app start (mirrors `scoring_rules.yaml`'s `horizons.<horizon>.event` block; falls back to hardcoded values if the fetch fails) |
 | `ivThresholdsStore.ts` | Per-horizon IV rank pass/caution thresholds, fetched from the backend at app start (same fetch-with-fallback pattern as `eventThresholdsStore`) |
 | `searchProfilesStore.ts` | Saved scan-parameter search profiles (name + snapshot) — backend (`/api/search-profiles`, opaque JSON snapshot) is the truth, **no `persist()`**; CRUD via async `saveProfile`/`updateProfile`/`renameProfile`/`deleteProfile`; legacy `bamendjou:search-profiles` copy uploaded once via `lib/legacyUpload.ts` |
@@ -107,7 +108,7 @@ frontend/
 `scanStore.regime` (raw market-overall status) and `scanStore.combinedRegime`
 (`alignmentVerdict(direction, descriptor)` — direction-aligned verdict) are kept in sync across
 Steps 1-3 as the user progresses; StepNavBar reads `combinedRegime` for the REJECT gate.
-`scanStore.screenerMode` switches between the Options path (steps 4-ranking → 5-vol-events → 6-contracts → 7-trade-card), the Stocks path (steps 4-stocks → 6-backtest → 7-position-card), and the Pre-Breakout path (step 4-prebreakout only — self-contained, no steps 5-7).
+`scanStore.screenerMode` switches between the Options path (steps 4-ranking → 5-vol-events → 6-contracts → 7-trade-card), the Stocks path (steps 4-stocks → 6-backtest → 7-position-card), the Pre-Breakout path (step 4-prebreakout only — self-contained, no steps 5-7), and the Income path (step-1-income only: scan and display, no send dialog, no broker; spec #915).
 
 ---
 
@@ -123,7 +124,7 @@ Connected to the frontend via `frontend/lib/api.ts`.
 | Database | PostgreSQL via AsyncPG; aiosqlite fallback |
 | Tests | pytest + pytest-asyncio |
 
-Key paths: `backend/app/main.py` (entry), `backend/app/routers/` (endpoints), `backend/app/services/` (business logic), `backend/app/scoring/` (scoring algorithms), `backend/app/data/` (data adapters), `backend/config/*.yaml` (contract_rules, risk_rules, scoring_rules, strategy_params, strategy_watches, settings).
+Key paths: `backend/app/main.py` (entry), `backend/app/routers/` (endpoints), `backend/app/services/` (business logic), `backend/app/scoring/` (scoring algorithms), `backend/app/data/` (data adapters), `backend/config/*.yaml` (contract_rules, risk_rules, scoring_rules, strategy_params, strategy_watches, valuation, settings).
 
 Test fixtures live in `backend/tests/fixtures/` (OHLCV JSON files per symbol).
 
@@ -131,7 +132,7 @@ Test fixtures live in `backend/tests/fixtures/` (OHLCV JSON files per symbol).
 
 ## Screener workflow
 
-The screener has three modes toggled in the layout header: **Options**, **Stocks**, and **Pre-Breakout**.
+The screener has four modes toggled in the layout header: **Options**, **Stocks**, **Pre-Breakout** and **Income**.
 Steps 1–3 are shared; step 4 onward diverges per mode. Options continues through steps 4–7; Stocks through steps 4–6;
 Pre-Breakout is a single self-contained step 4 with no steps 5–7 (see below).
 
@@ -159,6 +160,10 @@ Pre-Breakout is a single self-contained step 4 with no steps 5–7 (see below).
 | 4 | `step-4-stocks` | Strategy picker (7 strategies, StrategyParamsPanel, Pre-warm history) + Run + results table, StockPositionCard, StockSendDialog |
 | 5 | `step-6-backtest` | Backtest results per candidate — confidence gate (pass/fail), win rate, expectancy |
 | 6 | `step-7-position-card` | Position card with ConfidenceBadge + broker execution mode selector (IBKR/Tradier/Alpaca paper) |
+
+### Income path (one screen; #915, stage 1)
+
+Option SELLING (cash-secured puts), Unvalidated, research only. Backend: `routers/income.py` (`POST /api/income/scan`, `GET /api/income/config-health`), `schemas/income.py` (result: candidates, paused, waiting, dropped with the gate that dropped each), `services/income_config.py` (loader, `validate`, `health`) reading `backend/config/income_rules.yaml` (thresholds in 0-100 units; Ripster clouds 3 and 4 flagged unverified; credit assumption defaults to the bid). The file is separate from `contract_rules.yaml`, whose long-premium rules are unchanged, and Income's health check is its own (`config_health.FILES` stays three files). Standing safety test `backend/tests/test_income_never_reaches_orders.py`: no Income module may import or load an order, broker, exposure, daily-risk or auto-trade module.
 
 ### Pre-Breakout path (step 4 only)
 
@@ -188,8 +193,14 @@ All stock-mode logic lives in `backend/app/`:
 | `strategy_param_optimizer` | `services/strategy_param_optimizer.py` | Grid-search param tuning driven by WFO |
 | `strategy_watch_evaluator` | `services/strategy_watch_evaluator.py` | State-machine evaluator — emits transition events (idle→entry, armed→exit) for strategy watches |
 | `fundamentals_gate` | `services/fundamentals_gate.py` | Applies `fundamentalsGate` thresholds (caution/reject/D-E cap) as a status cap |
+| `valuation` | `services/valuation.py` | Analysis-page valuation lines maths (TTM EPS steps, trailing P/E per bar, median and IQR bands). Pure; its `REASONS` are the codes of the `valuation` section |
+| `valuation_section` | `services/valuation_section.py` | Builds the `valuation` section of `/api/analyze-stock` from raw-source `ohlcv_daily` closes, the cached SEC EPS series and splits. Read-only; never raises, a failure is an unavailable section with a reason |
+| `analysis_sections` | `services/analysis_sections.py` | Other read-only Analysis-page sections: earnings detail, reward/risk, quarterly trend |
+| `analysis_verdict` | `services/analysis_verdict.py` | Pure verdict engine (setup, valuation and timing lanes to Buy now / Short now / Watch / Avoid); never feeds back into score, status or gates |
+| `verdict_history` | `services/verdict_history.py` | Appends a row to the `verdict_history` table after each `/api/analyze-stock` (FastAPI background task, own session, best effort: a failure is logged and never fails the analysis). Append-only; a row is skipped when the latest row of the same symbol/horizon/direction/strategy/scoring version has the same content hash (day-varying text is not hashed) |
+| `valuation_coverage` | `cli/valuation_coverage.py` | Read-only command (`python -m app.cli.valuation_coverage [--fetch] [--symbols A,B]`): how many scan-universe symbols get a valuation reading, and how many per reason |
 
-Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml` (strategy defaults), `strategy_watches.yaml` (per-symbol watch subscriptions).
+Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml` (strategy defaults), `strategy_watches.yaml` (per-symbol watch subscriptions). `valuation.yaml` (valuation lines: windows, `min_bars`, cap, band width `k`; every key required, validated by `config_loader.load_valuation_cfg`, watched by config_health, restart to apply).
 
 ---
 
@@ -288,7 +299,8 @@ Opt-in phone access behind a passkey, read-only except nine writes (scan start/c
 - **Stored on the phone**: IndexedDB `bamendjou:mobile`, one versioned record of six parts (positions, watchlist, watched contracts, regime, last scan, last 50 alerts); scan jobs and results are **not** stored offline. Cleared on Lock now and when the server rejects the passkey, **not** on a 401. A valid session opens the app without a passkey prompt; the offline unlock is a phone-only UI gate.
 - **Push variables**: `PUSH_VAPID_PUBLIC_KEY`, `PUSH_VAPID_PRIVATE_KEY`, `PUSH_VAPID_SUBJECT` (`config.py`; all three or push is disabled and its routes answer 503; Telegram is unaffected). Never name them `MOBILE_*`. Subscriptions are limited to a fixed allowlist of push hosts (`services/push.py`). Jobs: `routers/scan_jobs.py`, `services/scan_job_runner.py` (one scan at a time, retention 14 days / 30 jobs).
 - **Scheduled runs on the Scan tab**: each saved scan also shows its latest scheduled run next to its last phone job (`GET /api/scan-jobs` → `runsByEntry`, newest first, order decided by the server; `GET /api/scan-jobs/scheduled/{id}` opens one, phone route `#/scan/scheduled/<id>`). `services/scheduled_run_view.py` decides the order, the fixed error code and whether a stored result may be shown (older format or version → "Result unavailable", never zeros). A finished scheduled run sends a Web Push linking `#/scan/scheduled/<id>`. Read-only: the phone writes are unchanged.
-- **Paper orders** (MOBILE-P3-PAPER-TRADE): bullish single-leg options, **Tradier paper only**, via `backend/app/routers/phone_orders.py` (`/api/phone-orders`, every route resolves the passkey session itself) and `services/phone_order.py`. The phone sends references and choices only (stored run + symbol, contract, quantity at or below the server's maximum, LMT/MKT, a computed exit-method row, a passkey assertion); the server computes every number and reuses `position_writer.create_position` and `broker._submit`. Flow: card → **Prepare paper order** → exit method → contract → review (gates re-run, then **Confirm with fingerprint**, a fresh single-use passkey check per order, 403 `passkey_failed`) → status/cancel. Gate codes: `stale_run`, `bearish`, `no_contract`, `earnings_red`, `earnings_unverifiable`, `no_stop`, `no_live_quote`, `reject_unconfirmed`, `daily_count`, `over_limit`, `pick_required`, `draft_gone`, `review_changed`. No stop-loss order is sent: the stop is an alert only. Status (`GET /{rec_id}`) never says "no order" while one can still be sent (`sending`, `unknown` offer no resend); `cancel` needs the session only, and `reconcile` acts only on the broker's terminal status. Routes `#/order/<origin>/<id>/<SYM>[/exit|/contract|/review]`, `#/order/status/<recId>`, `#/order/list`; offline every order control is off and nothing is queued or retried. Details and Kenneth's sandbox checks: `docs/mobile/SETUP.md` ("Paper orders").
+- **Paper orders** (MOBILE-P3-PAPER-TRADE): bullish single-leg options, **Tradier paper only**, via `backend/app/routers/phone_orders.py` (`/api/phone-orders`, every route resolves the passkey session itself) and `services/phone_order.py`. The phone sends references and choices only (stored run + symbol, contract, quantity at or below the server's maximum, LMT/MKT, a computed exit-method row, a passkey assertion); the server computes every number and reuses `position_writer.create_position` and `broker._submit`. Flow: card → **Prepare paper order** → exit method → contract → review (gates re-run, then **Confirm with fingerprint**, a fresh single-use passkey check per order, 403 `passkey_failed`) → status/cancel. Gate codes: `card_not_found`, `stale_run`, `bearish` (direction not Bullish: bearish setups are not validated yet), `spread_card` (a spread), `put_contract` (the chosen contract is a put), `no_contract`, `earnings_red`, `earnings_unverifiable`, `no_stop`, `no_live_quote`, `reject_unconfirmed`, `daily_count`, `over_limit`, `pick_required`, `draft_gone`, `review_changed`. `ORDER_REASON_FIX` in `phone_order.py` gives each code `run_gates` raises (all but `over_limit`, `pick_required`, `draft_gone`, `review_changed`, which come later in the review) a "what you can do" line (wording only, never the verdict) and `NEEDS_OK` marks `reject_unconfirmed` as the one code that asks for the user's OK; a test fails if a gate code has no row. **Order check** (MOBILE-ORDER-BLOCK-REASONS): `GET /api/phone-orders/checks/{origin}/{id}/{symbol}` (session like every route; same limits as the card reference, 422 otherwise) answers 200 with `state` `ready` / `confirm` / `contract` / `blocked`, `reasons` (`code`, the gate's `message`, the table's `fix`; own contract first), `alternatives_tried`, `orderable_alternative`, `needs_ok`, `warnings`, `contract`, `checked_at`, `later`. The verdict is only `run_gates` (`phone_order.check_order`): the own contract (`auto`), run again with the REJECT OK only after `reject_unconfirmed`; unless the refusal is card-wide (`card_not_found`, `stale_run`, `bearish`, `spread_card`), each listed alternative in the card's order until one passes. It writes nothing, drafts nothing, starts no step-up and calls no broker; it makes the gates' live reads. The phone's trade card shows it in a **Paper order** box at the top (`components/mobile/Order/OrderCheckBox.tsx`, asked once per open and on Check again), and the order screens reached by a link show the box instead of the steps when blocked; the phone keeps no reason sentence of its own (`__tests__/mobileReasonWording.static.test.ts`). No stop-loss order is sent: the stop is an alert only. Status (`GET /{rec_id}`) never says "no order" while one can still be sent (`sending`, `unknown` offer no resend); `cancel` needs the session only, and `reconcile` acts only on the broker's terminal status. Routes `#/order/<origin>/<id>/<SYM>[/exit|/contract|/review]`, `#/order/status/<recId>`, `#/order/list`; offline every order control is off and nothing is queued or retried. Details and Kenneth's sandbox checks: `docs/mobile/SETUP.md` ("Paper orders").
+- **Order line on list cards** (MOBILE-ORDER-BLOCK-REASONS T4): every candidate in the three result lists (`GET /api/scan-jobs/manual/{mode}`, `/{job_id}`, `/scheduled/{run_id}`) carries `order_hint` `{state, code, text}` from `phone_order.order_hint`, worked out from the STORED scan only (no live read, so a list of 30 cards makes no quote call) with the order's own functions: `select_contract` for the own contract, `scan_earnings` and the stored REJECT. `blocked` only for reasons that hold for every contract and are at least as strict live (`stale_run`, `bearish`, `spread_card`, scan earnings red or `earnings_unverifiable`); an own-contract `no_contract` / `put_contract` is `open_card` with that code ("own contract: ...; open the card to check the other contracts"); otherwise REJECT is `confirm`, else `open_card` with no code; stock cards are `not_phone`. It never says "ready": only the order check does. A hint is built only for a result that passes the order path's trust rule for its origin (the phone-job list applies `trusted_parsed` for it; the manual and scheduled lists show trusted results only), otherwise `null`. `scheduled_run_view._sanitise_card` (also used by the manual list) keeps it only with a state in `ORDER_HINT_STATES`, a code in `ORDER_HINT_CODES` or null, and a string text. The run views import `phone_order` late (it imports them). The phone list card (`components/mobile/ScanJobs/CandidateCard.tsx`) prints "Order: <text>" as sent, or "Order: open the card for the live check" for `null`; no request is made.
 - **Manual runs and trade cards** (MOBILE-SCAN-RESULTS-812): `GET /api/scan-jobs/manual[/{options|stocks}]` lists the PC's last manual runs (a restored stocks run is "unavailable"; Pre-Breakout has none); `…/card/{symbol}` under a manual, job or scheduled run returns a trade card built only by the whitelist `services/phone_trade_card.py`, never the raw candidate. Phone routes `#/scan/manual/<mode>` and `…/<SYMBOL>`; no order control. Offline only the last options list.
 - **Shell check**: `npx playwright test --config=playwright.mobile.config.ts` (makes a production build in `.next`, serves it on port 3417).
 

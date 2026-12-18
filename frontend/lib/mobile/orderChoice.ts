@@ -4,12 +4,13 @@
  * the review read and write it, so a choice survives moving between them.
  *
  * In memory only: nothing is stored, a reload starts again, and no desktop store is used.
+ * The loaded card and the last order check answer are kept here too.
  * It is one choice per card (origin, run id and symbol). A request's answer is kept here
  * too, because a pick refers to it by its result id.
  */
 import { useSyncExternalStore } from 'react';
 import type {
-  ContractChoice, ExitMethodName, ExitResult, OrderAction, OrderPick, OrderRef, OrderType,
+  ContractChoice, ExitMethodName, ExitResult, OrderAction, OrderCheck, OrderPick, OrderRef, OrderType,
 } from './phoneOrders';
 import type { TradeCardView } from './scanJobs';
 
@@ -20,14 +21,20 @@ export interface OrderChoice {
   /** The calculated exit methods of the CHOSEN contract. */
   results: Partial<Record<ExitMethodName, ExitResult>>;
   pick: OrderPick | null;
+  /**
+   * The user's REJECT OK, ticked in the card's Paper order box (MOBILE-ORDER-BLOCK-REASONS).
+   * The review's first preview sends it. In memory like the rest: never stored.
+   */
+  confirmReject: boolean;
 }
 
-const DEFAULT: OrderChoice = { contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null };
+const DEFAULT: OrderChoice = { contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null, confirmReject: false };
 
 const keyOf = (ref: OrderRef): string => `${ref.origin}|${ref.id}|${ref.symbol}`;
 
 const choices = new Map<string, OrderChoice>();
 const cards = new Map<string, TradeCardView>();
+const checks = new Map<string, OrderCheck>();
 const listeners = new Set<() => void>();
 
 function change(ref: OrderRef, next: (current: OrderChoice) => OrderChoice): void {
@@ -72,6 +79,11 @@ export function setPick(ref: OrderRef, pick: OrderPick | null): void {
   change(ref, (c) => ({ ...c, pick }));
 }
 
+/** The REJECT OK of this card only (ticked or unticked in the Paper order box). */
+export function setConfirmReject(ref: OrderRef, confirmReject: boolean): void {
+  change(ref, (c) => ({ ...c, confirmReject }));
+}
+
 /**
  * Keeps an answer, unless the contract it was calculated for is no longer the chosen one.
  * Calculating a method again replaces its result, so a pick of the old one is gone.
@@ -108,9 +120,22 @@ export function recalledCard(ref: OrderRef): TradeCardView | null {
   return cards.get(keyOf(ref)) ?? null;
 }
 
+/**
+ * The last order check answer, so the order screens do not ask again while moving between
+ * steps. The trade card always asks afresh; the review re-runs every gate anyway.
+ */
+export function rememberCheck(ref: OrderRef, check: OrderCheck): void {
+  checks.set(keyOf(ref), check);
+}
+
+export function recalledCheck(ref: OrderRef): OrderCheck | null {
+  return checks.get(keyOf(ref)) ?? null;
+}
+
 /** Back to a freshly loaded page (tests). */
 export function resetOrderChoices(): void {
   choices.clear();
   cards.clear();
+  checks.clear();
   listeners.forEach((listener) => listener());
 }

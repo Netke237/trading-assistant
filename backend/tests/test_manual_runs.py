@@ -199,7 +199,7 @@ async def test_manual_detail_lists_sanitised_cards_without_secrets(env, held):
         assert [c["symbol"] for c in body["candidates"]] == [sym]
         assert set(body["candidates"][0]) == {"symbol", "price", "score", "status", "regime_alignment",
                                               "iv_rank", "event_days", "event_label", "event_veto",
-                                              "reward_risk"}
+                                              "reward_risk", "order_hint"}
         _assert_no_secret(r)
     assert (await env.client.get("/api/scan-jobs/manual/crypto")).status_code == 404
 

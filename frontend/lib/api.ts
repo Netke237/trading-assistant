@@ -379,6 +379,118 @@ export interface HorizonCellView {
   state_version: string;
 }
 
+/** ANALYSIS-REDESIGN-P1 T4: dates are ISO strings (YYYY-MM-DD). */
+export interface ValuationPoint { day: string; cheap: number; fair: number; rich: number; pe: number }
+export interface ValuationWindow {
+  years: number;
+  available: boolean;
+  reason: string | null;
+  window_start: string | null;
+  sample_start: string | null;
+  sample_end: string | null;
+  readings: number;
+  excluded_bars: number;
+  multiple_cap: number | null;
+  reference: number | null;
+  sigma: number | null;
+  k: number | null;
+  latest_reading_date: string | null;
+  current: boolean;
+  no_reading_reason: string | null;
+  points: ValuationPoint[];
+}
+export interface ValuationPercentile {
+  richer_than: number;
+  cheaper_than: number;
+  years: number;
+  first: string;
+  last: string;
+  readings: number;
+}
+/** `available` false carries a reason and never a number. */
+export interface Valuation {
+  available: boolean;
+  reason: string | null;
+  reason_text: string | null;
+  note: string;
+  price_as_of: string | null;
+  eps_as_of: string | null;
+  stale_eps: boolean;
+  latest_ttm_eps: number | null;
+  non_raw_bars: number;
+  splits: { ex_date: string; ratio: number }[];
+  percentile: ValuationPercentile | null;
+  windows: ValuationWindow[];
+}
+
+/** ANALYSIS-REDESIGN-P1 T5: from the scan's own single earnings lookup (same value as the gate). */
+export interface EarningsDetail {
+  date: string | null;
+  days_away: number | null;
+  /** The scan's own red/yellow zones; null when the date is unknown (not "false"). */
+  inside_window: boolean | null;
+  confirmed: string;
+  past_moves: { available: boolean; reason: string | null };
+}
+export interface RewardRisk {
+  available: boolean;
+  reason: string | null;
+  target_distance_pct: number | null;
+  stop_distance_pct: number | null;
+  ratio: number | null;
+}
+export interface QuarterRow {
+  /** null = a quarter missing from every concept. */
+  end: string | null;
+  revenue: number | null;
+  revenue_growth_pct: number | null;
+  eps: number | null;
+  operating_margin_pct: number | null;
+  gross_margin_pct: number | null;
+  implied: boolean;
+}
+export interface QuarterlyTrend {
+  available: boolean;
+  reason: string | null;
+  note: string;
+  eps_note: string | null;
+  quarters: QuarterRow[];
+}
+
+export interface VerdictLane {
+  lane: string;
+  state: string;
+  outcome: string | null;
+  lowers: boolean;
+  stretched: boolean | null;
+  reason: string | null;
+}
+export interface VerdictHeldBack {
+  gate: string;
+  status: string;
+  detail: string;
+}
+export interface VerdictNotAvailable {
+  state: 'not_available';
+  reason: string;
+}
+/** ANALYSIS-REDESIGN-P1 T6: read-only; never feeds the score, status or gates. */
+export interface Verdict {
+  outcome: 'Buy now' | 'Short now' | 'Watch' | 'Avoid';
+  direction: string;
+  horizon: string;
+  setup: VerdictLane;
+  valuation: VerdictLane;
+  timing: VerdictLane;
+  /** At most three, in order of effect. */
+  reasons: string[];
+  held_back: VerdictHeldBack[];
+  entry_note: string;
+  maturity: VerdictNotAvailable;
+  reversal_risk: VerdictNotAvailable;
+  scoring_version: string;
+}
+
 export interface StockAnalysis {
   symbol: string;
   company: string;
@@ -413,6 +525,14 @@ export interface StockAnalysis {
   sector: SectorTileLite | null;
   sector_rs: SectorRs | null;
   market_backdrop: MarketBackdrop | null;
+  /** ANALYSIS-REDESIGN-P1 T4: additive; absent on an older backend. */
+  valuation?: Valuation | null;
+  /** ANALYSIS-REDESIGN-P1 T5: additive; absent on an older backend. */
+  earnings_detail?: EarningsDetail | null;
+  reward_risk?: RewardRisk | null;
+  quarterly_trend?: QuarterlyTrend | null;
+  /** ANALYSIS-REDESIGN-P1 T6: additive; absent on an older backend. */
+  verdict?: Verdict | null;
 }
 
 /** A5: the stock scan's own request body with `symbol` in place of `universe`,

@@ -69,6 +69,8 @@ EXCLUDED_DATA: dict[str, str] = {
     "data/index_lists/dow30.csv": "runtime Dow 30 list (git-ignored, refreshed); see app/data/sp500.csv",
     "data/index_lists/retired.csv": "runtime record of sectors of symbols removed from a list (git-ignored); "
                                     "see app/data/sp500.csv",
+    "config/valuation.yaml": "valuation lines on the Analysis page: display only, never read by the tuner; "
+                             "named in config_loader (a tuner import) so it would otherwise join the set",
     PARAMS_RELPATH: "hashed by section (canonical_yaml_section_hash): active/adopted are written by Adopt",
 }
 

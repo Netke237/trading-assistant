@@ -479,8 +479,9 @@ orders"). The writes are `POST /api/scan-jobs` (Start), `POST
   Pre-Breakout scans are not shown.
 - **Trade card:** every candidate (manual, phone or scheduled run) has **Open
   trade card**. It is read-only, shows the figures from the time of the scan (not
-  a live quote) and has no order control of its own; a bullish options card has one
-  button, **Prepare paper order**, that opens the order screens ("Paper orders"). Background runs do not store the
+  a live quote). At the top a **Paper order** box says whether the card can be
+  ordered now and why not, and holds **Prepare paper order** when it can ("Paper
+  orders", "The order check"). Background runs do not store the
   contract name or some text fields; those show as a dash.
 - **Offline:** only the last options scan is shown, without candidate links, and
   its status is the one before the final checks. Trade cards need a connection.
@@ -603,8 +604,9 @@ The stop is an alert only.
    order: broker Tradier paper, buy to open, limit price, quantity, "Up to N
    contracts", stock stop, max loss, option and stock price now against the scan,
    earnings state, warnings. The quantity can only go down, by one (**-1**); a
-   larger quantity is refused, never resized. A REJECT card shows a checkbox to
-   confirm. **Confirm with fingerprint** asks the passkey for this one review
+   larger quantity is refused, never resized. If the server still asks for the
+   REJECT OK (for example a card opened by a link), the review shows its own
+   checkbox, already ticked when the OK was given on the card. **Confirm with fingerprint** asks the passkey for this one review
    (valid 5 minutes, single use; a passkey failure is a 403 `passkey_failed` and
    does not wipe the saved data). Nothing is saved before it succeeds.
 5. **Confirm.** The server checks the gates again, saves the Portfolio row with
@@ -617,7 +619,9 @@ The stop is an alert only.
 
 Each refusal has a stable code and a plain message; the gates run at the review and
 again at the confirm. `stale_run` (scan from an earlier New York trading day),
-`bearish` (not a bullish single call), `no_contract` (missing or expired),
+`bearish` (not a bullish setup: bearish setups are not validated yet),
+`spread_card` (a spread), `put_contract` (the chosen contract is a put),
+`no_contract` (missing or expired),
 `earnings_red` (blocks the order **and** Track only; no override on the phone),
 `earnings_unverifiable`, `no_stop`, `no_live_quote`, `reject_unconfirmed` (REJECT
 needs the checkbox), `daily_count` (rows created today at or above
@@ -627,6 +631,36 @@ budget or the quantity above the maximum). Others: `pick_required`,
 `review_changed` (412: values changed since the review; nothing saved or sent,
 review again). Runs stored before this feature carry no expiry: the screen says
 "Run the scan again".
+
+### The order check
+
+Every trade card opens with a **Paper order** box. It asks the server once when the
+card opens, and again only on **Check again** (never by itself). The server runs the
+same gates as the review (`GET /api/phone-orders/checks/<origin>/<id>/<SYM>`) for the
+card's own contract and, when that is refused for a reason that depends on the
+contract, for each alternative the card lists, and stops at the first that passes.
+It drafts, saves and sends nothing. The box prints the server's words as sent:
+
+- **Ready**: **Prepare paper order**, when the check ran, any earnings warning
+  ("hold through", "date unknown"), and that size, daily budget and duplicate
+  positions are checked on review.
+- **Needs your OK**: the scan rated it REJECT; the reason and the checkbox "The
+  scan rated this REJECT. I want to order it anyway." **Prepare paper order**
+  shows once it is ticked (for **Another contract** below, the contract link).
+  The OK is kept in memory for this card only, never stored, and the review's
+  first check sends it.
+- **Another contract**: "The card's own contract: <reason>" and **Choose another
+  contract**, which opens the contract step. Every gate runs again for the
+  contract you choose.
+- **Blocked**: the reason in red with what you can do, and what the other contracts
+  were refused for. No button.
+- **Checking…**, **The order check needs a connection.** (offline: nothing is
+  asked), or **Could not check.** with **Check again**.
+- A **stock card**: "Stock orders are not placed from the phone." Nothing is asked.
+
+An order screen opened by a link runs the same check: a blocked card shows the box
+instead of the steps; when only another contract passes, the box stands above the
+steps and the contract step still works.
 
 ### Statuses
 

@@ -238,6 +238,14 @@ def prefetch_universe(symbols: list[str], staleness_days: int = 90) -> None:
                 except Exception as exc:
                     logger.warning("fundamentals_store prefetch: %s failed — %s", symbol, exc)
                     _prefetch_status["failed"] += 1
+                # Warm the valuation caches (quarterly EPS, split list) so the
+                # Analysis page never waits on the SEC. Best effort: it never
+                # changes the fundamentals counts above.
+                try:
+                    from app.data import edgar
+                    await asyncio.to_thread(edgar.prefetch_valuation_inputs, symbol)
+                except Exception as exc:
+                    logger.warning("fundamentals_store prefetch: valuation inputs for %s failed — %s", symbol, exc)
             # Sleep AFTER releasing the semaphore so DB cache-hit tasks do not hold
             # a slot while idle.  This still rate-limits EDGAR when a fetch occurred
             # because the next acquire on this coroutine is delayed by 150 ms.

@@ -106,6 +106,11 @@ def effective_event_window(horizon: Horizon, overrides: dict | None) -> tuple[in
     return reject, caution
 
 
+# Version of the scoring rules. Change it ONLY when the scoring rules change (weights, gates,
+# thresholds); the Analysis verdict records it so a saved verdict can be tied to the rules behind it.
+SCORING_VERSION = "2026-12-17.1"
+
+
 # Mirrors the scoring horizons' own hold presets in frontend/lib/horizonPresets.ts.
 DEFAULT_HOLD_MAX: dict[Horizon, int] = {"Intraday": 2, "Swing": 15, "Position": 45}
 

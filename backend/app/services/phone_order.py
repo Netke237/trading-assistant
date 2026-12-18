@@ -7,8 +7,8 @@ reaches a broker or the database. Every figure here comes from the stored scan
 card, a live fetch or the server's own configuration.
 
 `run_gates` is the ONE gate function: the preview runs it, and the confirm runs
-it again. Card loading, gates, exit methods and the preview write nothing and
-call no broker. The confirm writes only through the two existing paths,
+it again; the order check (`check_order`) only runs it. Card loading, gates,
+the check, exit methods and the preview write nothing and call no broker. The confirm writes only through the two existing paths,
 `position_writer.create_position` and `routers.broker._submit`. The status read
 changes nothing; only `reconcile_order` (also the second half of a cancel)
 changes the books, and only on the broker's own evidence.
@@ -166,7 +166,11 @@ async def load_card(db: AsyncSession, ref: Mapping) -> LoadedCard:
     card = manual.find_card(found[0], ref["symbol"]) if found else None
     if card is None:
         raise PhoneOrderRefused("card_not_found", "That trade card is not available any more.", 404)
-    result, finished_at = found
+    return _loaded(ref, card, *found)
+
+
+def _loaded(ref: dict, card: dict, result: dict, finished_at) -> LoadedCard:
+    """The stored card with its run's context, as the gates read it."""
     window, context = result.get("event_window"), result.get("request_context")
     return LoadedCard(
         ref=ref, card=card, finished_at=_parse_time(finished_at),
@@ -189,13 +193,17 @@ class Contract:
 
 
 def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | None = None) -> Contract:
-    """The stale_run, bearish and no_contract gates, and which contract was chosen."""
+    """The stale_run, bearish, spread_card, put_contract and no_contract gates,
+    and which contract was chosen."""
     if loaded.finished_at is None or is_stale(loaded.finished_at, now=_now(now)):
         raise PhoneOrderRefused("stale_run", "This scan is from an earlier trading day. Run a new scan.")
     card = loaded.card
-    bearish = PhoneOrderRefused("bearish", "Only bullish call options can be ordered from the phone.")
-    if card.get("direction") != "Bullish" or card.get("spreadType") not in (None, "", "single"):
-        raise bearish
+    # Direction first: a Bearish spread is refused as bearish.
+    if card.get("direction") != "Bullish":
+        raise PhoneOrderRefused(
+            "bearish", "Bearish setups are not validated yet, so no opening order is placed for them.")
+    if card.get("spreadType") not in (None, "", "single"):
+        raise PhoneOrderRefused("spread_card", "Only a single call option can be ordered from the phone.")
     missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
     alternative = None
     if choice == "auto":
@@ -212,7 +220,7 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
             raise missing
     right = details.get("right")
     if right and right != "C":
-        raise bearish
+        raise PhoneOrderRefused("put_contract", "Puts cannot be ordered from the phone.")
     strike, expiry = _positive(details.get("strike")), details.get("expiry")
     if right != "C" or strike is None or not isinstance(expiry, str):
         raise missing
@@ -421,6 +429,27 @@ async def _plan(loaded: LoadedCard, contract: Contract, quote: dict | None,
 
 # ── the gates (plan 3.2) ─────────────────────────────────────────────────────
 
+# What the user can do about each gate refusal (MOBILE-ORDER-BLOCK-REASONS).
+# Wording only: it never decides whether a card can be ordered; run_gates does.
+# A test fails if a code the gates raise has no row here.
+ORDER_REASON_FIX: dict[str, str] = {
+    "card_not_found": "Open the card again from a current scan list.",
+    "stale_run": "Run a new scan today, then open the card from it.",
+    "bearish": "Nothing to do on the phone: only bullish setups can be ordered.",
+    "spread_card": "Nothing to do on the phone: spreads are placed from the PC.",
+    "put_contract": "Only calls can be ordered from the phone: run a new scan for a call.",
+    "no_contract": "Run a new scan to get a current contract.",
+    "earnings_red": "This rule cannot be overridden: wait until after earnings, then run a new scan.",
+    "earnings_unverifiable": "Run a new scan so the earnings window is stored.",
+    "no_live_quote": "Try again during market hours.",
+    "no_stop": "Wait for the price to move back above the stop, or run a new scan.",
+    "reject_unconfirmed": "Tick the REJECT box to confirm you still want this order.",
+    "daily_count": "Try again tomorrow: today's new-position limit is used up.",
+}
+
+# The codes that ask for the user's OK instead of blocking.
+NEEDS_OK: frozenset[str] = frozenset({"reject_unconfirmed"})
+
 @dataclass(frozen=True)
 class GateReport:
     loaded: LoadedCard
@@ -464,6 +493,139 @@ async def run_gates(db: AsyncSession, ref: Mapping, choice: str | int, *, confir
         raise PhoneOrderRefused("daily_count", f"The limit of {limit} new positions a day is reached.")
     return GateReport(loaded=loaded, contract=contract, card=card, quote=quote,
                       stock_price=stock, earnings=earnings)
+
+
+def _earnings_warnings(earnings: dict) -> list[str]:
+    """The earnings caution lines of a passing gate run (preview and check)."""
+    warnings = []
+    if earnings["zone"] == "yellow":
+        warnings.append(_HOLD_TEXT)
+    if earnings["unknown"]:
+        warnings.append("The next earnings date is unknown")
+    return warnings
+
+
+# ── the order check (MOBILE-ORDER-BLOCK-REASONS) ─────────────────────────────
+
+CHECK_LATER = "Size, daily budget and duplicate positions are checked on review."
+# Raised by load_card and the first checks of select_contract, before the
+# contract is read: every alternative would be refused the same way.
+_CARD_WIDE = frozenset({"card_not_found", "stale_run", "bearish", "spread_card"})
+
+
+def _reason(exc: PhoneOrderRefused) -> dict:
+    return {"code": exc.code, "message": exc.message, "fix": ORDER_REASON_FIX.get(exc.code, "")}
+
+
+async def _try_contract(db: AsyncSession, ref: Mapping, choice: str | int, now: datetime
+                        ) -> tuple[GateReport | None, PhoneOrderRefused | None, list[PhoneOrderRefused]]:
+    """run_gates for one contract, run again with the REJECT OK only when the
+    first run asked for it. Passing: (report, the OK refusal or None, []).
+    Refused: (None, None, refusals), the last run's refusal first."""
+    try:
+        return await run_gates(db, ref, choice, confirm_reject=False, now=now), None, []
+    except PhoneOrderRefused as first:
+        if first.code not in NEEDS_OK:
+            return None, None, [first]
+        try:
+            return await run_gates(db, ref, choice, confirm_reject=True, now=now), first, []
+        except PhoneOrderRefused as second:
+            return None, None, [second, first]
+
+
+async def check_order(db: AsyncSession, ref: Mapping, *, now: datetime | None = None) -> dict:
+    """Whether the card can be ordered now, and why not: only run_gates answers.
+    The card's own contract first; then, unless the refusal is card-wide, each
+    listed alternative in the card's order until one passes. Writes nothing,
+    drafts nothing and calls no broker; it makes the gates' own live reads."""
+    now = _now(now)
+    ref = {"origin": ref["origin"], "id": ref["id"], "symbol": ref["symbol"]}
+    answer = {"state": "blocked", "reasons": [], "alternatives_tried": [],
+              "orderable_alternative": None, "needs_ok": False, "warnings": [], "contract": None,
+              "checked_at": now.isoformat(), "later": CHECK_LATER}
+    try:
+        loaded = await load_card(db, ref)
+    except PhoneOrderRefused as exc:
+        answer["reasons"] = [_reason(exc)]
+        return answer
+    try:
+        answer["contract"] = select_contract(loaded, "auto", now=now).option_symbol
+    except PhoneOrderRefused:
+        pass
+
+    report, asked, refusals = await _try_contract(db, ref, "auto", now)
+    if report is not None:
+        answer.update(state="ready" if asked is None else "confirm", needs_ok=asked is not None,
+                      reasons=[] if asked is None else [_reason(asked)],
+                      warnings=_earnings_warnings(report.earnings))
+        return answer
+    answer["reasons"] = [_reason(exc) for exc in refusals]
+    if refusals[0].code in _CARD_WIDE:
+        return answer
+
+    for index in range(len(phone_trade_card._items(loaded.card, "alternatives"))):
+        report, asked, alt_refusals = await _try_contract(db, ref, index, now)
+        if report is not None:
+            answer.update(state="contract", orderable_alternative=index, needs_ok=asked is not None,
+                          warnings=_earnings_warnings(report.earnings))
+            return answer
+        exc = alt_refusals[0]
+        answer["alternatives_tried"].append({"index": index, "code": exc.code, "message": exc.message})
+    return answer
+
+
+# ── the list line (MOBILE-ORDER-BLOCK-REASONS T4) ────────────────────────────
+
+HINT_OPEN = "open the card for the live check"
+HINT_NOT_PHONE = "not from the phone"
+HINT_REJECT = "needs your OK: rated REJECT"
+
+
+def _hint(state: str, code: str | None, text: str) -> dict:
+    return {"state": state, "code": code, "text": text}
+
+
+def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
+               finished_at, now: datetime | None = None) -> dict | None:
+    """The "Order: ..." line of one result-list card, from the STORED scan only:
+    no live read, so it never says "ready". The caller passes only a result that
+    passes the order path's trust rule for its origin (as `_load_result`).
+
+    `blocked` only for reasons that hold for every contract and are at least as
+    strict live: `select_contract`'s card-wide refusals (stale_run, bearish,
+    spread_card) and the scan's own earnings value (red, or no window stored;
+    the live `_earnings` is never less strict). Any other `select_contract`
+    refusal for the own contract opens the card (an alternative may pass); then
+    a REJECT asks for the OK; otherwise open the card. None when the card cannot
+    be loaded the way the order path loads it."""
+    if mode == "stocks":
+        return _hint("not_phone", None, HINT_NOT_PHONE)
+    symbol = card.get("symbol")
+    if mode != "options" or not isinstance(symbol, str) or not manual.SYMBOL.fullmatch(symbol):
+        return None
+    stored = manual.find_card(result, symbol)          # the card load_card would load
+    if stored is None:
+        return None
+    loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
+    own = None
+    try:
+        select_contract(loaded, "auto", now=now)
+    except PhoneOrderRefused as exc:
+        if exc.code in _CARD_WIDE:
+            return _hint("blocked", exc.code, f"blocked: {exc.message}")
+        own = exc
+    try:
+        scan = scan_earnings(loaded, now=now)
+    except PhoneOrderRefused as exc:                  # earnings_unverifiable
+        return _hint("blocked", exc.code, f"blocked: {exc.message}")
+    if scan["zone"] == "red":                         # run_gates' earnings_red message
+        return _hint("blocked", "earnings_red", f"blocked: {scan['reason']}. No order or tracking.")
+    if own is not None:
+        return _hint("open_card", own.code,
+                     f"own contract: {own.message.rstrip('.')}; open the card to check the other contracts")
+    if stored.get("finalStatus") == "REJECT":
+        return _hint("confirm", "reject_unconfirmed", HINT_REJECT)
+    return _hint("open_card", None, HINT_OPEN)
 
 
 
@@ -827,11 +989,7 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
     if price is None:
         price = resolved.position.entry_price
 
-    warnings = []
-    if report.earnings["zone"] == "yellow":
-        warnings.append(_HOLD_TEXT)
-    if report.earnings["unknown"]:
-        warnings.append("The next earnings date is unknown")
+    warnings = _earnings_warnings(report.earnings)
     if report.loaded.card.get("finalStatus") == "REJECT":
         warnings.append("The scan rated this trade REJECT")
 
