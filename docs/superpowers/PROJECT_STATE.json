@@ -173,31 +173,14 @@
       "plan_stage": {
         "rounds": 1,
         "clean": true,
-        "closed_by": "clean",
-        "reviewer": "p00plan (independent Codex gate auditor)",
-        "reviewed": "P00.md scope, plan.md P00.1–3, inventory.md and acceptance.md against b259173c1cd6a2a5d9a4f6548822ca57d5817cb0",
-        "findings": 0,
-        "fixes": [],
-        "outstanding": [],
-        "closure_evidence": "Rechecked ranking, UPS arithmetic, horizon mapping, contract storage and phone reads, database isolation and restoration. Reconcile contract fixes already on main."
+        "closed_by": "clean"
       },
       "verify": {
         "kind": "present",
         "path": "docs/search-profiles/redesign/baseline/P00-evidence.md",
-        "pattern": "^# P00 evidence",
-        "note": "Final phase evidence record after #934. Presence alone does not establish approval."
+        "pattern": "^# P00 evidence"
       },
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "reviewer": "p00codeaudit",
-        "reviewed": "7c89e0aeace36120f7b02ceebb1f2bcb05610f77..e5514434842d41261bbf5615d28a1b884e41a24e",
-        "findings": 0,
-        "fixes": [],
-        "outstanding": [],
-        "closure_evidence": "Independent gate audit of the synthetic baseline, recovery and replay only. See baseline/P00-evidence.md."
-      },
-      "note": "Synthetic P00 complete. The approved deployment backup, representative thresholds, future affected UI previews, and release gates are pending. Draft PR #969 remains open."
+      "note": "Exact audit evidence in baseline/P00-evidence.md. Approved deployment restore and release gates remain open."
     },
     {
       "id": "TREND-VALIDATION-P01",
@@ -212,13 +195,12 @@
       "plan": "docs/search-profiles/redesign/P01.md",
       "verify": {
         "kind": "absent",
-        "path": "docs/search-profiles/redesign/baseline/P01-evidence.md",
-        "note": "Placeholder for the P01 evidence record. Replace with a phase completion presence probe when implementation starts."
+        "path": "docs/search-profiles/redesign/baseline/P01-evidence.md"
       },
       "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
-      "note": "Plan audit reached its three-round cap with six gate findings outstanding. Implementation blocked. No approved backup or scoped authority for execution-path changes."
+      "note": "Audit capped with six findings. See P01.md. No live execution change or backup approved."
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
