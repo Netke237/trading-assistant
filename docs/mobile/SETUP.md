@@ -604,8 +604,9 @@ The stop is an alert only.
    order: broker Tradier paper, buy to open, limit price, quantity, "Up to N
    contracts", stock stop, max loss, option and stock price now against the scan,
    earnings state, warnings. The quantity can only go down, by one (**-1**); a
-   larger quantity is refused, never resized. A REJECT card shows a checkbox to
-   confirm. **Confirm with fingerprint** asks the passkey for this one review
+   larger quantity is refused, never resized. If the server still asks for the
+   REJECT OK (for example a card opened by a link), the review shows its own
+   checkbox, already ticked when the OK was given on the card. **Confirm with fingerprint** asks the passkey for this one review
    (valid 5 minutes, single use; a passkey failure is a 403 `passkey_failed` and
    does not wipe the saved data). Nothing is saved before it succeeds.
 5. **Confirm.** The server checks the gates again, saves the Portfolio row with
@@ -643,8 +644,11 @@ It drafts, saves and sends nothing. The box prints the server's words as sent:
 - **Ready**: **Prepare paper order**, when the check ran, any earnings warning
   ("hold through", "date unknown"), and that size, daily budget and duplicate
   positions are checked on review.
-- **Needs your OK**: the scan rated it REJECT; the reason and **Prepare paper
-  order**. The review's REJECT checkbox takes the OK.
+- **Needs your OK**: the scan rated it REJECT; the reason and the checkbox "The
+  scan rated this REJECT. I want to order it anyway." **Prepare paper order**
+  shows once it is ticked (for **Another contract** below, the contract link).
+  The OK is kept in memory for this card only, never stored, and the review's
+  first check sends it.
 - **Another contract**: "The card's own contract: <reason>" and **Choose another
   contract**, which opens the contract step. Every gate runs again for the
   contract you choose.

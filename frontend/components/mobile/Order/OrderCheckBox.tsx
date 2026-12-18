@@ -6,10 +6,14 @@
  * printed as sent (the phone keeps no reason sentence of its own; a static test pins it).
  * On the trade card it carries the Prepare button; on the order screens it stands in
  * for the steps (blocked) or above them (another contract).
+ * When the passing contract needs the REJECT OK, the box asks for it first: the way on
+ * (Prepare, or the contract link) shows only once it is ticked, and the tick is kept in
+ * the card's in-memory order choice so the review's first preview sends it.
  */
 import type { ReactNode } from 'react';
 import { Text } from '@/components/primitives';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
+import { setConfirmReject, useOrderChoice } from '@/lib/mobile/orderChoice';
 import type { OrderRef } from '@/lib/mobile/phoneOrders';
 import { orderHash } from '@/lib/mobile/router';
 import { PrepareOrderButton } from './PrepareOrderButton';
@@ -44,6 +48,7 @@ interface Props {
 }
 
 export function OrderCheckBox({ order, view, again, online, withButton }: Props) {
+  const { confirmReject } = useOrderChoice(order);
   const checkAgain = (
     <button type="button" className={styles.secondary} disabled={!online} onClick={() => { void again(); }}>
       Check again
@@ -81,6 +86,15 @@ export function OrderCheckBox({ order, view, again, online, withButton }: Props)
     </div>
   ));
 
+  const askOk = check.needs_ok && (check.state === 'confirm' || check.state === 'contract');
+  const okGiven = !askOk || confirmReject;
+  const rejectOk = askOk && (
+    <label className={styles.toggle}>
+      <input type="checkbox" checked={confirmReject} onChange={(e) => setConfirmReject(order, e.target.checked)} />
+      <Text size={13}>The scan rated this REJECT. I want to order it anyway.</Text>
+    </label>
+  );
+
   if (check.state === 'blocked') {
     return (
       <Frame tone="reject">
@@ -102,7 +116,8 @@ export function OrderCheckBox({ order, view, again, online, withButton }: Props)
       <Frame>
         {reasons}
         <Text size={13}>Another contract on this card passed the same checks.</Text>
-        <a className={styles.change} href={orderHash(order, 'contract')}>Choose another contract</a>
+        {rejectOk}
+        {okGiven && <a className={styles.change} href={orderHash(order, 'contract')}>Choose another contract</a>}
         {footer}
         {checkAgain}
       </Frame>
@@ -111,7 +126,8 @@ export function OrderCheckBox({ order, view, again, online, withButton }: Props)
   return (
     <Frame>
       {reasons}
-      {withButton && <PrepareOrderButton order={order} />}
+      {rejectOk}
+      {withButton && okGiven && <PrepareOrderButton order={order} />}
       {footer}
       {checkAgain}
     </Frame>

@@ -21,9 +21,14 @@ export interface OrderChoice {
   /** The calculated exit methods of the CHOSEN contract. */
   results: Partial<Record<ExitMethodName, ExitResult>>;
   pick: OrderPick | null;
+  /**
+   * The user's REJECT OK, ticked in the card's Paper order box (MOBILE-ORDER-BLOCK-REASONS).
+   * The review's first preview sends it. In memory like the rest: never stored.
+   */
+  confirmReject: boolean;
 }
 
-const DEFAULT: OrderChoice = { contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null };
+const DEFAULT: OrderChoice = { contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null, confirmReject: false };
 
 const keyOf = (ref: OrderRef): string => `${ref.origin}|${ref.id}|${ref.symbol}`;
 
@@ -72,6 +77,11 @@ export function setAction(ref: OrderRef, action: OrderAction): void {
 
 export function setPick(ref: OrderRef, pick: OrderPick | null): void {
   change(ref, (c) => ({ ...c, pick }));
+}
+
+/** The REJECT OK of this card only (ticked or unticked in the Paper order box). */
+export function setConfirmReject(ref: OrderRef, confirmReject: boolean): void {
+  change(ref, (c) => ({ ...c, confirmReject }));
 }
 
 /**

@@ -110,7 +110,9 @@ export function ReviewStep({ order }: { order: OrderRef }) {
   const [view, setView] = useState<View>({ kind: 'idle' });
   const [note, setNote] = useState<string | null>(null);
   const [needsReject, setNeedsReject] = useState(false);
-  const [confirmReject, setConfirmReject] = useState(false);
+  // The REJECT OK given on this card's Paper order box, read once: the first preview sends it.
+  const [carriedReject] = useState(() => getOrderChoice(order).confirmReject);
+  const [confirmReject, setConfirmReject] = useState(carriedReject);
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const inputs = useRef<{ quantity: number | null; reject: boolean }>({ quantity: null, reject: false });
@@ -152,7 +154,7 @@ export function ReviewStep({ order }: { order: OrderRef }) {
 
   // The first check, as soon as there is a connection.
   useEffect(() => {
-    if (online && hasPick && view.kind === 'idle') void check(null, false);
+    if (online && hasPick && view.kind === 'idle') void check(null, carriedReject);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online, hasPick, view.kind]);
 
