@@ -3,18 +3,10 @@
     {
       "agent": "claude",
       "branch": "integration/trend-validation-875",
-      "claimed_at": "2026-12-17T21:19:13Z",
-      "expires_at": "2026-12-18T00:19:13Z",
-      "note": "Issue #875 P00 baseline and safety prerequisites",
+      "claimed_at": "2026-12-18T05:43:13Z",
+      "expires_at": "2026-12-18T08:43:13Z",
+      "note": "Issue #875 P00 baseline and synthetic fixtures",
       "task": "TREND-VALIDATION-SPEC"
-    },
-    {
-      "agent": "gemini",
-      "branch": "chart-levels-atr-a8eab780",
-      "claimed_at": "2026-12-17T22:26:17Z",
-      "expires_at": "2026-12-18T01:26:17Z",
-      "note": "T2 #830 levels store and hydration",
-      "task": "CHART-LEVELS-ATR"
     }
   ]
 }
