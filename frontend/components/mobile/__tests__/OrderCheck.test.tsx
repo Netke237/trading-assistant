@@ -172,6 +172,7 @@ describe('the box on the trade card', () => {
     };
     await showCard();
     for (const text of ['Server put words.', 'Server put fix.', 'Server earnings words.']) expect(boxText()).toContain(text);
+    expect(boxText()).toContain(`Checked ${formatLocalTime(Date.parse(CHECKED_AT))}`);
     expect(buttons()).toEqual(['Check again']);
     expect(links()).toEqual([]);
   });

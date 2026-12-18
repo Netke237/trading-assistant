@@ -70,10 +70,11 @@ export function OrderCheckBox({ order, view, again, online, withButton }: Props)
 
   const { check } = view;
   const at = Date.parse(check.checked_at);
+  const checkedLine = !Number.isNaN(at) && <Text size={12} tone="dim">{`Checked ${formatLocalTime(at)}`}</Text>;
   const footer = (
     <>
       {check.warnings.map((w) => <Text key={w} size={12} tone="caution">{w}</Text>)}
-      {!Number.isNaN(at) && <Text size={12} tone="dim">{`Checked ${formatLocalTime(at)}`}</Text>}
+      {checkedLine}
       <Text size={12} tone="dim">{check.later}</Text>
     </>
   );
@@ -107,6 +108,7 @@ export function OrderCheckBox({ order, view, again, online, withButton }: Props)
             ))}
           </div>
         )}
+        {checkedLine}
         {checkAgain}
       </Frame>
     );

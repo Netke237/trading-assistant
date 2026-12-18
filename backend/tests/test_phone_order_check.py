@@ -332,3 +332,12 @@ async def test_a_bad_rec_id_still_answers_not_found(env, phone):
     for bad in ("checks", "REC-1"):
         r = await phone.get(f"{BASE}/{bad}")
         assert r.status_code == 404 and r.json()["code"] == "not_found", r.text
+
+
+def test_fix_lines_fit_a_blocked_card():
+    """A blocked answer has already tried every listed contract, and red earnings has no override."""
+    from app.services.phone_order import ORDER_REASON_FIX
+    assert "cannot be overridden" in ORDER_REASON_FIX["earnings_red"]
+    for code in ("put_contract", "no_contract"):
+        assert "from the card" not in ORDER_REASON_FIX[code]
+        assert "new scan" in ORDER_REASON_FIX[code]
