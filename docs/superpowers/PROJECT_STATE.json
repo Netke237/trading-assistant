@@ -924,11 +924,11 @@
       "branch": "claude/state-archive-stage-details-5728cbe4",
       "size": "S",
       "complexity": 2,
-      "completion_pct": 60,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-18-state-archive-stage-details-plan.md",
       "door": "one-way (audit records); Kenneth merges",
-      "audit_rounds": 2,
-      "audit_clean": false,
+      "audit_rounds": 3,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
@@ -941,6 +941,13 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), whole plan at 78d5a2de: 2 findings (F1 plan_stage moved off re-activatable entries; F2 merge winner unstated), fixed in e1b6a8e7; round 2 fresh gate-auditor (Opus 5.5) on 78d5a2de..c518c2a3: 0 gate findings."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 3 (code round 1) fresh gate-auditor (Opus 5.5), origin/main..c4efe346: 0 gate findings; merged load_state() of origin/main vs c4efe346 identical (only updated_by differs); sabotage 4/4 red.",
+        "reviewed": "git diff origin/main..c4efe346"
       }
     }
   ],
