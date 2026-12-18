@@ -166,7 +166,11 @@ async def load_card(db: AsyncSession, ref: Mapping) -> LoadedCard:
     card = manual.find_card(found[0], ref["symbol"]) if found else None
     if card is None:
         raise PhoneOrderRefused("card_not_found", "That trade card is not available any more.", 404)
-    result, finished_at = found
+    return _loaded(ref, card, *found)
+
+
+def _loaded(ref: dict, card: dict, result: dict, finished_at) -> LoadedCard:
+    """The stored card with its run's context, as the gates read it."""
     window, context = result.get("event_window"), result.get("request_context")
     return LoadedCard(
         ref=ref, card=card, finished_at=_parse_time(finished_at),
@@ -568,6 +572,60 @@ async def check_order(db: AsyncSession, ref: Mapping, *, now: datetime | None = 
         exc = alt_refusals[0]
         answer["alternatives_tried"].append({"index": index, "code": exc.code, "message": exc.message})
     return answer
+
+
+# ── the list line (MOBILE-ORDER-BLOCK-REASONS T4) ────────────────────────────
+
+HINT_OPEN = "open the card for the live check"
+HINT_NOT_PHONE = "not from the phone"
+HINT_REJECT = "needs your OK: rated REJECT"
+
+
+def _hint(state: str, code: str | None, text: str) -> dict:
+    return {"state": state, "code": code, "text": text}
+
+
+def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
+               finished_at, now: datetime | None = None) -> dict | None:
+    """The "Order: ..." line of one result-list card, from the STORED scan only:
+    no live read, so it never says "ready". The caller passes only a result that
+    passes the order path's trust rule for its origin (as `_load_result`).
+
+    `blocked` only for reasons that hold for every contract and are at least as
+    strict live: `select_contract`'s card-wide refusals (stale_run, bearish,
+    spread_card) and the scan's own earnings value (red, or no window stored;
+    the live `_earnings` is never less strict). Any other `select_contract`
+    refusal for the own contract opens the card (an alternative may pass); then
+    a REJECT asks for the OK; otherwise open the card. None when the card cannot
+    be loaded the way the order path loads it."""
+    if mode == "stocks":
+        return _hint("not_phone", None, HINT_NOT_PHONE)
+    symbol = card.get("symbol")
+    if mode != "options" or not isinstance(symbol, str) or not manual.SYMBOL.fullmatch(symbol):
+        return None
+    stored = manual.find_card(result, symbol)          # the card load_card would load
+    if stored is None:
+        return None
+    loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
+    own = None
+    try:
+        select_contract(loaded, "auto", now=now)
+    except PhoneOrderRefused as exc:
+        if exc.code in _CARD_WIDE:
+            return _hint("blocked", exc.code, f"blocked: {exc.message}")
+        own = exc
+    try:
+        scan = scan_earnings(loaded, now=now)
+    except PhoneOrderRefused as exc:                  # earnings_unverifiable
+        return _hint("blocked", exc.code, f"blocked: {exc.message}")
+    if scan["zone"] == "red":                         # run_gates' earnings_red message
+        return _hint("blocked", "earnings_red", f"blocked: {scan['reason']}. No order or tracking.")
+    if own is not None:
+        return _hint("open_card", own.code,
+                     f"own contract: {own.message.rstrip('.')}; open the card to check the other contracts")
+    if stored.get("finalStatus") == "REJECT":
+        return _hint("confirm", "reject_unconfirmed", HINT_REJECT)
+    return _hint("open_card", None, HINT_OPEN)
 
 
 
