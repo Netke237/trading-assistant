@@ -987,12 +987,12 @@
     {
       "id": "PHONE-ORDER-CHECK-NO-ALTS",
       "name": "Phone order check: card without an alternatives list answers its real reason, not a 500 (#985)",
-      "status": "planned",
+      "status": "built",
       "tracking_issue": 985,
       "branch": "board/phone-order-check-no-alts-a64ec9aa",
       "size": "XS",
       "complexity": 2,
-      "completion_pct": 25,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-18-phone-order-check-no-alts-plan.md",
       "door": "two-way (read-only check; gate verdicts unchanged)",
       "audit_rounds": 1,
@@ -1009,7 +1009,8 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 1752cfeb checked against phone_order.py, phone_trade_card.py, routers/phone_orders.py, the two test files and OrderCheckBox.tsx: 0 gate findings; confirmed _items has only the two callers named, run_gates/exit-methods/preview reach the list only through select_contract."
-      }
+      },
+      "review": "one /pocock-code-review: Standards 0 hard breaches (optional cleanups not taken: shared helper for the two `or []`, test helper reuse); Spec 0 blocking (select_contract guard is a documented plan extension; phone screen not checked on a device; order_hint wording for a card without alternatives logged as a side note)."
     }
   ],
   "already_shipped": [
