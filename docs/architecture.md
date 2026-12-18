@@ -45,7 +45,7 @@ frontend/
       settings/
       alerts/           # Price/condition alert rules (AlertRuleBuilder) + composite watch summaries
       analysis/         # Single-symbol deep dive — regime alignment, fundamentals, candlestick chart
-      chart/            # Standalone full-page chart workspace (ChartWorkspace)
+      chart/            # Standalone full-page chart workspace (ChartWorkspace; Levels: see "Chart levels")
       strategy-watch/   # Per-symbol strategy watch subscriptions (state-machine evaluator UI)
       validation/       # Scan candidate validation table + XLSX export
   components/
@@ -92,7 +92,7 @@ frontend/
 | `autoTradeStore.ts` | Auto-trade state |
 | `universeStore.ts` | Selected universe + custom symbols |
 | `structureStore.ts` | Market structure cache |
-| `levelsStore.ts` | `/chart` support/resistance Levels (`bamendjou:levels`, version 1): persists `levelsVisible`, zone `settings` and `savedTargets` (typed target prices per upper-cased ticker, at most 4 per symbol and 40 symbols, oldest dropped). Multiple-based ATR `lines` and `hydrated` are not persisted. `skipHydration` (rehydrated in `StoreHydration`); every action is a no-op until `hydrated`, and after a failed storage read nothing is written for the rest of the session. `migrate` and `merge` both drop invalid stored entries |
+| `levelsStore.ts` | `/chart` support/resistance Levels (`bamendjou:levels`, version 1): persists `levelsVisible`, zone `settings` and `savedTargets` (typed target prices per upper-cased ticker; at most 4 entries per symbol, saved prices and multiple-based lines counted together; at most 40 symbols, oldest dropped). Multiple-based ATR `lines` and `hydrated` are not persisted. `skipHydration` (rehydrated in `StoreHydration`); every action is a no-op until `hydrated`, and after a failed storage read nothing is written for the rest of the session. `migrate` and `merge` both drop invalid stored entries |
 | `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error; non-persisted `openedFrom` (the scan's horizon and direction) set by `openFromScan` when Deep dive opens the page from a Step 5 row, cleared by a free search |
 | `eventThresholdsStore.ts` | Per-horizon event-proximity reject/caution day windows, fetched from the backend at app start (mirrors `scoring_rules.yaml`'s `horizons.<horizon>.event` block; falls back to hardcoded values if the fetch fails) |
 | `ivThresholdsStore.ts` | Per-horizon IV rank pass/caution thresholds, fetched from the backend at app start (same fetch-with-fallback pattern as `eventThresholdsStore`) |
@@ -348,6 +348,23 @@ worstStatus(...statuses: Status[]): Status
 contractId(symbol, strike, expiry, right): string  // "AAPL|185|2025-05-16|C"
 contractLabel(c): string                           // "AAPL 185C 05/16"
 ```
+
+### Chart levels (`/chart`)
+Daily support/resistance zones and ATR/target lines on the `/chart` main series (CHART-LEVELS-ATR; plan `docs/superpowers/plans/2026-12-09-chart-levels-atr-targets-plan.md`). Wired in `ChartWorkspace`.
+
+| File | Role |
+|---|---|
+| `lib/chartLevels.ts` | Pure zone logic: completed daily bars (the bar dated today in US Eastern is always dropped), daily ATR(14) Wilder, pivots (5 bars each side), zones (pivots clustered within 0.5 ATR, at least 2 pivots, strength with a 126-bar half-life), names against the price, the shown subset (2 nearest per side within 5 ATR) and the scale check |
+| `lib/chartTargets.ts` | Pure target logic: price window (0.2-5x the last daily close), multiple (above 0, at most 20) and typed-price checks, `priceFromMultiple` (anchor +/- multiple x ATR), `describeTarget` (ATR distance and the zone verdict, measured over all zones, drawn or not) |
+| `lib/levelsStore.ts` | Settings, on/off and saved typed prices (row in "Zustand stores") |
+| `lib/useDailyLevels.ts` | Fetches `api.getCandlesWithMeta(symbol)` once per symbol per ET day (module-level cache, never the chart's WebSocket candles) and returns either every number (`ok`) or a reason (`unavailable`), never a mix; adjusted or adjustment-unknown bars give `unavailable` |
+| `lib/levelTargets.ts` | `entryAnchorFor` (stock: `entryPrice`; option: `entryStockPrice`; none when open positions disagree), `buildTargetInputs`, `useLevelTargets` (clears multiple-based lines on a symbol change) |
+| `lib/chartPrimitives/LevelZonePrimitive.ts`, `TargetLinePrimitive.ts` | Drawing only: a full-width band per zone (red above price, green below, opacity by strength); a horizontal line with a right-end label (typed price solid, multiple dashed) |
+| `components/organisms/ChartLevels` | Attaches the primitives (no DOM); `buildTargetLines` decides which lines draw and their labels |
+| `components/organisms/LevelsPanel` | Toggle, zone settings, status ("levels unavailable (reason)" or hidden-zone count), "+ ATR line" form, the symbol's entries |
+| `components/atoms/LevelsButton` | "Levels" button on the chart top bar; disabled until the store is hydrated |
+
+Backend: `GET /api/candles/{symbol}` (`routers/candles.py`) sets `X-Candles-Adjusted: true|false` (yfinance fallback bars are dividend-adjusted, Tradier bars raw; `data/market.py` `candles_adjusted`), absent when nothing was cached; `main.py` lists it in CORS `expose_headers`.
 
 ### Zustand persistence
 
