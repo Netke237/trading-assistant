@@ -1,0 +1,87 @@
+# DESKTOP-STALE-RUN-WARNING — plan (#988)
+
+Board item #988 is the scope; this plan says how. Door: two-way (display only).
+
+## Problem Statement
+
+On the desktop, the screener step tables (Options: Step 3 results, Stock Ranking, Vol + Events, Contracts, Trade Card; Stocks: Step 3, Strategy, Backtest, Position) show the browser's own saved scan (`scanStore`, localStorage). Scans started from the phone or by a schedule are saved only on the backend (scan reports) and never replace those tables. On 2026-12-18 Step 6 still listed the desktop run of 2026-12-11 while a phone run of the same mode had finished that afternoon; the only hint was small grey text in Step 3's saved-report box. Kenneth read the two lists as a mismatch. Old candidates can be mistaken for the latest ones.
+
+## Solution
+
+One notice at the top of the screener step content, for the Options and Stocks step pages listed above, that compares the run the tables show with the newest finished backend run of the same scan category:
+
+- **Newer run exists**: a prominent caution notice: "These tables show the desktop run of <date time>. A newer <Options|Stocks> scan finished <date time> (from <origin>)." plus what to do: "Run the scan again here to load it into these steps, or view the newer run's read-only results." The second part is a button that opens the existing `SavedScanReportInspector` as a drawer for that category (read-only saved report with its candidate table).
+- **Tables show the newest run, or no newer finished run exists**: no notice.
+- **Could not check** (scan-report read failed: backend unreachable, storage unavailable): a notice that says the check failed and that a newer scan may exist, naming the run the tables show; never worded as "up to date". A "Check again" button retries.
+- **Cannot compare** (the table result has no usable timestamp and its run id differs from the newest backend run): a notice "A saved <mode> scan from <date time> (<origin>) is not the run these tables show; it may be newer." Never silent, never "up to date".
+- No table result at all: no notice (the pages already show their own empty state).
+
+## User Stories
+
+1. As Kenneth, I want Steps 4–7 to warn me when a newer scan of the same mode finished elsewhere, so that I don't act on an old candidate list.
+2. As Kenneth, I want the warning to name the date and time of the run the tables show, so that I know how old it is.
+3. As Kenneth, I want the warning to name the date, time and origin (phone, schedule, desktop) of the newer run, so that I recognise it.
+4. As Kenneth, I want the warning to tell me what to do, so that I can get the current list.
+5. As Kenneth, I want a button that opens the newer run's read-only results, so that I can compare without re-running.
+6. As Kenneth, I want no warning when the tables already show the newest run, so that the notice keeps its meaning.
+7. As Kenneth, I want no warning when no newer finished run exists (a newer run that failed or is still running is not "newer results"), so that I'm not nagged.
+8. As Kenneth, I want a clear "could not check" message when the backend cannot be reached, so that I never read silence as "up to date".
+9. As Kenneth, I want the same behaviour on the Stocks steps, compared with Stocks runs only (and Pullback runs when the table came from a Pullback scan), so that modes never cross.
+10. As Kenneth, I want Step 3's results area to carry the same notice, so that I see it where the scan starts.
+11. As Kenneth, I want the notice to re-check when I open another step or run a scan, so that it does not keep showing a stale verdict after I re-run.
+12. As Kenneth, I want my saved browser data untouched, so that nothing I saved is lost.
+
+## Implementation Decisions
+
+- **One seam: a new organism `NewerScanNotice`**, rendered once by the screener nested layout directly above the step content (inside the scroll area, before `ScreenerStepGate`'s children). The layout already wraps every step page; placing it there avoids editing five-plus step pages. It reads the pathname and `screenerMode` to decide what applies:
+  - Options mode, slugs `step-3-direction`, `step-4-ranking`, `step-5-vol-events`, `step-6-contracts`, `step-7-trade-card` → category `options`; table = `scanResult`.
+  - Stocks mode, slugs `step-3-direction`, `step-4-stocks`, `step-6-backtest`, `step-7-position-card` → category `stockScanRequest?.category ?? 'stocks'` (`'stocks' | 'pullback'`); table = `stockScanResult`.
+  - Any other slug or mode (Steps 1–2, Pre-Breakout, Income) → renders nothing and makes no request.
+- **Table identity** = `{ runId: result.report_run_id ?? null, at: result.timestamp }`. `timestamp` is the backend's UTC ISO time (with offset) set when the result was built, so it compares directly with scan-report times. `optionsScanAt` / `stockScanAt` are local wall-clock strings without zone and are **not** used.
+- **Newest finished backend run**: `api.getLatestScanReport(category)` returns `latest_attempt` and `previous_report` (the last usable report). Candidates are those of the two with `status === 'complete'` and a parseable `ended_at`; the newest by `ended_at` wins. Statuses `running`, `failed`, `cancelled`, `no_data`, `interrupted` never count as a newer run.
+- **Pure decision function** `compareTableRun(table, latest)` in `frontend/lib/` (new module, e.g. `newerScanRun.ts`) returning one of:
+  - `{ kind: 'none' }` — no table result, or no complete backend run, or the newest complete run's `run_id` equals the table's `runId`, or the newest complete run ended at or before the table's `at`.
+  - `{ kind: 'newer', run }` — newest complete run has a different `run_id` and `ended_at` strictly after the table's `at`.
+  - `{ kind: 'unknown', run }` — the table's `at` is missing or unparseable, and the newest complete run's `run_id` differs from the table's.
+  The fetch failing is handled by the component as `'error'`.
+- **Origin of the newer run**: scan reports record `trigger` `manual` (desktop browser, this or another) or `scheduled` (both the schedule **and** phone-started jobs use `scheduled`; see `scan_job_runner._execute`). To tell phone from schedule, the notice also reads `GET /api/scan-jobs` (new read-only `api.listScanJobs()`; desktop read only, no writes): a report with trigger `scheduled` is "phone" when a job with status `succeeded`, `mode` equal to the run's mode (`options` for category options; `stocks` for categories stocks/pullback), `started_at <= report.started_at` and `finished_at >= report.ended_at` exists (only one scan runs at a time under the scheduler semaphore, so containment identifies the job); otherwise "schedule". If the jobs read fails, the origin reads "phone or schedule". `manual` reads "desktop". Any other trigger value is shown as-is. This mapping is a second pure function `runOrigin(report, jobs | null)` in the same module. The jobs read happens only when a `newer`/`unknown` verdict needs an origin.
+- **Times shown** in the browser's local time as `18 Dec 2026, 17:14` (a small formatter with an optional `timeZone` argument so tests can pin `UTC`). Unparseable time → "unknown time" (never a made-up time).
+- **When it checks**: on mount, when the category or the table's `runId`/`at` changes (a new desktop scan), and on "Check again". One request at a time; a stale response (category or table changed meanwhile) is dropped via an abort/active flag, as `SavedScanReportInspector` does. No polling.
+- **Look**: caution tint per `CODING_STANDARDS.md` §4 (`color-mix(in srgb, var(--caution) N%, var(--bg-surface))`, `1px solid` border, no shadow), `role="status"` for newer/unknown, `role="alert"` for could-not-check; text through the primitives.
+- **No store change**: reads `scanStore` with selectors only; no new persisted field, no version bump, no storage key touched. No backend change.
+
+## Testing Decisions
+
+- Tests check what the user sees for known inputs, at the highest seam: the `NewerScanNotice` organism rendered with a seeded `useScanStore` state, a mocked `usePathname`, and mocked `api.getLatestScanReport` / `api.listScanJobs` (prior art: `components/organisms/SavedScanReportInspector/__tests__/SavedScanReportInspector.test.tsx`, which mocks `@/lib/api`; screener pages' tests mock `next/navigation`).
+- Required component cases (each maps to an acceptance line):
+  1. Options, table run A (timestamp 2026-12-11T18:35Z), latest complete run B ended 2026-12-18T16:33Z with trigger `scheduled` and a matching succeeded phone job → notice names the table run's date, B's date and "phone"; same on Step 6's slug and Step 4's slug.
+  2. Same but no matching job → "schedule"; jobs read rejects → "phone or schedule".
+  3. Table run id equals the latest complete run → no notice.
+  4. Latest attempt `failed` / `running` newer than the table, previous report older → no notice.
+  5. No backend report at all (`latest_attempt: null`) → no notice.
+  6. `getLatestScanReport` rejects → "could not check" alert, never "up to date"; "Check again" re-requests.
+  7. Stocks mode on `step-6-backtest` with a `pullback` table request → requests the `pullback` category; Stocks result compared with Stocks runs.
+  8. Steps 1–2, Pre-Breakout and Income → no request, no notice.
+  9. "View newer run" opens the saved-report drawer for the category.
+- Unit tests for `compareTableRun` (`none` / `newer` / `unknown`, equal times, unparseable times) and `runOrigin` (containment edges, mode mismatch, null jobs).
+- A static/behaviour check that the notice writes nothing to storage is not needed beyond: no `scanStore` setter is called (the component only uses selectors); the reviewer checks there is no new persisted field.
+- Red before green for each; sabotage check before the PR (flip the `ended_at` comparison or drop the run-id equality → cases 1/3 go red).
+
+## Tickets (for `/to-tickets`)
+
+1. **T1 — decision + origin functions and the jobs reader** (`lib/newerScanRun.ts`, `api.listScanJobs`, unit tests). Size S, no blocker.
+2. **T2 — `NewerScanNotice` organism in the screener layout** (component, CSS module, layout render, component tests 1–9). Blocked by T1.
+
+Both are thin enough to stay under the ~500-line auditable limit together.
+
+## Out of Scope
+
+- Loading a phone/scheduled run into the desktop step tables. Not recommended now: it writes saved browser data (store version bump, migrate) and would make the tables' origin ambiguous; the read-only drawer covers the comparison need. A separate item if Kenneth wants it.
+- Pre-Breakout / Fib: their backend runs can only be started from a desktop browser (phone jobs and schedules support only `options` / `stocks`), so the misread case does not arise from the phone or a schedule; their page already shows the saved-report box with the table run id.
+- Any change to scans, scores, contracts, orders, the phone app, or the backend; company names in results.
+- Recording a distinct `phone` trigger on the backend (would change persisted report data); the jobs cross-check covers the display.
+
+## Further Notes
+
+- The notice is advisory display only; it changes no number on any step. Wrong output here would be a wrong date/origin in a sentence, not a wrong price or order value.
+- Evidence of the incident: phone job f496a972 (2026-12-18 16:14 UTC) vs desktop table run 510e8e4e (2026-12-11 18:35).
