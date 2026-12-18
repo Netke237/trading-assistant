@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Title, Text, Data } from '@/components/primitives';
 import { useScanStore } from '@/lib/scanStore';
+import { useAnalysisStore } from '@/lib/analysisStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { SavedScanReportInspector } from '@/components/organisms/SavedScanReportInspector';
@@ -151,6 +152,13 @@ export default function Step6BacktestPage() {
     : 'Threshold provenance unavailable for this scan';
   const eventFilterLabel = eventFilter === 'include' ? 'Include' : eventFilter === 'avoid' ? 'Avoid' : eventFilter === 'only_pre_event' ? 'Events only' : eventFilter;
   function onAfterScanToggle(symbol: string, armed: boolean) { useScanStore.getState().setStockAfterScanIntent(symbol, armed); }
+  // Deep dive (ANALYSIS-REDESIGN-P1 T10): hand this row's symbol, and the scan's
+  // horizon and direction, to /analysis. No scan request on record = no chip.
+  function deepDive(symbol: string) {
+    const from = request?.horizon && request?.direction ? { horizon: request.horizon, direction: request.direction } : null;
+    void useAnalysisStore.getState().openFromScan(symbol, from);
+    router.push('/analysis');
+  }
   function proceedWith(symbol: string) { setSelectedSymbol(symbol); router.push('/screener/step-7-position-card'); }
   return <div className={styles.main}>
     <div className={styles.header}>
@@ -215,7 +223,7 @@ export default function Step6BacktestPage() {
         <span aria-hidden />
         {['SYMBOL','SUMMARY','SCORE','STATUS','Δ','WIN %','TRADES','RETURN','MAX DD'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
         <Text size={11} tone="dim">HEALTH</Text>
-        {['VS SPX','EVENT','CONF','GATE','DETAILS','POSITION'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
+        {['VS SPX','EVENT','CONF','GATE','DETAILS','DEEP DIVE','POSITION'].map(label => <Text key={label} size={11} tone="dim">{label}</Text>)}
       </div>
       <div className={styles.tableBody}>
             {[...filteredCandidates].sort((a, b) => {
@@ -298,6 +306,7 @@ export default function Step6BacktestPage() {
                       })}
                     />
                     <button type="button" className={styles.actionBtn} aria-expanded={open} aria-label={`Expand ${c.symbol}`} onClick={() => setOpenSymbol(open ? null : c.symbol)}>{open ? 'Collapse' : 'Expand'}</button>
+                    <button type="button" className={styles.actionBtn} aria-label={`Deep dive ${c.symbol}`} onClick={() => deepDive(c.symbol)}>Deep dive</button>
                     <button type="button" className={styles.actionBtn} onClick={() => proceedWith(c.symbol)}>Open Position</button>
                   </div>
                   {open && (

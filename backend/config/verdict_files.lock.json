@@ -74,6 +74,7 @@
   "app/data/ndx100.csv": "committed seed of the Nasdaq-100 list; the runtime copy is refreshed automatically (see sp500.csv)",
   "app/data/sp500.csv": "committed seed of the constituent/liquidity list; the runtime copy is rewritten by the cron update; the evidence is about the run's own frozen universe (recorded as provenance by the importer), not the live list",
   "config/strategy_params.yaml": "hashed by section (canonical_yaml_section_hash): active/adopted are written by Adopt",
+  "config/valuation.yaml": "valuation lines on the Analysis page: display only, never read by the tuner; named in config_loader (a tuner import) so it would otherwise join the set",
   "data/index_lists/dow30.csv": "runtime Dow 30 list (git-ignored, refreshed); see app/data/sp500.csv",
   "data/index_lists/ndx100.csv": "runtime Nasdaq-100 list (git-ignored, refreshed); see app/data/sp500.csv",
   "data/index_lists/retired.csv": "runtime record of sectors of symbols removed from a list (git-ignored); see app/data/sp500.csv",

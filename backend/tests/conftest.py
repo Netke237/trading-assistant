@@ -293,6 +293,29 @@ def _no_real_notification_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_verdict_history_writes(monkeypatch):
+    """POST /api/analyze-stock queues a best-effort verdict-history row as a background task
+    (ANALYSIS-REDESIGN-P1 T13). Default it to a no-op so no analyze test writes to the app
+    database; tests/test_verdict_history.py restores the real writer against a private file."""
+    async def _noop(out, strategy):
+        return None
+    from app.routers import stock_scan
+    monkeypatch.setattr(stock_scan, "record_verdict_snapshot", _noop)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_valuation_fetches(monkeypatch):
+    """The analyze endpoint builds a valuation and a quarterly trend (ANALYSIS-REDESIGN-P1
+    T4/T5), which would fetch SEC and yfinance data. Default both fetches to "failed" so no
+    analyze test reaches the network or the real cache folder; tests that need data patch
+    these names themselves (tests/test_analyze_valuation.py and friends)."""
+    from app.services import analysis_sections, valuation_section
+    for mod in (valuation_section, analysis_sections):
+        monkeypatch.setattr(mod, "get_eps_series", lambda sym, **k: (None, "eps_fetch_failed"))
+        monkeypatch.setattr(mod, "get_splits", lambda sym, *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
 def _reset_market_data_caches():
     """Clear market.py's module-level day-scoped caches before and after every
     test.

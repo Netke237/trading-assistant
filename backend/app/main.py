@@ -166,10 +166,12 @@ async def lifespan(app: FastAPI):
         from app.models.scan_report import ScanReportBase
         from app.models.scan_job import ScanJobBase
         from app.models.push_subscription import PushBase
+        from app.models.verdict_history import VerdictHistoryBase
         async with engine.begin() as conn:
             await conn.run_sync(ScanReportBase.metadata.create_all)
             await conn.run_sync(ScanJobBase.metadata.create_all)
             await conn.run_sync(PushBase.metadata.create_all)
+            await conn.run_sync(VerdictHistoryBase.metadata.create_all)
     await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))

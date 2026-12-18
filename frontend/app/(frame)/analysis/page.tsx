@@ -9,11 +9,13 @@ import { SymbolHeader } from '@/components/molecules/SymbolHeader';
 import { CandlestickChart } from '@/components/organisms/CandlestickChart';
 import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthCard';
 import { useAnalysisStore } from '@/lib/analysisStore';
+import { useWatchlistStore } from '@/lib/watchlistStore';
 import { alignmentVerdict, descriptorFromState } from '@/lib/regimeAlignment';
 import { formatRegimeAge, formatRegimeAverage } from '@/lib/regimeDuration';
 import { GENERIC_STATUS_TOOLTIP, regimeStatusTooltip, regimeNoDataTooltip, ruleContributionTooltip } from '@/lib/statusTooltips';
 import type { FundamentalsOut } from '@/types/domain';
 import { api } from '@/lib/api';
+import type { StockAnalysis, GateFlag } from '@/lib/api';
 import type { Candle } from '@/types/chart';
 import type { NewsItem } from '@/types/domain';
 import styles from './page.module.css';
@@ -48,9 +50,328 @@ function signalLabel(sig: 'pos' | 'neu' | 'neg'): string {
   return 'Neutral';
 }
 
+/* ── Verdict block (ANALYSIS-REDESIGN-P1 T7) ─────────────────────────────
+   Read-only view of `result.verdict`. The scan status badge and the market
+   backdrop moved here from the header strip (shown once); the gate flags moved
+   here as "what held it back" with the full list one click away. */
+type Tone = 'pass' | 'caution' | 'reject';
+function outcomeTone(outcome: string): Tone {
+  if (outcome === 'Buy now' || outcome === 'Short now') return 'pass';
+  if (outcome === 'Avoid') return 'reject';
+  return 'caution';
+}
+
+const DECISION_TABLE: { lane: string; key: 'setup' | 'valuation' | 'timing'; rule: string }[] = [
+  {
+    lane: 'Setup', key: 'setup',
+    rule: 'Scan status after its gates: PASS = Buy now (Short now for a bearish scan), CAUTION = Watch, REJECT = Avoid. An unvalidated cell can show at most Watch. Only this lane can say Avoid.',
+  },
+  {
+    lane: 'Valuation', key: 'valuation',
+    rule: 'Can only lower Buy now / Short now to Watch, when the price is stretched against the company’s own history. Counts fully for Position and longer; informational for Swing; ignored for Intraday. No valuation or stale earnings = not assessed, no effect.',
+  },
+  {
+    lane: 'Timing', key: 'timing',
+    rule: 'Can only lower Buy now / Short now to Watch, when the next earnings date falls inside the holding window (the scan’s own earnings zones). Unknown date = no change, shown as unknown.',
+  },
+];
+
+/* T11: one click on a Watch verdict adds the stock to the watchlist (existing
+   store only: no order, no broker, no alert call). Idempotent. */
+function WatchAction({ symbol }: { symbol: string }) {
+  const addSymbol = useWatchlistStore((s) => s.addSymbol);
+  const watched = useWatchlistStore((s) => s.added.includes(symbol.trim().toUpperCase()));
+  return (
+    <button
+      type="button"
+      className={styles.chartLinkBtn}
+      data-testid="watch-action"
+      disabled={watched}
+      aria-label={watched ? `${symbol} is already on your watchlist` : `Add ${symbol} to watchlist`}
+      onClick={() => { void addSymbol(symbol); }}
+    >
+      {watched ? 'On your watchlist' : 'Add to watchlist'}
+    </button>
+  );
+}
+
+function VerdictBlock({ result }: { result: StockAnalysis }) {
+  const v = result.verdict ?? null;
+  const heldBack: { gate: string; status: GateFlag['status']; detail: string }[] =
+    v
+      ? v.held_back.map((g) => ({ ...g, status: (g.status === 'PASS' || g.status === 'REJECT' ? g.status : 'CAUTION') as GateFlag['status'] }))
+      : result.gate_flags.filter((g) => g.status !== 'PASS');
+  const rr = result.reward_risk ?? null;
+  return (
+    <section className={styles.verdictBlock} data-testid="verdict-block" aria-label="Verdict">
+      <div className={styles.verdictTop}>
+        {v ? (
+          <span data-testid="verdict-outcome" className={`${styles.verdictOutcome} ${styles[`outcome_${outcomeTone(v.outcome)}`]}`}>
+            {v.outcome}
+          </span>
+        ) : (
+          <Text size={12} tone="dim">Verdict not available from this backend.</Text>
+        )}
+        <span data-testid="scan-status">
+          <StatusBadge status={result.stock_status} tooltip={GENERIC_STATUS_TOOLTIP[result.stock_status]} />
+        </span>
+        {v && <Text size={11} tone="dim">{v.direction} · {v.horizon}</Text>}
+        {v?.outcome === 'Watch' && <WatchAction symbol={result.symbol} />}
+        {result.market_backdrop && (
+          <span className={styles.backdropChip}>
+            Market: <StatusBadge
+              status={result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA'}
+              tooltip={regimeStatusTooltip(result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA')}
+            />
+          </span>
+        )}
+      </div>
+
+      {v && v.reasons.length > 0 && (
+        <div data-testid="verdict-reason">
+          <Text size={13}>{v.reasons.join(' · ')}</Text>
+        </div>
+      )}
+
+      <div className={styles.verdictGrid}>
+        <div className={styles.verdictCol}>
+          <Text size={11} tone="dim" weight={500}>WHAT HELD IT BACK</Text>
+          <div className={styles.verdictCol} data-testid="held-back">
+            {heldBack.length === 0 && <Text size={12} tone="secondary">Nothing: no gate flagged.</Text>}
+            {heldBack.map((g, i) => (
+              <span key={i} className={styles.gateFlag}>
+                <StatusBadge status={g.status} tooltip={g.detail} />
+                <Text size={12} tone="secondary">{g.gate}</Text>
+              </span>
+            ))}
+          </div>
+          <details className={styles.allGates} data-testid="all-gates">
+            <summary>Show all gates ({result.gate_flags.length})</summary>
+            {result.gate_flags.length === 0 && <Text size={11} tone="dim">No gate flags.</Text>}
+            {result.gate_flags.map((g, i) => (
+              <span key={i} className={styles.gateFlag}>
+                <StatusBadge status={g.status} tooltip={g.detail} />
+                <Text size={11} tone="secondary">{g.gate}: {g.detail}</Text>
+              </span>
+            ))}
+          </details>
+        </div>
+
+        <div className={styles.verdictCol}>
+          <Text size={11} tone="dim" weight={500}>ENTRY</Text>
+          {v ? <Text size={12}>{v.entry_note}</Text> : <Text size={12} tone="dim">—</Text>}
+          <div data-testid="reward-risk" className={styles.rewardRisk}>
+            <Text size={11} tone="dim" weight={500}>REWARD / RISK</Text>
+            {rr && rr.available && rr.ratio != null ? (
+              <Text size={12}>
+                Target {rr.target_distance_pct?.toFixed(1)}% away · stop {rr.stop_distance_pct?.toFixed(1)}% away · ratio {rr.ratio.toFixed(1)}
+              </Text>
+            ) : (
+              <Text size={12} tone="dim">{rr?.reason ?? 'Not available.'}</Text>
+            )}
+          </div>
+        </div>
+
+        <div className={styles.verdictCol}>
+          {([
+            ['row-maturity', 'Setup maturity', v?.maturity],
+            ['row-reversal-risk', 'Reversal risk', v?.reversal_risk],
+          ] as const).map(([id, label, row]) => (
+            <div key={id} data-testid={id} className={styles.naRow}>
+              <Text size={12} weight={500}>{label}</Text>
+              <Text size={12} tone="dim">
+                not available yet{row?.reason ? ` — ${row.reason}` : ''}
+              </Text>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <table className={styles.decisionTable} data-testid="decision-table">
+        <caption>How the verdict is decided (fixed rules; the lowest lane wins)</caption>
+        <thead>
+          <tr><th>Lane</th><th>Rule</th><th>This stock</th></tr>
+        </thead>
+        <tbody>
+          {DECISION_TABLE.map((row) => {
+            const lane = v?.[row.key];
+            return (
+              <tr key={row.key}>
+                <td>{row.lane}</td>
+                <td>{row.rule}</td>
+                <td>{lane ? `${lane.outcome ?? lane.state}${lane.reason ? ` — ${lane.reason}` : ''}` : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <Text size={11} tone="dim">
+        Valuation is a separate lane and is not part of the 0-100 score; it never changes the score.
+      </Text>
+    </section>
+  );
+}
+
+/* ── Earnings, quarterly trend, freshness (ANALYSIS-REDESIGN-P1 T8) ────────
+   Read-only views of `earnings_detail`, `quarterly_trend` and `valuation`
+   freshness. Each renders nothing when its section is absent (older backend).
+   A null number is always a gap ("—"), never zero. */
+const GAP = '—';
+function fmtPct(v: number | null | undefined, signed = false): string {
+  if (v == null) return GAP;
+  return `${signed && v > 0 ? '+' : ''}${v.toFixed(1)}%`;
+}
+
+function EarningsCard({ result }: { result: StockAnalysis }) {
+  const e = result.earnings_detail;
+  if (!e) return null;
+  const known = e.date != null;
+  return (
+    <article className={styles.ctxCard} data-testid="earnings-card">
+      <Text size={11} tone="dim">Next earnings</Text>
+      {known ? (
+        <>
+          <Data size={14}>{e.date}</Data>
+          <Text size={12} tone="secondary">
+            {e.days_away != null ? `${e.days_away} days away` : 'days away not stated'}
+          </Text>
+          {e.inside_window === true && <Text size={12} tone="caution">Inside the holding window</Text>}
+          {e.inside_window === false && <Text size={12} tone="secondary">Outside the holding window</Text>}
+        </>
+      ) : (
+        <Data size={14} tone="caution">Date unknown</Data>
+      )}
+      <Text size={11} tone="secondary">Date status: {e.confirmed || 'not stated'}</Text>
+      <Text size={11} tone="dim">
+        Past earnings-day moves: {e.past_moves.available ? 'see backend' : 'not available'}
+        {!e.past_moves.available && e.past_moves.reason ? ` — ${e.past_moves.reason}` : ''}
+      </Text>
+    </article>
+  );
+}
+
+function QuarterlyTrendCard({ result }: { result: StockAnalysis }) {
+  const t = result.quarterly_trend;
+  if (!t) return null;
+  return (
+    <article className={`${styles.ctxCard} ${styles.trendCard}`} data-testid="trend-card">
+      <Text size={11} tone="dim">Quarterly trend (last 8 quarters)</Text>
+      {!t.available ? (
+        <Text size={12} tone="dim">{t.reason ?? 'Not available.'}</Text>
+      ) : (
+        <>
+          <table className={styles.trendTable}>
+            <thead>
+              <tr><th>Quarter</th><th>Revenue growth</th><th>EPS</th><th>Operating margin</th><th>Gross margin</th></tr>
+            </thead>
+            <tbody>
+              {t.quarters.map((r, i) => (
+                <tr key={i} data-testid="trend-row">
+                  {r.end == null ? (
+                    <td colSpan={5}>Missing quarter — no data</td>
+                  ) : (
+                    <>
+                      <td>{r.end}{r.implied ? ' (implied Q4)' : ''}</td>
+                      <td>{fmtPct(r.revenue_growth_pct, true)}</td>
+                      <td>{r.eps == null ? GAP : r.eps.toFixed(2)}</td>
+                      <td>{fmtPct(r.operating_margin_pct)}</td>
+                      <td>{fmtPct(r.gross_margin_pct)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {t.eps_note && <Text size={11} tone="caution">{t.eps_note}</Text>}
+        </>
+      )}
+      {t.note && <Text size={11} tone="dim">{t.note}</Text>}
+    </article>
+  );
+}
+
+function FreshnessLine({ result }: { result: StockAnalysis }) {
+  const v = result.valuation;
+  if (!v) return null;
+  return (
+    <div className={styles.freshness} data-testid="freshness">
+      <Text size={11} tone="dim">
+        {v.price_as_of ? `Prices as of ${v.price_as_of}` : 'Price date not stated'}
+        {v.available && v.eps_as_of ? ` · EPS as of ${v.eps_as_of}` : ''}
+      </Text>
+      {v.available && v.stale_eps && (
+        <span data-testid="stale-warning">
+          <Text size={11} tone="caution">Warning: the latest earnings figure is stale, so valuation is treated as not assessed.</Text>
+        </span>
+      )}
+      {!v.available && (
+        <Text size={11} tone="caution">
+          Valuation unavailable: {v.reason_text ?? v.reason ?? 'no reason given'}
+        </Text>
+      )}
+    </div>
+  );
+}
+
+/* ── Valuation states (ANALYSIS-REDESIGN-P1 T9) ────────────────────────────
+   The overlay itself lives on the chart. This card is the plain-words side:
+   why there is no valuation, that Intraday ignores it, the long-history rank
+   and, for a bearish scan, the mirrored wording. Absent section = nothing. */
+function valuationPlan(result: StockAnalysis): 'none' | 'unavailable' | 'intraday' | 'ready' {
+  const v = result.valuation;
+  if (!v) return 'none';
+  if (!v.available) return 'unavailable';
+  if (result.verdict?.horizon === 'Intraday') return 'intraday';
+  return 'ready';
+}
+
+function ValuationCard({ result }: { result: StockAnalysis }) {
+  const v = result.valuation;
+  const plan = valuationPlan(result);
+  if (!v || plan === 'none') return null;
+  const bearish = result.direction === 'Bearish';
+  if (plan === 'unavailable') {
+    return (
+      <article className={styles.ctxCard} data-testid="valuation-card" data-state="unavailable">
+        <Text size={11} tone="dim">Valuation</Text>
+        <Text size={12} tone="caution">No valuation reading: {v.reason_text ?? v.reason ?? 'no reason given'}</Text>
+      </article>
+    );
+  }
+  if (plan === 'intraday') {
+    return (
+      <article className={`${styles.ctxCard} ${styles.dimmed}`} data-testid="valuation-card" data-state="intraday">
+        <Text size={11} tone="dim">Valuation</Text>
+        <Text size={12} tone="dim">Not used for Intraday, so the valuation overlay is hidden.</Text>
+      </article>
+    );
+  }
+  const p = v.percentile;
+  return (
+    <article className={styles.ctxCard} data-testid="valuation-card" data-state="ready">
+      <Text size={11} tone="dim">Valuation (against the company’s own history)</Text>
+      {p ? (
+        <Text size={12} tone="secondary" >
+          <span data-testid="valuation-rank">
+            Richer than {Math.round(p.richer_than * 100)}% of the last {p.years.toFixed(1)} years
+          </span>
+        </Text>
+      ) : (
+        <Text size={12} tone="dim">Long-history rank not available.</Text>
+      )}
+      <Text size={11} tone="dim">
+        {bearish
+          ? 'Bearish scan: a rich reading is the favourable side for a short; a cheap reading is stretched against it.'
+          : 'Bullish scan: a cheap reading is the favourable side for a long; a rich reading is stretched against it.'}
+      </Text>
+    </article>
+  );
+}
+
 export default function AnalysisPage() {
   const router = useRouter();
-  const { result, basis, loading, error, analyze } = useAnalysisStore();
+  const { result, basis, loading, error, analyze, openedFrom } = useAnalysisStore();
   const [input, setInput] = useState('');
   const [candles, setCandles] = useState<Candle[]>([]);
   const [stockNews, setStockNews] = useState<NewsItem[]>([]);
@@ -98,6 +419,11 @@ export default function AnalysisPage() {
 
       {error && <Text size={12} tone="reject">{error}</Text>}
 
+      {/* T10: shown only when opened by Deep dive from a scan row. */}
+      {openedFrom && (
+        <Text size={11} tone="dim">Opened from scan: {openedFrom.horizon}, {openedFrom.direction}</Text>
+      )}
+
       {/* A5: which settings this analysis ran on — the last stock scan's own
           request, or (no request on record) the current settings, said aloud. */}
       {result && basis === 'last-scan' && (
@@ -119,16 +445,7 @@ export default function AnalysisPage() {
               <Text size={14} tone="secondary">{result.company}</Text>
             </div>
             <Data size={14}>${result.price.toFixed(2)}</Data>
-            <StatusBadge status={result.stock_status} tooltip={GENERIC_STATUS_TOOLTIP[result.stock_status]} />
             <span className={styles.dirPill}>{result.direction}</span>
-            {result.market_backdrop && (
-              <span className={styles.backdropChip}>
-                Market: <StatusBadge
-                  status={result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA'}
-                  tooltip={regimeStatusTooltip(result.market_backdrop.overall as 'PASS' | 'CAUTION' | 'REJECT' | 'PENDING' | 'NO_DATA')}
-                />
-              </span>
-            )}
             <button
               className={styles.chartLinkBtn}
               title="Open in Chart"
@@ -136,6 +453,14 @@ export default function AnalysisPage() {
             >
               Open in Chart ↗
             </button>
+          </div>
+
+          <VerdictBlock result={result} />
+
+          <FreshnessLine result={result} />
+          <div className={styles.contextRow}>
+            <EarningsCard result={result} />
+            <QuarterlyTrendCard result={result} />
           </div>
 
           {/* ── Context row ──────────────────────────────────────────── */}
@@ -286,18 +611,6 @@ export default function AnalysisPage() {
                 <Data size={12}>{result.backtest ? `${Math.abs(result.backtest.max_drawdown_pct).toFixed(1)}%` : 'N/A'}</Data>
                 <Data size={12}>{result.fundamentals?.score ?? (result.is_index ? 'N/A' : '—')}</Data>
               </div>
-
-              {result.gate_flags.length > 0 && (
-                <div className={styles.gateFlags}>
-                  <Text size={11} tone="dim">Advisory — would not pass scanner:</Text>
-                  {result.gate_flags.map((g, i) => (
-                    <span key={i} className={styles.gateFlag}>
-                      <StatusBadge status={g.status} tooltip={g.detail} />
-                      <Text size={11} tone="secondary">{g.gate}: {g.detail}</Text>
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div className={styles.chartCol}>
@@ -310,8 +623,15 @@ export default function AnalysisPage() {
                 size={14}
               />
               <div className={styles.chartBox}>
-                <CandlestickChart data={candles} height="auto" defaultIndicators={['volume', 'rsi']} />
+                <CandlestickChart
+                  data={candles}
+                  height="auto"
+                  defaultIndicators={['volume', 'rsi']}
+                  valuation={valuationPlan(result) === 'ready' ? result.valuation : undefined}
+                  valuationDirection={result.direction === 'Bearish' ? 'Bearish' : 'Bullish'}
+                />
               </div>
+              <ValuationCard result={result} />
             </div>
           </div>
 
