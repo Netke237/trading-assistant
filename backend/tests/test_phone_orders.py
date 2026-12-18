@@ -518,6 +518,16 @@ async def test_a_spread_or_missing_alternative_is_refused(env, phone, index):
     refused(await method(phone, await store_job(env), contract=index), "no_contract")
 
 
+@pytest.mark.parametrize("variant", ["missing", "none"])
+async def test_an_alternative_index_on_a_card_without_an_alternatives_list_is_refused(env, phone, variant):
+    card = make_card()
+    if variant == "missing":
+        del card["alternatives"]
+    else:
+        card["alternatives"] = None
+    refused(await method(phone, await store_job(env, card), contract=0), "no_contract")
+
+
 # ── the pick ─────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("action", ["order", "track"])
