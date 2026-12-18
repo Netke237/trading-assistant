@@ -244,7 +244,7 @@ def compute_events(data: dict, now: datetime, ticks: dict | None = None) -> list
         if "door:one-way" in labs:
             lead = "ONE-WAY DOOR, waits for your merge"
         else:
-            lead = "Waits for your merge (a self-merge condition failed)"
+            lead = "Waits for your merge (reason in the PR comment)"
         events.append(Event(f"merge:{p['number']}", "merge",
                             f"{lead}: PR #{p['number']} {short(p['title'])}\n{url_of(p)}"))
 

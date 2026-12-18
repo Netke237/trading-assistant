@@ -83,6 +83,20 @@ def test_waiting_merge_prs_only_and_one_way_is_flagged():
     assert "ONE-WAY" in evs["merge:5"].line and "ONE-WAY" not in evs["merge:6"].line
 
 
+def test_held_back_two_way_pr_points_to_the_pr_comment():
+    evs = bw.compute_events(data(issues=[issue(6, ["waiting-merge"], title="Fix x", pr=True)]), NOW)
+    assert len(evs) == 1
+    ev = evs[0]
+    assert ev.key == "merge:6" and ev.kind == "merge"
+    assert "Waits for your merge (reason in the PR comment)" in ev.line
+    assert "self-merge condition failed" not in ev.line
+
+
+def test_one_way_pr_text_is_unchanged():
+    evs = bw.compute_events(data(issues=[issue(5, ["waiting-merge", "door:one-way"], title="Pay y", pr=True)]), NOW)
+    assert [e.line for e in evs] == [f"ONE-WAY DOOR, waits for your merge: PR #5 Pay y\n{URL}/issues/5"]
+
+
 def test_blocked_issue_and_pr():
     assert keys(data(issues=[issue(1, ["blocked"]), issue(2, ["blocked"], pr=True)])) == {"blocked:1", "blocked:2"}
 

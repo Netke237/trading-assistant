@@ -9,7 +9,7 @@ A GitHub job (`.github/workflows/board-watch.yml`, logic in `scripts/board_watch
 | `Spec #N cut into K tickets, proposed P2` | A spec just had its tickets cut. Silence means go; he overrules by changing the priority label or adding `hold`. |
 | `WAITING FOR YOUR OK` | A spec labelled `ready-for-tickets` that is P1, `door:one-way` or size XL. |
 | `NEEDS YOU` | Any issue or PR labelled `needs-kenneth`. |
-| `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent too, worded differently.) |
+| `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent as "Waits for your merge (reason in the PR comment)".) |
 | `BLOCKED` | Any issue or PR labelled `blocked`. |
 | `STALLED` | A board item still marked `agent-in-progress` whose claim ran out an hour or more ago. |
 | `BOARD IDLE` | Ready board items exist (nothing holds or blocks them), no board item has a live claim, and each ready item has been seen ready for at least 2 hours. Skipped when the claims ledger cannot be read. |
