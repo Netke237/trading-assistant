@@ -200,6 +200,22 @@
       "note": "Synthetic P00 complete. The approved deployment backup, representative thresholds, future affected UI previews, and release gates are pending. Draft PR #969 remains open."
     },
     {
+      "id": "TREND-VALIDATION-P01",
+      "name": "Option contract identity and evidence parity (#935–937)",
+      "status": "not_started",
+      "tracking_issue": 875,
+      "branch": "integration/trend-validation-875",
+      "size": "XL",
+      "complexity": 5,
+      "priority": "P2",
+      "completion_pct": 10,
+      "plan": "docs/search-profiles/redesign/P01.md",
+      "audit_rounds": 3,
+      "audit_clean": false,
+      "plan_audit_clean": false,
+      "note": "Plan audit reached its three-round cap with six gate findings outstanding. Implementation blocked. No approved backup or scoped authority for execution-path changes."
+    },
+    {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
       "name": "Three fixes from the PR #840 visual check: Pre-Breakout sends the Step 3 hold; Step 4 labels a dividend date; stock red flag names the right window",
       "status": "built",
