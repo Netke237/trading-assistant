@@ -792,6 +792,17 @@ export const api = {
   }, signal?: AbortSignal) =>
     post<StockExitPlan>('/api/stocks/exit-plan', req, signal),
   getCandles:    (symbol: string) => get<Candle[]>(`/api/candles/${encodeURIComponent(symbol)}`),
+  /** Same request as getCandles, plus the X-Candles-Adjusted header (CHART-LEVELS-ATR
+   *  T0/O4): true = dividend-adjusted (yfinance fallback), false = raw (Tradier),
+   *  null = header absent or unreadable. Callers must treat null as unknown, not raw. */
+  getCandlesWithMeta: async (symbol: string, signal?: AbortSignal): Promise<{ candles: Candle[]; adjusted: boolean | null }> => {
+    const path = `/api/candles/${encodeURIComponent(symbol)}`;
+    const res = await fetch(`${getApiBase()}${path}`, { signal });
+    if (!res.ok) return apiError(path, res);
+    const header = res.headers?.get('X-Candles-Adjusted');
+    const adjusted = header === 'true' ? true : header === 'false' ? false : null;
+    return { candles: (await res.json()) as Candle[], adjusted };
+  },
   getSymbolInfo: (symbol: string) =>
     get<{ symbol: string; name: string }>(`/api/symbol/${encodeURIComponent(symbol)}/info`),
   getNews:         (symbols: string[]) => get<NewsItem[]>(`/api/news?symbols=${symbols.join(',')}`),

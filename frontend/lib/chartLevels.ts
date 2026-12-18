@@ -57,15 +57,16 @@ export interface Pivot {
   ageInBars: number;
 }
 
-/** D10: strict on the 5 bars before, non-strict on the 5 after (first of equals wins). */
-export function findPivots(bars: Candle[]): Pivot[] {
+/** D10: strict on the 5 bars before, non-strict on the 5 after (first of equals wins).
+ *  `side` (default 5) is the levels-store setting; fewer than 11 bars never give a pivot. */
+export function findPivots(bars: Candle[], side: number = PIVOT_SIDE): Pivot[] {
   const n = bars.length;
   if (n < MIN_DAILY_BARS) return [];
   const out: Pivot[] = [];
-  for (let i = PIVOT_SIDE; i < n - PIVOT_SIDE; i++) {
+  for (let i = side; i < n - side; i++) {
     let isHigh = true;
     let isLow = true;
-    for (let k = 1; k <= PIVOT_SIDE; k++) {
+    for (let k = 1; k <= side; k++) {
       if (!(bars[i].high > bars[i - k].high) || !(bars[i].high >= bars[i + k].high)) isHigh = false;
       if (!(bars[i].low < bars[i - k].low) || !(bars[i].low <= bars[i + k].low)) isLow = false;
     }
@@ -94,20 +95,32 @@ export interface MarkedZone extends NamedZone {
   drawn: boolean;
 }
 
+export interface ZoneOptions {
+  /** Cluster reach in ATR (default CLUSTER_ATR). */
+  clusterAtr?: number;
+  /** Member pivots a zone needs (default MIN_PIVOTS_PER_ZONE). */
+  minPivots?: number;
+  /** Strength half-life in bars (default HALF_LIFE_BARS). */
+  halfLifeBars?: number;
+}
+
 /** D10: anchored clustering, 2-pivot rule, minimum width, recency-weighted strength. Ascending by price. */
-export function buildZones(pivots: Pivot[], atr: number | null): Zone[] {
+export function buildZones(pivots: Pivot[], atr: number | null, opts: ZoneOptions = {}): Zone[] {
+  const clusterAtr = opts.clusterAtr ?? CLUSTER_ATR;
+  const minPivots = opts.minPivots ?? MIN_PIVOTS_PER_ZONE;
+  const halfLife = opts.halfLifeBars ?? HALF_LIFE_BARS;
   if (atr === null || !Number.isFinite(atr) || atr <= 0) return [];
   const sorted = pivots.filter(p => Number.isFinite(p.price)).sort((a, b) => a.price - b.price);
   const zones: Zone[] = [];
   let i = 0;
   while (i < sorted.length) {
     const p0 = sorted[i].price;
-    const reach = p0 + CLUSTER_ATR * atr;
+    const reach = p0 + clusterAtr * atr;
     let j = i;
     while (j < sorted.length && sorted[j].price <= reach) j++;
     const members = sorted.slice(i, j);
     i = j;
-    if (members.length < MIN_PIVOTS_PER_ZONE) continue;
+    if (members.length < minPivots) continue;
     let low = members[0].price;
     let high = members[members.length - 1].price;
     const minWidth = MIN_ZONE_WIDTH_ATR * atr;
@@ -116,7 +129,7 @@ export function buildZones(pivots: Pivot[], atr: number | null): Zone[] {
       low = mid - minWidth / 2;
       high = mid + minWidth / 2;
     }
-    const strength = members.reduce((s, m) => s + Math.pow(0.5, m.ageInBars / HALF_LIFE_BARS), 0);
+    const strength = members.reduce((s, m) => s + Math.pow(0.5, m.ageInBars / halfLife), 0);
     zones.push({ low, high, pivotCount: members.length, strength });
   }
   return zones;
@@ -154,21 +167,30 @@ export function nameZones(zones: Zone[], price: number): NamedZone[] {
   return tagged.map(t => named.get(t)!).sort((a, b) => a.low - b.low);
 }
 
+export interface DisplayOptions {
+  /** Display window in ATR (default DISPLAY_WINDOW_ATR). */
+  windowAtr?: number;
+  /** Zones drawn per side (default SHOWN_PER_SIDE). */
+  shownPerSide?: number;
+}
+
 /** D4: the 2 nearest per side within 5 ATR. hiddenCount counts every other zone. */
 export function selectVisible(
   named: NamedZone[],
   _price: number,
   atr: number | null,
+  opts: DisplayOptions = {},
 ): { shown: NamedZone[]; hiddenCount: number } {
   if (atr === null || !Number.isFinite(atr) || atr <= 0) return { shown: [], hiddenCount: named.length };
-  const window = DISPLAY_WINDOW_ATR * atr;
+  const window = (opts.windowAtr ?? DISPLAY_WINDOW_ATR) * atr;
+  const perSide = opts.shownPerSide ?? SHOWN_PER_SIDE;
   const shown: NamedZone[] = [];
   for (const side of ['R', 'S'] as const) {
     shown.push(
       ...named
         .filter(z => z.side === side && z.distance <= window)
         .sort((a, b) => a.distance - b.distance)
-        .slice(0, SHOWN_PER_SIDE),
+        .slice(0, perSide),
     );
   }
   shown.sort((a, b) => a.low - b.low);
