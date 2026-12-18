@@ -992,11 +992,11 @@
       "branch": "board/phone-order-check-no-alts-a64ec9aa",
       "size": "XS",
       "complexity": 2,
-      "completion_pct": 70,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-18-phone-order-check-no-alts-plan.md",
-      "door": "two-way (read-only check; gate verdicts unchanged)",
-      "audit_rounds": 1,
-      "audit_clean": false,
+      "door": "one-way (broker orders: select_contract on the order path gains the guard; when unsure, one-way)",
+      "audit_rounds": 2,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
@@ -1010,7 +1010,14 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 1752cfeb checked against phone_order.py, phone_trade_card.py, routers/phone_orders.py, the two test files and OrderCheckBox.tsx: 0 gate findings; confirmed _items has only the two callers named, run_gates/exit-methods/preview reach the list only through select_contract."
       },
-      "review": "one /pocock-code-review: Standards 0 hard breaches (optional cleanups not taken: shared helper for the two `or []`, test helper reuse); Spec 0 blocking (select_contract guard is a documented plan extension; phone screen not checked on a device; order_hint wording for a card without alternatives logged as a side note)."
+      "review": "one /pocock-code-review: Standards 0 hard breaches (optional cleanups not taken: shared helper for the two `or []`, test helper reuse); Spec 0 blocking (select_contract guard is a documented plan extension; phone screen not checked on a device; order_hint wording for a card without alternatives logged as a side note).",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main...b631407d: 0 gate findings; sabotage: removing `or []` at phone_order.py:213 -> both test_an_alternative_index_on_a_card_without_an_alternatives_list_is_refused cases red; at :566 -> both test_a_card_without_an_alternatives_list_gets_its_real_reason cases red; restored, 152 passed.",
+        "reviewed": "git diff origin/main...b631407d"
+      }
     }
   ],
   "already_shipped": [
