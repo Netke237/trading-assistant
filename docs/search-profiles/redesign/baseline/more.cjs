@@ -1,4 +1,4 @@
-module.exports=async({page,shot,step,goto,seed,button,expect,common})=>{
+module.exports=async({page,shot,step,goto,seed,button,expect,common,reportOnly=false})=>{
   const result={
     scan_id:'empty',timestamp:'2026-10-12T08:00:00Z',candidates:[],
     rejected:[{symbol:'DAY',reason:'insufficient history'}],
@@ -8,7 +8,7 @@ module.exports=async({page,shot,step,goto,seed,button,expect,common})=>{
   await seed({...common,screenerMode:'stocks',stockScanResult:{...result,report_run_id:'fixture'}})
   await page.route('**/api/scan-reports/latest/stocks',r=>r.fulfill({json:{
     category:'stocks',previous_report:null,latest_attempt:{
-      category:'stocks',run_id:'fixture',generation:1,status:'completed',trigger:'manual',persistence:'saved',
+      category:'stocks',run_id:'fixture',generation:1,status:reportOnly?'complete':'completed',trigger:'manual',persistence:'saved',
       started_at:result.timestamp,ended_at:result.timestamp,inputs:{request:{symbols:['DAY']}},
       diagnostics_available:true,diagnostics:{pipeline:result.pipeline,rejected:result.rejected,accepted_symbols:[]},
       result:{candidates:[]}
@@ -18,13 +18,15 @@ module.exports=async({page,shot,step,goto,seed,button,expect,common})=>{
   const opener=button(/Filter Breakdown/)
   await opener.press('Enter')
   const inspector=page.getByRole('dialog',{name:'Saved scan report'})
+  if(reportOnly) await expect(inspector.getByText('stocks · complete · manual · generation 1 · saved')).toBeVisible()
   await inspector.getByRole('textbox').fill('DAY')
   await expect(inspector.getByRole('status').filter({hasText:'insufficient history'})).toContainText('insufficient history')
-  await shot('inspector',['I04','I06'],'Enter opens inspector, DAY lookup yields insufficient history')
+  await shot(reportOnly?'inspector-complete':'inspector',['I04','I06'],'Enter opens inspector, DAY lookup yields insufficient history')
   await page.keyboard.press('Escape')
   await expect(inspector).toHaveCount(0)
   await expect(opener).toBeFocused()
-  await shot('keyboard',['I04','I06'],'Escape closes inspector and restores focus')
+  await shot(reportOnly?'keyboard-complete':'keyboard',['I04','I06'],'Escape closes inspector and restores focus')
+  if(reportOnly)return
   await seed({screenerMode:'options'})
   for(const name of ['1-regime','2-universe','3-direction']){
     await step(name)

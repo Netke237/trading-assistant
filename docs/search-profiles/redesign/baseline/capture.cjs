@@ -125,6 +125,10 @@ async function run(browser,suite) {
     await shot('error',['I05'],'Run with blank Custom universe')
   }else if(suite==='populated'){
     await require('./populated.cjs')({page,shot,goto,json,expect,seed,common})
+  }else if(suite==='followup'){
+    await goto('/dashboard')
+    await require('./more.cjs')({page,shot,step,goto,seed,button,expect,common,reportOnly:true})
+    await require('./followup.cjs')({page,shot,goto,capture,step,seed,button,expect,json,common,MOCK_SCAN_CANDIDATE})
   }else if(suite==='other'){
     await goto('/dashboard')
     await require('./more.cjs')({page,shot,step,goto,seed,button,expect,common})
@@ -138,5 +142,5 @@ async function run(browser,suite) {
 }
 chromium.launch({executablePath:'/usr/bin/chromium'}).then(async browser=>{
   console.log(browser.version())
-  try{for(const suite of process.argv.length>2?process.argv.slice(2):['classic','setup','other','phone','populated'])await run(browser,suite)}finally{await browser.close()}
+  try{for(const suite of process.argv.length>2?process.argv.slice(2):['classic','setup','other','phone','populated','followup'])await run(browser,suite)}finally{await browser.close()}
 })

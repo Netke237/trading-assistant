@@ -42,12 +42,12 @@ OWNERS = {
     'I03': r'/scan\.py|contract|optionsscan|strike',
     'I02': 'stock_scorer|confidence(badge|text|threshold)|scorer_research',
     'I16': 'confidence|histor|ingest|edgar|tiingo|provider|config_?health|alpaca|data_sources|data_checks|ohlcv',
-    'I15': 'tuning|verdict|cell|horizon|strategy|tune_|options_profiles|settings|backtest|legacyUpload',
+    'I15': 'tuning|verdict|cell|horizon|strategy|tune_|options_profiles|settings|backtest',
     'I06': 'scanreport|pipelineinspector|savedscan',
     'I09': 'statusTooltips|scanContextFromResult|ranking|rankdelta|earnings|event|scanfunnel|scanage|pagination|symbolheader|statusbadge|watchstar|candidatenav|fundamentalhealth|validation',
     'I11': 'chart|analysis|drawing|indicator|watchlist',
     'I01': 'symbols|regime|screener|search_?profile|scanparams|market|runscan|stepnav|sentiment',
-    'I17': r'theme|isPlainObject|migrations|store|/types/|/models/|/schemas/|config|storage|api|main.py|\.env|requirements|/lib/.*persist',
+    'I17': r'legacyUpload|theme|isPlainObject|migrations|store|/types/|/models/|/schemas/|config|storage|api|main.py|\.env|requirements|/lib/.*persist',
 }
 OWNERS = {k: re.compile(v, re.I) for k, v in OWNERS.items()}
 
