@@ -45,10 +45,16 @@ export const SCREENER_STEPS_PREBREAKOUT: ScreenerStep[] = [
   { index: 4, slug: 'step-4-prebreakout',     label: 'Pre-Breakout'  },
 ];
 
+// Income / Wheel scanner (INCOME-SCANNER-T1, #915): its own single screen. No steps 5-7, no send dialog.
+export const SCREENER_STEPS_INCOME: ScreenerStep[] = [
+  { index: 1, slug: 'step-1-income', label: 'Income' },
+];
+
 // Backward-compat export (existing imports keep working):
 export const SCREENER_STEPS = SCREENER_STEPS_OPTIONS;
 
-export function getSteps(mode: 'options' | 'stocks' | 'prebreakout'): ScreenerStep[] {
+export function getSteps(mode: 'options' | 'stocks' | 'prebreakout' | 'income'): ScreenerStep[] {
+  if (mode === 'income') return SCREENER_STEPS_INCOME;
   if (mode === 'stocks') return SCREENER_STEPS_STOCKS;
   if (mode === 'prebreakout') return SCREENER_STEPS_PREBREAKOUT;
   return SCREENER_STEPS_OPTIONS;

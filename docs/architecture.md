@@ -24,13 +24,14 @@ frontend/
   app/
     (frame)/              # Persistent shell (TopBar, NavRail, ContextRail)
       layout.tsx          # Frame layout with parallel @contextRail slot
-      screener/           # Multi-mode screener (Options / Stocks / Pre-Breakout toggle in layout)
+      screener/           # Multi-mode screener (Options / Stocks / Pre-Breakout / Income toggle in layout)
         layout.tsx        # Mode toggle + StepNavBar
         step-1-regime/    # Market regime (Markov/HMM, SPX/NDX charts, sector heatmap)
         step-2-universe/  # Universe picker + price/cap filters
         step-3-direction/ # Direction + horizon + Execution Parameters panel
         step-4-stocks/    # [Stocks mode] Strategy picker + scan + results table, StockPositionCard
         step-4-ranking/   # [Options mode] Sortable ranked candidates table
+        step-1-income/      # [Income mode] Income / Wheel scanner (put selling), one screen, scan and display only, no order path
         step-4-prebreakout/ # [Pre-Breakout mode] Setup scanner (prebreakout/pullback/fib sub-modes) — self-contained, no steps 5-7
         step-5-vol-events/# [Options mode] IV rank, IV percentile, event proximity gate
         step-6-backtest/  # [Stocks mode] Backtest results + confidence gate
@@ -75,7 +76,7 @@ frontend/
 
 | File | Purpose |
 |---|---|
-| `scanStore.ts` | Scan state, scan context (universe/direction/horizon), regime status, `screenerMode` ('options'\|'stocks'\|'prebreakout') |
+| `scanStore.ts` | Scan state, scan context (universe/direction/horizon), regime status, `screenerMode` ('options'\|'stocks'\|'prebreakout'\|'income') |
 | `scanParamsStore.ts` | Execution parameters (strategy params, horizon preset) fed into stock scan |
 | `settingsStore.ts` | Broker config (IBKR/Tradier/Alpaca/Tastytrade paper+live), `premiumStopPct`, `confidenceGate`, `fundamentalsGate`, `markov` config, shortlist/contract/price limits |
 | `watchlistStore.ts` | Starred symbols — the backend (`/api/watchlist`) is the truth, **no `persist()`**; optimistic add/remove that reverts on failure; the old `bamendjou-watchlist-v1` copy is uploaded once by `lib/legacyUpload.ts` (merge by key) and then removed |
@@ -107,7 +108,7 @@ frontend/
 `scanStore.regime` (raw market-overall status) and `scanStore.combinedRegime`
 (`alignmentVerdict(direction, descriptor)` — direction-aligned verdict) are kept in sync across
 Steps 1-3 as the user progresses; StepNavBar reads `combinedRegime` for the REJECT gate.
-`scanStore.screenerMode` switches between the Options path (steps 4-ranking → 5-vol-events → 6-contracts → 7-trade-card), the Stocks path (steps 4-stocks → 6-backtest → 7-position-card), and the Pre-Breakout path (step 4-prebreakout only — self-contained, no steps 5-7).
+`scanStore.screenerMode` switches between the Options path (steps 4-ranking → 5-vol-events → 6-contracts → 7-trade-card), the Stocks path (steps 4-stocks → 6-backtest → 7-position-card), the Pre-Breakout path (step 4-prebreakout only — self-contained, no steps 5-7), and the Income path (step-1-income only: scan and display, no send dialog, no broker; spec #915).
 
 ---
 
@@ -131,7 +132,7 @@ Test fixtures live in `backend/tests/fixtures/` (OHLCV JSON files per symbol).
 
 ## Screener workflow
 
-The screener has three modes toggled in the layout header: **Options**, **Stocks**, and **Pre-Breakout**.
+The screener has four modes toggled in the layout header: **Options**, **Stocks**, **Pre-Breakout** and **Income**.
 Steps 1–3 are shared; step 4 onward diverges per mode. Options continues through steps 4–7; Stocks through steps 4–6;
 Pre-Breakout is a single self-contained step 4 with no steps 5–7 (see below).
 
@@ -159,6 +160,10 @@ Pre-Breakout is a single self-contained step 4 with no steps 5–7 (see below).
 | 4 | `step-4-stocks` | Strategy picker (7 strategies, StrategyParamsPanel, Pre-warm history) + Run + results table, StockPositionCard, StockSendDialog |
 | 5 | `step-6-backtest` | Backtest results per candidate — confidence gate (pass/fail), win rate, expectancy |
 | 6 | `step-7-position-card` | Position card with ConfidenceBadge + broker execution mode selector (IBKR/Tradier/Alpaca paper) |
+
+### Income path (one screen; #915, stage 1)
+
+Option SELLING (cash-secured puts), Unvalidated, research only. Backend: `routers/income.py` (`POST /api/income/scan`, `GET /api/income/config-health`), `schemas/income.py` (result: candidates, paused, waiting, dropped with the gate that dropped each), `services/income_config.py` (loader, `validate`, `health`) reading `backend/config/income_rules.yaml` (thresholds in 0-100 units; Ripster clouds 3 and 4 flagged unverified; credit assumption defaults to the bid). The file is separate from `contract_rules.yaml`, whose long-premium rules are unchanged, and Income's health check is its own (`config_health.FILES` stays three files). Standing safety test `backend/tests/test_income_never_reaches_orders.py`: no Income module may import or load an order, broker, exposure, daily-risk or auto-trade module.
 
 ### Pre-Breakout path (step 4 only)
 
