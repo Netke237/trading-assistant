@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/phone-order-check-no-alts-a64ec9aa",
       "claimed_at": "2026-12-18T14:12:43Z",
-      "expires_at": "2026-12-18T17:12:43Z",
+      "expires_at": "2026-12-18T17:13:54Z",
       "note": "#985 guard missing alternatives list in phone order check",
       "task": "PHONE-ORDER-CHECK-NO-ALTS"
     }
