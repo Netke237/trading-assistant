@@ -861,6 +861,7 @@ export const api = {
 
   getLatestScanReport: (category: ScanReportCategory, signal?: AbortSignal) => get<LatestScanReport>(`/api/scan-reports/latest/${category}`, signal),
   getScanReport: (runId: string, signal?: AbortSignal) => get<ScanReport>(`/api/scan-reports/runs/${encodeURIComponent(runId)}`, signal),
+  listScanJobs: (signal?: AbortSignal) => get<import('./newerScanRun').ScanJobsRead>('/api/scan-jobs', signal),
   getLegacyScanReports: (signal?: AbortSignal) => get<Record<string, unknown>[]>('/api/scan-reports/legacy', signal),
 
   getLastScan: () => get<ScanResult | null>('/api/scan/last'),

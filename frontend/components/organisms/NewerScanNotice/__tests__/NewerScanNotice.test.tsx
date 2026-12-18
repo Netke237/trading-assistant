@@ -6,12 +6,19 @@ import { NewerScanNotice } from '../index';
 
 let mockPathname = '/screener/step-6-contracts';
 jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }));
-jest.mock('@/lib/api', () => ({ api: { getLatestScanReport: jest.fn(), getLegacyScanReports: jest.fn() } }));
+jest.mock('@/lib/api', () => ({ api: { getLatestScanReport: jest.fn(), getLegacyScanReports: jest.fn(), listScanJobs: jest.fn() } }));
 jest.mock('@/components/organisms/SavedScanReportInspector', () => ({
-  SavedScanReportInspector: (p: { category: string; isDrawer?: boolean }) =>
-    <div data-testid="inspector" data-category={p.category} data-drawer={String(!!p.isDrawer)} />,
+  SavedScanReportInspector: (p: { category: string; isDrawer?: boolean; isOpen?: boolean }) =>
+    <div data-testid="inspector" data-category={p.category} data-drawer={String(!!p.isDrawer)} data-open={String(!!p.isOpen)} />,
 }));
 const latest = api.getLatestScanReport as jest.Mock;
+const jobsApi = api.listScanJobs as jest.Mock;
+
+const job = (over: Record<string, unknown> = {}) => ({
+  id: 'j1', mode: 'options', status: 'succeeded', created_at: '2026-12-18T15:59:00Z',
+  started_at: '2026-12-18T16:00:00Z', finished_at: '2026-12-18T16:34:00Z', origin: 'phone', ...over,
+});
+const jobsResp = (jobs: unknown[] = [], runs: unknown[] = []) => ({ jobs, lastByEntry: {}, runsByEntry: { e1: runs } });
 
 const rep = (run_id: string, ended_at: string | null, over: Record<string, unknown> = {}) => ({
   category: 'options', run_id, generation: 1, trigger: 'scheduled', started_at: '2026-12-18T16:00:00Z',
@@ -30,17 +37,91 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPathname = '/screener/step-6-contracts';
   seed('options');
+  jobsApi.mockResolvedValue(jobsResp());
 });
 
 test.each(['step-3-direction', 'step-4-ranking', 'step-6-contracts'])('1: newer run names both times and origin on %s', async slug => {
   mockPathname = `/screener/${slug}`;
   latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z')));
+  jobsApi.mockResolvedValue(jobsResp([job()]));
   render(<NewerScanNotice timeZone="UTC" />);
   const note = await screen.findByRole('status');
   expect(note).toHaveTextContent('11 Dec 2026, 18:35');
   expect(note).toHaveTextContent('18 Dec 2026, 16:33');
-  expect(note).toHaveTextContent('phone or schedule');
+  expect(note).toHaveTextContent('from phone');
   expect(latest).toHaveBeenCalledWith('options', expect.anything());
+  expect(jobsApi).toHaveBeenCalled();
+});
+
+test('2: no matching job -> schedule; jobs read rejects -> phone or schedule, not the error alert', async () => {
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z')));
+  const first = render(<NewerScanNotice timeZone="UTC" />);
+  expect(await screen.findByRole('status')).toHaveTextContent('from schedule');
+  first.unmount();
+  jobsApi.mockRejectedValue(new Error('jobs down'));
+  render(<NewerScanNotice timeZone="UTC" />);
+  const note = await screen.findByRole('status');
+  expect(note).toHaveTextContent('from phone or schedule');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('4: latest failed after the table, previous_report null -> may have been replaced', async () => {
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z', { status: 'failed' })));
+  render(<NewerScanNotice timeZone="UTC" />);
+  const note = await screen.findByRole('status');
+  expect(note).toHaveTextContent(/may have been replaced/);
+  expect(note).toHaveTextContent('A Options scan finished 18 Dec 2026, 16:33 (schedule, failed) after the run these tables show (11 Dec 2026, 18:35)');
+  expect(screen.getByRole('button', { name: 'View saved report' })).toBeInTheDocument();
+});
+
+test('4: succeeded phone job after the table with no visible report -> may have been replaced', async () => {
+  latest.mockResolvedValue(resp(null));
+  jobsApi.mockResolvedValue(jobsResp([job()]));
+  render(<NewerScanNotice timeZone="UTC" />);
+  const note = await screen.findByRole('status');
+  expect(note).toHaveTextContent(/may have been replaced/);
+  expect(note).toHaveTextContent('18 Dec 2026, 16:34 (phone, succeeded)');
+});
+
+test('4b: previous_report is the table run, latest failed later -> replaced', async () => {
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z', { status: 'failed' }), rep('A', '2026-12-11T18:40:00Z')));
+  render(<NewerScanNotice timeZone="UTC" />);
+  expect(await screen.findByRole('status')).toHaveTextContent(/may have been replaced/);
+});
+
+test('4c: running manual latest, older previous, succeeded schedule run after the table -> replaced naming schedule', async () => {
+  latest.mockResolvedValue(resp(rep('B', null, { status: 'running', trigger: 'manual' }), rep('C', '2026-12-01T00:00:00Z')));
+  jobsApi.mockResolvedValue(jobsResp([], [job({ id: 's1', origin: 'schedule', finished_at: '2026-12-18T17:00:00Z' })]));
+  render(<NewerScanNotice timeZone="UTC" />);
+  const note = await screen.findByRole('status');
+  expect(note).toHaveTextContent(/may have been replaced/);
+  expect(note).toHaveTextContent('(schedule, succeeded)');
+});
+
+test.each(['failed', 'cancelled'])('4d: latest %s with trigger scheduled and a matching %s phone job -> phone', async status => {
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z', { status })));
+  jobsApi.mockResolvedValue(jobsResp([job({ status })]));
+  render(<NewerScanNotice timeZone="UTC" />);
+  expect(await screen.findByRole('status')).toHaveTextContent(`(phone, ${status})`);
+});
+
+test('re-check does not close an open drawer; changed table run resets the verdict', async () => {
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z')));
+  render(<NewerScanNotice timeZone="UTC" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'View newer run' }));
+  let release!: (v: unknown) => void;
+  latest.mockImplementationOnce(() => new Promise(r => { release = r; }));
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(latest).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('status')).toBeInTheDocument();
+  expect(screen.getByTestId('inspector')).toHaveAttribute('data-open', 'true');
+  await act(async () => { release(resp(rep('B', '2026-12-18T16:33:00Z'))); });
+  expect(screen.getByRole('status')).toBeInTheDocument();
+  expect(screen.getByTestId('inspector')).toHaveAttribute('data-open', 'true');
+  latest.mockImplementationOnce(() => new Promise(() => {}));
+  act(() => { seed('options', 'Z', '2026-12-18T16:40:00Z'); });
+  await waitFor(() => expect(latest).toHaveBeenCalledTimes(3));
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 test('3: table run equals latest complete run -> no notice', async () => {
