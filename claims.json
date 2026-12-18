@@ -15,14 +15,6 @@
       "expires_at": "2026-12-18T17:15:16Z",
       "note": "#985 guard missing alternatives list in phone order check",
       "task": "PHONE-ORDER-CHECK-NO-ALTS"
-    },
-    {
-      "agent": "claude",
-      "branch": "integration/trend-validation-875",
-      "claimed_at": "2026-12-18T14:17:14Z",
-      "expires_at": "2026-12-18T17:17:14Z",
-      "note": "Issue #935 isolated characterization only",
-      "task": "TREND-VALIDATION-SPEC"
     }
   ]
 }
