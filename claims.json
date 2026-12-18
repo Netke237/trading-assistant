@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/alert-text-held-pr-c9a646ff",
       "claimed_at": "2026-12-18T12:51:41Z",
-      "expires_at": "2026-12-18T15:52:21Z",
+      "expires_at": "2026-12-18T16:30:26Z",
       "note": "merge origin/main into PR #980 (Kenneth's ok in chat 2026-12-18)",
       "task": "ALERT-TEXT-HELD-PR"
     }
