@@ -15,6 +15,14 @@
       "expires_at": "2026-12-18T11:45:37Z",
       "note": "build: phone order-block reasons (#973)",
       "task": "MOBILE-ORDER-BLOCK-REASONS"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/state-archive-stage-details-5728cbe4",
+      "claimed_at": "2026-12-18T09:12:48Z",
+      "expires_at": "2026-12-18T12:12:48Z",
+      "note": "state_archive.py moves stage records of clean entries; unblocks #980 size test",
+      "task": "STATE-ARCHIVE-STAGE-DETAILS"
     }
   ]
 }
