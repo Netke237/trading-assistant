@@ -13,7 +13,7 @@ const PICK = { resultId: 'result-1', exitMethod: 'ladder', row: 0, stopBasis: 's
 beforeEach(() => { resetOrderChoices(); });
 
 it('starts with the card contract, a limit order and no pick', () => {
-  expect(getOrderChoice(REF)).toEqual({ contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null });
+  expect(getOrderChoice(REF)).toEqual({ contract: 'auto', orderType: 'LMT', action: 'order', results: {}, pick: null, confirmReject: false });
   expect(usablePick(getOrderChoice(REF))).toBeNull();
 });
 

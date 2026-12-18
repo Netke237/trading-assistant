@@ -1,6 +1,7 @@
 /**
  * Paper orders from the phone (MOBILE-P3-PAPER-TRADE T6). The fourth module that
  * may send a request method, after passkey.ts, scanJobs.ts and pushSubscribe.ts.
+ * The order check (MOBILE-ORDER-BLOCK-REASONS) is one more GET here.
  * Everything goes through the one `fetch` in `request`, to /api/phone-orders only
  * (__tests__/mobileReadOnly.static.test.ts pins the target, the method, the paths
  * and the bodies).
@@ -132,6 +133,30 @@ export interface OrderListRow {
   created_at: string;
 }
 
+/** The order check's verdict: orderable now, needs the REJECT OK, only another contract, or not at all. */
+export type CheckState = 'ready' | 'confirm' | 'contract' | 'blocked';
+
+/** One reason in the server's words: what was refused and what the user can do. */
+export interface CheckReason { code: string; message: string; fix: string }
+
+/** GET /checks/<origin>/<id>/<SYM>: the gates the order runs, run without drafting or writing anything. */
+export interface OrderCheck {
+  state: CheckState;
+  /** The card's own contract first; empty when ready. */
+  reasons: CheckReason[];
+  /** The alternatives tried and refused, in the card's order. */
+  alternatives_tried: Array<{ index: number; code: string; message: string }>;
+  /** State "contract" only: the place in the card's alternatives of the one that passed. */
+  orderable_alternative: number | null;
+  /** The passing contract needs the REJECT OK. */
+  needs_ok: boolean;
+  warnings: string[];
+  contract: string | null;
+  checked_at: string;
+  /** What the review still checks. */
+  later: string;
+}
+
 export type OrderReply<T> =
   | { status: 'ok'; data: T }
   /** The server answered no: its stable code (null for a session or format refusal) and plain message. */
@@ -248,6 +273,27 @@ export async function previewOrder(
     },
   });
   return answered(reply, (b) => (isPreview(b) ? b : null));
+}
+
+const CHECK_STATES: string[] = ['ready', 'confirm', 'contract', 'blocked'];
+
+const isReason = (r: unknown): r is CheckReason => isRecord(r) && isText(r.code) && isText(r.message) && isText(r.fix);
+
+const isCheck = (b: unknown): b is OrderCheck => isRecord(b) && isText(b.state) && CHECK_STATES.includes(b.state)
+  && Array.isArray(b.reasons) && b.reasons.every(isReason)
+  && Array.isArray(b.alternatives_tried)
+  && b.alternatives_tried.every((a) => isRecord(a) && isInt(a.index) && isText(a.code) && isText(a.message))
+  && (b.orderable_alternative === null || isInt(b.orderable_alternative)) && typeof b.needs_ok === 'boolean'
+  && Array.isArray(b.warnings) && b.warnings.every(isText) && (b.contract === null || isText(b.contract))
+  && isText(b.checked_at) && isText(b.later)
+  && (b.state === 'ready' || b.reasons.length > 0)
+  && (b.state === 'contract') === isInt(b.orderable_alternative);
+
+/** Whether the card can be ordered now, and why not. A GET: nothing is drafted, saved or sent. */
+export async function fetchOrderCheck(ref: OrderRef): Promise<OrderReply<OrderCheck>> {
+  const reply = await request(
+    `/checks/${ref.origin}/${encodeURIComponent(ref.id)}/${encodeURIComponent(ref.symbol)}`);
+  return answered(reply, (b) => (isCheck(b) ? b : null));
 }
 
 const CONFIRM_RESULTS = ['sent', 'tracked', 'not_sent', 'unknown'];

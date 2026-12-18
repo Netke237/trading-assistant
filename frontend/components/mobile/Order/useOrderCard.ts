@@ -5,7 +5,7 @@ import { recalledCard, rememberCard } from '@/lib/mobile/orderChoice';
 import type { OrderRef } from '@/lib/mobile/phoneOrders';
 import { cardSourceOf } from '@/lib/mobile/router';
 import { fetchCard, type OptionsCard } from '@/lib/mobile/scanJobs';
-import { NOT_ORDERABLE } from './orderView';
+import { STOCK_LINE } from './OrderCheckBox';
 
 export type OrderCard =
   | { kind: 'loading' }
@@ -34,7 +34,7 @@ export function useOrderCard(order: OrderRef): OrderCard {
         rememberCard(order, got.data);
         setState({ kind: 'card', card: got.data.card });
       } else if (got.status === 'ok') {
-        setState({ kind: 'problem', text: NOT_ORDERABLE });
+        setState({ kind: 'problem', text: STOCK_LINE });
       } else if (got.status === 'offline') {
         setState({ kind: 'problem', text: 'Orders need a connection' });
       } else {

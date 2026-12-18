@@ -18,6 +18,8 @@ jest.mock('@/lib/searchProfilesStore', () => { throw new Error('desktop store im
 const API = 'https://api.example.test';
 const MANUAL: CardSource = { kind: 'manual', mode: 'options', scanId: MANUAL_ID, symbol: 'AAPL' };
 const MANUAL_PATH = `GET /api/scan-jobs/manual/options/${MANUAL_ID}/card/AAPL`;
+/** The order check of the card's "Paper order" box (MOBILE-ORDER-BLOCK-REASONS; OrderCheck.test.tsx). */
+const MANUAL_CHECK = `GET /api/phone-orders/checks/manual/${MANUAL_ID}/AAPL`;
 let answers: Record<string, { status: number; body: unknown } | 'throw'>;
 let log: string[];
 
@@ -45,24 +47,31 @@ const page = () => document.body.textContent ?? '';
 const value = (label: string) => screen.getAllByText(label)[0].nextElementSibling?.textContent;
 const section = (name: string) => screen.getByRole('region', { name });
 
-/** What may never be on a card: any control, and any of these words. The allowed list is empty on purpose. */
+/**
+ * What may never be on a card outside its "Paper order" box: any control, and any of these words.
+ * The allowed list is empty on purpose. The box (the order check, its Check again and Prepare
+ * paper order) is tested in OrderCheck.test.tsx.
+ */
 const FORBIDDEN_WORDS = /order|send|broker|place|buy|sell/i;
 function expectReadOnly() {
-  expect(page()).not.toMatch(FORBIDDEN_WORDS);
-  expect(document.body.querySelectorAll('button, input, select, textarea, form, [role="button"]')).toHaveLength(0);
+  expect(screen.getByRole('region', { name: 'Paper order' })).toBeInTheDocument();
+  const outside = document.body.cloneNode(true) as HTMLElement;
+  outside.querySelectorAll('[aria-label="Paper order"]').forEach((box) => box.remove());
+  expect(outside.textContent).not.toMatch(FORBIDDEN_WORDS);
+  expect(outside.querySelectorAll('button, input, select, textarea, form, [role="button"]')).toHaveLength(0);
   // The one link is the way back.
-  expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toHaveLength(1);
+  expect(outside.querySelectorAll('a')).toHaveLength(1);
 }
 
 describe('an options card', () => {
   beforeEach(() => { answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire()) }; });
 
-  it('asks once for the card and shows the banner with the scan time', async () => {
+  it('asks once for the card (and once for its order check) and shows the banner with the scan time', async () => {
     await open();
-    expect(log).toEqual([MANUAL_PATH]);
+    expect(log).toEqual([MANUAL_PATH, MANUAL_CHECK]);
     expect(page()).toContain(`Scan-time figures from ${formatLocalTime(Date.parse('2026-12-02T14:55:00+00:00'))} - not a live quote.`);
     await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
-    expect(log).toHaveLength(1);
+    expect(log).toHaveLength(2);
   });
 
   it('shows the header: symbol, company, price, direction, final status, score', async () => {

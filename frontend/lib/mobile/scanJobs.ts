@@ -74,6 +74,19 @@ export interface ScanCandidate {
   event_label: string | null;
   event_veto: boolean | null;
   reward_risk: number | null;
+  /**
+   * The list line, worked out by the server from the stored scan only
+   * (MOBILE-ORDER-BLOCK-REASONS T4). Null (or missing, from an older server) when
+   * the result is not one the order path trusts: the card then says to open it.
+   */
+  order_hint?: OrderHint | null;
+}
+
+/** "Order: <text>" on a list card; `text` is the server's words, printed as sent. */
+export interface OrderHint {
+  state: 'blocked' | 'confirm' | 'open_card' | 'not_phone';
+  code: string | null;
+  text: string;
 }
 
 /** The PC's last manual run of each mode; null where none has run. */

@@ -6,6 +6,8 @@ or the LAN without one is refused too, and every POST checks the Origin header.
 The bodies take references and choices only: any other field is a 422.
 
 A refusal is `{"detail": <plain message>, "code": <stable code>}`.
+GET /checks/{origin}/{id}/{symbol} is the read-only order check: run_gates for
+the card's contract and its alternatives, 200 for every outcome.
 Services: app/services/phone_order.py. Only /confirm places an order, and only
 after a passkey confirmation; /{rec_id}/cancel and /reconcile need the session
 alone, because they only remove risk.
@@ -16,7 +18,7 @@ import json
 import re
 from typing import Annotated, Any, Literal, Optional, Union
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -138,6 +140,20 @@ async def confirm(
             source=request.client.host if request.client else "unknown")
     except orders.PhoneOrderRefused as exc:
         return _refusal(exc)
+
+
+@router.get("/checks/{origin}/{id}/{symbol}")
+async def order_check(
+    origin: Literal["manual", "phone", "schedule"],
+    id: Annotated[str, Path(min_length=1, max_length=64)],
+    symbol: Annotated[str, Path(min_length=1, max_length=15)],
+    session=Depends(_session), db: AsyncSession = Depends(get_db),
+):
+    """Whether the card can be ordered now, and why not (the same limits as
+    CardRefIn). Reads only: no draft, no step-up, no row, no broker."""
+    if isinstance(session, JSONResponse):
+        return session
+    return await orders.check_order(db, {"origin": origin, "id": id, "symbol": symbol})
 
 
 @router.get("")

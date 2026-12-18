@@ -55,3 +55,7 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 **Default-value results** — Evidence measured with the untuned parameters in `strategy_params.yaml` (e.g. the 2026-10-05 Phase C reports). Kept as a baseline to compare tuned values against; never used to label, gate or hide a cell.
 
 **Exclusion list** — One shared list of symbols (bad or unadjusted bars, delisted, ticker reused) that scans, evidence scripts and tuning all skip.
+
+## Phone paper orders
+
+**Order check** — The read-only run of the paper-order gates that says whether a phone trade card can be ordered now and why not: ready, needs your OK (REJECT), only another contract on the card passes, or blocked. It drafts, saves and sends nothing; the review runs every gate again. Avoid: "pre-check" (it is the same gates, not a lighter copy).

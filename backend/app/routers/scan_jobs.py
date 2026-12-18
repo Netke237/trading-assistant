@@ -190,7 +190,15 @@ async def get_job(job_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         raise HTTPException(404, "Job not found")
     result = job.pop("result", None)
     cards = result.get("candidates") if isinstance(result, dict) else None
-    job["candidates"] = [compact_candidate(c, job["mode"]) for c in cards or [] if isinstance(c, dict)]
+    # The order hint only for a result the order path trusts (phone_order._load_result).
+    trusted = run_view.trusted_parsed(result, job["mode"]) if job["status"] == "succeeded" else None
+    from app.services.phone_order import order_hint     # late: phone_order imports this router lazily
+
+    job["candidates"] = [{
+        **compact_candidate(c, job["mode"]),
+        "order_hint": order_hint(trusted, c, job["mode"], origin="phone", run_id=job_id,
+                                 finished_at=job["finished_at"]) if trusted is not None else None,
+    } for c in cards or [] if isinstance(c, dict)]
     return job
 
 

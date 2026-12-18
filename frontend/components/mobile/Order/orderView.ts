@@ -10,7 +10,6 @@ import type { OptionsAlternative, OptionsCard } from '@/lib/mobile/scanJobs';
 export const DASH = '—';
 export const REVIEW_LATER = 'set on review';
 export const RUN_AGAIN = 'Run the scan again';
-export const NOT_ORDERABLE = 'Only bullish call options can be ordered from the phone.';
 
 export const money = (value: number | null | undefined): string => (
   value === null || value === undefined ? DASH : `$${value.toFixed(2)}`);
@@ -30,12 +29,6 @@ export function pipeLabel(contract: string): string {
   const number = Number(strike);
   if (!symbol || !right || strike === '' || !Number.isFinite(number)) return contract;
   return contractLabel(symbol, number, expiry, right) ?? contract;
-}
-
-/** Why the card cannot be ordered at all, or null. The server decides again at every step. */
-export function blockReason(card: OptionsCard): string | null {
-  const spread = card.spreadType !== null && card.spreadType !== 'single';
-  return card.direction !== 'Bullish' || spread || card.contractDetails?.right === 'P' ? NOT_ORDERABLE : null;
 }
 
 export interface ChosenContract {

@@ -22,6 +22,7 @@ import { API, PATHS, wire } from '../__mocks__/mobileDataFakes';
 import {
   ENTRY_ID, JOB_ID, MANUAL_ID, RUN_ID, cardBody, job, manualDetail, manualRuns, optionsCardWire, scanDetail, scanEntries,
   scanJobs, scheduledRun, exitMethodsWire, orderCardWire, previewWire, confirmWire, statusWire, ordersWire, REC_ID,
+  orderCheckWire,
 } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
 
@@ -67,6 +68,16 @@ const ALLOWED_WRITES = [...CEREMONIES, ...SCAN_WRITES, ...PUSH_WRITES];
 /** The order list and the status of each order on it, read by the walk over the order screens. */
 const ORDER_READS = [ORDERS, `${ORDERS}/${REC_ID}`, `${ORDERS}/REC-1765450000001-CD34`];
 const CHART_PATHS = ['/api/candles/AAPL', '/chart/history?symbol=AAPL&interval=1h&days=60'];
+/** The order check of each trade card's "Paper order" box (MOBILE-ORDER-BLOCK-REASONS): a GET. */
+const CHECK_PATHS = [
+  `${ORDERS}/checks/phone/${JOB_ID}/AAPL`, `${ORDERS}/checks/schedule/${RUN_ID}/AAPL`,
+  `${ORDERS}/checks/manual/${MANUAL_ID}/AAPL`,
+];
+/** The walk sees a blocked answer (the spread card): its one control, Check again, only reads. */
+const BLOCKED_CHECK = orderCheckWire({
+  state: 'blocked', contract: null,
+  reasons: [{ code: 'spread_card', message: 'Server spread words.', fix: 'Server spread fix.' }],
+});
 
 /** Persisted keys of the desktop stores: /m must leave every one as it is. */
 const DESKTOP_KEYS = [
@@ -89,6 +100,7 @@ const BODIES: Record<string, unknown> = {
   [SCAN_PATHS[4]]: manualRuns(),
   [SCAN_PATHS[5]]: manualDetail(),
   ...Object.fromEntries(CARD_PATHS.map((path) => [path, cardBody('options', optionsCardWire())])),
+  ...Object.fromEntries(CHECK_PATHS.map((path) => [path, BLOCKED_CHECK])),
   [`${SCAN}/${JOB_ID}/cancel`]: job({ status: 'cancelled' }),
   [`${PUSH}/public-key`]: { publicKey: 'BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BB' },
   [`${PUSH}/subscribe`]: { ok: true },
@@ -355,7 +367,7 @@ it('every screen and control, with data on it: only GETs, and logout on "Lock no
   expect(control('Unlock')).toBeInTheDocument();
 
   expect(requested('POST')).toEqual([`${AUTH}logout`]);
-  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS, ...CARD_PATHS, ...ORDER_READS].sort());
+  expect(requested('GET')).toEqual([`${AUTH}session`, ...Object.values(PATHS), ...CHART_PATHS, ...SCAN_PATHS, ...CARD_PATHS, ...CHECK_PATHS, ...ORDER_READS].sort());
   expectOnlyReading();
   expectOnlyPhoneStorage();
 });
@@ -463,6 +475,7 @@ it('notifications: one permission prompt, one subscribe POST, one unsubscribe DE
 it('a paper order: preparing it posts the exit-method calculation and nothing else; offline, nothing', async () => {
   const card = BODIES[CARD_PATHS[0]];
   BODIES[CARD_PATHS[0]] = cardBody('options', orderCardWire(), { origin: 'phone', id: JOB_ID });
+  BODIES[CHECK_PATHS[0]] = orderCheckWire();
   const order = `#/order/phone/${JOB_ID}/AAPL`;
   let online = true;
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
@@ -503,6 +516,7 @@ it('a paper order: preparing it posts the exit-method calculation and nothing el
     expectOnlyPhoneStorage();
   } finally {
     BODIES[CARD_PATHS[0]] = card;
+    BODIES[CHECK_PATHS[0]] = BLOCKED_CHECK;
     delete (navigator as unknown as Record<string, unknown>).onLine;
   }
 });
@@ -510,6 +524,7 @@ it('a paper order: preparing it posts the exit-method calculation and nothing el
 it('a paper order: the review, the one confirm, the status, cancel and the list send exactly those calls; offline, none', async () => {
   const card = BODIES[CARD_PATHS[0]];
   BODIES[CARD_PATHS[0]] = cardBody('options', orderCardWire(), { origin: 'phone', id: JOB_ID });
+  BODIES[CHECK_PATHS[0]] = orderCheckWire();
   const order = `#/order/phone/${JOB_ID}/AAPL`;
   let online = true;
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
@@ -551,6 +566,7 @@ it('a paper order: the review, the one confirm, the status, cancel and the list 
     expectOnlyPhoneStorage();
   } finally {
     BODIES[CARD_PATHS[0]] = card;
+    BODIES[CHECK_PATHS[0]] = BLOCKED_CHECK;
     delete (navigator as unknown as Record<string, unknown>).onLine;
   }
 });
