@@ -1,22 +1,28 @@
 """Known-answer checks for the P00.3 synthetic replay."""
 from decimal import Decimal
-import socket
-import sqlite3
+import json
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
-from replay import isolate_process, load_fixtures, run
+from replay import load_fixtures
+
+HERE = Path(__file__).resolve().parent
 
 
-def setUpModule():
-    scratch = isolate_process()
-    unittest.addModuleCleanup(scratch.cleanup)
+def offline_process(*args):
+    return subprocess.run(
+        [sys.executable, "-B", *args], cwd=HERE, env={},
+        capture_output=True, text=True, timeout=30, check=True,
+    )
 
 
 class ReplayTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fixtures = load_fixtures()
-        cls.output = run(cls.fixtures)
+        cls.output = json.loads(offline_process("replay.py").stdout)
 
     def test_ups_historical_arithmetic(self):
         record = self.fixtures["historical_ups_record"]
@@ -45,8 +51,13 @@ class ReplayTest(unittest.TestCase):
         report = self.output["ups_synthetic"]["saved_report"]
         self.assertEqual(report["started_at"], "2030-10-15T21:00:00+00:00")
         self.assertEqual(report["result"]["timestamp"], report["started_at"])
-        self.assertEqual(report["inputs"]["horizon_preset"], "SemiAnnual")
-        self.assertEqual(report["inputs"]["hold_max_days"], 105)
+        controls = {
+            "universe": ["UPS"], "direction": "Bullish",
+            "horizon": "Position", "horizon_preset": "SemiAnnual",
+            "hold_min_days": 90, "hold_max_days": 105, "overrides": {},
+        }
+        for inputs in (report["dispatch_inputs"], report["inputs"]):
+            self.assertEqual({name: inputs[name] for name in controls}, controls)
         candidate, = report["result"]["candidates"]
         self.assertEqual(candidate["contract"], "UPS|115.5|2031-04-25|C")
         details = candidate["contractDetails"]
@@ -55,7 +66,13 @@ class ReplayTest(unittest.TestCase):
                          (115.5, "C", "2031-04-25", 192, 7.25))
         self.assertEqual(candidate["stockScore"], 72)
         self.assertEqual(candidate["stockExplanation"]["unrounded_score"], 71.6)
-        self.assertTrue(candidate["stockExplanation"]["evaluated_at_unavailable"])
+        self.assertIsNone(details["ivRank"])
+        self.assertIsNone(details["ivPercentile"])
+        explanation = candidate["stockExplanation"]
+        self.assertTrue(explanation["evaluated_at_unavailable"])
+        self.assertEqual(explanation["evaluated_at"], "")
+        self.assertIn("result.candidates[0].stockExplanation.evaluated_at",
+                      report["result"]["fields_unavailable"])
 
     def test_mirrored_bearish_and_contrary_direction(self):
         aligned = self.output["bearish_mirror"]
@@ -96,10 +113,26 @@ class ReplayTest(unittest.TestCase):
         self.assertEqual(spread["breakeven"], 116.75)
 
     def test_replay_process_rejects_network_and_disk_database_access(self):
-        with self.assertRaisesRegex(PermissionError, "External socket"):
-            socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        with self.assertRaisesRegex(PermissionError, "Only in-memory SQLite"):
-            sqlite3.connect("forbidden-test.db")
+        probe = """
+import socket
+import sqlite3
+
+from replay import isolate_process
+
+with isolate_process():
+    try:
+        socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    except PermissionError as exc:
+        print(exc)
+    try:
+        sqlite3.connect("forbidden-test.db").close()
+    except PermissionError as exc:
+        print(exc)
+"""
+        self.assertEqual(
+            offline_process("-c", probe).stdout.splitlines(),
+            ["External socket operation blocked", "Only in-memory SQLite is allowed"],
+        )
 
 
 if __name__ == "__main__":
