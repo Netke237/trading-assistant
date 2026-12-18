@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import socket
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -16,12 +17,15 @@ import app.database as dbmod
 from app.database import get_db
 from app.models.push_subscription import PushBase, PushSubscription
 from app.models.scan_job import ScanJob, ScanJobBase
+from app.models.scan_report import ScanReportBase
 from app.models.scheduled_scan_run import ScheduledScanRunBase
-from app.schemas import ScanResult
+from app.schemas import SCAN_RESULT_SCHEMA_VERSION, ScanResult
 from app.services import scan_job_runner as runner
 from app.services import scan_job_store as store
+from app.services import scan_report_lifecycle as lifecycle
+from app.services import scan_reports
 from app.services import scan_schedule_scheduler as sss
-from app.services.scan_schedule_store import scan_schedule_store
+from app.services.scan_schedule_store import ScanScheduleStore
 
 SECRET_TOKEN = "tok_live_9f8e7d6c5b4a39281706"
 
@@ -46,11 +50,13 @@ async def env(tmp_path, monkeypatch):
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'jobs.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(ScanJobBase.metadata.create_all)
+        await conn.run_sync(ScanReportBase.metadata.create_all)
         await conn.run_sync(PushBase.metadata.create_all)
         # GET /api/scan-jobs also reads each listed entry's latest scheduled run (MOBILE-SCHEDULED-RESULTS)
         await conn.run_sync(ScheduledScanRunBase.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(dbmod, "AsyncSessionLocal", factory)
+    monkeypatch.setattr(lifecycle, "AsyncSessionLocal", factory)
     monkeypatch.setattr(sss, "_SCHEDULED_SCAN_SEMAPHORE", asyncio.Semaphore(1))
     runner._tasks.clear()
 
@@ -63,17 +69,19 @@ async def env(tmp_path, monkeypatch):
     import app.services.notifications.dispatch as dispatch
     monkeypatch.setattr(dispatch, "notify_enabled_channels", _notify)
 
-    ids = []
+    from app.routers import scan_jobs
+
+    schedule = ScanScheduleStore(tmp_path / "schedule.yaml")
+    monkeypatch.setattr(runner, "scan_schedule_store", schedule)
+    monkeypatch.setattr(scan_jobs, "scan_schedule_store", schedule)
 
     def add_entry(**over):
         e = _entry(**over)
-        scan_schedule_store.upsert(e)
-        ids.append(e["id"])
+        schedule.upsert(e)
         return e["id"]
 
     api = FastAPI()
-    from app.routers.scan_jobs import router
-    api.include_router(router)
+    api.include_router(scan_jobs.router)
 
     async def _db():
         async with factory() as s:
@@ -86,14 +94,15 @@ async def env(tmp_path, monkeypatch):
         pass
     e = Env()
     e.factory, e.sent, e.add_entry, e.client = factory, sent, add_entry, client
-    yield e
-    for t in list(runner._tasks.values()):
-        t.cancel()
-    await asyncio.gather(*runner._tasks.values(), return_exceptions=True)
-    await client.aclose()
-    for i in ids:
-        scan_schedule_store.delete(i)
-    await engine.dispose()
+    try:
+        yield e
+    finally:
+        tasks = list(runner._tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await client.aclose()
+        await engine.dispose()
 
 
 async def _wait_status(factory, job_id, wanted, timeout=5):
@@ -528,3 +537,180 @@ async def test_entries_lists_saved_scans(env):
     mine = [r for r in rows if r["id"] == eid]
     assert mine == [{"id": eid, "label": "Swing <bulls>", "mode": "options", "profile_name": "My profile",
                      "direction": "Bullish", "horizon": "Swing", "summary": "Bullish Swing"}]
+
+
+@pytest.fixture
+def offline_identity_job(env, monkeypatch):
+    """Use ASGI and SQLite in process, with outbound I/O and both real notices fenced."""
+    attempts = []
+
+    def deny_network(*args, **kwargs):
+        attempts.append(True)
+        raise AssertionError("unexpected network operation in a synthetic Options job")
+
+    for name in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, name, deny_network)
+    for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex"):
+        monkeypatch.setattr(socket, name, deny_network)
+
+    notices = []
+
+    async def record_notice(job):
+        notices.append(job)
+
+    monkeypatch.setattr(runner, "_notify", record_notice)
+    yield env, notices
+    assert attempts == []
+
+
+def _identity_result(*, symbol, label, strike, expiry, right, direction, legs=None):
+    return ScanResult(
+        scan_id="93500000-0000-4000-8000-000000000001",
+        timestamp="2026-12-09T15:00:00Z",
+        schema_version=SCAN_RESULT_SCHEMA_VERSION,
+        rejected=[],
+        candidates=[{
+            "symbol": symbol, "company": "Synthetic", "price": 24.0 if right == "P" else 107.0,
+            "direction": direction, "status": "PASS", "stockScore": 72, "stockConfidence": "PASS",
+            "stockBreakdown": {"trend": 50, "pullback": 50, "trigger": 50, "event": 50, "volatility": 50},
+            "contract": label, "contractScore": 59, "contractConfidence": "CAUTION",
+            "contractBreakdown": {"dteFit": 50, "delta": 50, "ivAttractiveness": 50, "liquidity": 50, "spread": 50},
+            "contractDetails": {"strike": strike, "expiry": expiry, "right": right, "mid": 8.65,
+                                "delta": -0.5 if right == "P" else 0.5, "theta": -0.05, "dte": 191},
+            "entry": {"limit": 8.65, "maxFill": 8.70, "orderType": "Limit"},
+            "exit": {"invalidation": 95.0, "premiumStop": 2.0, "timeStopDays": 10, "target": 110.0},
+            "rrRatio": 1.61, "rrModel": "Delta approximation", "finalStatus": "CAUTION",
+            "spreadType": "bear_call" if legs else "single", "legs": legs,
+        }],
+    )
+
+
+async def _run_identity_job(offline_identity_job, monkeypatch, result):
+    env, notices = offline_identity_job
+    candidate, = result.candidates
+    eid = env.add_entry(
+        entry_id="synthetic-935", profile_id="synthetic-935", profile_name="Synthetic 935",
+        resolved_request={"universe": [candidate.symbol], "direction": candidate.direction,
+                          "horizon": "Swing", "overrides": {}},
+    )
+    requests = []
+    _fake_core(monkeypatch, result=result, calls=requests)
+    started = await env.client.post("/api/scan-jobs", json={"entry_id": eid})
+    assert started.status_code == 202
+    jid = started.json()["id"]
+    job = await _wait_status(env.factory, jid, {"succeeded", "failed"})
+    assert job["status"] == "succeeded", job
+    task = runner._tasks.get(jid)
+    if task is not None:
+        await asyncio.wait_for(task, 5)
+    (request,) = requests
+    assert (request.universe, request.direction) == ([candidate.symbol], candidate.direction)
+    assert notices == [job]
+    assert set(notices[0]) == {
+        "id", "entry_id", "profile_id", "profile_name", "mode", "status", "summary",
+        "created_at", "started_at", "finished_at", "candidate_count", "status_counts", "regime",
+        "error", "stale", "result_unavailable", "origin",
+    }
+    assert job["entry_id"] == job["profile_id"] == "synthetic-935"
+    assert job["profile_name"] == "Synthetic 935"
+    assert job["candidate_count"] == 1
+    assert job["summary"] == f"{candidate.direction} Swing"
+
+    async with env.factory() as db:
+        job_result = (await store.get_job(db, jid, include_result=True))["result"]
+    report_id = job_result["report_run_id"]
+    async with env.factory() as db:
+        report = await scan_reports.get_run(db, report_id)
+    assert report["run_id"] == report_id
+    assert (report["category"], report["trigger"], report["status"]) == ("options", "scheduled", "complete")
+    fresh = await env.client.get(f"/api/scan-jobs/{jid}/card/{candidate.symbol}")
+    assert fresh.status_code == 200
+    view = fresh.json()
+    assert (view["mode"], view["origin"], view["id"]) == ("options", "phone", jid)
+    return job_result, report["result"], view["card"]
+
+
+@pytest.mark.parametrize("symbol,label,strike,right,direction,ordered_legs", [
+    pytest.param("UPS", "UPS|110|2027-06-18|C", 110, "C", "Bullish", None, id="call"),
+    pytest.param("BRK.B", "BRK.B|22.5|2027-06-18|P", 22.5, "P", "Bearish", [
+        (25, "2027-06-18", "C", "SELL", 1),
+        (30, "2027-06-18", "C", "BUY", 1),
+    ], id="fractional-put-with-bear-call-spread"),
+])
+async def test_job_report_and_refreshed_card_preserve_option_identity(
+    offline_identity_job, monkeypatch, symbol, label, strike, right, direction, ordered_legs,
+):
+    expiry = "2027-06-18"
+    leg_keys = ("strike", "expiry", "right", "action", "qty")
+    legs = [dict(zip(leg_keys, leg), bid=1.0, ask=1.1) for leg in ordered_legs] if ordered_legs else None
+    result = _identity_result(symbol=symbol, label=label, strike=strike, expiry=expiry,
+                              right=right, direction=direction, legs=legs)
+    job, report, view = await _run_identity_job(offline_identity_job, monkeypatch, result)
+    for snapshot in (job, report):
+        assert snapshot["schema_version"] == SCAN_RESULT_SCHEMA_VERSION
+        assert snapshot["report_persistence"] == "saved"
+        assert not {"result.candidates[0].contract", "result.candidates[0].contractDetails.expiry"}.intersection(
+            snapshot["fields_unavailable"]
+        )
+    for source, card in (("job", job["candidates"][0]), ("report", report["candidates"][0]), ("phone", view)):
+        assert (card["symbol"], card["contract"]) == (symbol, label), source
+        assert not card.get("contract_unavailable"), source
+        details = card["contractDetails"]
+        assert not details.get("expiry_unavailable"), source
+        assert (details["strike"], details["expiry"], details["right"]) == (strike, expiry, right), source
+        assert card["spreadType"] == ("bear_call" if ordered_legs else "single"), source
+        if ordered_legs:
+            assert [tuple(leg[key] for key in leg_keys) for leg in card["legs"]] == ordered_legs, source
+        else:
+            assert card["legs"] is None, source
+
+
+@pytest.mark.parametrize("expiry", ["TBD", "2027-02-30", "2027-06-18 token=fixture-secret"], ids=[
+    "tbd", "invalid-calendar-date", "decorated-fake-secret",
+])
+async def test_job_report_and_card_mark_malformed_identity_unavailable(offline_identity_job, monkeypatch, expiry):
+    result = _identity_result(symbol="UPS", label=f"UPS|110|{expiry}|C", strike=110,
+                              expiry=expiry, right="C", direction="Bullish")
+    job, report, view = await _run_identity_job(offline_identity_job, monkeypatch, result)
+    for snapshot in (job, report):
+        card, = snapshot["candidates"]
+        assert (card["contract"], card["contract_unavailable"]) == ("", True)
+        details = card["contractDetails"]
+        assert (details["expiry"], details["expiry_unavailable"]) == ("", True)
+        assert {"result.candidates[0].contract", "result.candidates[0].contractDetails.expiry"} <= set(
+            snapshot["fields_unavailable"]
+        )
+        assert expiry not in json.dumps(snapshot)
+    assert view["contract"] is None
+    assert view["contractDetails"]["expiry"] is None
+    assert (view["contractDetails"]["strike"], view["contractDetails"]["right"], view["stockScore"]) == (110, "C", 72)
+
+
+@pytest.mark.parametrize("snapshot_kind", ["stripped", "unsupported"])
+async def test_refreshed_card_distinguishes_stripped_fields_from_unsupported_version(offline_identity_job, snapshot_kind):
+    env, notices = offline_identity_job
+    result = {
+        "schema_version": SCAN_RESULT_SCHEMA_VERSION,
+        "candidates": [{"symbol": "UPS", "stockScore": 72, "contractDetails": {"strike": 110, "right": "C", "dte": 191}}],
+    }
+    if snapshot_kind == "unsupported":
+        result["schema_version"] -= 1
+        result["candidates"][0]["contract"] = "UPS|110|2027-06-18|C"
+        result["candidates"][0]["contractDetails"]["expiry"] = "2027-06-18"
+    async with env.factory() as db:
+        job = await store.create_job(db, entry_id="synthetic-legacy", profile_id="synthetic-935",
+                                     profile_name="Synthetic 935", mode="options")
+        await store.finish_job(db, job["id"], status="succeeded", result=result)
+    fresh = await env.client.get(f"/api/scan-jobs/{job['id']}/card/UPS")
+    if snapshot_kind == "unsupported":
+        assert fresh.status_code == 404
+        assert fresh.json() == {"detail": "Job not found"}
+    else:
+        assert fresh.status_code == 200
+        card = fresh.json()["card"]
+        assert card["contract"] is None
+        assert card["contractDetails"]["expiry"] is None
+        assert (card["contractDetails"]["dte"], card["stockScore"]) == (191, 72)
+    async with env.factory() as db:
+        assert (await store.get_job(db, job["id"], include_result=True))["result"] == result
+    assert notices == []

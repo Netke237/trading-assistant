@@ -193,14 +193,18 @@ async def test_interrupted_recovery(lifecycle):
         assert (await get_latest(db, 'options'))['latest_attempt']['status'] == 'interrupted'
 
 
-@pytest.mark.parametrize('key,value', [
-    ('expiry', '2027-01-15'),
-    ('contract', 'AAPL|200|2027-01-15|C'),
-    ('contract', 'BRK.B|22.5|2027-01-15|P'),
+@pytest.mark.parametrize("symbol,label,strike,right", [
+    ("AAPL", "AAPL|200|2027-01-15|C", 200, "C"),
+    ("BRK.B", "BRK.B|22.5|2027-01-15|P", 22.5, "P"),
 ])
-def test_projection_keeps_strict_expiry_and_contract_label(key, value):
-    from app.services.scan_report_lifecycle import project
-    assert project({key: value}) == {key: value}
+def test_projection_keeps_strict_expiry_and_contract_label(symbol, label, strike, right):
+    from app.services.scan_report_lifecycle import persisted_result
+
+    candidate = {
+        "symbol": symbol, "contract": label,
+        "contractDetails": {"strike": strike, "expiry": "2027-01-15", "right": right},
+    }
+    assert persisted_result({"candidates": [candidate]})["candidates"] == [candidate]
 
 
 @pytest.mark.parametrize('key,value', [
@@ -217,3 +221,68 @@ def test_projection_keeps_strict_expiry_and_contract_label(key, value):
 def test_projection_drops_any_other_expiry_or_contract_text(key, value):
     from app.services.scan_report_lifecycle import project
     assert project({key: value}) == {key + '_unavailable': True}
+
+
+class IdentityStillAvailable(AssertionError):
+    """The expected failure is specific to the identity assertion."""
+
+
+@pytest.mark.xfail(strict=True, raises=IdentityStillAvailable, reason="P01 #936: contradictory selected identity survives")
+@pytest.mark.parametrize("label", [
+    pytest.param("MSFT|110|2027-06-18|C", id="symbol"),
+    pytest.param("UPS|115|2027-06-18|C", id="strike"),
+    pytest.param("UPS|110|2027-06-25|C", id="date"),
+    pytest.param("UPS|110|2027-06-18|P", id="right"),
+])
+def test_projection_marks_contradictory_selected_option_unavailable(label):
+    from app.services.scan_report_lifecycle import persisted_result
+
+    details = {"strike": 110, "expiry": "2027-06-18", "right": "C"}
+    raw = {"candidates": [{"symbol": "UPS", "contract": label, "contractDetails": details, "stockScore": 72}]}
+    row, = persisted_result(raw)["candidates"]
+    assert row["symbol"] == "UPS" and row["stockScore"] == 72
+    assert raw["candidates"][0]["contract"] == label
+    assert raw["candidates"][0]["contractDetails"] == {"strike": 110, "expiry": "2027-06-18", "right": "C"}
+    observed = (row.get("contract"), row.get("contract_unavailable"))
+    if observed[0] not in ("", None) or observed[1] is not True:
+        raise IdentityStillAvailable(f"{label} conflicts with UPS {details=}, projected {observed=}")
+
+
+@pytest.mark.xfail(strict=True, raises=IdentityStillAvailable, reason="P01 #936: identity strings survive outside Options slots")
+@pytest.mark.parametrize("context,slot,key,value", [
+    pytest.param("result", "candidates", "expiry", "2027-06-18", id="stock-candidate"),
+    pytest.param("result", "setup", "contract", "UPS|110|2027-06-18|C", id="setup"),
+    pytest.param("request", "arbitrary", "expiry", "2027-06-18", id="request"),
+    pytest.param("diagnostics", "arbitrary", "contract", "UPS|110|2027-06-18|C", id="diagnostics"),
+])
+def test_projection_marks_wrong_path_option_identity_unavailable(context, slot, key, value):
+    from app.services.scan_report_lifecycle import project
+
+    sample = {key: value, "score": 72}
+    raw = {slot: [sample]} if slot == "candidates" else {slot: sample}
+    output = project(raw, path=context)[slot]
+    projected = output[0] if slot == "candidates" else output
+    assert sample[key] == value
+    assert projected["score"] == 72
+    observed = (projected.get(key), projected.get(f"{key}_unavailable"))
+    if observed[0] not in ("", None) or observed[1] is not True:
+        raise IdentityStillAvailable(f"{context}.{slot}.{key} projected {observed=}")
+
+
+def test_projection_omits_fake_credentials_in_fields_and_field_names():
+    from app.services.scan_report_lifecycle import persisted_result
+
+    secret = "fixture-secret"
+    raw = {"candidates": [{
+        "symbol": "UPS", "stockScore": 72, "contract": f"UPS|110|2027-06-18|C token={secret}",
+        "contractDetails": {"expiry": f"2027-06-18 token={secret}"},
+        f"token_{secret}": {"expiry": "2027-06-18"},
+        "password": secret,
+    }]}
+    projected = persisted_result(raw)
+    row, = projected["candidates"]
+    assert row["stockScore"] == 72
+    assert (row["contract"], row["contract_unavailable"]) == ("", True)
+    assert row["contractDetails"] == {"expiry": "", "expiry_unavailable": True}
+    assert secret not in json.dumps(projected)
+    assert "password" not in row
