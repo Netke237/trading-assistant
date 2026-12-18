@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 process.chdir(__dirname)
-const suites = ['classic','setup','other','phone']
+const suites = ['classic','setup','other','phone','populated']
 const rows = suites.flatMap(s=>JSON.parse(fs.readFileSync(s+'-screens.json')))
-for (const name of ['ranking','empty','error','stocks','inspector','keyboard','mobile','mobile-stale','mobile-card','mobile-missing','options-contract-explanation','backtest','report-legacy-empty',
+for (const name of ['portfolio-populated','journal-populated','strategy-watch-populated','alerts-populated','ranking','empty','error','stocks','inspector','keyboard','mobile','mobile-stale','mobile-card','mobile-missing','options-contract-explanation','backtest','report-legacy-empty',
   ...['prebreakout','pullback','fib'].flatMap(mode => ['AAPL','MSFT'].flatMap(symbol =>
     ['open','closed'].map(state => 'integrated-'+mode+'-'+symbol+'-raw-'+state)))]) {
   assert(rows.some(row => row.name === name), name)
@@ -29,5 +29,12 @@ assert(controls.some(c=>c[0]==='keyboard' && c[4].includes('Filter Breakdown') &
 assert(controls.some(c=>c[0]==='ranking' && c[4]==='Export .xlsx' && !c[6]))
 assert(controls.some(c=>c[0]==='3-direction' && c[2]==='rail'))
 assert(controls.some(c=>c[0]==='mobile-stale' && c[4]==='Open trade card for AAPL'))
+assert(controls.some(c=>c[0]==='portfolio-populated' && c[4]==='Edit AAPL|STOCK'))
+assert(controls.some(c=>c[0]==='journal-populated' && c[4].includes('AAPL') && c[4].includes('Pullback')))
+assert(controls.some(c=>c[0]==='strategy-watch-populated' && c[4]==='Remove'))
+assert(controls.some(c=>c[0]==='alerts-populated' && c[7]==='17' && !c[6]))
+for(const name of ['scan-settings-ready','data-ready','tuning-ready','direction-ready','setup-context-ready']){
+  assert(rows.some(r=>r.name===name),name)
+}
 assert.deepEqual(fs.readdirSync('before').sort(),rows.map(r=>r.name+'.png').sort())
 console.log(rows.length,'screens,',controls.length,'controls')
