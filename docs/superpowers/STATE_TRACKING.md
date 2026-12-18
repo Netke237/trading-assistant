@@ -34,6 +34,15 @@ scripts/state_archive.py PROJECT_STATE-history-YYYY-MM.json` (dry run), then
 finds that entry's introducing commit in the live file), and it refuses to
 overwrite an existing archive.
 
+Besides finished entries it moves the prose records of audit-clean live
+entries (`note`, `notes`, `summary`, `code_stage`, `code_stages`) into the
+archive's `entry_details`; `state.py` puts them back on load, a live value
+winning, and a later archive winning over an earlier one for the same field.
+`plan_stage` / `plan_stages` never move (the hard cap reads them) and the
+active target keeps `summary` / `code_stage(s)` live. An entry made active
+again later shows its archived `summary` / `code_stage(s)` until you write a
+live value; the archived one stays in its file.
+
 **Do not restate any of this in prose anywhere else.** A second copy is exactly
 how drift starts. Handoffs describe *what happened in a session*; the state file
 describes *where the project is*. When they would overlap, the handoff points

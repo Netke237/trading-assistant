@@ -1242,9 +1242,15 @@ def _merge_archive(live: dict, archive: dict, archived: dict) -> None:
     """
     for key, value in archive.items():
         if key == "entry_details" and isinstance(live.get(key), dict):
+            # Per entry, field by field; a later archive wins for a field both
+            # hold (it carries the newer value), fields only an earlier one
+            # holds are kept.
             for pool, by_key in value.items():
-                live[key].setdefault(pool, {}).update(by_key)
+                for ident, fields in by_key.items():
+                    live[key].setdefault(pool, {}).setdefault(ident, {}).update(fields)
             continue
+        if key == "entry_details":
+            value = {pool: {i: dict(f) for i, f in by_key.items()} for pool, by_key in value.items()}
         if key not in live:
             live[key] = value
         elif isinstance(value, list) and isinstance(live[key], list):
