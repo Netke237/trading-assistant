@@ -90,6 +90,7 @@ def test_held_back_two_way_pr_points_to_the_pr_comment():
     assert ev.key == "merge:6" and ev.kind == "merge"
     assert "Waits for your merge (reason in the PR comment)" in ev.line
     assert "self-merge condition failed" not in ev.line
+    assert ev.line == f"Waits for your merge (reason in the PR comment): PR #6 Fix x\n{URL}/issues/6"
 
 
 def test_one_way_pr_text_is_unchanged():
