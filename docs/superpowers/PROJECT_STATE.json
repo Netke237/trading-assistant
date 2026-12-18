@@ -961,7 +961,7 @@
       "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-18-alert-text-held-pr-plan.md",
       "door": "one-way (messages to people); Kenneth gave the ticket ok in chat 2026-12-18",
-      "audit_rounds": 2,
+      "audit_rounds": 3,
       "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
@@ -971,11 +971,11 @@
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), whole plan at 66946229 checked against board_watch.py, test_board_watch.py, board-watch.md and spec #974: 0 gate findings."
       },
       "code_stage": {
-        "rounds": 1,
+        "rounds": 2,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main..42fda106: 0 gate findings; sabotage check: old two-way text restored -> test_held_back_two_way_pr_points_to_the_pr_comment red, one-way text altered -> test_one_way_pr_text_is_unchanged red, file restored.",
-        "reviewed": "git diff origin/main..42fda106"
+        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main..42fda106: 0 gate findings; sabotage check: old two-way text restored -> test_held_back_two_way_pr_points_to_the_pr_comment red, one-way text altered -> test_one_way_pr_text_is_unchanged red, file restored. Round 3 (code round 2) fresh gate-auditor (Opus 5.5) on the main merges 7dff3c4a + 9b94d00b (PR #981 state archive in, PROJECT_STATE conflict resolved): 0 gate findings; net diff vs af43d7ee identical to round 1 outside the state file; main's 34 entries and load_state() unchanged.",
+        "reviewed": "git diff origin/main..42fda106, then merges 7dff3c4a..9b94d00b"
       },
       "verify": {
         "kind": "present",
