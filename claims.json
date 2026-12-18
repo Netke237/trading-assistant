@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-order-block-reasons-aade31",
       "claimed_at": "2026-12-18T08:17:10Z",
-      "expires_at": "2026-12-18T12:57:34Z",
+      "expires_at": "2026-12-18T13:17:04Z",
       "note": "build: phone order-block reasons (#973)",
       "task": "MOBILE-ORDER-BLOCK-REASONS"
     }
