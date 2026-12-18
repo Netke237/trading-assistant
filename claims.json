@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/mobile-order-block-reasons-aade31",
-      "claimed_at": "2026-12-18T08:17:10Z",
-      "expires_at": "2026-12-18T14:35:07Z",
-      "note": "build: phone order-block reasons (#973)",
-      "task": "MOBILE-ORDER-BLOCK-REASONS"
-    }
-  ]
+  "claims": []
 }
