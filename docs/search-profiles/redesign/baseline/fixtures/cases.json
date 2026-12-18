@@ -1,0 +1,77 @@
+{
+  "fixture_version": 1,
+  "integration_base": "87963b04ab2224c7b567ba056dde82c6006c2f54",
+  "historical_ups_record": {
+    "source": "acceptance.md gate U",
+    "reported_date": "2026-12-14",
+    "symbol": "UPS",
+    "direction": "Bullish",
+    "holding_preset": "SemiAnnual",
+    "scoring_horizon": "Position",
+    "components": [
+      {"rule": "trend", "score": 100, "weight": "0.30"},
+      {"rule": "pullback", "score": 63, "weight": "0.20"},
+      {"rule": "trigger", "score": 10, "weight": "0.20"},
+      {"rule": "event", "score": 90, "weight": "0.20"},
+      {"rule": "vol", "score": 90, "weight": "0.10"}
+    ],
+    "contract_score": 59,
+    "reward_risk": 1.61,
+    "status": "CAUTION",
+    "strike": 110,
+    "right": "C",
+    "dte": 185,
+    "premium": 8.65,
+    "expiry": null,
+    "contract_id": null
+  },
+  "synthetic": {
+    "timestamp": "2030-10-15T21:00:00+00:00",
+    "request": {
+      "universe": ["UPS"],
+      "direction": "Bullish",
+      "horizon": "Position",
+      "horizon_preset": "SemiAnnual",
+      "hold_min_days": 90,
+      "hold_max_days": 105,
+      "overrides": {}
+    },
+    "earnings_date": "2031-02-20",
+    "iv": 30,
+    "iv_basis": "absolute",
+    "daily": {
+      "start_close": 100,
+      "initial_bars": 90,
+      "initial_increment": 0.05,
+      "gap_start_close": 110,
+      "gap_increment": 0.3333333333333333,
+      "gap_bars": 4,
+      "advance_increment": 0.25,
+      "advance_bars": 12,
+      "deterioration_increment": -0.5,
+      "deterioration_bars": 6,
+      "half_range": 0.2,
+      "volume": 1000
+    },
+    "mirror": {"symbol": "SYNBEAR", "price_axis_sum": 230},
+    "missing": {"symbol": "SYNMISS", "bars": 12, "earnings_date": null, "iv": null, "chain": []},
+    "contract": {
+      "contract": "UPS|115.5|2031-04-25|C",
+      "strike": 115.5,
+      "right": "C",
+      "expiry": "2031-04-25",
+      "mid": 7.25,
+      "delta": 0.47,
+      "theta": -0.025
+    },
+    "bear_put": {
+      "expiry": "2031-04-25",
+      "width": 10,
+      "short_delta": 0.25,
+      "puts": [
+        {"strike": 110, "delta": -0.25, "bid": 2.5, "ask": 2.7},
+        {"strike": 120, "delta": -0.51, "bid": 5.5, "ask": 5.75}
+      ]
+    }
+  }
+}
