@@ -48,7 +48,7 @@ beforeEach(() => {
   jobsApi.mockResolvedValue(jobsResp());
 });
 
-test.each(['step-3-direction', 'step-4-ranking', 'step-6-contracts'])('1: newer run names both times and origin on %s', async slug => {
+test.each(['step-3-direction', 'step-4-ranking', 'step-5-vol-events', 'step-6-contracts', 'step-7-trade-card'])('1: newer run names both times and origin on %s', async slug => {
   mockPathname = `/screener/${slug}`;
   latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z')));
   jobsApi.mockResolvedValue(jobsResp([job()]));
@@ -130,6 +130,16 @@ test('re-check does not close an open drawer; changed table run resets the verdi
   act(() => { seed('options', 'Z', '2026-12-18T16:40:00Z'); });
   await waitFor(() => expect(latest).toHaveBeenCalledTimes(3));
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+test('unknown verdict (unparseable table time) -> "may be newer" message and a "View saved report" button, not "View newer run"', async () => {
+  seed('options', 'A', 'garbage');
+  latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z')));
+  render(<NewerScanNotice timeZone="UTC" />);
+  expect(await screen.findByRole('status')).toHaveTextContent(/it may be newer/);
+  expect(screen.queryByRole('button', { name: 'View newer run' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'View saved report' }));
+  expect(screen.getByTestId('inspector')).toHaveAttribute('data-open', 'true');
 });
 
 test('3: table run equals latest complete run -> no notice', async () => {

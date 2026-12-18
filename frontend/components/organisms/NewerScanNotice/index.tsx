@@ -86,7 +86,6 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
   if (state.kind !== 'verdict' || state.verdict.kind === 'none') return null;
 
   const { verdict, jobs } = state;
-  const replaced = verdict.kind === 'replaced';
   const run = verdict.kind === 'replaced' ? null : verdict.run;
   const ended = formatRunTime(run?.ended_at, timeZone);
   const origin = run ? runOrigin(run, jobs) : '';
@@ -107,7 +106,7 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
           </Text>
         )}
         <div className={styles.actions}>
-          <button type="button" className={styles.btn} onClick={() => setOpen(true)}>{replaced ? 'View saved report' : 'View newer run'}</button>
+          <button type="button" className={styles.btn} onClick={() => setOpen(true)}>{verdict.kind === 'newer' ? 'View newer run' : 'View saved report'}</button>
         </div>
       </div>
       <SavedScanReportInspector category={category} isDrawer isOpen={open} onClose={() => setOpen(false)} tableRunId={runId} />
