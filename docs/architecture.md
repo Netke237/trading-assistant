@@ -92,6 +92,7 @@ frontend/
 | `autoTradeStore.ts` | Auto-trade state |
 | `universeStore.ts` | Selected universe + custom symbols |
 | `structureStore.ts` | Market structure cache |
+| `levelsStore.ts` | `/chart` support/resistance Levels (`bamendjou:levels`, version 1): persists `levelsVisible`, zone `settings` and `savedTargets` (typed target prices per upper-cased ticker, at most 4 per symbol and 40 symbols, oldest dropped). Multiple-based ATR `lines` and `hydrated` are not persisted. `skipHydration` (rehydrated in `StoreHydration`); every action is a no-op until `hydrated`, and after a failed storage read nothing is written for the rest of the session. `migrate` and `merge` both drop invalid stored entries |
 | `analysisStore.ts` | Single-symbol Analysis page state (`/analysis`) — fetched `StockAnalysis` result, loading/error; non-persisted `openedFrom` (the scan's horizon and direction) set by `openFromScan` when Deep dive opens the page from a Step 5 row, cleared by a free search |
 | `eventThresholdsStore.ts` | Per-horizon event-proximity reject/caution day windows, fetched from the backend at app start (mirrors `scoring_rules.yaml`'s `horizons.<horizon>.event` block; falls back to hardcoded values if the fetch fails) |
 | `ivThresholdsStore.ts` | Per-horizon IV rank pass/caution thresholds, fetched from the backend at app start (same fetch-with-fallback pattern as `eventThresholdsStore`) |
