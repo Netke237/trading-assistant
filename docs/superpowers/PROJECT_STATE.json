@@ -1030,7 +1030,7 @@
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-18-desktop-stale-run-warning-plan.md",
       "door": "two-way (display only)",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
       "plan_audit_clean": false,
       "verify": {
@@ -1040,10 +1040,10 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "plan_stage": {
-        "rounds": 1,
+        "rounds": 2,
         "clean": false,
         "closed_by": null,
-        "reviewer": "round 1 fresh general-purpose auditor (Opus) with the gate-auditor brief, plan at 9ee89b83 checked against layout.tsx, Stepper, SavedScanReportInspector, scanReports.ts, scanStore.ts, api.ts, scan_reports.py, scan_report_lifecycle.py, scan_job_runner.py, scan_job_store.py, routers/scan_jobs.py: 2 gate findings. F1 backend _prune can delete a newer complete report (failed-with-diagnostics run promoted, or overlapping run finishing non-latest) -> notice silent; F2 screener layout stays mounted across steps -> no re-check on navigation. Both fixed in the plan at 08ec59b4 ('replaced' verdict from latest attempt + scan-jobs; re-check on pathname change and focus)."
+        "reviewer": "round 1 fresh general-purpose auditor (Opus) with the gate-auditor brief, plan at 9ee89b83 checked against layout.tsx, Stepper, SavedScanReportInspector, scanReports.ts, scanStore.ts, api.ts, scan_reports.py, scan_report_lifecycle.py, scan_job_runner.py, scan_job_store.py, routers/scan_jobs.py: 2 gate findings. F1 backend _prune can delete a newer complete report (failed-with-diagnostics run promoted, or overlapping run finishing non-latest) -> notice silent; F2 screener layout stays mounted across steps -> no re-check on navigation. Both fixed in the plan at 08ec59b4 ('replaced' verdict from latest attempt + scan-jobs; re-check on pathname change and focus). || round 2 fresh general-purpose auditor (Opus), diff 9ee89b83..08ec59b4: F1/F2 closed; 2 gate findings. G1 schedule runs deleted by _prune are readable from GET /api/scan-jobs runsByEntry -> notice silent while a manual run is still running; G2 runOrigin required a succeeded job, so a failed/cancelled phone run reaching 'replaced' read 'schedule'. Fixed in the plan: verdict (c) from runsByEntry, runOrigin matches any terminal job status with created_at fallback, 'none' only when no verdict applies (non-gate note folded in), tests 4b-4d."
       }
     }
   ],
