@@ -189,13 +189,17 @@ class Contract:
 
 
 def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | None = None) -> Contract:
-    """The stale_run, bearish and no_contract gates, and which contract was chosen."""
+    """The stale_run, bearish, spread_card, put_contract and no_contract gates,
+    and which contract was chosen."""
     if loaded.finished_at is None or is_stale(loaded.finished_at, now=_now(now)):
         raise PhoneOrderRefused("stale_run", "This scan is from an earlier trading day. Run a new scan.")
     card = loaded.card
-    bearish = PhoneOrderRefused("bearish", "Only bullish call options can be ordered from the phone.")
-    if card.get("direction") != "Bullish" or card.get("spreadType") not in (None, "", "single"):
-        raise bearish
+    # Direction first: a Bearish spread is refused as bearish.
+    if card.get("direction") != "Bullish":
+        raise PhoneOrderRefused(
+            "bearish", "Bearish setups are not validated yet, so no opening order is placed for them.")
+    if card.get("spreadType") not in (None, "", "single"):
+        raise PhoneOrderRefused("spread_card", "Only a single call option can be ordered from the phone.")
     missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
     alternative = None
     if choice == "auto":
@@ -212,7 +216,7 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
             raise missing
     right = details.get("right")
     if right and right != "C":
-        raise bearish
+        raise PhoneOrderRefused("put_contract", "Puts cannot be ordered from the phone.")
     strike, expiry = _positive(details.get("strike")), details.get("expiry")
     if right != "C" or strike is None or not isinstance(expiry, str):
         raise missing
@@ -420,6 +424,27 @@ async def _plan(loaded: LoadedCard, contract: Contract, quote: dict | None,
 
 
 # ── the gates (plan 3.2) ─────────────────────────────────────────────────────
+
+# What the user can do about each gate refusal (MOBILE-ORDER-BLOCK-REASONS).
+# Wording only: it never decides whether a card can be ordered; run_gates does.
+# A test fails if a code the gates raise has no row here.
+ORDER_REASON_FIX: dict[str, str] = {
+    "card_not_found": "Open the card again from a current scan list.",
+    "stale_run": "Run a new scan today, then open the card from it.",
+    "bearish": "Nothing to do on the phone: only bullish setups can be ordered.",
+    "spread_card": "Nothing to do on the phone: spreads are placed from the PC.",
+    "put_contract": "Pick a call contract instead, if the card lists one.",
+    "no_contract": "Pick another contract from the card, or run a new scan.",
+    "earnings_red": "Wait until after earnings, then run a new scan.",
+    "earnings_unverifiable": "Run a new scan so the earnings window is stored.",
+    "no_live_quote": "Try again during market hours.",
+    "no_stop": "Wait for the price to move back above the stop, or run a new scan.",
+    "reject_unconfirmed": "Tick the REJECT box to confirm you still want this order.",
+    "daily_count": "Try again tomorrow: today's new-position limit is used up.",
+}
+
+# The codes that ask for the user's OK instead of blocking.
+NEEDS_OK: frozenset[str] = frozenset({"reject_unconfirmed"})
 
 @dataclass(frozen=True)
 class GateReport:

@@ -705,19 +705,21 @@ async def test_gate_stale_run_when_finished_at_is_missing(env, monkeypatch):
     assert await gate_code(env, ref) == "stale_run"
 
 
-@pytest.mark.parametrize("change", [
-    {"direction": "Bearish"}, {"spreadType": "bear_call"}, {"spreadType": "bear_put"},
+@pytest.mark.parametrize("change,code", [
+    ({"direction": "Bearish"}, "bearish"),
+    ({"spreadType": "bear_call"}, "spread_card"), ({"spreadType": "bear_put"}, "spread_card"),
+    ({"direction": "Bearish", "spreadType": "bear_put"}, "bearish"),   # direction is checked first
 ])
-async def test_gate_bearish(env, phone, change):
+async def test_gate_bearish(env, phone, change, code):
     ref = await store_job(env, make_card(**change))
-    refused(await method(phone, ref), "bearish")
-    assert await gate_code(env, ref) == "bearish"
+    refused(await method(phone, ref), code)
+    assert await gate_code(env, ref) == code
 
 
 async def test_gate_bearish_put_right(env):
     card = make_card()
     card["contractDetails"]["right"] = "P"
-    assert await gate_code(env, await store_job(env, card)) == "bearish"
+    assert await gate_code(env, await store_job(env, card)) == "put_contract"
     card = make_card(spreadType="single")
     assert (await gates(env, await store_job(env, card))).contract.right == "C"
 
@@ -982,3 +984,49 @@ def test_the_router_is_mounted_only_with_mobile_login(monkeypatch):
     monkeypatch.delenv("WEBAUTHN_RP_ID")
     get_settings.cache_clear()
     assert not [p for p in _paths(create_app()) if p.startswith(BASE)]
+
+
+# ── the reason vocabulary (MOBILE-ORDER-BLOCK-REASONS) ───────────────────────
+
+def _gate_codes() -> set:
+    import inspect
+    import re
+    functions = (phone_order.load_card, phone_order.select_contract, phone_order._earnings_window,
+                 phone_order._earnings, phone_order.run_gates)
+    found = set()
+    for fn in functions:
+        found |= set(re.findall(r'PhoneOrderRefused\(\s*"(\w+)"', inspect.getsource(fn)))
+    return found
+
+
+def test_every_gate_code_has_a_reason_row():
+    codes = _gate_codes()
+    assert codes == {
+        "card_not_found", "stale_run", "bearish", "spread_card", "put_contract", "no_contract",
+        "earnings_red", "earnings_unverifiable", "no_live_quote", "no_stop", "reject_unconfirmed",
+        "daily_count",
+    }
+    missing = codes - set(phone_order.ORDER_REASON_FIX)
+    assert not missing, f"gate codes with no 'what you can do' line: {sorted(missing)}"
+    for code in codes:
+        line = phone_order.ORDER_REASON_FIX[code]
+        assert isinstance(line, str) and line.strip()
+    assert phone_order.NEEDS_OK == {"reject_unconfirmed"}
+
+
+async def test_split_refusals_say_what_was_refused(env):
+    async def message(card):
+        try:
+            await gates(env, await store_job(env, card))
+        except phone_order.PhoneOrderRefused as exc:
+            return exc.code, exc.status, exc.message
+        raise AssertionError("not refused")
+
+    code, status, text = await message(make_card(direction="Bearish"))
+    assert (code, status) == ("bearish", 422) and "not validated" in text
+    code, status, text = await message(make_card(spreadType="bear_call"))
+    assert (code, status) == ("spread_card", 422) and "single call" in text
+    put = make_card()
+    put["contractDetails"]["right"] = "P"
+    code, status, text = await message(put)
+    assert (code, status) == ("put_contract", 422) and "Puts" in text

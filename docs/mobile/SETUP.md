@@ -617,7 +617,9 @@ The stop is an alert only.
 
 Each refusal has a stable code and a plain message; the gates run at the review and
 again at the confirm. `stale_run` (scan from an earlier New York trading day),
-`bearish` (not a bullish single call), `no_contract` (missing or expired),
+`bearish` (not a bullish setup: bearish setups are not validated yet),
+`spread_card` (a spread), `put_contract` (the chosen contract is a put),
+`no_contract` (missing or expired),
 `earnings_red` (blocks the order **and** Track only; no override on the phone),
 `earnings_unverifiable`, `no_stop`, `no_live_quote`, `reject_unconfirmed` (REJECT
 needs the checkbox), `daily_count` (rows created today at or above
