@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "board/alert-text-held-pr-c9a646ff",
       "claimed_at": "2026-12-18T08:18:32Z",
-      "expires_at": "2026-12-18T11:18:32Z",
+      "expires_at": "2026-12-18T11:20:58Z",
       "note": "Spec #974: board_watch held-back PR alert text",
       "task": "ALERT-TEXT-HELD-PR"
     }
