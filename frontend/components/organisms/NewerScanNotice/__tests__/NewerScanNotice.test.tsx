@@ -27,6 +27,14 @@ const rep = (run_id: string, ended_at: string | null, over: Record<string, unkno
 });
 const resp = (a: unknown, p: unknown = null) => ({ category: 'options', latest_attempt: a, previous_report: p });
 
+function seedStocks(category: 'stocks' | 'pullback' | undefined, runId: string | null = 'A', timestamp = '2026-12-11T18:35:00Z') {
+  useScanStore.setState({
+    screenerMode: 'stocks',
+    scanResult: null,
+    stockScanRequest: (category ? { universe: [], direction: 'long', horizon: 'swing', strategy: 'pullback', category } : { universe: [], direction: 'long', horizon: 'swing', strategy: 'pullback' }) as never,
+    stockScanResult: { report_run_id: runId, scan_id: 's', timestamp, candidates: [] } as never,
+  });
+}
 function seed(mode: string, runId: string | null = 'A', timestamp = '2026-12-11T18:35:00Z') {
   useScanStore.setState({
     screenerMode: mode as 'options',
@@ -162,8 +170,9 @@ test('6: read failure -> could-not-check alert, never up to date; Check again re
 });
 
 test.each([
-  ['step-1-regime', 'options'], ['step-2-universe', 'options'], ['step-3-direction', 'stocks'],
-  ['step-4-prebreakout', 'prebreakout'], ['step-1-income', 'income'],
+  ['step-1-regime', 'options'], ['step-2-universe', 'options'], ['step-1-regime', 'stocks'], ['step-2-universe', 'stocks'],
+  ['step-4-ranking', 'stocks'], ['step-6-contracts', 'stocks'], ['step-3-direction', 'prebreakout'],
+  ['step-4-prebreakout', 'prebreakout'], ['step-1-income', 'income'], ['step-3-direction', 'income'],
 ])('8: %s in %s mode -> no request, no notice', async (slug, mode) => {
   mockPathname = `/screener/${slug}`;
   seed(mode);
@@ -215,4 +224,67 @@ test('stale response from a superseded check is dropped', async () => {
   await waitFor(() => expect(latest).toHaveBeenCalledTimes(2));
   await act(async () => { resolveFirst(resp(rep('B', '2026-12-18T16:33:00Z'))); });
   expect(container).toBeEmptyDOMElement();
+});
+
+describe('Stocks mode (#991)', () => {
+  test.each(['step-3-direction', 'step-4-stocks', 'step-6-backtest', 'step-7-position-card'])('7: pullback category on %s reads pullback and names Pullback', async slug => {
+    mockPathname = `/screener/${slug}`;
+    seedStocks('pullback');
+    latest.mockResolvedValue(resp(rep('B', '2026-12-18T16:33:00Z', { category: 'pullback' })));
+    render(<NewerScanNotice timeZone="UTC" />);
+    const note = await screen.findByRole('status');
+    expect(latest).toHaveBeenCalledWith('pullback', expect.anything());
+    expect(note).toHaveTextContent('A newer Pullback scan finished 18 Dec 2026, 16:33');
+    expect(note).toHaveTextContent('11 Dec 2026, 18:35');
+    fireEvent.click(screen.getByRole('button', { name: 'View newer run' }));
+    expect(screen.getByTestId('inspector')).toHaveAttribute('data-category', 'pullback');
+  });
+
+  test.each(['step-4-stocks', 'step-7-position-card'])('stocks newer then none on %s; missing category defaults to stocks', async slug => {
+    mockPathname = `/screener/${slug}`;
+    seedStocks(undefined);
+    latest.mockResolvedValueOnce(resp(rep('B', '2026-12-18T16:33:00Z', { category: 'stocks' })));
+    const first = render(<NewerScanNotice timeZone="UTC" />);
+    expect(await screen.findByRole('status')).toHaveTextContent('A newer Stocks scan finished');
+    expect(latest).toHaveBeenCalledWith('stocks', expect.anything());
+    first.unmount();
+    latest.mockResolvedValueOnce(resp(rep('A', '2026-12-18T16:33:00Z', { category: 'stocks' })));
+    const { container } = render(<NewerScanNotice timeZone="UTC" />);
+    await waitFor(() => expect(latest).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test('stocks replaced via succeeded stocks phone job after the table; options job ignored', async () => {
+    mockPathname = '/screener/step-4-stocks';
+    seedStocks('stocks');
+    latest.mockResolvedValue({ category: 'stocks', latest_attempt: null, previous_report: null });
+    jobsApi.mockResolvedValue(jobsResp([job({ mode: 'options', finished_at: '2026-12-18T18:00:00Z' }), job({ id: 'j2', mode: 'stocks' })]));
+    render(<NewerScanNotice timeZone="UTC" />);
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent('A Stocks/Pullback scan finished 18 Dec 2026, 16:34 (phone, succeeded)');
+    expect(note).toHaveTextContent(/may have been replaced/);
+  });
+
+  test('category change resets the verdict', async () => {
+    mockPathname = '/screener/step-4-stocks';
+    seedStocks('stocks');
+    latest.mockResolvedValueOnce(resp(rep('B', '2026-12-18T16:33:00Z', { category: 'stocks' })));
+    render(<NewerScanNotice timeZone="UTC" />);
+    await screen.findByRole('status');
+    latest.mockImplementationOnce(() => new Promise(() => {}));
+    act(() => { seedStocks('pullback'); });
+    await waitFor(() => expect(latest).toHaveBeenLastCalledWith('pullback', expect.anything()));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  test('stocks mode on an options slug (step-4-ranking) makes no request', async () => {
+    mockPathname = '/screener/step-4-ranking';
+    seedStocks('stocks');
+    useScanStore.setState({ scanResult: { report_run_id: 'A', scan_id: 's', timestamp: '2026-12-11T18:35:00Z', candidates: [], rejected: [] } as never });
+    const { container } = render(<NewerScanNotice timeZone="UTC" />);
+    await act(async () => {});
+    expect(latest).not.toHaveBeenCalled();
+    expect(container).toBeEmptyDOMElement();
+  });
 });

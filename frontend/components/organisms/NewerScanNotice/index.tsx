@@ -1,8 +1,10 @@
 'use client';
 /*
- * NewerScanNotice — warns when a newer finished Options scan exists on the backend than the
- * one the step tables show (#989, #990). Read-only: selectors on scanStore, no writes, no storage.
- * Renders nothing while checking, for "none", and outside Options steps 3-7.
+ * NewerScanNotice — warns when a newer finished scan exists on the backend than the
+ * one the step tables show (#989, #990, #991). Options steps 3-7 compare against `scanResult`;
+ * Stocks steps 3, 4, 6, 7 against `stockScanResult` with category `stockScanRequest.category`
+ * (stocks | pullback, default stocks). Read-only: selectors on scanStore, no writes, no storage.
+ * Renders nothing while checking, for "none", and on every other step or mode.
  */
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
@@ -14,6 +16,8 @@ import { SavedScanReportInspector } from '@/components/organisms/SavedScanReport
 import styles from './NewerScanNotice.module.css';
 
 const OPTIONS_SLUGS = ['step-3-direction', 'step-4-ranking', 'step-5-vol-events', 'step-6-contracts', 'step-7-trade-card'];
+const STOCKS_SLUGS = ['step-3-direction', 'step-4-stocks', 'step-6-backtest', 'step-7-position-card'];
+const LABELS = { options: 'Options', stocks: 'Stocks', pullback: 'Pullback' } as const;
 
 /* `key` ties a result to the table run + category it was computed for; a re-check that only
  * changes the trigger (pathname, focus, Check again) keeps the last result shown meanwhile. */
@@ -25,13 +29,20 @@ type State =
 export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
   const pathname = usePathname() ?? '';
   const mode = useScanStore(s => s.screenerMode);
-  const result = useScanStore(s => s.scanResult);
+  const optionsResult = useScanStore(s => s.scanResult);
+  const stockResult = useScanStore(s => s.stockScanResult);
+  // `category` is sent in the request body but may be absent from its TS type; read it without widening the store type.
+  const requestCategory = useScanStore(s => (s.stockScanRequest as { category?: unknown } | null)?.category);
   const slug = pathname.split('/').filter(Boolean).pop() ?? '';
-  const applies = mode === 'options' && OPTIONS_SLUGS.includes(slug) && result != null;
+  const isStocks = mode === 'stocks';
+  const result = isStocks ? stockResult : optionsResult;
+  const category: keyof typeof LABELS = isStocks ? (requestCategory === 'pullback' ? 'pullback' : 'stocks') : 'options';
+  const label = LABELS[category];
+  const applies = result != null && (mode === 'options' ? OPTIONS_SLUGS : isStocks ? STOCKS_SLUGS : []).includes(slug);
   const runId = result?.report_run_id ?? null;
   const at = result?.timestamp ?? null;
 
-  const key = `${runId ?? ''}|${at ?? ''}`;
+  const key = `${category}|${runId ?? ''}|${at ?? ''}`;
   const [rawState, setState] = useState<State>({ kind: 'idle' });
   const state: State = rawState.kind !== 'idle' && rawState.key !== key ? { kind: 'idle' } : rawState;
   const [nonce, setNonce] = useState(0);
@@ -52,11 +63,11 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
     let active = true;
     const jobsRead = Promise.resolve().then(() => api.listScanJobs(controller.signal)).then(
       (j): ScanJobsRead | null => (j && typeof j === 'object' ? j : null), () => null);
-    Promise.all([api.getLatestScanReport('options', controller.signal), jobsRead]).then(([latest, jobs]) => {
+    Promise.all([api.getLatestScanReport(category, controller.signal), jobsRead]).then(([latest, jobs]) => {
       if (active) setState({ kind: 'verdict', key, jobs, verdict: compareTableRun({ runId, at }, latest, jobs) });
     }).catch(() => { if (active) setState({ kind: 'error', key }); });
     return () => { active = false; controller.abort(); };
-  }, [applies, pathname, runId, at, key, nonce]);
+  }, [applies, pathname, runId, at, key, nonce, category]);
 
   if (!applies) return null;
 
@@ -64,7 +75,7 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
     return (
       <div className={styles.notice} role="alert">
         <Text as="p" size={13} tone="caution">
-          Could not check for a newer Options scan. A newer scan may exist; these tables show the desktop run of {formatRunTime(at, timeZone)}.
+          Could not check for a newer {label} scan. A newer scan may exist; these tables show the desktop run of {formatRunTime(at, timeZone)}.
         </Text>
         <div className={styles.actions}>
           <button type="button" className={styles.btn} onClick={() => setNonce(n => n + 1)}>Check again</button>
@@ -84,11 +95,11 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
       <div className={styles.notice} role="status">
         {verdict.kind === 'newer' ? (
           <Text as="p" size={13} tone="caution">
-            These tables show the desktop run of {formatRunTime(at, timeZone)}. A newer Options scan finished {ended} (from {origin}). Run the scan again here to load it into these steps, or view the newer run&apos;s read-only results.
+            These tables show the desktop run of {formatRunTime(at, timeZone)}. A newer {label} scan finished {ended} (from {origin}). Run the scan again here to load it into these steps, or view the newer run&apos;s read-only results.
           </Text>
         ) : verdict.kind === 'unknown' ? (
           <Text as="p" size={13} tone="caution">
-            A saved Options scan from {ended} ({origin}) is not the run these tables show; it may be newer.
+            A saved {label} scan from {ended} ({origin}) is not the run these tables show; it may be newer.
           </Text>
         ) : (
           <Text as="p" size={13} tone="caution">
@@ -99,7 +110,7 @@ export function NewerScanNotice({ timeZone }: { timeZone?: string }) {
           <button type="button" className={styles.btn} onClick={() => setOpen(true)}>{replaced ? 'View saved report' : 'View newer run'}</button>
         </div>
       </div>
-      <SavedScanReportInspector category="options" isDrawer isOpen={open} onClose={() => setOpen(false)} tableRunId={runId} />
+      <SavedScanReportInspector category={category} isDrawer isOpen={open} onClose={() => setOpen(false)} tableRunId={runId} />
     </>
   );
 }
