@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "integration/trend-validation-875",
-      "claimed_at": "2026-12-18T05:43:13Z",
-      "expires_at": "2026-12-18T08:43:13Z",
-      "note": "Issue #875 P00 baseline and synthetic fixtures",
-      "task": "TREND-VALIDATION-SPEC"
-    }
-  ]
+  "claims": []
 }
