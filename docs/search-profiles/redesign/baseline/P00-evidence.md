@@ -8,7 +8,7 @@ The baseline captures existing Classic behavior at application revision `b259173
 | #933 | Five synthetic restore trials per database engine. All trials retained 503 history rows, linked profile data and matching table hashes. | The operator, destination, key custody, thresholds, representative measurements and restore authority require approval and verification before mutation of real data. |
 | #934 | Fixed-clock bullish UPS, mirrored bearish, missing data and multi-leg fixtures. Classic scores 71.6 and displays 72, with a durable synthetic contract round trip. | The historical expiry and ID remain unavailable. Implementation previews require signoff before substantial UI changes. |
 
-The initial phase plan audit against `b259173c` cleared with zero findings. Keep the integrated review, functional preservation evidence and release decisions separate. The owner authorized synthetic data for this phase while an approved backup is unavailable.
+The initial phase plan audit against `b259173c` cleared with zero findings in round 1. Its earlier evidence commit is `eff6a366`. Keep the integrated review, functional preservation evidence and release decisions separate. The owner authorized synthetic data for this phase while an approved backup is unavailable.
 
 ## Integrated review
 
