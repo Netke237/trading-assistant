@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-order-block-reasons-5974aa90",
       "claimed_at": "2026-12-18T12:50:38Z",
-      "expires_at": "2026-12-18T15:51:25Z",
+      "expires_at": "2026-12-18T17:36:23Z",
       "note": "resume #973: fix PR #984 CI (route test), re-audit, replacement PR",
       "task": "MOBILE-ORDER-BLOCK-REASONS"
     },
