@@ -17,7 +17,8 @@
  *   lib/mobile/pushSubscribe.ts (MOBILE-P2-SCAN-JOBS T7), whose one request goes
  *   to /api/push and writes with POST or DELETE to /api/push/subscribe only, and
  *   lib/mobile/phoneOrders.ts (MOBILE-P3-PAPER-TRADE T6), whose one request goes
- *   to /api/phone-orders and writes with POST only, to the five paths below. Its passkey
+ *   to /api/phone-orders and writes with POST only, to the five paths below (its reads
+ *   are the order list, one status and the order check). Its passkey
  *   step-up helper (T7) is in passkey.ts and makes no request itself.
  */
 import * as fs from 'fs';
@@ -354,9 +355,13 @@ describe('the phone-order writer module', () => {
     expect(writePrimitives(file)).toEqual(["method: 'POST'", 'method: exitMethod', 'method: pick.exitMethod']);
   });
 
-  it('reads the list and one status, and writes to exactly five paths', () => {
+  it('reads the list, one status and the order check, and writes to exactly five paths', () => {
     const calls = requestCalls();
-    expect(calls.filter((c) => c.length === 1).map((c) => c[0]).sort()).toEqual(["''", '`/${recId}`'].sort());
+    expect(calls.filter((c) => c.length === 1).map((c) => c[0]).sort()).toEqual([
+      "''", '`/${recId}`',
+      // The order check (MOBILE-ORDER-BLOCK-REASONS): a GET, no body.
+      '`/checks/${ref.origin}/${encodeURIComponent(ref.id)}/${encodeURIComponent(ref.symbol)}`',
+    ].sort());
     expect(calls.filter((c) => c.length > 1).map((c) => c[0]).sort()).toEqual([
       "'/confirm'", "'/exit-methods'", "'/preview'", '`/${recId}/cancel`', '`/${recId}/reconcile`',
     ].sort());

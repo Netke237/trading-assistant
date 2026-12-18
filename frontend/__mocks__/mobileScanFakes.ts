@@ -133,6 +133,13 @@ export const orderCardWire = (over: Record<string, unknown> = {}) => optionsCard
 export const REC_ID = 'REC-1765450000000-AB12';
 
 /** POST /api/phone-orders/exit-methods, as the server answers it. */
+/** GET /api/phone-orders/checks/<origin>/<id>/<SYM> (MOBILE-ORDER-BLOCK-REASONS): ready unless overridden. */
+export const orderCheckWire = (over: Record<string, unknown> = {}) => ({
+  state: 'ready', reasons: [], alternatives_tried: [], orderable_alternative: null, needs_ok: false,
+  warnings: [], contract: 'AAPL|195|2027-01-15|C', checked_at: '2026-12-02T15:00:00+00:00',
+  later: 'Size, daily budget and duplicate positions are checked on review.', ...over,
+});
+
 export const exitMethodsWire = (over: Record<string, unknown> = {}) => ({
   result_id: 'result-1', method: 'ladder', contract: 'AAPL|195|2027-01-15|C', expires_at: '2099-01-01T00:00:00+00:00',
   rows: [

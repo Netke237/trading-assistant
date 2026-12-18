@@ -7,7 +7,7 @@ import { orderHash, parseRoute } from '@/lib/mobile/router';
 import { OrderScreen } from '../Order';
 import { TradeCardScreen } from '../ScanJobs/TradeCardScreen';
 import {
-  JOB_ID, cardBody, exitMethodsWire, optionsCardWire, orderCardWire, stockCardWire,
+  JOB_ID, cardBody, exitMethodsWire, orderCardWire, orderCheckWire, stockCardWire,
 } from '../../../__mocks__/mobileScanFakes';
 
 // The phone tree must not load a desktop store, directly or through a helper.
@@ -17,6 +17,9 @@ const API = 'https://api.example.test';
 const REF: OrderRef = { origin: 'phone', id: JOB_ID, symbol: 'AAPL' };
 const CARD = `GET /api/scan-jobs/${JOB_ID}/card/AAPL`;
 const EXIT = 'POST /api/phone-orders/exit-methods';
+/** The order check (MOBILE-ORDER-BLOCK-REASONS): asked once per card, then kept while moving between steps. */
+const CHECK = `GET /api/phone-orders/checks/phone/${JOB_ID}/AAPL`;
+const BEARISH = { code: 'bearish', message: 'Server bearish words.', fix: 'Server bearish fix.' };
 let answers: Record<string, { status: number; body: unknown } | 'throw'>;
 let log: string[];
 let bodies: unknown[];
@@ -42,7 +45,9 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
   log = [];
   bodies = [];
-  answers = { [CARD]: cardAnswer(), [EXIT]: { status: 200, body: exitMethodsWire() } };
+  answers = {
+    [CARD]: cardAnswer(), [CHECK]: { status: 200, body: orderCheckWire() }, [EXIT]: { status: 200, body: exitMethodsWire() },
+  };
   window.fetch = jest.fn(async (url: string, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${url.replace(API, '')}`;
     log.push(key);
@@ -94,17 +99,14 @@ describe('the button on the trade card', () => {
     expect(screen.getByRole('region', { name: 'Contract' })).toBeInTheDocument();
     await press('Prepare paper order');
     expect(window.location.hash).toBe(`#/order/phone/${JOB_ID}/AAPL`);
-    expect(log).toEqual([CARD]);
+    expect(log).toEqual([CARD, CHECK]);
   });
 
-  it.each([
-    ['a bearish card', { direction: 'Bearish' }],
-    ['a spread', { spreadType: 'bear_put' }],
-    ['a put', { contractDetails: { ...orderCardWire().contractDetails, right: 'P' } }],
-  ])('is not on %s', async (_name, over) => {
-    answers[CARD] = cardAnswer(over);
+  it('is not on a card the order check blocks, whatever the card says', async () => {
+    answers[CHECK] = { status: 200, body: orderCheckWire({ state: 'blocked', contract: null, reasons: [BEARISH] }) };
     await show();
     expect(screen.queryByRole('button', { name: 'Prepare paper order' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Paper order' }).textContent).toContain('Server bearish words.');
   });
 
   it('is not on a stock card', async () => {
@@ -133,7 +135,7 @@ describe('screen C', () => {
     expect(value('Max loss')).toBe('set on review');
     expect(page()).toContain('No earnings flag');
     expect(page()).toContain('FOMC in 30d');
-    expect(log).toEqual([CARD]);
+    expect(log).toEqual([CARD, CHECK]);
   });
 
   it('links to the exit method, the other contracts, the details card and the results', async () => {
@@ -162,7 +164,7 @@ describe('screen C', () => {
     expect(window.location.hash).toBe(orderHash(REF, 'review'));
     expect(getOrderChoice(REF).action).toBe('track');
     // Neither press asks the server for anything: the preview is the review screen's.
-    expect(log).toEqual([CARD, EXIT]);
+    expect(log).toEqual([CARD, CHECK, EXIT]);
   });
 
   it('switches to a market order and keeps it across screens', async () => {
@@ -197,11 +199,11 @@ describe('screen C', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('refuses a card that is not a bullish call', async () => {
-    answers[CARD] = { status: 200, body: cardBody('options', optionsCardWire(), { origin: 'phone', id: JOB_ID }) };
+  it('shows the order check box instead of the steps for a card the check blocks', async () => {
+    answers[CHECK] = { status: 200, body: orderCheckWire({ state: 'blocked', contract: null, reasons: [BEARISH] }) };
     await open();
-    expect(page()).toContain('Only bullish call options');
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(page()).toContain('Server bearish words.');
+    expect(screen.queryByRole('button', { name: /Place paper order|Choose an exit method first|Track only/ })).toBeNull();
   });
 
   it('needs a connection to load the card', async () => {
@@ -236,7 +238,7 @@ describe('screen C2: exit method', () => {
     }
     expect(page()).toContain('No method chosen.');
     expect(button('Choose a method')).toBeDisabled();
-    expect(log).toEqual([CARD]);
+    expect(log).toEqual([CARD, CHECK]);
   });
 
   it.each([
@@ -248,9 +250,9 @@ describe('screen C2: exit method', () => {
     answers[EXIT] = { status: 200, body: exitMethodsWire({ method: name }) };
     await open('exit');
     await press(tab);
-    expect(log).toEqual([CARD]);
+    expect(log).toEqual([CARD, CHECK]);
     await press(calculate);
-    expect(log).toEqual([CARD, EXIT]);
+    expect(log).toEqual([CARD, CHECK, EXIT]);
     expect(bodies).toEqual([{ ref: REF, contract: 'auto', method: name }]);
     expect(button(/^T1/).textContent).toContain('$202.00');
     expect(button('Use this method')).toBeEnabled();
@@ -312,7 +314,7 @@ describe('screen C2: exit method', () => {
     await press('Show ladder targets');
     await goOnline(true);
     await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
-    expect(log).toEqual([CARD]);
+    expect(log).toEqual([CARD, CHECK]);
   });
 
   it('says so when the request gets no answer, and does not retry', async () => {

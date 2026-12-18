@@ -4,12 +4,13 @@
  * the review read and write it, so a choice survives moving between them.
  *
  * In memory only: nothing is stored, a reload starts again, and no desktop store is used.
+ * The loaded card and the last order check answer are kept here too.
  * It is one choice per card (origin, run id and symbol). A request's answer is kept here
  * too, because a pick refers to it by its result id.
  */
 import { useSyncExternalStore } from 'react';
 import type {
-  ContractChoice, ExitMethodName, ExitResult, OrderAction, OrderPick, OrderRef, OrderType,
+  ContractChoice, ExitMethodName, ExitResult, OrderAction, OrderCheck, OrderPick, OrderRef, OrderType,
 } from './phoneOrders';
 import type { TradeCardView } from './scanJobs';
 
@@ -28,6 +29,7 @@ const keyOf = (ref: OrderRef): string => `${ref.origin}|${ref.id}|${ref.symbol}`
 
 const choices = new Map<string, OrderChoice>();
 const cards = new Map<string, TradeCardView>();
+const checks = new Map<string, OrderCheck>();
 const listeners = new Set<() => void>();
 
 function change(ref: OrderRef, next: (current: OrderChoice) => OrderChoice): void {
@@ -108,9 +110,22 @@ export function recalledCard(ref: OrderRef): TradeCardView | null {
   return cards.get(keyOf(ref)) ?? null;
 }
 
+/**
+ * The last order check answer, so the order screens do not ask again while moving between
+ * steps. The trade card always asks afresh; the review re-runs every gate anyway.
+ */
+export function rememberCheck(ref: OrderRef, check: OrderCheck): void {
+  checks.set(keyOf(ref), check);
+}
+
+export function recalledCheck(ref: OrderRef): OrderCheck | null {
+  return checks.get(keyOf(ref)) ?? null;
+}
+
 /** Back to a freshly loaded page (tests). */
 export function resetOrderChoices(): void {
   choices.clear();
   cards.clear();
+  checks.clear();
   listeners.forEach((listener) => listener());
 }

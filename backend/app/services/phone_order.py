@@ -7,8 +7,8 @@ reaches a broker or the database. Every figure here comes from the stored scan
 card, a live fetch or the server's own configuration.
 
 `run_gates` is the ONE gate function: the preview runs it, and the confirm runs
-it again. Card loading, gates, exit methods and the preview write nothing and
-call no broker. The confirm writes only through the two existing paths,
+it again; the order check (`check_order`) only runs it. Card loading, gates,
+the check, exit methods and the preview write nothing and call no broker. The confirm writes only through the two existing paths,
 `position_writer.create_position` and `routers.broker._submit`. The status read
 changes nothing; only `reconcile_order` (also the second half of a cancel)
 changes the books, and only on the broker's own evidence.
@@ -491,6 +491,85 @@ async def run_gates(db: AsyncSession, ref: Mapping, choice: str | int, *, confir
                       stock_price=stock, earnings=earnings)
 
 
+def _earnings_warnings(earnings: dict) -> list[str]:
+    """The earnings caution lines of a passing gate run (preview and check)."""
+    warnings = []
+    if earnings["zone"] == "yellow":
+        warnings.append(_HOLD_TEXT)
+    if earnings["unknown"]:
+        warnings.append("The next earnings date is unknown")
+    return warnings
+
+
+# ── the order check (MOBILE-ORDER-BLOCK-REASONS) ─────────────────────────────
+
+CHECK_LATER = "Size, daily budget and duplicate positions are checked on review."
+# Raised by load_card and the first checks of select_contract, before the
+# contract is read: every alternative would be refused the same way.
+_CARD_WIDE = frozenset({"card_not_found", "stale_run", "bearish", "spread_card"})
+
+
+def _reason(exc: PhoneOrderRefused) -> dict:
+    return {"code": exc.code, "message": exc.message, "fix": ORDER_REASON_FIX.get(exc.code, "")}
+
+
+async def _try_contract(db: AsyncSession, ref: Mapping, choice: str | int, now: datetime
+                        ) -> tuple[GateReport | None, PhoneOrderRefused | None, list[PhoneOrderRefused]]:
+    """run_gates for one contract, run again with the REJECT OK only when the
+    first run asked for it. Passing: (report, the OK refusal or None, []).
+    Refused: (None, None, refusals), the last run's refusal first."""
+    try:
+        return await run_gates(db, ref, choice, confirm_reject=False, now=now), None, []
+    except PhoneOrderRefused as first:
+        if first.code not in NEEDS_OK:
+            return None, None, [first]
+        try:
+            return await run_gates(db, ref, choice, confirm_reject=True, now=now), first, []
+        except PhoneOrderRefused as second:
+            return None, None, [second, first]
+
+
+async def check_order(db: AsyncSession, ref: Mapping, *, now: datetime | None = None) -> dict:
+    """Whether the card can be ordered now, and why not: only run_gates answers.
+    The card's own contract first; then, unless the refusal is card-wide, each
+    listed alternative in the card's order until one passes. Writes nothing,
+    drafts nothing and calls no broker; it makes the gates' own live reads."""
+    now = _now(now)
+    ref = {"origin": ref["origin"], "id": ref["id"], "symbol": ref["symbol"]}
+    answer = {"state": "blocked", "reasons": [], "alternatives_tried": [],
+              "orderable_alternative": None, "needs_ok": False, "warnings": [], "contract": None,
+              "checked_at": now.isoformat(), "later": CHECK_LATER}
+    try:
+        loaded = await load_card(db, ref)
+    except PhoneOrderRefused as exc:
+        answer["reasons"] = [_reason(exc)]
+        return answer
+    try:
+        answer["contract"] = select_contract(loaded, "auto", now=now).option_symbol
+    except PhoneOrderRefused:
+        pass
+
+    report, asked, refusals = await _try_contract(db, ref, "auto", now)
+    if report is not None:
+        answer.update(state="ready" if asked is None else "confirm", needs_ok=asked is not None,
+                      reasons=[] if asked is None else [_reason(asked)],
+                      warnings=_earnings_warnings(report.earnings))
+        return answer
+    answer["reasons"] = [_reason(exc) for exc in refusals]
+    if refusals[0].code in _CARD_WIDE:
+        return answer
+
+    for index in range(len(phone_trade_card._items(loaded.card, "alternatives"))):
+        report, asked, alt_refusals = await _try_contract(db, ref, index, now)
+        if report is not None:
+            answer.update(state="contract", orderable_alternative=index, needs_ok=asked is not None,
+                          warnings=_earnings_warnings(report.earnings))
+            return answer
+        exc = alt_refusals[0]
+        answer["alternatives_tried"].append({"index": index, "code": exc.code, "message": exc.message})
+    return answer
+
+
 
 # ── memory stores ────────────────────────────────────────────────────────────
 
@@ -852,11 +931,7 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
     if price is None:
         price = resolved.position.entry_price
 
-    warnings = []
-    if report.earnings["zone"] == "yellow":
-        warnings.append(_HOLD_TEXT)
-    if report.earnings["unknown"]:
-        warnings.append("The next earnings date is unknown")
+    warnings = _earnings_warnings(report.earnings)
     if report.loaded.card.get("finalStatus") == "REJECT":
         warnings.append("The scan rated this trade REJECT")
 
