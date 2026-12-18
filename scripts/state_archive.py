@@ -15,6 +15,10 @@ What moves (everything else stays live):
   - per-round audit records (`audit_history`) of the entries that stay live, and
     the long prose (`note`, `notes`) of those that are audit-clean; they go to
     the archive's `entry_details` and `state.py` puts them back on load
+  - the prose stage records (`summary`, `code_stage`, `code_stages`) of
+    audit-clean live entries other than the active target, the same way. No
+    check reads them. `plan_stage` / `plan_stages` never move: the hard cap reads
+    them, and an entry made active again must have them in the live file
   - every entry of `decisions`, `open_questions`, `pending_kenneth`
   - every top-level key that is not in LIVE_KEYS (round records, backlogs, ...)
   - `main`: the long history string; the live file keeps its first sentence
@@ -42,6 +46,9 @@ LIVE_KEYS = {
 }
 DETAIL_ALWAYS = ("audit_history",)
 DETAIL_IF_CLEAN = ("note", "notes")
+# Prose stage records: moved off audit-clean entries except the active target.
+# Never `plan_stage` / `plan_stages` (state.py's hard cap reads those).
+DETAIL_IF_CLEAN_NOT_ACTIVE = ("summary", "code_stage", "code_stages")
 MOVE_ALL_LISTS = ("decisions", "open_questions", "pending_kenneth")
 
 
@@ -78,6 +85,8 @@ def split(live: dict, archive_rel: str, existing: dict | None = None):
             fields = list(DETAIL_ALWAYS)
             if entry.get("audit_clean") is True:
                 fields += DETAIL_IF_CLEAN
+                if entry.get(ident) != active:
+                    fields += DETAIL_IF_CLEAN_NOT_ACTIVE
             got = {f: entry.pop(f) for f in fields if f in entry}
             if got:
                 details[pool][entry[ident]] = got
