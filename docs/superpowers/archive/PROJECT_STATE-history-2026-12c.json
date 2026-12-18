@@ -1,0 +1,272 @@
+{
+  "entry_details": {
+    "phases": {
+      "INDEX-LISTS-AUTO-UPDATE": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a779f3c5d0cba1c91 (round 1, whole target)",
+          "reviewed": "git diff b9faa607..722016d7",
+          "closure_evidence": "0 gate findings; no fixes needed, none outstanding."
+        }
+      },
+      "TREND-VALIDATION-DOCS": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh independent docs_gate_recheck",
+          "reviewed": "413220b51c52f89620b6a1c55fc9a4723f8716e4..311aa3608987628f9084452076501ac9a83b6c2a",
+          "history": [
+            {
+              "rounds": 1,
+              "clean": false,
+              "reviewer": "fresh independent docs_gate",
+              "reviewed": "b9faa607a90233b5725ba6cf6601d6df5339f20d..413220b51c52f89620b6a1c55fc9a4723f8716e4",
+              "findings": 1,
+              "outstanding": [
+                "U1 at first review, resolved below"
+              ]
+            }
+          ],
+          "findings": 0,
+          "fixes": [
+            "U1: ups_doc_fix corrected SemiAnnual Classic Options to Position weights at 311aa3608987628f9084452076501ac9a83b6c2a. Original formula failed at 67.6. Rechecked 71.6 displayed as 72."
+          ],
+          "outstanding": [],
+          "closure_evidence": "Documentation only. First review covered whole diff, second only U1 fix and interactions. Isolated removal of a phase, altered implementation status and missing archive each failed preservation checks. No change to product behavior."
+        }
+      },
+      "EARNINGS-HOLD-FOLLOWUPS": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a9773c133299f444a (round 1, whole target)",
+          "reviewed": "git diff 526f6dbb..a2bd30e4",
+          "closure_evidence": "0 gate findings; no fixes needed, none outstanding."
+        }
+      },
+      "MOBILE-SCAN-RESULTS-812": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "round_1": "fresh gate-auditor, whole target git diff origin/main..2911ffd6: 4 gate findings (F1 stockStopLoss labelled as a stock stop, F2 premium stop read as a price, F3 unused timeStopDays shown, F4 spread cards showed single-leg figures unlabelled), fixed in 62c022b9",
+          "round_2": "fresh gate-auditor, git diff 2911ffd6..62c022b9 (round-1 fixes only): 0 gate findings",
+          "outstanding": "none"
+        }
+      },
+      "OPTIONS-PROFILES-MEASURE": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a6948d72280127d05 on git diff 648aeb9e..12bcba66 (round 2): 0 gate findings, report code-r2.md",
+          "closure_evidence": "Code round 1 (fresh gate-auditor adbbff3f748653600, git diff origin/main..648aeb9e): 3 gate findings (shortlist verdict without per-partition evidence; capped sweeps emitting candidate change; asyncpg DSN scheme), fixed at 12bcba66; report docs/superpowers/audits/OPTIONS-PROFILES-MEASURE/code-r1.md"
+        }
+      },
+      "HISTORY-INCREMENTAL-NIGHTLY-C": {
+        "summary": "Frontend only (decision D5): getIngestionStatus type in lib/api.ts, TiingoBudget molecule (four Tiingo limit meters used/limit with nightly stop, last ingestion run summary from the existing run counters), rendered in Settings -> Data. Plan section 5 Stage C (C1)."
+      },
+      "STRUCTURAL-LEVEL-LABEL": {
+        "summary": "User-visible text only: Telegram/email headline 'Structural level hit', backend+frontend reason 'Structural level breached', Alerts page, Portfolio EditDrawer toggle/field/hint/MC warning/footer, StockPositionCard note. Internal ids (STRUCTURAL_STOP_BREACHED, structural_stop, structuralStop, dedup keys, alertOverrides) unchanged. Pre-trade TradeCard/SubmissionReview/trackingReview/BrokerOrderReview labels deliberately out of scope."
+      },
+      "PORTFOLIO-HISTORY-INSIGHTS": {
+        "code_stage": {
+          "rounds": 3,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditors af76d333d59177328 (round 1), ab61a21fde64fd45f (round 2), a0f30c4db9ce198d7 (round 3)",
+          "reviewed": "git diff origin/main..fb3a213b -- frontend; then git diff ee13af61..88eaae89; then merge a5b889dc interaction with origin/main (PR #698)"
+        }
+      },
+      "PORTFOLIO-SYNC-STATE": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "gate-auditor a581bcd49ce9dd823 (fresh)",
+          "reviewed": "git diff origin/main..d867bb75 -- frontend (origin/main 3d6704f3)"
+        }
+      },
+      "STOCKS-HORIZON-T2": {
+        "summary": "Pooled per-cell gate from tuned results (per-symbol check = enough-data only); Unvalidated labels and blocks for bullish cells that miss the adoption bar; the Adopt action (Kenneth clicks). Unblocks STOCKS-STEP-MERGE-S2 W1."
+      },
+      "PORTFOLIO-ALERT-ACTION": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a46c1b8e0cfaec739 (round 1)",
+          "reviewed": "git diff origin/main..df3813d8 (origin/main 6f5881cd)"
+        }
+      },
+      "MOBILE-P0-SHARED-STATE": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditors a195169d9cc08fb8d (round 1, merged PR #738 scope), a3b731ff331853516 (round 2, alert-config scope)",
+          "reviewed": "git diff origin/main..48745f31 (origin/main af4dbd61); git diff b798c7d9..7b886d0a"
+        }
+      },
+      "STOCKS-HORIZON-T3-BUILD": {
+        "summary": "Implements the approved T3 protocol as backend/scripts/scorer_research.py plus a scorer_research package; tests on synthetic bars only; run-book for Kenneth's mini-PC run. Holdout stays sealed; live weights and scorer unchanged. Claim and branch stay under the board phase id STOCKS-HORIZON-T3.",
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a6f5a6e939b2b370a on git diff origin/main..2a29e6c9 (whole target): 0 gate findings; checked replay/look-ahead, outcome and cost signs, re-weighting parity, statistics, Stage B selection, holdout sealing (unseal marker, check order, TOCTOU), provenance chain, CLI and run-book; ran 259 research tests and state.py",
+          "closure_evidence": "Record round 3 = code round 1. origin/main merged before the round (clean merge). Diff does not touch stock_scorer.py, scoring_rules.yaml, signal_confidence.py or routers."
+        }
+      },
+      "SESSION-START-HOOK-PYTHON": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a5228009ac3e5f22f (round 1, whole target); fresh gate-auditor aaa0a1e82b9b5db54 (round 2, fix only)",
+          "reviewed": "round 1: git diff 8300c8c6..4134f1c8; round 2: git diff 4134f1c8..0b03a671 (both only .claude/hooks/session-start.sh)",
+          "closure_evidence": "Round 1: 1 gate finding (state.py decodes git log with cp1252, so a commit subject with e.g. a left arrow crashed it and printed false drift); fixed in 0b03a671 with PYTHONUTF8=1, reproduced before the fix. Round 2: 0 gate findings; none outstanding. Recorded check of 28 assertions passed on this Windows PC with fake interpreters for the Linux and remote venv cases; not run on a real Linux or cloud machine."
+        }
+      },
+      "TEST-DOTENV-ISOLATION": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 1: fresh gate-auditor a4be46965caf4b3a6 (whole target); round 2: fresh gate-auditor adf43afc2260c08d5 (round 1's fix only)",
+          "reviewed": "round 1: git diff 83f55761..5bd9af92; round 2: git diff 5bd9af92..c64ad6f1",
+          "closure_evidence": "Round 1: 1 finding (the new test copied backend/config by denylist, so an untracked settings.yaml backup with live credentials would land in the pytest temp folder). Fixed in c64ad6f1: only git-tracked config files are copied. Round 2: 0 gate findings; none outstanding."
+        }
+      },
+      "ALERTS-GET-SUSTAIN": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a44e970e922ae50cd (round 1, whole target): 0 gate findings",
+          "reviewed": "git diff origin/main...bfbc9599 (origin/main 3f2ed5d0)",
+          "closure_evidence": "0 gate findings; no fixes needed, none outstanding. Checked the monitor quote-fetch extraction, record=False coverage of every history/stamp/audit call, delay 0, read mode, delay parity and delivery-off sampling."
+        }
+      },
+      "ALERT-NOTIFY-SUSTAIN": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a439bc498e9a49888 (round 1, whole target): 0 gate findings",
+          "reviewed": "git diff 07ac6566...9b599759",
+          "closure_evidence": "0 gate findings; no fixes, none outstanding. After the round, origin/main c6276537 was merged (fbcf3af9): one conflict in frontend/lib/alertStore.ts, resolved by dropping the local API base helper main replaced with getApiBase() and keeping awaitingSustain; that resolution was not separately audited (typecheck clean, 425 tests in 22 related suites passed)."
+        }
+      },
+      "ALERT-TOAST-SUSTAIN": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor a82e021c073a9ee73 (whole target): 0 gate findings",
+          "reviewed": "git diff 786bbf85..152bf2c0",
+          "closure_evidence": "0 gate findings; none outstanding. Full Jest 447 suites / 7674 tests passed, typecheck clean."
+        }
+      },
+      "MOBILE-P2-SCAN-JOBS": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "reviewer": "fresh gate-auditor af0053d0da85811bd (round 1, whole target)",
+          "reviewed": "git diff 220a2ec9..1ab5c324 (53 files, origin/main..branch head before this record)",
+          "findings": [],
+          "outstanding": "none",
+          "closed_by": "clean",
+          "closure_evidence": "0 gate findings; the auditor read the guard, runner and store, push, migrations, result projection, service worker and the static/network tests, and ran 393 targeted backend tests (2 skipped). Plan stage: 2 rounds, clean."
+        }
+      },
+      "HISTORY-WEEK-PCT-STOCK": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor ad622125a4805e9fe (round 1, whole target)",
+          "reviewed": "git diff origin/main..a4d2595c (origin/main 2f285b9c)",
+          "closure_evidence": "0 gate findings; no fixes needed, none outstanding. Checked the multiplier against the backend close path, stock, option, short-stock and mixed weeks, every other consumer of closed history, both tooltips; ran the 14 history tests."
+        }
+      },
+      "HISTORY-NIGHTLY-LIVE-FIXES": {
+        "summary": "Built 2026-12-08/09, unmerged: stage 1 (rounding-aware dividend rule), stage 2 (full-market feed, bad ticker, omitted day, non-index stocks), stage 3 (way back, deferral, daily share); each stage code-audit clean at its round 1. Frontend typecheck clean. Full backend suite on Python 3.11 (Windows): 20 failed + 1 error; 11 + 1 also fail in the full run of the base commit 0974ca14, 8 more fail on that base commit when run on their own, 1 timing test passed on rerun. Measurements under docs/superpowers/measurements/2026-12-08-history-nightly-live-fixes/. PR Refs #413; merge and the live run (plan section 7) are Kenneth's go.",
+        "code_stages": [
+          {
+            "stage": 1,
+            "ticket": 803,
+            "rounds": 1,
+            "clean": true,
+            "round_1": "fresh gate-auditor a452c96f6871f94a6 (bmad-review-adversarial-general), reviewed 744e428b..1f0273eb: 0 gate findings; amendment A1 judged, no path to a wrong RESCALE"
+          },
+          {
+            "stage": 2,
+            "tickets": [
+              804,
+              805,
+              806
+            ],
+            "rounds": 1,
+            "clean": true,
+            "round_1": "fresh gate-auditor a24fc3ded8a08d773 (bmad-review-adversarial-general), reviewed ded9631f..83cc9f18: 0 gate findings. Left out as not gate-level: five or more invalid tickers in one chunk open the shared alpaca breaker for 60 s (symbols take the existing empty_alpaca path)"
+          },
+          {
+            "stage": 3,
+            "tickets": [
+              807,
+              808,
+              809
+            ],
+            "rounds": 1,
+            "clean": true,
+            "round_1": "fresh gate-auditor a3a2afa3799e83ad2 (bmad-review-adversarial-general), reviewed a3412d00..8687495f: 0 gate findings"
+          }
+        ]
+      },
+      "UNIVERSE-PICK-STATE": {
+        "code_stage": {
+          "rounds": 3,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor per round: a09bcaccb2791ae17 (round 1), abaee493f0368a9b6 (round 2), a9d4595e07fd20d71 (round 3)",
+          "reviewed": "round 1: git diff 0974ca14..08a531b7; round 2: git diff 08a531b7..c850aaab; round 3: git diff c850aaab..759f8767",
+          "closure_evidence": "Round 1: 4 gate findings (pick lost on reload, other-universe results restored, in-flight scan landed under new pick, Pre-Breakout/Fib results survived a pick change), fixed in c850aaab. Round 2: 3 gate findings in the startup restore, fixed in 759f8767. Round 3: 0 gate findings, none outstanding."
+        }
+      },
+      "OPTIONS-CONFIDENCE-NIGHTLY": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 1 fresh gate-auditor a07aefe625743c7e6 (whole target, origin/main...9020560e): 0 gate findings, no test run finished; CI then failed frontend on one stale test (TradeCard.scoreDisclosure expected Unvalidated), fixed in 7c1b5b6c; round 2 fresh gate-auditor a84997486c39d8baf (bb020916..7c1b5b6c): 0 gate findings",
+          "reviewed": "git diff origin/main...9020560e, then bb020916..7c1b5b6c",
+          "findings": 0
+        }
+      },
+      "ANALYSIS-REDESIGN-P1": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 1 fresh gate-auditor a622732b6a66b6605 (whole target, origin/main..56dd4fac): 1 finding (split list cached on the morning of an ex-date), fixed in cf4dae63; round 2 fresh gate-auditor a38a9aa9ddbcdbc18 (56dd4fac..cf4dae63): 0 gate findings. Round 1 auditor read code only and ran no tests; per-ticket sabotage checks were run by the implementers.",
+          "reviewed": "git diff origin/main..56dd4fac, then 56dd4fac..cf4dae63",
+          "findings": 0
+        }
+      },
+      "BOARD-IDLE-RESTART": {
+        "code_stage": {
+          "rounds": 3,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 1 fresh gate-auditor (origin/main..1f80b173) 1 finding + 15-way sabotage check all red; round 2 fresh gate-auditor (1f80b173..87ac7724) 1 finding; round 3 fresh gate-auditor (87ac7724..4e6e0a1e) 0 findings.",
+          "reviewed": "git diff origin/main..1f80b173, then 1f80b173..87ac7724, then 87ac7724..4e6e0a1e"
+        }
+      }
+    }
+  }
+}
