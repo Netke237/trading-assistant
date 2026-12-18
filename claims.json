@@ -15,6 +15,14 @@
       "expires_at": "2026-12-18T13:38:17Z",
       "note": "fix stale income config-health test (#982)",
       "task": "MAIN-CI-INCOME-TEST"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/income-test-health-files-b6142c85",
+      "claimed_at": "2026-12-18T10:39:31Z",
+      "expires_at": "2026-12-18T13:39:31Z",
+      "note": "main red: test_income_config pins config_health.FILES, clashes with valuation.yaml",
+      "task": "INCOME-TEST-HEALTH-FILES"
     }
   ]
 }
