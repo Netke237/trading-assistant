@@ -992,17 +992,23 @@
       "branch": "board/phone-order-check-no-alts-a64ec9aa",
       "size": "XS",
       "complexity": 2,
-      "completion_pct": 10,
+      "completion_pct": 25,
       "plan": "docs/superpowers/plans/2026-12-18-phone-order-check-no-alts-plan.md",
       "door": "two-way (read-only check; gate verdicts unchanged)",
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "backend/app/services/phone_order.py",
         "pattern": "\"alternatives\"\\) or \\[\\]",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 1752cfeb checked against phone_order.py, phone_trade_card.py, routers/phone_orders.py, the two test files and OrderCheckBox.tsx: 0 gate findings; confirmed _items has only the two callers named, run_gates/exit-methods/preview reach the list only through select_contract."
       }
     }
   ],
