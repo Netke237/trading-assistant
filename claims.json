@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/desktop-stale-run-warning-798ace6e",
       "claimed_at": "2026-12-18T19:06:06Z",
-      "expires_at": "2026-12-18T22:43:49Z",
+      "expires_at": "2026-12-18T22:52:45Z",
       "note": "board worker: plan + build #988",
       "task": "DESKTOP-STALE-RUN-WARNING"
     }
