@@ -124,3 +124,44 @@ def test_header_is_exposed_to_browsers_via_cors(client, monkeypatch):
     r = client.get("/api/candles/AAPL", headers={"Origin": "http://localhost:3001"})
     exposed = r.headers.get("access-control-expose-headers", "")
     assert "X-Candles-Adjusted" in exposed
+
+
+def test_header_matches_returned_bars_even_if_cache_overwritten_after_fetch(client, monkeypatch):
+    """R1-1: a concurrent writer replacing _candles_adjusted after the fetch
+    completes must not make get_candles emit false on dividend-adjusted yf bars."""
+    _tradier_down(monkeypatch, ROWS)
+    mkt.fetch_candles("AAPL")
+    assert mkt._candles_adjusted["AAPL"] is True
+
+    import app.routers.candles as candles_router
+    orig_to_thread = candles_router.asyncio.to_thread
+
+    async def raced_to_thread(fn, *args, **kwargs):
+        result = await orig_to_thread(fn, *args, **kwargs)
+        # Simulate a concurrent fetch_candles_async / bars=600 Tradier write
+        # overwriting the cache tag before the router builds its response.
+        mkt._candles_adjusted["AAPL"] = False
+        return result
+
+    monkeypatch.setattr(candles_router.asyncio, "to_thread", raced_to_thread)
+    monkeypatch.setattr(mkt, "_tradier_get",
+                        lambda *a, **k: pytest.fail("cache hit must not refetch"))
+    r = client.get("/api/candles/AAPL")
+    assert r.status_code == 200
+    assert r.headers["X-Candles-Adjusted"] == "true"
+
+
+def test_header_absent_when_empty_fetch_follows_cached_entry(client, monkeypatch):
+    """R1-1: returning [] after a prior cached entry must not emit the stale header."""
+    _tradier_down(monkeypatch, ROWS)
+    mkt.fetch_candles("AAPL")
+    assert mkt._candles_adjusted["AAPL"] is True
+
+    # Force a cache miss (stale date) where both Tradier and yfinance fail/return [].
+    mkt._candles_cache["AAPL"] = (ROWS, "1999-01-01")
+    monkeypatch.setattr(mkt, "_tradier_get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    monkeypatch.setattr(mkt, "_fetch_daily_yf", lambda s: [])
+    r = client.get("/api/candles/AAPL")
+    assert r.status_code == 200
+    assert r.json() == []
+    assert "X-Candles-Adjusted" not in r.headers

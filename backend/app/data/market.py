@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import sys
+import threading
 import time
 import weakref
 from datetime import date, datetime, timedelta
@@ -89,6 +90,9 @@ _candles_cache_cutoff: dict[str, datetime] = {}
 # adjusted), False = Tradier (raw). Kept beside the entry, not inside it, so the
 # (rows, date) shape every reader and test unpacks does not change.
 _candles_adjusted: dict[str, bool] = {}
+# Guards paired reads/writes of _candles_cache, _candles_cache_cutoff and
+# _candles_adjusted so a concurrent writer cannot split bars from their tag.
+_candles_cache_lock = threading.Lock()
 
 # Company names: immutable; permanent cache for the process lifetime.
 _company_cache: dict[str, str] = {}
@@ -352,7 +356,8 @@ def candles_adjusted(symbol: str) -> bool | None:
     """True if the cached daily bars for ``symbol`` came from the yfinance
     fallback (dividend-adjusted), False if from Tradier (raw), None if unknown
     (nothing cached)."""
-    return _candles_adjusted.get(symbol)
+    with _candles_cache_lock:
+        return _candles_adjusted.get(symbol)
 
 
 def _daily_bar_clock() -> datetime:
@@ -380,18 +385,20 @@ def _completed_daily_candles(rows: list[dict], now: datetime) -> list[dict]:
     return completed_daily_rows(rows, now)
 
 
-def fetch_candles(symbol: str, bars: int = 252) -> list[dict]:
+def fetch_candles_with_source(symbol: str, bars: int = 252) -> tuple[list[dict], bool | None]:
     """
-    Returns up to `bars` daily OHLCV bars for `symbol`, newest last.
-    Each dict: {time: str (YYYY-MM-DD), open, high, low, close: float, volume: int}
-    Tries Tradier first; falls back to yfinance (handles index tickers via _YF_SYMBOL_MAP).
-    Results are cached per calendar day; cache is shared with fetch_candles_async.
+    Returns ``(rows, adjusted)`` for up to ``bars`` daily OHLCV bars, newest last.
+    ``adjusted`` is captured atomically from the exact cache entry (or local
+    ``used_yf``) that produced ``rows``: True = yfinance fallback (dividend
+    adjusted), False = Tradier (raw), None = empty/unknown.
     """
-    cached = _candles_cache.get(symbol)
-    if cached is not None:
-        data, cached_date = cached
-        if cached_date == date.today().isoformat() and len(data) >= bars:
-            return data[-bars:]
+    today_iso = date.today().isoformat()
+    with _candles_cache_lock:
+        cached = _candles_cache.get(symbol)
+        if cached is not None:
+            data, cached_date = cached
+            if cached_date == today_iso and len(data) >= bars:
+                return data[-bars:], _candles_adjusted.get(symbol)
 
     # Read before the provider request, so the stamp written below never names
     # a later session interval than the snapshot (PROVIDER-FALLBACK-FORMING-BAR, #536).
@@ -446,10 +453,22 @@ def fetch_candles(symbol: str, bars: int = 252) -> list[dict]:
             logger.info("fetch_candles: yfinance fallback for %s (%d bars)", symbol, len(rows))
 
     if rows:
-        _candles_cache[symbol] = (rows, date.today().isoformat())
-        _candles_cache_cutoff[symbol] = cutoff
-        _candles_adjusted[symbol] = used_yf
-    return rows[-bars:]
+        with _candles_cache_lock:
+            _candles_cache[symbol] = (rows, date.today().isoformat())
+            _candles_cache_cutoff[symbol] = cutoff
+            _candles_adjusted[symbol] = used_yf
+        return rows[-bars:], used_yf
+    return [], None
+
+
+def fetch_candles(symbol: str, bars: int = 252) -> list[dict]:
+    """
+    Returns up to `bars` daily OHLCV bars for `symbol`, newest last.
+    Each dict: {time: str (YYYY-MM-DD), open, high, low, close: float, volume: int}
+    Tries Tradier first; falls back to yfinance (handles index tickers via _YF_SYMBOL_MAP).
+    Results are cached per calendar day; cache is shared with fetch_candles_async.
+    """
+    return fetch_candles_with_source(symbol, bars)[0]
 
 
 # Tradier timesales only supports these intraday intervals.
@@ -1762,11 +1781,13 @@ async def fetch_candles_async(
     # stamped on a write all use it, so they cannot straddle 16:00.
     now = _daily_bar_clock()
     cutoff = _session_cutoff(now)
-    cached = _candles_cache.get(symbol)
+    today_iso = date.today().isoformat()
+    with _candles_cache_lock:
+        cached = _candles_cache.get(symbol)
+        cached_cutoff = _candles_cache_cutoff.get(symbol)
     if cached is not None:
         data, cached_date = cached
-        if (cached_date == date.today().isoformat()
-                and _candles_cache_cutoff.get(symbol) == cutoff):
+        if cached_date == today_iso and cached_cutoff == cutoff:
             return _completed_daily_candles(data, now)
 
     rows: list[dict] = []
@@ -1812,9 +1833,10 @@ async def fetch_candles_async(
             logger.info("fetch_candles_async: yfinance fallback for %s (%d bars)", symbol, len(rows))
 
     if rows:
-        _candles_cache[symbol] = (rows, date.today().isoformat())
-        _candles_cache_cutoff[symbol] = cutoff
-        _candles_adjusted[symbol] = used_yf
+        with _candles_cache_lock:
+            _candles_cache[symbol] = (rows, date.today().isoformat())
+            _candles_cache_cutoff[symbol] = cutoff
+            _candles_adjusted[symbol] = used_yf
     return _completed_daily_candles(rows, now)
 
 
