@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-18 ALERT-TEXT-HELD-PR: origin/main (with #981) merged in",
+  "updated": "2026-12-18 DESKTOP-STALE-RUN-WARNING: plan audit clean (round 3)",
   "updated_by": "claude (ALERT-TEXT-HELD-PR)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": null,
@@ -12,7 +12,7 @@
       "name": "Chart page: support/resistance zones and ATR target lines (#827)",
       "status": "built",
       "tracking_issue": 827,
-      "branch": "board/chart-levels-atr-1ef8ac27",
+      "branch": "board/chart-levels-atr-4385583c",
       "size": "XL",
       "complexity": 4,
       "completion_pct": 50,
@@ -102,12 +102,12 @@
     {
       "id": "TREND-VALIDATION-DOCS",
       "name": "Publish ADR 0002 and screening design documentation only (PR #863)",
-      "status": "built",
+      "status": "shipped",
       "branch": "codex/screening-workflow",
       "size": "S",
       "complexity": 3,
       "priority": "P2",
-      "completion_pct": 85,
+      "completion_pct": 100,
       "plan": "docs/search-profiles/redesign/README.md",
       "audit_rounds": 3,
       "audit_clean": true,
@@ -129,7 +129,7 @@
         "pattern": "^# Interview decision register",
         "note": "Documentation presence only. Implementation remains tracked by #875."
       },
-      "merge_status": "SELF-MERGE PENDING, PR #863, audited head 311aa3608987628f9084452076501ac9a83b6c2a"
+      "merge_status": "PR #863 MERGED at 321e49e1d81f7599be7ac5f6eb0f614ab8cac9d5 on 2026-12-16. All six checks passed on ffc0c72a127e3573ec0e3b2e938cb4de4a7c2a59. Merge tree identical. Rechecked 15 chart identities, preview scores and Step 4 views after merge. Documentation only."
     },
     {
       "id": "TREND-VALIDATION-SPEC",
@@ -1046,6 +1046,41 @@
         "closed_by": "clean",
         "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main...b631407d: 0 gate findings; sabotage: removing `or []` at phone_order.py:213 -> both test_an_alternative_index_on_a_card_without_an_alternatives_list_is_refused cases red; at :566 -> both test_a_card_without_an_alternatives_list_gets_its_real_reason cases red; restored, 152 passed.",
         "reviewed": "git diff origin/main...b631407d"
+      }
+    },
+    {
+      "id": "DESKTOP-STALE-RUN-WARNING",
+      "name": "Desktop step tables say when a newer (phone/scheduled) scan exists (#988)",
+      "status": "built",
+      "tracking_issue": 988,
+      "branch": "board/desktop-stale-run-warning-ac001f45",
+      "size": "S",
+      "complexity": 3,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-18-desktop-stale-run-warning-plan.md",
+      "door": "two-way (display only)",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/newerScanRun.ts",
+        "pattern": "export function compareTableRun",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh general-purpose auditor (Opus) with the gate-auditor brief, plan at 9ee89b83 checked against layout.tsx, Stepper, SavedScanReportInspector, scanReports.ts, scanStore.ts, api.ts, scan_reports.py, scan_report_lifecycle.py, scan_job_runner.py, scan_job_store.py, routers/scan_jobs.py: 2 gate findings. F1 backend _prune can delete a newer complete report (failed-with-diagnostics run promoted, or overlapping run finishing non-latest) -> notice silent; F2 screener layout stays mounted across steps -> no re-check on navigation. Both fixed in the plan at 08ec59b4 ('replaced' verdict from latest attempt + scan-jobs; re-check on pathname change and focus). || round 2 fresh general-purpose auditor (Opus), diff 9ee89b83..08ec59b4: F1/F2 closed; 2 gate findings. G1 schedule runs deleted by _prune are readable from GET /api/scan-jobs runsByEntry -> notice silent while a manual run is still running; G2 runOrigin required a succeeded job, so a failed/cancelled phone run reaching 'replaced' read 'schedule'. Fixed in the plan: verdict (c) from runsByEntry, runOrigin matches any terminal job status with created_at fallback, 'none' only when no verdict applies (non-gate note folded in), tests 4b-4d. || round 3 fresh general-purpose auditor (Opus), diff 08ec59b4..cef62602: G1/G2 closed, 0 gate findings (checked runsByEntry origin filter, fired_at written after scan end, failed/cancelled/interrupted phone containment, created_at fallback cannot falsely match, precedence, jobs-read failure handling, no writes)."
+      },
+      "tickets": "#989 T1 9c52b05a, #990 T2 456ba895, #991 T3 2f015ead (all closed; implementers Sonnet 5.5)",
+      "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan).",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 4 (code round 1): fresh general-purpose auditor (Claude Opus 5.5) with the gate-auditor brief, git diff origin/main...93e9e0f5 (origin/main 2aee05b3 already merged, no conflicts) against the plan and backend scan_reports / scan_report_lifecycle / scan_job_runner / scan_job_store / routers/scan_jobs.py: 0 gate findings. Sabotage: 8 of 9 breaks went red (inverted comparison, unreachable->none, dropped category match, dropped run-id equality, dropped mode match on phone evidence and runOrigin, > to >=, pathname dep); the 9th (running attempt as replaced evidence) is behaviour-neutral since ended_at is null. Below-gate residuals logged, not fixed: jobs-read failure + concurrent manual run can silence the notice in one narrow window (plan-accepted); 'View newer run' opens the latest attempt; microsecond ISO parse untested on Safari. Typecheck clean; full Jest 483 suites / 8451 tests green."
       }
     }
   ],
