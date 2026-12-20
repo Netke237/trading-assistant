@@ -42,7 +42,8 @@
         "note": "Expected absent until ticket T4 (#832) mounts the Levels overlay on /chart; T0 and T1 are on the branch. Presence only, not proof of behaviour, audit or merge."
       },
       "owner": "agent",
-      "summary": "Tickets T0-T6 = #828-#834 under tracking issue #827. Display only: no order path, no backend data change beyond an extra response header (T0)."
+      "summary": "Tickets T0-T6 = #828-#834 under tracking issue #827. Display only: no order path, no backend data change beyond an extra response header (T0).",
+      "merge_note": "SELF-MERGE PENDING, PR #997, audited head f23ad7d4"
     },
     {
       "id": "INDEX-LISTS-AUTO-UPDATE",
