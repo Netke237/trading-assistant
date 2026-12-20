@@ -25,7 +25,7 @@ All round-1 (T3-F1..F7), round-2 (T3-R2-F1..F4), and round-3 (T3-R3-F1..F2) plan
 1. `backend/app/services/income_indicators.py` (new):
    - `expected_completed_week_key(now: datetime) -> tuple[int, int]`
      - Converts aware `now` (raises `ValueError` if naive) to `MARKET_TZ` (`app.services.scheduling_tz.MARKET_TZ`).
-     - Week closes Friday 16:00 ET: if `(weekday == 4 and time >= 16:00)` or `weekday >= 5`, returns `now_et.date().isocalendar()[:2]`; otherwise returns `(now_et.date() - timedelta(days=7)).isocalendar()[:2]` (always the exact preceding ISO week, including 52/53-week year boundaries).
+     - Week closes Friday at `nyse_session_close_time(friday)` (13:00 ET on Black Friday, 16:00 ET otherwise): if `(weekday == 4 and time >= nyse_session_close_time(now_et.date()))` or `weekday >= 5`, returns `now_et.date().isocalendar()[:2]`; otherwise returns `(now_et.date() - timedelta(days=7)).isocalendar()[:2]` (always the exact preceding ISO week, including 52/53-week year boundaries).
    - `iso_week_key(iso_date: str) -> tuple[int, int]`
      - Returns `date.fromisoformat(iso_date).isocalendar()[:2]`.
    - `build_weekly_bars(daily_candles: list[dict]) -> list[dict]`
@@ -58,7 +58,7 @@ All round-1 (T3-F1..F7), round-2 (T3-R2-F1..F4), and round-3 (T3-R3-F1..F2) plan
      - Uses the repo's canonical pure-stdlib NYSE calendar `app.services.history_gap_detector.is_nyse_trading_day` (zero external/app imports).
      - Validates every element of `vix_daily` is a dict with strict `YYYY-MM-DD` date `time` and finite positive non-bool `close` (`> 0`). Returns `ok=False` with explicit reason on any invalid row (fail closed).
      - Deduplicates by date (last wins), sorts chronologically.
-     - Computes `now_et = now.astimezone(MARKET_TZ)` and `expected_session`: `now_et.date()` if `is_nyse_trading_day(now_et.date()) and now_et.time() >= time(16, 0)` else the previous date where `is_nyse_trading_day(d)` is `True`.
+     - Computes `now_et = now.astimezone(MARKET_TZ)` and `expected_session`: `now_et.date()` if `is_nyse_trading_day(now_et.date()) and now_et.time() >= nyse_session_close_time(now_et.date())` else the previous date where `is_nyse_trading_day(d)` is `True`. `nyse_session_close_time(d)` returns `time(13, 0)` on NYSE early-close half-days (Black Friday = day after Thanksgiving, trading-day Dec 24, trading-day Jul 3 when Jul 4 falls Tue–Fri) and `time(16, 0)` on all other trading days (fixes T3-R4-F1).
      - Requires `vix_daily` to be non-empty (fail closed if empty, since `prev_close` is always anchored to verified daily history).
      - Never trusts `live_vix["prev_close"]` (Tradier rolls `prevclose` on weekends/pre-market). If `live_vix` is provided and valid (finite positive non-bool `last`, valid `trade_date`):
        - `live_date = live_vix["trade_date"]` (must satisfy `is_nyse_trading_day(live_date)` and `expected_session <= live_date <= now_et.date()`).

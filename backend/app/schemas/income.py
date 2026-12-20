@@ -1,4 +1,4 @@
-"""Result schema of the Income / Wheel scanner (INCOME-SCANNER-T1, #915).
+"""Result schema of the Income / Wheel scanner (INCOME-SCANNER-T1/T3, #915).
 
 Every later gate ticket records its drops in `dropped` with the gate that dropped the
 stock. Income code never reaches an order, broker, exposure, daily-risk or auto-trade
@@ -42,10 +42,22 @@ class IncomeCandidate(BaseModel):
     mapped_from: str | None = None
 
 
+class RipsterCloudSnapshot(BaseModel):
+    fast: int
+    slow: int
+    state: Literal["green", "red", "neutral", "unavailable"]
+    verified: bool
+
+
 class MarketSafety(BaseModel):
     verdict: Literal["not_checked", "safe", "unsafe"] = "not_checked"
     reasons: list[str] = Field(default_factory=list)
     cash_reserve_text: str | None = None
+    qqq_weekly_green_clouds: int | None = None
+    qqq_weekly_clouds: dict[str, RipsterCloudSnapshot] | None = None
+    vix_change_pct: float | None = None
+    vix_latest: float | None = None
+    macro_events_out_of_date: bool | None = None
 
 
 class IncomeScanResult(BaseModel):
