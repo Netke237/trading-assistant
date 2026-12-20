@@ -7,6 +7,14 @@
       "expires_at": "2026-12-20T21:26:10Z",
       "note": "Review and merge #996 into #875 integration, resume isolated #936",
       "task": "TREND-VALIDATION-P01"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/chart-drawings-future-a-c43e22df",
+      "claimed_at": "2026-12-20T20:45:51Z",
+      "expires_at": "2026-12-20T23:45:51Z",
+      "note": "Build Phase A of #890 (D10, D1, D2, D3, D4-A)",
+      "task": "CHART-DRAWINGS-FUTURE-A"
     }
   ]
 }
