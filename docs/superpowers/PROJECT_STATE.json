@@ -18,7 +18,7 @@
       "completion_pct": 85,
       "plan": "docs/superpowers/plans/2026-12-09-chart-levels-atr-targets-plan.md",
       "door": "two-way (display-only /chart overlay, new client-side localStorage key, read-only X-Candles-Adjusted header)",
-      "audit_rounds": 5,
+      "audit_rounds": 6,
       "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stage": {
@@ -29,11 +29,11 @@
         "reviewed": "round 3: plan draft 4, untracked file reviewed 2026-12-09"
       },
       "code_stage": {
-        "rounds": 2,
+        "rounds": 3,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "round 4 (code round 1) fresh independent auditor (Gemini Helium High, 4ef99503), git diff origin/main..2530facb: 1 gate finding (R1-1: X-Candles-Adjusted read from separate unlocked dict after await; fixed test-first in fc4583bc with _candles_cache_lock and atomic fetch_candles_with_source returning ([], None) on empty fetch). round 5 (code round 2) fresh independent auditor (Gemini Helium High, 11d2e410), git diff 2530facb..fc4583bc: 0 gate findings. Sabotage checks: 4/4 went red and restored (empty-fetch stale header, concurrent overwrite after await, close anchor lastClose vs livePrice, withhold saved lines on symbol mismatch/loading).",
-        "reviewed": "git diff origin/main..2530facb, then git diff 2530facb..fc4583bc"
+        "reviewer": "round 4 (code round 1) fresh independent auditor (Gemini Helium High, 4ef99503), git diff origin/main..2530facb: 1 gate finding (R1-1: X-Candles-Adjusted read from separate unlocked dict after await; fixed test-first in fc4583bc with _candles_cache_lock and atomic fetch_candles_with_source returning ([], None) on empty fetch). round 5 (code round 2) fresh independent auditor (Gemini Helium High, 11d2e410), git diff 2530facb..fc4583bc: 0 gate findings. round 6 (code round 3) fresh independent auditor (Gemini Helium High, 56d09ada), git diff 9445d87c..f23ad7d4 (test-fixture updates for fetch_candles_with_source after backend CI caught conftest.py:583 and test_tradier_governor_sites.py:655): 0 gate findings. Sabotage checks: 4/4 went red and restored.",
+        "reviewed": "git diff origin/main..2530facb, git diff 2530facb..fc4583bc, then git diff 9445d87c..f23ad7d4"
       },
       "verify": {
         "kind": "present",
