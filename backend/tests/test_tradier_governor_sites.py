@@ -650,9 +650,9 @@ async def test_candles_router_fetches_in_a_worker_thread(monkeypatch):
 
     def _fetch(symbol):
         seen.append((symbol, threading.get_ident()))
-        return []
+        return [], None
 
-    monkeypatch.setattr(candles, "fetch_candles", _fetch)
+    monkeypatch.setattr(candles, "fetch_candles_with_source", _fetch)
     assert await candles.get_candles("aapl") == []
     assert seen and seen[0][0] == "AAPL" and seen[0][1] != loop_thread
 

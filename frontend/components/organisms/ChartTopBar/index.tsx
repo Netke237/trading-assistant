@@ -25,9 +25,11 @@ interface Props {
   onSetRegimeModel?: (model: 'OMM' | 'HMM') => void;
   connState?: ConnectionState;
   wsError?: string | null;
+  /** Rendered right after the Structure button (the Levels button on /chart). */
+  levelsButton?: React.ReactNode;
 }
 
-export default function ChartTopBar({ onToggleIndicators, onToggleStructure, onToggleAlerts, onToggleRegime, showRegime, regimeModel, onSetRegimeModel, connState, wsError }: Props) {
+export default function ChartTopBar({ onToggleIndicators, onToggleStructure, onToggleAlerts, onToggleRegime, showRegime, regimeModel, onSetRegimeModel, connState, wsError, levelsButton }: Props) {
   const { symbol, interval, chartType, symbolName, setSymbol, setInterval, setChartType, setSymbolName } = useChartStore();
 
   // Fetch company name whenever the active symbol changes.
@@ -90,6 +92,7 @@ export default function ChartTopBar({ onToggleIndicators, onToggleStructure, onT
 
       <button className={styles.btn} onClick={onToggleIndicators}>Indicators</button>
       <button className={styles.btn} onClick={onToggleStructure}>Structure</button>
+      {levelsButton}
       {onToggleAlerts && <button className={styles.btn} onClick={onToggleAlerts}>Alerts</button>}
       {onToggleRegime && (
         <button

@@ -28,6 +28,13 @@ import DrawingToolbar, { type DrawingTool } from '@/components/organisms/Drawing
 import IndicatorPanel from '@/components/organisms/IndicatorPanel';
 import StructurePanel from '@/components/organisms/StructurePanel';
 import { ChartOverlays } from '@/components/organisms/ChartOverlays';
+import { ChartLevels } from '@/components/organisms/ChartLevels';
+import LevelsPanel from '@/components/organisms/LevelsPanel';
+import LevelsButton from '@/components/atoms/LevelsButton';
+import { useLevelsStore } from '@/lib/levelsStore';
+import { useDailyLevels } from '@/lib/useDailyLevels';
+import { useLevelTargets } from '@/lib/levelTargets';
+import { buildTargetLines } from '@/lib/chartTargets';
 import DrawingOverlays from '@/components/organisms/DrawingOverlays';
 import ChartRightPanel, { type DataValues } from '@/components/organisms/ChartRightPanel';
 import { useDrawingStore } from '@/lib/drawingStore';
@@ -144,12 +151,15 @@ export default function ChartWorkspace() {
   const params = useSearchParams();
   const { symbol, interval, chartType, activeIndicators, setSymbol, setInterval } = useChartStore();
   const [candles, setCandles] = useState<Candle[]>([]);
+  // CHART-LEVELS-ATR D13: the symbol the current `candles` belong to (set with them).
+  const [candlesSymbol, setCandlesSymbol] = useState<string | null>(null);
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
   const [drawingColor, setDrawingColor] = useState('#dddddd');
   const drawingColorRef = useRef('#dddddd');
   useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
   const [showIndicators, setShowIndicators] = useState(false);
   const [showStructure, setShowStructure] = useState(false);
+  const [showLevels, setShowLevels] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [clickPopover, setClickPopover] = useState<{ kind: 'alert' | 'buy'; price: number; time: number } | null>(null);
   const [textDraft, setTextDraft] = useState<{ time: number; price: number; editId?: string } | null>(null);
@@ -215,6 +225,23 @@ export default function ChartWorkspace() {
     interval;
 
   const structureSignals = useStructureStore((s) => s.signals[`${symbol}:${backendInterval}`] ?? NO_SIGNALS);
+  // CHART-LEVELS-ATR: daily zones + ATR lines; useLevelTargets clears multiples on a symbol change.
+  const livePrice = candles.length > 0 ? candles[candles.length - 1].close : null;
+  const levels = useDailyLevels(symbol, livePrice, candlesSymbol);
+  const { targets: levelTargets, entryAnchor } = useLevelTargets(symbol, levels, livePrice);
+  const hiddenLevelLines = useMemo(
+    () => buildTargetLines(levels, livePrice, levelTargets).hiddenCount,
+    [levels, livePrice, levelTargets],
+  );
+  const levelsTitle = useMemo(() => {
+    const lineNote = hiddenLevelLines > 0
+      ? ` · ${hiddenLevelLines} ${hiddenLevelLines === 1 ? 'line' : 'lines'} hidden`
+      : '';
+    if (levels.status !== 'ok') return `levels unavailable (${levels.reason})${lineNote}`;
+    return `${levels.hiddenCount} ${levels.hiddenCount === 1 ? 'zone' : 'zones'} hidden${lineNote}`;
+  }, [levels, hiddenLevelLines]);
+  const levelsHydrated = useLevelsStore((s) => s.hydrated);
+  const levelsVisible = useLevelsStore((s) => s.levelsVisible);
 
   // Deep-link: read ?symbol= and ?interval= query params once on mount
   useEffect(() => {
@@ -336,6 +363,7 @@ export default function ChartWorkspace() {
     const unsubscribe = client.onMessage((msg: WSMessage) => {
       if (msg.type === 'history') {
         setCandles(msg.candles);
+        setCandlesSymbol(symbol);
         setWsError(null);
       }
       if (msg.type === 'error') {
@@ -758,6 +786,14 @@ export default function ChartWorkspace() {
         onSetRegimeModel={setRegimeModel}
         connState={connState}
         wsError={wsError}
+        levelsButton={
+          <LevelsButton
+            onClick={() => setShowLevels(v => !v)}
+            disabled={!levelsHydrated}
+            active={levelsVisible}
+            title={levelsTitle}
+          />
+        }
       />
       {showIndicators && <IndicatorPanel onClose={() => setShowIndicators(false)} />}
       <div className={styles.body}>
@@ -778,6 +814,7 @@ export default function ChartWorkspace() {
               visibility={structureVisibility}
               visible={structureVisible}
             />
+            <ChartLevels chart={chartApi} mainSeries={mainSeries} levels={levels} livePrice={livePrice} targets={levelTargets} visible={levelsVisible} />
             <DrawingOverlays
               chart={chartApi}
               mainSeries={mainSeries}
@@ -785,6 +822,9 @@ export default function ChartWorkspace() {
             />
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}
             {showStructure && <StructurePanel onClose={() => setShowStructure(false)} />}
+            {showLevels && (
+              <LevelsPanel symbol={symbol} levels={levels} livePrice={livePrice} targets={levelTargets} entryAnchor={entryAnchor} onClose={() => setShowLevels(false)} />
+            )}
           </div>
         </div>
         <ChartRightPanel crosshairData={crosshair} symbol={symbol} structureSignals={structureSignals} indicatorLabels={indicatorLabels} />

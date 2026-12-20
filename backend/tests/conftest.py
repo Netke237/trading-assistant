@@ -580,8 +580,8 @@ def client():
               new_callable=AsyncMock, return_value=_contract_dicts),
         patch("app.routers.contracts.fetch_price_async",
               new_callable=AsyncMock, return_value=190.0),
-        patch("app.routers.candles.fetch_candles",
-              side_effect=_candles_for_symbol),
+        patch("app.routers.candles.fetch_candles_with_source",
+              side_effect=lambda s: (_candles_for_symbol(s), False)),
     ):
         yield TestClient(test_app)
 
