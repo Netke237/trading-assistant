@@ -10,14 +10,6 @@
     },
     {
       "agent": "claude",
-      "branch": "board/chart-drawings-future-1b9bc15f",
-      "claimed_at": "2026-12-20T20:17:15Z",
-      "expires_at": "2026-12-20T23:30:04Z",
-      "note": "Plan draft and plan audit for #890 (needs-kenneth + size:XL gate before tickets)",
-      "task": "CHART-DRAWINGS-FUTURE"
-    },
-    {
-      "agent": "claude",
       "branch": "board/income-scanner-t3-0063bdc9",
       "claimed_at": "2026-12-20T20:21:12Z",
       "expires_at": "2026-12-20T23:21:12Z",
