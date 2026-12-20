@@ -548,18 +548,21 @@ def offline_identity_job(env, monkeypatch):
         attempts.append(True)
         raise AssertionError("unexpected network operation in a synthetic Options job")
 
-    for name in ("connect", "connect_ex"):
-        monkeypatch.setattr(socket.socket, name, deny_network)
-    for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex"):
-        monkeypatch.setattr(socket, name, deny_network)
+    # Restore socket methods before pytest-asyncio builds its next Windows
+    # loop (socketpair uses a loopback connection there). Fence the full job.
+    with monkeypatch.context() as offline:
+        for name in ("connect", "connect_ex"):
+            offline.setattr(socket.socket, name, deny_network)
+        for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex"):
+            offline.setattr(socket, name, deny_network)
 
-    notices = []
+        notices = []
 
-    async def record_notice(job):
-        notices.append(job)
+        async def record_notice(job):
+            notices.append(job)
 
-    monkeypatch.setattr(runner, "_notify", record_notice)
-    yield env, notices
+        offline.setattr(runner, "_notify", record_notice)
+        yield env, notices
     assert attempts == []
 
 
@@ -627,6 +630,24 @@ async def _run_identity_job(offline_identity_job, monkeypatch, result):
     assert fresh.status_code == 200
     view = fresh.json()
     assert (view["mode"], view["origin"], view["id"]) == ("options", "phone", jid)
+    from app.data.option_identity import read_linked_option_identity
+    from app.models.scan_job import ScanJob
+    from app.models.scan_report import ScanReport
+    async with env.factory() as db:
+        raw_job = (await db.get(ScanJob, jid)).result_json
+        saved = await db.get(ScanReport, report_id)
+        raw_report = saved.envelope_json
+        evidence = read_linked_option_identity(raw_job, raw_report, run_id=report_id,
+                                               generation=saved.generation)
+    row, = evidence.candidates
+    assert row.selected.label == view["card"]["contract"]
+    if candidate.legs:
+        assert [(leg.identity.strike, leg.identity.expiry, leg.action, leg.qty)
+                for leg in row.spread.legs] == [
+                    (leg.strike, leg.expiry, leg.action, leg.qty) for leg in candidate.legs]
+    async with env.factory() as db:
+        assert (await db.get(ScanJob, jid)).result_json == raw_job
+        assert (await db.get(ScanReport, report_id)).envelope_json == raw_report
     return job_result, report["result"], view["card"]
 
 

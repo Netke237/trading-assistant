@@ -210,7 +210,7 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
         details = _dict(card.get("contractDetails"))
     else:
         # The same list, in the same order, as the phone's card shows.
-        listed = phone_trade_card._items(card, "alternatives")
+        listed = phone_trade_card._items(card, "alternatives") or []
         if not 0 <= choice < len(listed):
             raise missing
         details = alternative = listed[choice]
@@ -563,7 +563,7 @@ async def check_order(db: AsyncSession, ref: Mapping, *, now: datetime | None = 
     if refusals[0].code in _CARD_WIDE:
         return answer
 
-    for index in range(len(phone_trade_card._items(loaded.card, "alternatives"))):
+    for index in range(len(phone_trade_card._items(loaded.card, "alternatives") or [])):
         report, asked, alt_refusals = await _try_contract(db, ref, index, now)
         if report is not None:
             answer.update(state="contract", orderable_alternative=index, needs_ok=asked is not None,

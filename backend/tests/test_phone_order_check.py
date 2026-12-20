@@ -200,6 +200,31 @@ async def test_a_stored_structural_stop_above_the_price_blocks_every_contract(en
     assert tried(data) == [(0, "no_stop"), (1, "no_contract")]
 
 
+def card_without_alternatives(variant: str) -> dict:
+    card = make_card()
+    if variant == "missing":
+        del card["alternatives"]
+    else:
+        card["alternatives"] = None
+    return card
+
+
+@pytest.mark.parametrize("variant", ["missing", "none"])
+async def test_a_card_without_an_alternatives_list_gets_its_real_reason(env, phone, monkeypatch, variant):
+    per_contract_quotes(monkeypatch, env, {})
+    ref = await store_job(env, card_without_alternatives(variant))
+    async with env.factory() as db:
+        with pytest.raises(phone_order.PhoneOrderRefused) as gate:
+            await phone_order.run_gates(db, ref, "auto", confirm_reject=False)
+    data = await check(phone, ref)
+    assert data["state"] == "blocked"
+    assert codes(data) == ["no_live_quote"]
+    assert data["reasons"][0]["message"] == gate.value.message
+    assert data["alternatives_tried"] == []
+    assert data["orderable_alternative"] is None
+    assert data["contract"] == CONTRACT
+
+
 async def test_without_a_structural_stop_an_alternatives_flat_stop_can_pass(env, phone):
     card = make_card()
     card["exit"]["finalStop"] = None
