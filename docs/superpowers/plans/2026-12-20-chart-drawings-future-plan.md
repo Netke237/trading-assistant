@@ -1,16 +1,19 @@
 # CHART-DRAWINGS-FUTURE (#890) — Implementation Plan
 
-- **Phase ID:** `CHART-DRAWINGS-FUTURE`
+- **Phase ID:** `CHART-DRAWINGS-FUTURE` (split into **Phase A** `CHART-DRAWINGS-FUTURE-A` and **Phase B** `CHART-DRAWINGS-FUTURE-B` — approved by Kenneth 2026-12-20)
 - **Tracking Issue:** `#890` (`https://github.com/Netke237/trading-assistant/issues/890`)
-- **Branch:** `board/chart-drawings-future-1b9bc15f`
+- **Branch:** `board/chart-drawings-future-1b9bc15f` (plan branch; Phase A and Phase B build on their own branches after ticket cutting)
 - **Base:** `origin/main` at `32b11c5e` (includes merged PR #997 / `#827` `CHART-LEVELS-ATR`)
 - **Door:** **two-way** (no money, no broker orders, no deleting stored data permanently, no database schema change, no messages to people, no safety rules; localStorage key `'bamendjou:drawings'` and store version `1` unchanged)
-- **Ratings (rechecked after removing D8 & D9):** `size:XL` (8 tickets, ~18–24h total including refactor, coordinate/session math, drag/resize, floating edit bar, undo/redo, browser check) · `complexity:4` (coordinate mapping beyond series data range, DST/holiday session grids, drag/resize state, persistence round-trip fix, undo/redo) · `P2` (normal feature improvement; no active risk to money/orders)
+- **Ratings (after Kenneth-approved split into Phase A & Phase B, removing D8 & D9):**
+  - **Phase A (`CHART-DRAWINGS-FUTURE-A`):** Tickets `D10, D1, D2, D3, D4-A` (~10–14h) → `size:L` · `complexity:4` · `P2`
+  - **Phase B (`CHART-DRAWINGS-FUTURE-B`):** Tickets `D5, D6, D7, D4-B` (~8–10h) → `size:L` · `complexity:3` · `P2`
 - **Decisions folded in:**
   - `#892` (closed 2026-12-17): Future drawing on all intervals (`1min`–`1W`); regular US session hours weekdays only (`09:30–16:00 America/New_York`); daily by trading day, weekly by week; drawings pinned to date/time as new candles arrive; single holiday-list file with expiry test; reach caps snapped at boundary (`1min`/`5min`/`15min`: 5 trading days, `1h`/`4h`: 20 trading days, `1D`: 1 year, `1W`: 2 years); right-edge space added only while a drawing tool or selected shape needs it.
   - `#893` (closed 2026-12-17): **D8 (cross-interval shared drawings) is OUT of scope** — built in its own later spec.
   - `#894` (open): **D9 (Fibonacci retracement, measure, parallel channel) is OUT of scope** — waits for `#894` prototype/ranking.
   - `#827` (closed): `CHART-LEVELS-ATR` is already merged on `origin/main`; D10 no longer blocks `#827`, but still extracts drawing logic from the 913-line `ChartWorkspace/index.tsx` before D1–D7 land.
+  - **2026-12-20 (Kenneth in session chat):** Approved applying `R3-F1` and `R3-F2`, opening one authorized fresh plan-audit round to close the plan stage cleanly, and splitting into **Phase A** (`D10, D1, D2, D3, D4-A`) and **Phase B** (`D5, D6, D7, D4-B`).
 
 ---
 
@@ -78,8 +81,8 @@ Keep changes minimal, layered, and auditable. No backend DB schema changes and n
 | `frontend/lib/chart/drawingGeometry.test.ts` | Unit tests for move, cap-clamping without squashing, resize handles, duplicate offset | D3, D6, D5 |
 | `frontend/lib/chart/drawingHistory.ts` | Pure bounded in-memory undo/redo stack (50 entries, session-only, cleared on symbol/interval change) | D7 |
 | `frontend/lib/chart/drawingHistory.test.ts` | Unit tests for create/delete/update/clearAll undo & redo, cap eviction | D7 |
-| `frontend/lib/drawingStore.ts` | Normalize `created_at` → `createdAt` in `syncFromBackend`; optional `{ persist?: boolean }` on `updateDrawing` (defaults `true`) so drags don't POST every 50 ms; per-`id` mutation queue (`pendingById: Map<string, Promise<void>>`) with error-isolated chaining and `syncFromBackend` coordination | D3, D7 |
-| `frontend/lib/drawingStore.test.ts` | Add regression tests for `created_at` normalization, `persist: false`, per-`id` `DELETE`→`POST` serialization, and `syncFromBackend` skipping/awaiting in-flight IDs | D3, D7 |
+| `frontend/lib/drawingStore.ts` | Normalize `created_at` → `createdAt` in `syncFromBackend`; optional `{ persist?: boolean }` on `updateDrawing` (defaults `true`) so drags don't POST every 50 ms; per-`id` mutation queue (`pendingById: Map<string, Promise<void>>`) + monotonic per-`id` counter (`mutationSeqById: Map<string, number>`) with `syncFromBackend` coordination | D3 (Phase A) |
+| `frontend/lib/drawingStore.test.ts` | Add regression tests for `created_at` normalization, `persist: false`, per-`id` `DELETE`→`POST` serialization, error isolation, and `syncFromBackend` awaiting/seq-guarding mutations | D3 (Phase A) |
 | `frontend/lib/chartPrimitives/*.ts` | Optional `toX?: (time: number) => number | null` injected by `DrawingOverlays` so primitives draw future coordinates without whitespace series pollution | D2 |
 | `frontend/lib/chartPrimitives/SelectionPrimitive.ts` | Dedicated selection overlay drawing handle dots (`p0`/`p1`, 4 `rect` corners, `circle` center + perimeter handle + dashed radius, `path` vertices, `hline` highlight, marker/text box outline) without mutating persisted `Drawing` | D5, D6 |
 | `frontend/components/organisms/DrawingOverlays/index.tsx` | Accept optional `toX` and `selectedId`; pass `toX` to all primitives; mount/update `SelectionPrimitive` | D2, D5, D6 |
@@ -93,17 +96,21 @@ Keep changes minimal, layered, and auditable. No backend DB schema changes and n
 
 ---
 
-## 3. Tickets (Build Order & Dependencies)
+## 3. Phases & Tickets (Build Order & Dependencies)
 
 ```text
+Phase A — CHART-DRAWINGS-FUTURE-A (draw, move & resize in empty area + persistence fix)
 D10 (extract hook)
- ├──► D1 (holiday list + futureTime math)
- │     └──► D2 (place drawings in empty area + primitive toX + rightOffset)
- │           └──► D3 (move/resize in empty area + createdAt fix + persist:false drag)
- │                 ├──► D5 (click-to-select + DrawingEditBar + duplicate)
- │                 │     ├──► D6 (circle/path/rect-corner handles + SelectionPrimitive)
- │                 │     └──► D7 (Delete key + undo/redo stack)
- │                 └──────────► D4 (browser verification on 1D + intraday)
+ └──► D1 (holiday list + futureTime math)
+       └──► D2 (place drawings in empty area + primitive toX + rightOffset)
+             └──► D3 (move/resize in empty area + createdAt fix + persist:false drag + R3-F1/R3-F2)
+                   └──► D4-A (browser check on 1D + intraday for Phase A)
+
+Phase B — CHART-DRAWINGS-FUTURE-B (select, edit bar, handles & undo/redo; blocked by Phase A)
+D5 (click-to-select + DrawingEditBar + duplicate)
+ ├──► D6 (circle/path/rect-corner handles + SelectionPrimitive)
+ └──► D7 (Delete key + undo/redo stack)
+       └──► D4-B (browser check on 1D + intraday for Phase B)
 ```
 
 ### Ticket D10 — Extract drawing logic out of `ChartWorkspace/index.tsx`
@@ -192,6 +199,10 @@ D10 (extract hook)
   1. **`frontend/lib/drawingStore.ts`:**
      - Add `normalizeServerDrawing` in `syncFromBackend` so `created_at` returned by `backend/app/routers/chart_drawings.py:87` is mapped to `createdAt` (`raw.createdAt ?? raw.created_at ?? ''`).
      - Add optional `opts?: { persist?: boolean }` to `updateDrawing(id, patch, opts)` (default `{ persist: true }`). When `persist === false`, update Zustand state without POSTing.
+     - **Per-ID mutation serialization & `syncFromBackend` coordination (`Plan Audit R1-F3, R2-F2, R3-F2`):** Moved into D3 so both Phase A drags and Phase B undo/redo are protected.
+       - Maintain module-level `pendingById = new Map<string, Promise<void>>()` and monotonic `mutationSeqById = new Map<string, number>()`.
+       - `enqueueMutation(id, fn)`: synchronously increment `mutationSeqById.set(id, (mutationSeqById.get(id) ?? 0) + 1)`; chain `const tail = (pendingById.get(id) ?? Promise.resolve()).catch(() => {}).then(fn); pendingById.set(id, tail); void tail.finally(() => { if (pendingById.get(id) === tail) pendingById.delete(id); });`. Errors never stall later mutations for that `id`, and the map entry remains until the newest tail settles. Do **not** rely on `POST` upsert idempotency to order a concurrent `DELETE`.
+       - In `syncFromBackend`: (1) await all currently queued mutations via `await Promise.allSettled([...pendingById.values()])`; (2) **immediately before issuing `fetch(GET)`**, snapshot `const inFlightBeforeGet = new Set(pendingById.keys())` and `const seqBeforeGet = new Map(mutationSeqById)`; (3) after `await res.json()`, preserve local state (keep local drawing if present; do **not** resurrect it from `serverDrawings` if deleted locally; do **not** overwrite it if present locally) for any `id` where `inFlightBeforeGet.has(id) || (mutationSeqById.get(id) ?? 0) !== (seqBeforeGet.get(id) ?? 0)`. Only merge `serverDrawings` for IDs unaffected before and during the `GET`.
   2. **`frontend/lib/chart/drawingGeometry.ts`:**
      - `shiftDrawingPointsByLogicalDelta(points, deltaLogical, candleTimes, interval)`:
        - Computes each point's starting logical index via `timeToLogical`.
@@ -204,19 +215,20 @@ D10 (extract hook)
   3. **`frontend/lib/chart/useChartDrawings.ts`:**
      - Update drag `toX` and hit-test `toX` (including eraser!) to use `mapper.toX`.
      - Replace `coordinateToTime` in `calcUpdatedPoints` with `mapper.toTime` + `shiftDrawingPointsByLogicalDelta`.
-     - On `pointerdown`: attach `pointermove`/`pointerup`/`pointercancel` listeners on `window` for the active drag (removed in `onPointerUp`/`onPointerCancel`/cleanup — **Plan Audit R2-F1**) so releasing the pointer outside the chart pane still ends the drag and commits or restores.
-     - On `pointermove` (**Plan Audit R2-F3**): update `wasDragRef.current = true` once `Math.hypot(x - drag.startX, y - drag.startY) > 4`. **Return immediately while `!wasDragRef.current`** so a 1–4px click jitter never moves a shape or writes `lastValidPoints`. Once `wasDragRef.current === true`, call `updateDrawing(id, { points }, { persist: false })` and save `drag.lastValidPoints = points` on `dragRef.current` (smooth 60fps local preview, zero API spam).
-     - On `pointerup` (**Plan Audit R1-F2, R2-F3**): remove `window` drag listeners, re-enable scroll/scale, and clear `dragRef.current`. **If `!wasDragRef.current`, return immediately without calling `updateDrawing` or pushing an undo entry** (`startDrawing.points` stays untouched). Otherwise resolve `const finalPoints = calcUpdatedPoints(...) ?? drag.lastValidPoints`. If `finalPoints != null`, commit with `updateDrawing(id, { points: finalPoints }, { persist: true })` (1 POST) and (in D7) record one undo entry `startDrawing -> finalPoints`. If `finalPoints == null`, restore `drag.startDrawing.points` with `{ persist: false }` so `localStorage` and the backend DB never diverge.
-     - On `pointercancel`: remove `window` drag listeners, restore `drag.startDrawing.points` with `{ persist: false }` (only if `wasDragRef.current`), re-enable scroll/scale, and clear `dragRef.current`.
+     - On `pointerdown` (**Plan Audit R2-F1, R3-F1**): **guard before resetting `wasDragRef.current`:** return immediately if `e.button !== 0` (non-primary button, e.g. right-click) or if `dragRef.current != null` (active drag already in progress, e.g. second touch). Record `pointerId: e.pointerId` on `DragState`. Attach `pointermove`/`pointerup`/`pointercancel` listeners on `window` for the active drag (removed in `onPointerUp`/`onPointerCancel`/cleanup) so releasing the pointer outside the chart pane still ends the drag and commits or restores.
+     - On `pointermove` (**Plan Audit R2-F3, R3-F1**): ignore events when `drag == null || e.pointerId !== drag.pointerId`. Update `wasDragRef.current = true` once `Math.hypot(x - drag.startX, y - drag.startY) > 4`. **Return immediately while `!wasDragRef.current`** so a 1–4px click jitter never moves a shape or writes `lastValidPoints`. Once `wasDragRef.current === true`, call `updateDrawing(id, { points }, { persist: false })` and save `drag.lastValidPoints = points` on `dragRef.current` (smooth 60fps local preview, zero API spam).
+     - On `pointerup` (**Plan Audit R1-F2, R2-F3, R3-F1**): ignore events when `drag == null || e.pointerId !== drag.pointerId`. Remove `window` drag listeners, re-enable scroll/scale, and clear `dragRef.current`. **If `!wasDragRef.current`, return immediately without calling `updateDrawing` or pushing an undo entry** (`startDrawing.points` stays untouched). Otherwise resolve `const finalPoints = calcUpdatedPoints(...) ?? drag.lastValidPoints`. If `finalPoints != null`, commit with `updateDrawing(id, { points: finalPoints }, { persist: true })` (1 POST) and (in D7) record one undo entry `startDrawing -> finalPoints`. If `finalPoints == null`, restore `drag.startDrawing.points` with `{ persist: false }` so `localStorage` and the backend DB never diverge.
+     - On `pointercancel` (**Plan Audit R3-F1**): ignore events when `drag == null || e.pointerId !== drag.pointerId`. Remove `window` drag listeners, restore `drag.startDrawing.points` with `{ persist: false }` (only if `wasDragRef.current`), re-enable scroll/scale, and clear `dragRef.current`.
      - On drag `useEffect` cleanup (**Plan Audit R2-F1**): remove any active `window` drag listeners, and if `dragRef.current != null && wasDragRef.current`, restore `dragRef.current.startDrawing.points` with `{ persist: false }` before setting `dragRef.current = null` so mid-drag symbol/tool/chart-type switches or unmounts never leave unpersisted coordinates in `localStorage`.
 - **Tests:**
-  - `drawingStore.test.ts`: `syncFromBackend` maps `created_at` → `createdAt`; subsequent `updateDrawing` POSTs valid `createdAt`; `persist: false` updates local state without calling `fetch`.
+  - `drawingStore.test.ts`: `syncFromBackend` maps `created_at` → `createdAt`; subsequent `updateDrawing` POSTs valid `createdAt`; `persist: false` updates local state without calling `fetch`; calling `removeDrawing('d1')` followed immediately by `addDrawing(d1)` while the `DELETE` fetch promise is unresolved does **not** issue the `POST` until the `DELETE` settles; a rejected first request does not stall the second; `syncFromBackend` awaits queued mutations before `GET`, does not resurrect a locally deleted `id`, and does not overwrite a locally edited `id` for mutations in flight at `GET` **or** mutations that both started and settled between `GET` send and `res.json()` (`R2-F2`, `R3-F2`).
   - Drag `pointerup` fallback test: releasing outside valid bounds after a valid `pointermove` (`> 4px`) persists `lastValidPoints` to backend (or restores `startDrawing.points` if no valid move occurred) so `localStorage` and DB stay in sync.
   - Non-drag click jitter test (`R2-F3`): pointerdown + 3px pointermove + pointerup leaves `startDrawing.points` untouched with zero `updateDrawing` calls and zero `POST`s.
   - Mid-drag cleanup & release-outside-pane tests (`R2-F1`): `pointerup` dispatched on `window` commits/restores the drag; unmounting or changing tool/symbol mid-drag after a `> 4px` `pointermove` restores `startDrawing.points` with `{ persist: false }`.
+  - Multi-pointer / right-click mid-drag test (`R3-F1`): while dragging drawing `A` (`pointerId=1`, `button=0`, moved `> 4px`), a right-click `pointerdown` (`button=2`), a second touch `pointerdown` (`pointerId=2`), or a `pointerup` from `pointerId=2` is ignored — `dragRef.current` stays `A`, `wasDragRef.current` stays `true`, and `pointerId=1`'s `pointerup` commits cleanly.
   - `drawingGeometry.test.ts`: dragging a 5-bar rect across the last candle lands on valid future session timestamps; dragging against the reach cap clamps `deltaLogical` without collapsing width; `hline` drag updates price only.
   - `hitTest` integration with `mapper.toX` finds a future drawing so it can be dragged back onto historical bars.
-- **Ratings:** `size:S` · `complexity:3` · `P2`.
+- **Ratings:** `size:M` · `complexity:4` · `P2`.
 
 ### Ticket D5 — Click-to-select + floating `DrawingEditBar` (colour, thickness, edit text, duplicate, delete)
 - **Scope:**
@@ -277,10 +289,7 @@ D10 (extract hook)
        - `delete` on edit-bar Delete, Delete/Backspace key, and eraser click.
        - `update` on drag/resize `pointerup` (only when `points` actually changed from `startDrawing`, using `finalPoints` including `lastValidPoints` fallback), colour change, thickness change, and text edit.
        - `clear` on Clear All (only when non-empty).
-     - **Per-ID mutation serialization & `syncFromBackend` coordination in `drawingStore.ts` (`Plan Audit R1-F3, R2-F2`):**
-       - Chain API writes per `drawing.id` via a module-level `pendingById = new Map<string, Promise<void>>()` helper `enqueueMutation(id, fn)`: `const tail = (pendingById.get(id) ?? Promise.resolve()).catch(() => {}).then(fn); pendingById.set(id, tail); void tail.finally(() => { if (pendingById.get(id) === tail) pendingById.delete(id); });`. Errors never stall later mutations for that `id`, and the entry stays in `pendingById` until the newest tail settles. Do **not** rely on `POST` upsert idempotency to order a concurrent `DELETE`.
-       - In `syncFromBackend`: (1) before issuing `GET`, await all currently queued promises via `await Promise.allSettled([...pendingById.values()])`; (2) after `await res.json()`, snapshot `const inFlight = new Set(pendingById.keys())`. For any `id` in `inFlight`, preserve local state (keep the local drawing if present; do **not** resurrect it from `serverDrawings` if deleted locally). Only merge `serverDrawings` for IDs not in `inFlight` (and drop any ID from `otherDrawings`/`localOnly` only according to existing rules for non-`inFlight` IDs).
-     - Apply undo/redo via existing store actions:
+     - Apply undo/redo via existing store actions (serialized per ID by D3's `enqueueMutation` + `mutationSeqById` in `drawingStore.ts`):
        - undo `create` / redo `delete` / redo `clear` → `removeDrawing(id)` (for each id).
        - undo `delete` / redo `create` / undo `clear` → `addDrawing(drawing)` (enqueued after any in-flight `DELETE` for that `id`).
        - undo `update` → `updateDrawing(before.id, before)`.
@@ -295,23 +304,27 @@ D10 (extract hook)
   3. **No persistence change:** `useDrawingStore` remains `version: 1`, key `'bamendjou:drawings'`.
 - **Tests:**
   - `drawingHistory.test.ts`: create/delete/update/clearAll undo & redo; new push clears redo stack; cap of 50 evicts oldest entries.
-  - `drawingStore.test.ts`: calling `removeDrawing('d1')` followed immediately by `addDrawing(d1)` while the `DELETE` fetch promise is unresolved does **not** issue the `POST` until the `DELETE` settles (verifies per-ID serialization); a rejected first request does not stall the second; `syncFromBackend` awaits queued mutations before `GET` and does not resurrect a locally deleted `id` or overwrite a locally edited `id` that becomes in-flight while `GET` is resolving (`R2-F2`).
   - Cross-symbol cleanup test: switching `symbol` while a 2-point `path` is pending commits the `path` to the old symbol without pushing a `create` entry onto the new symbol's undo stack.
   - Keyboard guard test: typing `Backspace` inside an `<input>` or while `TextInputPopover` is open does NOT delete the selected drawing.
 - **Ratings:** `size:S` · `complexity:2` · `P2`.
 
-### Ticket D4 — Browser verification on `1D` and intraday interval (`1h` or `15min`)
-- **Scope:** Run Playwright against local desktop `/chart` (live or seeded fixture backend) and verify:
+### Ticket D4-A — Browser verification for Phase A (`1D` + intraday)
+- **Scope:** Run Playwright against desktop `/chart` and verify:
   1. Place `rect`, `trendline`, `circle`, `arrow`, `path`, `text`, `hline` in the empty area right of the last candle on both `1D` and an intraday interval (`1h` or `15min`).
   2. Click beyond the reach cap and verify it snaps to the cap.
-  3. Right-edge space appears while a drawing tool or selection is active and collapses on `cursor` with no selection.
+  3. Right-edge space appears while a drawing tool is active and collapses on `cursor`.
   4. Drag-move and resize a shape into the empty area; reload page and confirm the updated position persists (`created_at` → `createdAt` fix verified live).
-  5. Click-to-select opens `DrawingEditBar`; test colour change, thickness `1`→`3`, duplicate, delete.
-  6. Resize `circle` via perimeter handle, `path` via vertex handle, `rect` via opposite corner.
-  7. Press `Delete`, `Ctrl+Z`, `Ctrl+Shift+Z`, and undo after `Clear all`.
-  8. Confirm `CHART-LEVELS-ATR` zones/ATR lines render unaffected.
-- **Evidence:** Screenshots saved and attached/linked in the PR body (required by `pr-evidence` CI check).
-- **Ratings:** `size:S` · `complexity:2` · `P2`.
+  5. Confirm `CHART-LEVELS-ATR` zones/ATR lines render unaffected.
+- **Evidence:** Screenshots saved and attached/linked in Phase A PR body (`pr-evidence` CI check).
+- **Ratings:** `size:XS` · `complexity:2` · `P2`.
+
+### Ticket D4-B — Browser verification for Phase B (`1D` + intraday)
+- **Scope:** Run Playwright against desktop `/chart` and verify:
+  1. Click-to-select opens `DrawingEditBar`; test colour change, thickness `1`→`3`, edit text, duplicate, delete; confirm right-edge space appears while selected and collapses on deselect.
+  2. Resize `circle` via perimeter handle, `path` via vertex handle, `rect` via opposite corner; reload and confirm edits persist.
+  3. Press `Delete`, `Ctrl+Z`, `Ctrl+Shift+Z`, and undo after `Clear all`.
+- **Evidence:** Screenshots saved and attached/linked in Phase B PR body (`pr-evidence` CI check).
+- **Ratings:** `size:XS` · `complexity:2` · `P2`.
 
 ---
 
@@ -323,12 +336,12 @@ D10 (extract hook)
 | Drawings placed on future `1D` / `1W` slots vs slightly different provider timestamps (`00:00 UTC`, `00:00 ET`, `09:30 ET`, `16:00 ET`) | Key `1D` by **UTC** `YYYY-MM-DD` and `1W` by **UTC** ISO week `YYYY-Www` in `timeToLogical`, and generate future `1D`/`1W` slots in UTC (matches `yfinance` naive-midnight timestamps converted to `00:00 UTC` by `market.py:609`). |
 | Moving a multi-point shape against the reach cap could flatten its width | Shift all points by a single clamped `deltaLogical` in `shiftDrawingPointsByLogicalDelta`. |
 | `created_at` vs `createdAt` silently drops edits after reload | Normalize in `syncFromBackend` (Ticket D3) + regression test + reload check in D4. |
-| Undo of `clearAll` or `delete` races with an in-flight `DELETE` or `syncFromBackend` | Serialize `POST`/`DELETE` per `drawing.id` via error-isolated `pendingById` promise queue in `drawingStore.ts`, and make `syncFromBackend` await `pendingById` before `GET` and preserve local state for IDs still in `pendingById` after `GET` resolves (Ticket D7). |
+| Undo of `clearAll` or `delete` races with an in-flight `DELETE` or `syncFromBackend` | Serialize `POST`/`DELETE` per `drawing.id` via error-isolated `pendingById` promise queue + monotonic `mutationSeqById` counter in `drawingStore.ts`; `syncFromBackend` awaits `pendingById` before `GET`, snapshots `inFlightBeforeGet` + `seqBeforeGet` immediately before `fetch(GET)`, and preserves local state for any ID affected before or during `GET` (Ticket D3, Phase A — `R1-F3`, `R2-F2`, `R3-F2`). |
 | `path` cleanup commit on symbol switch pollutes new symbol's undo stack | Update `activeKeyRef.current = `${symbol}:${interval}`` during render and skip history push when `activeKeyRef.current !== capturedKey` (Ticket D2/D7). |
-| `pointerup` outside chart pane, mid-drag cleanup, or `pointerup` returning `null` leaves `localStorage` ≠ DB | Track `lastValidPoints` on `dragRef`, bind active drag `pointermove`/`pointerup`/`pointercancel` listeners on `window`, gate mutations/commits on `wasDragRef.current === true`, commit `lastValidPoints` with `persist: true` on `pointerup` (else restore `startDrawing.points`), and restore `startDrawing.points` in drag effect cleanup when `dragRef.current != null && wasDragRef.current` (Ticket D3). |
+| `pointerup` outside chart pane, mid-drag cleanup, accidental right-click/second touch, or `pointerup` returning `null` leaves `localStorage` ≠ DB | Guard `onPointerDown` (`e.button !== 0` or `dragRef.current != null`), track `pointerId` + `lastValidPoints` on `DragState`, ignore events from other pointers, bind active drag `pointermove`/`pointerup`/`pointercancel` listeners on `window`, gate mutations/commits on `wasDragRef.current === true`, commit `lastValidPoints` with `persist: true` on `pointerup` (else restore `startDrawing.points`), and restore `startDrawing.points` in drag effect cleanup when `dragRef.current != null && wasDragRef.current` (Ticket D3, Phase A — `R1-F2`, `R2-F1`, `R2-F3`, `R3-F1`). |
 | Holiday list goes stale before `1W` 2-year cap expires | Include `2026–2028` verified against `history_gap_detector.py` + automated test failing when `US_MARKET_HOLIDAY_MAX_YEAR < currentYear + 2`. |
 | High-volume `POST` requests while dragging | Pass `{ persist: false }` on `pointermove`; persist once on `pointerup` and revert on `pointercancel`. |
-| Batch size vs auditability | Each ticket builds cleanly on one focused module; PR diff stays scoped to drawing files only (D8 & D9 excluded). Note: total phase is `size:XL`, so tickets wait for Kenneth's explicit ok after clean plan audit (`issue-tracker.md` "From spec to tickets"). |
+| Batch size vs auditability | Split into **Phase A** (`CHART-DRAWINGS-FUTURE-A`: `D10, D1–D3, D4-A`) and **Phase B** (`CHART-DRAWINGS-FUTURE-B`: `D5–D7, D4-B`), approved by Kenneth on 2026-12-20 (D8 & D9 excluded). Each phase ships in its own PR and stays auditable within the 3-round code-audit cap. |
 
 ---
 

@@ -1,7 +1,7 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
   "updated": "2026-12-20",
-  "updated_by": "CHART-DRAWINGS-FUTURE: plan drafted, plan audit round 3 cap reached (2 gate findings open)",
+  "updated_by": "CHART-DRAWINGS-FUTURE: plan round 4 clean (0 gate findings), split into Phase A & B",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": null,
   "active_phase": "CHART-DRAWINGS-FUTURE",
@@ -1098,21 +1098,21 @@
       "status": "not_started",
       "tracking_issue": 890,
       "branch": "board/chart-drawings-future-1b9bc15f",
-      "size": "XL",
+      "size": "L",
       "complexity": 4,
       "priority": "P2",
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
-      "audit_rounds": 3,
+      "audit_rounds": 4,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "plan_stage": {
-        "rounds": 3,
-        "clean": false,
-        "closed_by": "cap",
-        "reviewer": "3 fresh independent read-only research subagents (Gemini Helium High; conv ids 126501f0, 58a2547e, 850139c4)",
+        "rounds": 4,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "4 fresh independent read-only research subagents (Gemini Helium High; conv ids 126501f0, 58a2547e, 850139c4, 8c0247ed)",
         "reviewed": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md against origin/main (32b11c5e)",
-        "findings": 2,
+        "findings": 0,
         "round_history": [
           {
             "round": 1,
@@ -1145,7 +1145,14 @@
               "R3-F1",
               "R3-F2"
             ],
-            "status": "cap reached; not fixed (would be unaudited)"
+            "status": "cap reached in round 3; Kenneth authorized round 4"
+          },
+          {
+            "round": 4,
+            "reviewer": "8c0247ed-9514-4c8b-a458-6a0c82c1ab1b",
+            "findings": 0,
+            "ids": [],
+            "status": "clean (0 gate findings); reviewed R3-F1, R3-F2, and Phase A/B split"
           }
         ],
         "fixes": [
@@ -1155,12 +1162,12 @@
           "R1-F4: activeKeyRef updated synchronously during render so path cleanup never pushes cross-symbol undo entries",
           "R2-F1: attach active drag pointermove/pointerup/pointercancel on window and restore startDrawing.points in drag effect cleanup when wasDragRef is true",
           "R2-F2: error-isolated pendingById chaining and syncFromBackend awaiting pendingById before GET and skipping in-flight IDs",
-          "R2-F3: gate pointermove preview and pointerup commit on wasDragRef.current === true so 1-4px click jitter never moves or persists shapes"
+          "R2-F3: gate pointermove preview and pointerup commit on wasDragRef.current === true so 1-4px click jitter never moves or persists shapes",
+          "R3-F1: guard onPointerDown (e.button !== 0 || dragRef.current != null), record pointerId on DragState, ignore other pointers in move/up/cancel",
+          "R3-F2: monotonic per-ID mutationSeqById incremented in enqueueMutation; syncFromBackend snapshots inFlightBeforeGet + seqBeforeGet right before fetch(GET) and preserves local state for affected IDs"
         ],
-        "outstanding": [
-          "R3-F1: onPointerDown resets wasDragRef without checking e.button === 0 or dragRef.current != null; record pointerId on DragState and ignore other pointers/buttons",
-          "R3-F2: syncFromBackend checks pendingById only after res.json(), missing mutations that started and settled during GET; add monotonic per-ID mutationSeqById snapshotted before GET"
-        ]
+        "outstanding": [],
+        "authorized_extra_round": "Kenneth approved applying R3-F1/R3-F2, running one fresh plan-audit round, and splitting into Phase A & B in session chat 2026-12-20"
       },
       "verify": {
         "kind": "present",
@@ -1168,7 +1175,7 @@
         "pattern": "^export function buildChartTimeMapper",
         "note": "Planned module; absent until Ticket D1 is built."
       },
-      "note": "Plan drafted covering D10, D1-D7, D4 (D8 excluded per #893, D9 deferred per #894, #827 already merged). Plan audit reached 3-round cap with 2 small gate findings (R3-F1, R3-F2) left unapplied so the audited revision stays exact. Waiting on Kenneth (needs-kenneth + size:XL + plan-audit cap) before applying fixes/re-auditing or cutting tickets."
+      "note": "Plan independently audited clean after round 4 (Kenneth-authorized after round 3 cap). Split approved into Phase A (D10, D1-D3, D4-A; size:L) and Phase B (D5-D7, D4-B; size:L). D8 excluded (#893), D9 deferred (#894), #827 already merged. No code built yet."
     }
   ],
   "already_shipped": [
