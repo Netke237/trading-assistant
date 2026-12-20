@@ -147,7 +147,11 @@ def check_vix_spike(
             if live_date > latest_daily_date:
                 prev_date, prev_close = latest_daily_date, latest_daily_close
                 latest_date, latest_close = live_date, live_last
-            elif live_date == latest_daily_date == now_et.date() and len(rows) >= 2:
+            elif (
+                live_date == latest_daily_date == now_et.date()
+                and len(rows) >= 2
+                and now_et.time() < income_indicators.nyse_session_close_time(now_et.date())
+            ):
                 prev_date, prev_close = rows[-2]
                 latest_date, latest_close = live_date, live_last
 
@@ -374,7 +378,6 @@ def _fetch_history_uncached(symbol: str, *, calendar_days: int, end_date: date) 
                 }
                 for d in day_list
             ]
-            rows = [r for r in rows if market._finite_ohlc(r)]
             if rows:
                 return rows
     except Exception as exc:

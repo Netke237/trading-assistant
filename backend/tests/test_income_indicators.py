@@ -106,6 +106,13 @@ def test_expected_completed_week_key_boundaries():
     assert income_indicators.expected_completed_week_key(datetime(2026, 12, 23, 12, 0, tzinfo=ET)) == (2026, 51)
     # ISO week 53 year boundary: Mon 2027-01-04 is (2027, 1) -> previous is (2026, 53).
     assert income_indicators.expected_completed_week_key(datetime(2027, 1, 4, 10, 0, tzinfo=ET)) == (2026, 53)
+    # Holiday Friday weeks (T3-CODE-F1): Christmas 2026 ends Thu 2026-12-24 13:00 ET; NYD 2027 ends Thu 2026-12-31 16:00 ET.
+    assert income_indicators.expected_completed_week_key(datetime(2026, 12, 24, 12, 59, tzinfo=ET)) == (2026, 51)
+    assert income_indicators.expected_completed_week_key(datetime(2026, 12, 24, 13, 0, tzinfo=ET)) == (2026, 52)
+    assert income_indicators.expected_completed_week_key(datetime(2026, 12, 25, 10, 0, tzinfo=ET)) == (2026, 52)
+    assert income_indicators.expected_completed_week_key(datetime(2026, 12, 31, 17, 0, tzinfo=ET)) == (2026, 53)
+    assert income_indicators.expected_completed_week_key(datetime(2027, 1, 1, 10, 0, tzinfo=ET)) == (2026, 53)
+    assert income_indicators.expected_completed_week_key(datetime(2026, 4, 3, 10, 0, tzinfo=ET)) == (2026, 14)  # Good Friday
     with pytest.raises(ValueError):
         income_indicators.expected_completed_week_key(datetime(2026, 12, 20, 15, 0))
 

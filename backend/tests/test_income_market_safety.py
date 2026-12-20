@@ -197,6 +197,36 @@ def test_vix_live_quote_catches_intraday_spike_and_ignores_weekend_rollover():
     )
     assert empty["ok"] is False
 
+    # Post-close same-day quote does NOT overwrite settled daily close (T3-CODE-F2).
+    now_mon_post = datetime(2026, 12, 21, 16, 5, tzinfo=ET)
+    post = income_market_safety.check_vix_spike(
+        _vix_pair("2026-12-18", 16.0, "2026-12-21", 19.2),
+        20,
+        now=now_mon_post,
+        live_vix={"last": 19.0, "trade_date": date(2026, 12, 21)},
+    )
+    assert post["ok"] is True and post["spiking"] is True and post["latest_close"] == 19.2 and post["change_pct"] == 20.0
+
+
+def test_fetch_history_uncached_preserves_nan_so_caller_fails_closed(monkeypatch):
+    # T3-CODE-F3: NaN rows from Tradier must NOT be silently dropped before validation.
+    from app.data import market
+
+    class _Resp:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"history": {"day": [
+                {"date": "2026-12-17", "open": 10, "high": 10, "low": 10, "close": "NaN", "volume": 100},
+                {"date": "2026-12-18", "open": 10, "high": 10, "low": 10, "close": 10, "volume": 100},
+            ]}}
+
+    monkeypatch.setattr(market, "_tradier_get", lambda *a, **k: _Resp())
+    rows = income_market_safety._fetch_history_uncached("QQQ", calendar_days=10, end_date=date(2026, 12, 20))
+    assert len(rows) == 2
+    safety = income_market_safety.evaluate_market_safety(_cfg(), qqq_daily=rows, vix_daily=rows, now=NOW_SUN)
+    assert safety.verdict == "unsafe"
+    assert any("invalid" in r.lower() for r in safety.reasons)
+
 
 def test_macro_events_window_and_malformed_and_freshness():
     ms = {"event_window_days": 2, "macro_events": [{"name": "FOMC", "date": "2026-12-22"}], "macro_events_valid_through": "2027-01-31"}

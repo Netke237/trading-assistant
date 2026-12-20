@@ -72,9 +72,14 @@ def expected_completed_week_key(now: datetime) -> tuple[int, int]:
         raise ValueError("now must be timezone-aware")
     now_et = now.astimezone(MARKET_TZ)
     d = now_et.date()
-    wd = d.weekday()
-    # Friday at/after its session close (13:00 on Black Friday, 16:00 otherwise), Saturday, or Sunday.
-    if wd >= 5 or (wd == 4 and now_et.time() >= nyse_session_close_time(d)):
+    monday = d - timedelta(days=d.weekday())
+    last_trading_day = monday + timedelta(days=4)
+    while last_trading_day >= monday and not is_nyse_trading_day(last_trading_day):
+        last_trading_day -= timedelta(days=1)
+    if last_trading_day >= monday and (
+        d > last_trading_day
+        or (d == last_trading_day and now_et.time() >= nyse_session_close_time(last_trading_day))
+    ):
         iso = d.isocalendar()
         return (iso.year, iso.week)
     # Subtracting 7 calendar days always lands in the exact preceding ISO week (handles 52/53-week years).
