@@ -163,7 +163,7 @@ export function useDailyLevels(
   }, [data, todayEt, settings]);
 
   return useMemo<DailyLevels>(() => {
-    if (!sym || candlesSymbol !== symbol) return unavailable('symbol mismatch');
+    if (!sym || candlesSymbol === null || candlesSymbol.trim().toUpperCase() !== sym) return unavailable('symbol mismatch');
     if (base === null) return unavailable('loading');
     if (!base.ok) return unavailable(base.reason);
     if (livePrice === null || !Number.isFinite(livePrice) || livePrice <= 0) return unavailable('no live price');
@@ -182,5 +182,5 @@ export function useDailyLevels(
       atr: base.atr,
       lastDailyClose: base.bars[base.bars.length - 1].close,
     };
-  }, [sym, symbol, candlesSymbol, base, livePrice, settings]);
+  }, [sym, candlesSymbol, base, livePrice, settings]);
 }

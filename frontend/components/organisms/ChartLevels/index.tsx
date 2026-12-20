@@ -1,69 +1,26 @@
 'use client';
 /**
  * Draws daily support/resistance zones and ATR/target lines on the /chart main
- * series (CHART-LEVELS-ATR T3). Mirrors ChartOverlays: on every change it
- * detaches what it attached, then attaches fresh primitives; it detaches all
- * of them on unmount. Renders no DOM.
+ * series (CHART-LEVELS-ATR T3). Mirrors ChartOverlays: the effect cleanup
+ * detaches what it attached, so every change detaches and then attaches fresh
+ * primitives, and unmount detaches all of them. Renders no DOM.
  *
  * Numbers come from `useDailyLevels` (zones, ATR, last daily close) and from
- * the caller (target prices). Labels use describeTarget (D12), measured from
+ * the caller (target prices). Lines and labels come from buildTargetLines
+ * (lib/chartTargets.ts); labels use describeTarget (D12), measured from
  * the live price over ALL zones, so a verdict can name a zone that is not
- * drawn. When levels are unavailable no zone is drawn, multiple-based lines
- * are not drawn (their price needs the ATR), and a saved typed price is drawn
- * with "n/a" in place of its ATR distance and verdict (D14).
+ * When levels are unavailable no zone is drawn, multiple-based lines are not
+ * drawn (their price needs the ATR), and a saved typed price is drawn with
+ * "n/a" in place of its ATR distance and verdict (D14) — except while
+ * 'symbol mismatch' or 'loading', when saved lines are withheld so they do
+ * not draw over the previous symbol's candles (D13).
  */
 import { useEffect, useMemo, useRef } from 'react';
 import type { IChartApi, ISeriesApi, ISeriesPrimitive } from 'lightweight-charts';
-import { describeTarget, priceInWindow } from '@/lib/chartTargets';
+import { buildTargetLines, type TargetLineInput } from '@/lib/chartTargets';
 import type { DailyLevels } from '@/lib/useDailyLevels';
 import { LevelZonePrimitive } from '@/lib/chartPrimitives/LevelZonePrimitive';
 import { TargetLinePrimitive } from '@/lib/chartPrimitives/TargetLinePrimitive';
-
-export interface TargetLineInput {
-  id: string;
-  /** Null when the price could not be computed (priceFromMultiple returned null). */
-  price: number | null;
-  /** 'saved' = remembered typed price (D8); 'multiple' = anchor +/- k x ATR. */
-  source: 'saved' | 'multiple';
-}
-
-export interface TargetLine {
-  id: string;
-  price: number;
-  source: 'saved' | 'multiple';
-  label: string;
-}
-
-/**
- * Which target lines can be drawn and their labels. `hiddenCount` counts the
- * inputs that are not drawn (no price, outside 0.2-5x the last daily close,
- * or a multiple-based line while levels are unavailable), for the "hidden" note.
- */
-export function buildTargetLines(
-  levels: DailyLevels,
-  livePrice: number | null,
-  targets: TargetLineInput[],
-): { lines: TargetLine[]; hiddenCount: number } {
-  const lines: TargetLine[] = [];
-  let hiddenCount = 0;
-  for (const t of targets) {
-    const price = t.price;
-    if (price === null || !Number.isFinite(price) || price <= 0) { hiddenCount += 1; continue; }
-    const savedMark = t.source === 'saved' ? ' · saved' : '';
-    if (levels.status !== 'ok' || livePrice === null) {
-      if (t.source !== 'saved') { hiddenCount += 1; continue; }
-      lines.push({ id: t.id, price, source: t.source, label: `${price.toFixed(2)} · n/a${savedMark}` });
-      continue;
-    }
-    if (!priceInWindow(price, levels.lastDailyClose)) { hiddenCount += 1; continue; }
-    const d = describeTarget(livePrice, price, levels.atr, levels.zones);
-    const middle = d.atrFromPrice === null
-      ? 'n/a'
-      : `${d.atrFromPrice >= 0 ? '+' : ''}${d.atrFromPrice.toFixed(1)} ATR · ${d.relation}`;
-    lines.push({ id: t.id, price, source: t.source, label: `${price.toFixed(2)} · ${middle}${savedMark}` });
-  }
-  return { lines, hiddenCount };
-}
 
 interface Props {
   chart: IChartApi | null;
@@ -81,12 +38,6 @@ export function ChartLevels({ chart, mainSeries, levels, livePrice, targets, vis
   useEffect(() => {
     if (!chart || !mainSeries) return;
     const series = mainSeries;
-
-    for (const p of attachedRef.current) {
-      try { series.detachPrimitive(p); } catch { /* ignore */ }
-    }
-    attachedRef.current = [];
-
     if (!visible) return;
 
     const attach = (p: ISeriesPrimitive) => {

@@ -8,7 +8,8 @@ import type { PortfolioPosition } from '@/types/domain';
 import type { DailyLevels } from '@/lib/useDailyLevels';
 import { useLevelsStore } from '@/lib/levelsStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
-import { buildTargetInputs, entryAnchorFor, useLevelTargets } from '@/lib/levelTargets';
+import { buildTargetLines } from '@/lib/chartTargets';
+import { buildTargetInputs, entryAnchorFor, targetBasis, useLevelTargets } from '@/lib/levelTargets';
 
 function position(over: Partial<PortfolioPosition>): PortfolioPosition {
   return {
@@ -84,7 +85,7 @@ describe('buildTargetInputs (D6, D8)', () => {
         { id: 'l2', symbol: 'AAA', multiple: 1, anchor: 'entry' },
         { id: 'l3', symbol: 'BBB', multiple: 1, anchor: 'close' },
       ],
-      OK,
+      targetBasis(OK, 100),
       95,
     );
     expect(out).toEqual([
@@ -96,14 +97,31 @@ describe('buildTargetInputs (D6, D8)', () => {
     ]);
   });
 
-  it('gives a null price to multiples when levels are unavailable or the entry is gone', () => {
+  it('anchors close multiples to livePrice P, not yesterday lastDailyClose, so labels match the multiple', () => {
+    // Reproduces the AAPL review defect: yesterday close 100, live price 102.6, ATR 2.
+    // A 2x multiple from P must land at 106.60 (+2.0 ATR) and 98.60 (-2.0 ATR), not 104 / 96 (-3.3 / +0.7 ATR).
+    const lines = [{ id: 'l1', symbol: 'AAA', multiple: 2, anchor: 'close' as const }];
+    const inputs = buildTargetInputs('AAA', {}, lines, targetBasis(OK, 102.6), null);
+    expect(inputs).toEqual([
+      { id: 'l1-up', price: 106.6, source: 'multiple' },
+      { id: 'l1-down', price: 98.6, source: 'multiple' },
+    ]);
+    const built = buildTargetLines(OK, 102.6, inputs);
+    expect(built.lines.map(l => l.label)).toEqual([
+      '106.60 · +2.0 ATR · clear',
+      '98.60 · -2.0 ATR · clear',
+    ]);
+  });
+
+  it('gives a null price to multiples when levels are unavailable, live price is null (for close), or entry is gone', () => {
     const lines = [
       { id: 'l1', symbol: 'AAA', multiple: 2, anchor: 'close' as const },
       { id: 'l2', symbol: 'AAA', multiple: 1, anchor: 'entry' as const },
     ];
     const down: DailyLevels = { status: 'unavailable', reason: 'loading' };
-    expect(buildTargetInputs('AAA', {}, lines, down, 95).map(t => t.price)).toEqual([null, null, null, null]);
-    expect(buildTargetInputs('AAA', {}, lines, OK, null).map(t => t.price)).toEqual([104, 96, null, null]);
+    expect(buildTargetInputs('AAA', {}, lines, targetBasis(down, 100), 95).map(t => t.price)).toEqual([null, null, null, null]);
+    expect(buildTargetInputs('AAA', {}, lines, targetBasis(OK, 100), null).map(t => t.price)).toEqual([104, 96, null, null]);
+    expect(buildTargetInputs('AAA', {}, lines, targetBasis(OK, null), 95).map(t => t.price)).toEqual([null, null, 97, 93]);
   });
 });
 
@@ -114,8 +132,19 @@ describe('useLevelTargets (D13)', () => {
     useLevelsStore.setState({ hydrated: true, lines: [], savedTargets: {} });
   });
 
+  it('does not clear multiples on a casing/whitespace-only symbol change', () => {
+    const { rerender } = renderHook(({ sym }) => useLevelTargets(sym, OK, 100), {
+      initialProps: { sym: 'aaa' },
+    });
+    act(() => {
+      useLevelsStore.getState().addLine('AAA', 2, 'close');
+    });
+    rerender({ sym: ' AAA ' });
+    expect(useLevelsStore.getState().lines).toHaveLength(1);
+  });
+
   it('clears multiple-based lines on every symbol change, keeps saved prices', () => {
-    const { result, rerender } = renderHook(({ sym }) => useLevelTargets(sym, OK), {
+    const { result, rerender } = renderHook(({ sym }) => useLevelTargets(sym, OK, 100), {
       initialProps: { sym: 'AAA' },
     });
     act(() => {
@@ -134,12 +163,12 @@ describe('useLevelTargets (D13)', () => {
 
   it('returns the entry anchor from an open position', () => {
     usePortfolioStore.setState({ positions: [position({ contract: 'AAA 100C 01/15', entryPrice: 3, entryStockPrice: 98 })] });
-    const { result } = renderHook(() => useLevelTargets('AAA', OK));
+    const { result } = renderHook(() => useLevelTargets('AAA', OK, 100));
     expect(result.current.entryAnchor).toBe(98);
   });
 
   it('keeps the targets array identity while nothing it depends on changes', () => {
-    const { result, rerender } = renderHook(({ lv }) => useLevelTargets('AAA', lv), { initialProps: { lv: OK } });
+    const { result, rerender } = renderHook(({ lv }) => useLevelTargets('AAA', lv, 100), { initialProps: { lv: OK } });
     const first = result.current.targets;
     rerender({ lv: { ...OK } });
     expect(result.current.targets).toBe(first);

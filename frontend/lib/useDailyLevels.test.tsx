@@ -1,6 +1,6 @@
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { api } from '@/lib/api';
-import { todayEtString } from './chartLevels';
+import * as chartLevels from './chartLevels';
 import type { Candle } from './indicators';
 import { DEFAULT_LEVEL_SETTINGS, useLevelsStore } from './levelsStore';
 import { useDailyLevels, __resetDailyLevelsCache } from './useDailyLevels';
@@ -17,7 +17,7 @@ function addDays(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-const TODAY = todayEtString(new Date());
+const TODAY = '2026-12-10';
 
 /**
  * 60 completed daily bars ending yesterday (ET): closes swing 100 +/- 5 on a
@@ -44,9 +44,14 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  jest.spyOn(chartLevels, 'todayEtString').mockReturnValue(TODAY);
   useLevelsStore.setState({ settings: { ...DEFAULT_LEVEL_SETTINGS } });
   __resetDailyLevelsCache();
   getMeta.mockReset();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('useDailyLevels', () => {
@@ -96,17 +101,19 @@ describe('useDailyLevels', () => {
   });
 
   it('symbol mismatch when the chart candles belong to another symbol', async () => {
-    getMeta.mockResolvedValue({ candles: swingBars(), adjusted: false });
+    const d = deferred<{ candles: Candle[]; adjusted: boolean }>();
+    getMeta.mockReturnValue(d.promise);
     const { result } = renderHook(() => useDailyLevels('AAPL', 100, 'MSFT'));
     await waitFor(() => expect(getMeta).toHaveBeenCalled());
-    await act(async () => {});
+    await act(async () => { d.resolve({ candles: swingBars(), adjusted: false }); });
     expect(result.current).toEqual({ status: 'unavailable', reason: 'symbol mismatch' });
   });
 
   it('symbol mismatch when the chart has no candle tag yet', async () => {
-    getMeta.mockResolvedValue({ candles: swingBars(), adjusted: false });
+    const d = deferred<{ candles: Candle[]; adjusted: boolean }>();
+    getMeta.mockReturnValue(d.promise);
     const { result } = renderHook(() => useDailyLevels('AAPL', 100, null));
-    await act(async () => {});
+    await act(async () => { d.resolve({ candles: swingBars(), adjusted: false }); });
     expect(result.current).toEqual({ status: 'unavailable', reason: 'symbol mismatch' });
   });
 
@@ -162,11 +169,12 @@ describe('useDailyLevels', () => {
   });
 
   it('no live price is unavailable', async () => {
-    getMeta.mockResolvedValue({ candles: swingBars(), adjusted: false });
+    const d = deferred<{ candles: Candle[]; adjusted: boolean }>();
+    getMeta.mockReturnValue(d.promise);
     const { result } = renderHook(() => useDailyLevels('AAPL', null, 'AAPL'));
     await waitFor(() => expect(getMeta).toHaveBeenCalled());
-    await act(async () => {});
-    expect(result.current).toEqual({ status: 'unavailable', reason: 'no live price' });
+    await act(async () => { d.resolve({ candles: swingBars(), adjusted: false }); });
+    await waitFor(() => expect(result.current).toEqual({ status: 'unavailable', reason: 'no live price' }));
   });
 
   it('scale break inside the daily series (unadjusted 2:1 split)', async () => {

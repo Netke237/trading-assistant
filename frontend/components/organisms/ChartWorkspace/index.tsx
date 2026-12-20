@@ -34,6 +34,7 @@ import LevelsButton from '@/components/atoms/LevelsButton';
 import { useLevelsStore } from '@/lib/levelsStore';
 import { useDailyLevels } from '@/lib/useDailyLevels';
 import { useLevelTargets } from '@/lib/levelTargets';
+import { buildTargetLines } from '@/lib/chartTargets';
 import DrawingOverlays from '@/components/organisms/DrawingOverlays';
 import ChartRightPanel, { type DataValues } from '@/components/organisms/ChartRightPanel';
 import { useDrawingStore } from '@/lib/drawingStore';
@@ -227,7 +228,18 @@ export default function ChartWorkspace() {
   // CHART-LEVELS-ATR: daily zones + ATR lines; useLevelTargets clears multiples on a symbol change.
   const livePrice = candles.length > 0 ? candles[candles.length - 1].close : null;
   const levels = useDailyLevels(symbol, livePrice, candlesSymbol);
-  const { targets: levelTargets, entryAnchor } = useLevelTargets(symbol, levels);
+  const { targets: levelTargets, entryAnchor } = useLevelTargets(symbol, levels, livePrice);
+  const hiddenLevelLines = useMemo(
+    () => buildTargetLines(levels, livePrice, levelTargets).hiddenCount,
+    [levels, livePrice, levelTargets],
+  );
+  const levelsTitle = useMemo(() => {
+    const lineNote = hiddenLevelLines > 0
+      ? ` · ${hiddenLevelLines} ${hiddenLevelLines === 1 ? 'line' : 'lines'} hidden`
+      : '';
+    if (levels.status !== 'ok') return `levels unavailable (${levels.reason})${lineNote}`;
+    return `${levels.hiddenCount} ${levels.hiddenCount === 1 ? 'zone' : 'zones'} hidden${lineNote}`;
+  }, [levels, hiddenLevelLines]);
   const levelsHydrated = useLevelsStore((s) => s.hydrated);
   const levelsVisible = useLevelsStore((s) => s.levelsVisible);
 
@@ -779,7 +791,7 @@ export default function ChartWorkspace() {
             onClick={() => setShowLevels(v => !v)}
             disabled={!levelsHydrated}
             active={levelsVisible}
-            title={levels.status === 'ok' ? `${levels.hiddenCount} zones hidden` : `levels unavailable (${levels.reason})`}
+            title={levelsTitle}
           />
         }
       />

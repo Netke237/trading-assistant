@@ -20,7 +20,7 @@ const OK: DailyLevels = {
 };
 
 function Harness({ symbol = 'AAA', levels = OK }: { symbol?: string; levels?: DailyLevels }) {
-  const { targets, entryAnchor } = useLevelTargets(symbol, levels);
+  const { targets, entryAnchor } = useLevelTargets(symbol, levels, 100);
   return (
     <LevelsPanel
       symbol={symbol}

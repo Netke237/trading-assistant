@@ -32,7 +32,7 @@ import {
   PIVOT_SIDE,
   SHOWN_PER_SIDE,
 } from './chartLevels';
-import { normalizeSymbolKey, validateMultiple } from './chartTargets';
+import { normalizeSymbolKey, round2, validateMultiple } from './chartTargets';
 
 export const LEVELS_STORAGE_KEY = 'bamendjou:levels';
 export const MAX_ENTRIES_PER_SYMBOL = 4;
@@ -110,10 +110,6 @@ type PersistedLevels = Pick<LevelsState, 'levelsVisible' | 'settings' | 'savedTa
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function round2(x: number): number {
-  return Math.round(x * 100) / 100;
 }
 
 /** A stored or typed price: finite, above 0, rounded to 0.01; else null. */

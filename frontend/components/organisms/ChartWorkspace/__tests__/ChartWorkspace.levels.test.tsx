@@ -87,3 +87,30 @@ it('disables the Levels button until the levels store is hydrated', () => {
   act(() => { useLevelsStore.setState({ hydrated: true }); });
   expect(screen.getByRole('button', { name: 'Levels' })).toBeEnabled();
 });
+
+it('includes hidden lines in the Levels button tooltip when ok or unavailable', () => {
+  mockLevels.mockReturnValue({
+    status: 'ok',
+    zones: [],
+    shown: [],
+    hiddenCount: 2,
+    atr: 2,
+    lastDailyClose: 100,
+  });
+  useLevelsStore.setState({ hydrated: true, lines: [], savedTargets: { AAA: [600] } });
+  render(<ChartWorkspace />);
+  emitHistory(100);
+  expect(screen.getByRole('button', { name: 'Levels' })).toHaveAttribute(
+    'title',
+    '2 zones hidden · 1 line hidden',
+  );
+
+  act(() => {
+    mockLevels.mockReturnValue({ status: 'unavailable', reason: 'symbol mismatch' });
+    useChartStore.setState({ symbol: 'AAA', interval: '1W' });
+  });
+  expect(screen.getByRole('button', { name: 'Levels' })).toHaveAttribute(
+    'title',
+    'levels unavailable (symbol mismatch) · 1 line hidden',
+  );
+});

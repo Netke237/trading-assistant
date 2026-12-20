@@ -21,8 +21,13 @@
 import { useState } from 'react';
 import { Text } from '@/components/primitives/Text';
 import { Data } from '@/components/primitives/Data';
-import { buildTargetLines, type TargetLineInput } from '@/components/organisms/ChartLevels';
-import { normalizeSymbolKey, validateMultiple, validateTypedPrice } from '@/lib/chartTargets';
+import {
+  buildTargetLines,
+  normalizeSymbolKey,
+  validateMultiple,
+  validateTypedPrice,
+  type TargetLineInput,
+} from '@/lib/chartTargets';
 import {
   MAX_ENTRIES_PER_SYMBOL,
   useLevelsStore,

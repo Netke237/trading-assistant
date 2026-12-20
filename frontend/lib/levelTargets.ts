@@ -13,9 +13,12 @@
  *
  * `buildTargetInputs` turns the symbol's saved prices and multiple-based lines
  * into ChartLevels inputs: one input per saved price, two per multiple (up and
- * down, D6). A multiple's price comes from `priceFromMultiple` and is null
- * (not drawn, counted as hidden) when levels are unavailable, when its anchor
- * is the entry and there is no valid entry, or when the result fails D14.
+ * down, D6). A `'close'` multiple is anchored to the chart's live price `P`
+ * (matching D12 labels), never yesterday's completed daily close; the D14
+ * 0.2-5x window still checks against `lastDailyClose`. A multiple's price comes
+ * from `priceFromMultiple` and is null (not drawn, counted as hidden) when
+ * levels are unavailable, when its anchor is null (no live price or no valid
+ * entry), or when the result fails D14.
  *
  * `useLevelTargets` wires both to the stores, keeps the targets array
  * identity stable (ChartLevels re-attaches when it changes), and clears the
@@ -23,17 +26,10 @@
  */
 import { useEffect, useMemo, useRef } from 'react';
 import type { PortfolioPosition } from '@/types/domain';
-import { normalizeSymbolKey, priceFromMultiple, priceInWindow } from './chartTargets';
+import { normalizeSymbolKey, priceFromMultiple, priceInWindow, type TargetLineInput } from './chartTargets';
 import { useLevelsStore, type MultipleLine } from './levelsStore';
 import { usePortfolioStore } from './portfolioStore';
 import type { DailyLevels } from './useDailyLevels';
-
-/** Same shape as ChartLevels' `TargetLineInput`. */
-export interface LevelTargetInput {
-  id: string;
-  price: number | null;
-  source: 'saved' | 'multiple';
-}
 
 export function entryAnchorFor(
   positions: PortfolioPosition[],
@@ -52,35 +48,38 @@ export function entryAnchorFor(
   return values.every(v => v === first) ? first : null;
 }
 
+/** The numbers a multiple needs; each is null when levels are not `ok`. */
+export interface TargetBasis {
+  atr: number | null;
+  /** Last completed daily close: the reference of the D14 0.2-5x window. */
+  lastClose: number | null;
+  /** The chart's live price P (D12): the 'close' anchor of a multiple (D6). */
+  livePrice: number | null;
+}
+
+export function targetBasis(levels: DailyLevels, livePrice: number | null): TargetBasis {
+  if (levels.status !== 'ok') return { atr: null, lastClose: null, livePrice: null };
+  const live = livePrice !== null && Number.isFinite(livePrice) && livePrice > 0 ? livePrice : null;
+  return { atr: levels.atr, lastClose: levels.lastDailyClose, livePrice: live };
+}
+
 export function buildTargetInputs(
   symbol: string,
   savedTargets: Record<string, number[]>,
   lines: MultipleLine[],
-  levels: DailyLevels,
+  basis: TargetBasis,
   entryAnchor: number | null,
-): LevelTargetInput[] {
+): TargetLineInput[] {
   const key = normalizeSymbolKey(symbol);
   if (key === null) return [];
-  const atr = levels.status === 'ok' ? levels.atr : null;
-  const lastClose = levels.status === 'ok' ? levels.lastDailyClose : null;
-  return buildInputs(key, savedTargets, lines, atr, lastClose, entryAnchor);
-}
-
-function buildInputs(
-  key: string,
-  savedTargets: Record<string, number[]>,
-  lines: MultipleLine[],
-  atr: number | null,
-  lastClose: number | null,
-  entryAnchor: number | null,
-): LevelTargetInput[] {
-  const saved: LevelTargetInput[] = (savedTargets[key] ?? []).map(p => ({
+  const { atr, lastClose, livePrice } = basis;
+  const saved: TargetLineInput[] = (savedTargets[key] ?? []).map(p => ({
     id: `saved-${p}`, price: p, source: 'saved',
   }));
   const multiples = lines
     .filter(l => l.symbol === key)
-    .flatMap((l): LevelTargetInput[] => {
-      const anchor = l.anchor === 'entry' ? entryAnchor : lastClose;
+    .flatMap((l): TargetLineInput[] => {
+      const anchor = l.anchor === 'entry' ? entryAnchor : livePrice;
       const at = (dir: 'up' | 'down') =>
         anchor === null || lastClose === null ? null : priceFromMultiple(anchor, atr, l.multiple, dir, lastClose);
       return [
@@ -94,28 +93,28 @@ function buildInputs(
 export function useLevelTargets(
   symbol: string,
   levels: DailyLevels,
-): { targets: LevelTargetInput[]; entryAnchor: number | null } {
+  livePrice: number | null,
+): { targets: TargetLineInput[]; entryAnchor: number | null } {
   const savedTargets = useLevelsStore(s => s.savedTargets);
   const lines = useLevelsStore(s => s.lines);
   const positions = usePortfolioStore(s => s.positions);
-  const key = normalizeSymbolKey(symbol);
-  const atr = levels.status === 'ok' ? levels.atr : null;
-  const lastClose = levels.status === 'ok' ? levels.lastDailyClose : null;
+  const { atr, lastClose, livePrice: live } = targetBasis(levels, livePrice);
 
-  const prevSymbol = useRef(symbol);
+  const normalizedSymbol = normalizeSymbolKey(symbol) ?? symbol.trim().toUpperCase();
+  const prevSymbol = useRef(normalizedSymbol);
   useEffect(() => {
-    if (prevSymbol.current === symbol) return;
-    prevSymbol.current = symbol;
+    if (prevSymbol.current === normalizedSymbol) return;
+    prevSymbol.current = normalizedSymbol;
     useLevelsStore.getState().clearLines();
-  }, [symbol]);
+  }, [normalizedSymbol]);
 
   const entryAnchor = useMemo(
     () => entryAnchorFor(positions, symbol, lastClose),
     [positions, symbol, lastClose],
   );
   const targets = useMemo(
-    () => (key === null ? [] : buildInputs(key, savedTargets, lines, atr, lastClose, entryAnchor)),
-    [key, savedTargets, lines, atr, lastClose, entryAnchor],
+    () => buildTargetInputs(symbol, savedTargets, lines, { atr, lastClose, livePrice: live }, entryAnchor),
+    [symbol, savedTargets, lines, atr, lastClose, live, entryAnchor],
   );
   return { targets, entryAnchor };
 }

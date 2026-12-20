@@ -3,6 +3,7 @@
  * Decisions D12 and D14 of docs/superpowers/plans/2026-12-09-chart-levels-atr-targets-plan.md.
  */
 import type { MarkedZone } from './chartLevels';
+import type { DailyLevels } from './useDailyLevels';
 
 export const MIN_PRICE_FACTOR = 0.2;
 export const MAX_PRICE_FACTOR = 5;
@@ -10,7 +11,8 @@ export const MAX_MULTIPLE = 20;
 
 const SYMBOL_RE = /^\^?[A-Z][A-Z0-9.\-]{0,9}$/;
 
-function round2(x: number): number {
+/** Rounds a price to 0.01. */
+export function round2(x: number): number {
   return Math.round(x * 100) / 100;
 }
 
@@ -139,4 +141,59 @@ export function normalizeSymbolKey(s: unknown): string | null {
   if (typeof s !== 'string') return null;
   const u = s.trim().toUpperCase();
   return SYMBOL_RE.test(u) ? u : null;
+}
+
+/** Where a target line comes from: 'saved' = remembered typed price (D8); 'multiple' = anchor +/- k x ATR (D6). */
+export type TargetSource = 'saved' | 'multiple';
+
+/** One target-line input for ChartLevels and LevelsPanel. */
+export interface TargetLineInput {
+  id: string;
+  /** Null when the price could not be computed (priceFromMultiple returned null). */
+  price: number | null;
+  source: TargetSource;
+}
+
+export interface TargetLine {
+  id: string;
+  price: number;
+  source: TargetSource;
+  label: string;
+}
+
+/**
+ * Which target lines can be drawn and their labels (D12, D14). `hiddenCount`
+ * counts the inputs that are not drawn (no price, outside 0.2-5x the last
+ * daily close, a multiple-based line while levels are unavailable, or any
+ * line while candles are still loading / belong to another symbol), for the
+ * "hidden" note. Saved lines are withheld on 'symbol mismatch' and 'loading'
+ * so they never draw over the previous symbol's candles (D13).
+ */
+export function buildTargetLines(
+  levels: DailyLevels,
+  livePrice: number | null,
+  targets: TargetLineInput[],
+): { lines: TargetLine[]; hiddenCount: number } {
+  const lines: TargetLine[] = [];
+  let hiddenCount = 0;
+  const withholdSaved =
+    levels.status === 'unavailable' &&
+    (levels.reason === 'symbol mismatch' || levels.reason === 'loading');
+  for (const t of targets) {
+    const price = t.price;
+    if (price === null || !Number.isFinite(price) || price <= 0) { hiddenCount += 1; continue; }
+    const savedMark = t.source === 'saved' ? ' · saved' : '';
+    if (levels.status !== 'ok' || livePrice === null) {
+      if (t.source !== 'saved' || withholdSaved) { hiddenCount += 1; continue; }
+      lines.push({ id: t.id, price, source: t.source, label: `${price.toFixed(2)} · n/a${savedMark}` });
+      continue;
+    }
+    if (!priceInWindow(price, levels.lastDailyClose)) { hiddenCount += 1; continue; }
+    const d = describeTarget(livePrice, price, levels.atr, levels.zones);
+    const middle = d.atrFromPrice === null
+      ? 'n/a'
+      : `${d.atrFromPrice >= 0 ? '+' : ''}${d.atrFromPrice.toFixed(1)} ATR · ${d.relation}`;
+    lines.push({ id: t.id, price, source: t.source, label: `${price.toFixed(2)} · ${middle}${savedMark}` });
+  }
+  return { lines, hiddenCount };
 }
