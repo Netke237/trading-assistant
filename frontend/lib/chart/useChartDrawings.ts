@@ -1,0 +1,419 @@
+'use client';
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
+import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
+import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
+import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
+import { useDrawingStore } from '@/lib/drawingStore';
+import { hitTestDrawing, type Handle } from '@/lib/chart/hitTest';
+import type { Interval } from '@/lib/chartStore';
+import type { Drawing, DrawingPoint } from '@/types/overlays';
+
+export interface ToolPopoverRequest {
+  kind: 'alert' | 'buy';
+  price: number;
+  time: number;
+}
+
+export interface TextDraft {
+  time: number;
+  price: number;
+  editId?: string;
+}
+
+export interface UseChartDrawingsArgs {
+  chartApi: IChartApi | null;
+  mainSeries: ISeriesApi<'Candlestick'> | null;
+  symbol: string;
+  interval: Interval;
+  onToolPopover: (popover: ToolPopoverRequest) => void;
+}
+
+export interface UseChartDrawingsResult {
+  drawingTool: DrawingTool;
+  setDrawingTool: Dispatch<SetStateAction<DrawingTool>>;
+  drawingColor: string;
+  setDrawingColor: Dispatch<SetStateAction<string>>;
+  textDraft: TextDraft | null;
+  textDraftInitial: string | undefined;
+  saveTextDraft: (text: string) => void;
+  cancelTextDraft: () => void;
+  clearDrawings: () => void;
+  filteredDrawings: Drawing[];
+}
+
+interface DragState {
+  id: string;
+  handle: Handle;
+  startDrawing: Drawing;
+  startX: number;
+  startY: number;
+  lastUpdateMs?: number;
+}
+
+const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+export function useChartDrawings({
+  chartApi,
+  mainSeries,
+  symbol,
+  interval,
+  onToolPopover,
+}: UseChartDrawingsArgs): UseChartDrawingsResult {
+  const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
+  const [drawingColor, setDrawingColor] = useState('#dddddd');
+  const drawingColorRef = useRef('#dddddd');
+  useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
+
+  const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+
+  const previewRef = useRef<PreviewPrimitive | null>(null);
+  const pendingPtsRef = useRef<DrawingPoint[]>([]);
+  const dragRef = useRef<DragState | null>(null);
+  // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
+  // Used to suppress the text-edit popover when the user drags a drawing instead of clicking it.
+  const wasDragRef = useRef(false);
+
+  const drawings = useDrawingStore((s) => s.drawings);
+  const addDrawing = useDrawingStore((s) => s.addDrawing);
+  const removeDrawing = useDrawingStore((s) => s.removeDrawing);
+  const updateDrawing = useDrawingStore((s) => s.updateDrawing);
+  const clearForSymbol = useDrawingStore((s) => s.clearForSymbol);
+
+  const updateDrawingRef = useRef(updateDrawing);
+  useEffect(() => { updateDrawingRef.current = updateDrawing; }, [updateDrawing]);
+
+  const onToolPopoverRef = useRef(onToolPopover);
+  useEffect(() => { onToolPopoverRef.current = onToolPopover; }, [onToolPopover]);
+
+  // Keyed on mainSeries identity — re-attaches correctly when chart type switches
+  // (Candlestick → Line/Bar creates a new series object and fires onSeriesReady again).
+  useEffect(() => {
+    if (!mainSeries) return;
+    const prim = new PreviewPrimitive();
+    mainSeries.attachPrimitive(prim);
+    previewRef.current = prim;
+    return () => {
+      try { mainSeries.detachPrimitive(prim); } catch { /* ignore */ }
+      previewRef.current = null;
+    };
+  }, [mainSeries]);
+
+  // Sync drawings from backend when symbol/interval change
+  useEffect(() => {
+    useDrawingStore.getState().syncFromBackend(symbol, interval);
+  }, [symbol, interval]);
+
+  // Drag-to-move drawings (cursor tool only)
+  useEffect(() => {
+    if (drawingTool !== 'cursor') return;
+    const chart = chartApi;
+    const series = mainSeries;
+    if (!chart || !series) return;
+    const el = chart.chartElement();
+
+    const calcUpdatedPoints = (drag: DragState, x: number, y: number): DrawingPoint[] | null => {
+      const newTime = chart.timeScale().coordinateToTime(x);
+      const newPrice = series.coordinateToPrice(y);
+      if (newTime == null || newPrice == null) return null;
+      const startPrice0 = series.coordinateToPrice(drag.startY);
+      if (startPrice0 == null) return null;
+      const dp = newPrice - startPrice0;
+      const { handle, startDrawing } = drag;
+      // coordinateToTime returns Time (string on daily charts, number on intraday).
+      // Number(string_date) = NaN which corrupts stored points. Cast directly instead.
+      const asDrawingTime = (t: Time) => t as unknown as number;
+      if (handle === 'p0') return [{ time: asDrawingTime(newTime), price: newPrice }, ...startDrawing.points.slice(1)];
+      if (handle === 'p1') return [startDrawing.points[0], { time: asDrawingTime(newTime), price: newPrice }];
+      if (handle === 'whole' && startDrawing.kind === 'hline') return startDrawing.points.map((p) => ({ time: p.time, price: p.price + dp }));
+      // For whole-body move of 2-point drawings: apply pixel offset to each point's x, then snap to
+      // the nearest bar. Raw timestamp arithmetic (p.time + dt) produces timestamps that don't
+      // correspond to any bar when dragging across data gaps, making timeToCoordinate return null.
+      const dx = x - drag.startX;
+      return startDrawing.points.map((p) => {
+        const origX = chart.timeScale().timeToCoordinate(p.time as unknown as Time);
+        const snapTime = origX != null ? chart.timeScale().coordinateToTime(origX + dx) : null;
+        return { time: snapTime != null ? asDrawingTime(snapTime) : p.time, price: p.price + dp };
+      });
+    };
+
+    const toX = (t: number): number | null => {
+      const coord = chart.timeScale().timeToCoordinate(t as unknown as Time);
+      return coord ?? null;
+    };
+    const toY = (p: number): number | null => {
+      const coord = series.priceToCoordinate(p);
+      return coord ?? null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      wasDragRef.current = false;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const candidates = useDrawingStore.getState().drawings.filter(
+        (d) => d.symbol === symbol && d.interval === interval,
+      );
+      const hit = candidates.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
+      if (!hit) return;
+      const result = hitTestDrawing(hit, x, y, toX, toY, 8);
+      dragRef.current = {
+        id: hit.id,
+        handle: result.handle,
+        startDrawing: { ...hit, points: hit.points.map((p) => ({ ...p })) },
+        startX: x,
+        startY: y,
+      };
+      chart.applyOptions({ handleScroll: false, handleScale: false });
+      e.stopPropagation();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (Math.hypot(x - drag.startX, y - drag.startY) > 4) {
+        wasDragRef.current = true;
+      }
+      const updatedPoints = calcUpdatedPoints(drag, x, y);
+      if (!updatedPoints) return;
+      const now = Date.now();
+      if (now - (drag.lastUpdateMs ?? 0) >= 50) {
+        drag.lastUpdateMs = now;
+        updateDrawingRef.current(drag.id, { points: updatedPoints });
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const updatedPoints = calcUpdatedPoints(drag, x, y);
+      if (updatedPoints) {
+        updateDrawingRef.current(drag.id, { points: updatedPoints });
+      }
+      dragRef.current = null;
+      chart.applyOptions({ handleScroll: true, handleScale: true });
+    };
+
+    const onPointerCancel = () => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      chart.applyOptions({ handleScroll: true, handleScale: true });
+    };
+
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerCancel);
+
+    return () => {
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointermove', onPointerMove);
+      el.removeEventListener('pointerup', onPointerUp);
+      el.removeEventListener('pointercancel', onPointerCancel);
+      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed on unmount */ }
+      dragRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawingTool, symbol, interval, chartApi, mainSeries]);
+
+  // Click-to-draw for trendline / hline / rect tools
+  useEffect(() => {
+    const chart = chartApi;
+    const series = mainSeries;
+    if (!chart || !series) return;
+    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path') {
+      pendingPtsRef.current = [];
+      // Clear any leftover preview when switching away from a drawing tool
+      previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+      return;
+    }
+
+    // Clear preview whenever the tool changes (covers switching between trendline/rect/hline)
+    previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+    pendingPtsRef.current = [];
+
+    const onClick = (param: MouseEventParams<Time>) => {
+      if (!param.point) return;
+      const price = series.coordinateToPrice(param.point.y);
+      if (price == null) return;
+      const time = Number(param.time ?? 0);
+      if (drawingTool === 'cursor' || drawingTool === 'text') {
+        // Check if clicking (not dragging) on an existing text drawing — open popover in edit mode
+        if (!wasDragRef.current) {
+          const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
+          const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
+          const textDrawings = useDrawingStore.getState().drawings.filter(
+            d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
+          );
+          const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
+          if (hitText) {
+            setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
+            return;
+          }
+        }
+        // For cursor tool: do nothing further (drag handles moves)
+        if (drawingTool === 'cursor') return;
+        // For text tool: fall through to create a new annotation
+      }
+      if (drawingTool === 'eraser') {
+        const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
+        const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
+        const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
+        const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
+        if (hit) removeDrawing(hit.id);
+        return;
+      }
+      if (drawingTool === 'alert') { onToolPopoverRef.current({ kind: 'alert', price, time }); return; }
+      if (drawingTool === 'buy') { onToolPopoverRef.current({ kind: 'buy', price, time }); return; }
+      if (drawingTool === 'text') { setTextDraft({ time, price }); return; }
+      if (drawingTool === 'arrow_up') {
+        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        return;
+      }
+      if (drawingTool === 'arrow_down') {
+        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_down', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        return;
+      }
+      if (drawingTool === 'hline') {
+        addDrawing({ id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        return;
+      }
+      // 2-point tools: ignore clicks in chart whitespace (no time → off-screen endpoint at epoch 0)
+      if ((drawingTool === 'trendline' || drawingTool === 'rect' || drawingTool === 'arrow' || drawingTool === 'circle' || drawingTool === 'path') && param.time == null) return;
+      pendingPtsRef.current.push({ time, price });
+      if (pendingPtsRef.current.length === 1) {
+        // First point recorded — show origin marker
+        previewRef.current?.setState({
+          kind: (drawingTool === 'arrow' || drawingTool === 'trendline' || drawingTool === 'circle')
+            ? drawingTool as 'trendline' | 'arrow' | 'circle'
+            : drawingTool === 'path'
+            ? 'trendline'
+            : 'rect',
+          origin: { x: param.point.x, y: param.point.y },
+          cursor: null,
+        });
+      } else if (pendingPtsRef.current.length === 2) {
+        if (drawingTool === 'path') {
+          previewRef.current?.setState({
+            kind: 'trendline',
+            origin: { x: param.point.x, y: param.point.y },
+            cursor: null,
+          });
+        } else {
+          previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle';
+          addDrawing({ id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+          pendingPtsRef.current = [];
+        }
+      } else if (pendingPtsRef.current.length > 2 && drawingTool === 'path') {
+        previewRef.current?.setState({
+          kind: 'trendline',
+          origin: { x: param.point.x, y: param.point.y },
+          cursor: null,
+        });
+      }
+    };
+    chart.subscribeClick(onClick);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && drawingTool === 'path') {
+        pendingPtsRef.current = [];
+        previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    // Crosshair subscription — active only while a first point is pending
+    const onCrosshair = (param: MouseEventParams<Time>) => {
+      if (pendingPtsRef.current.length !== 1) return;
+      previewRef.current?.setState({
+        ...previewRef.current.state,
+        cursor: param.point ? { x: param.point.x, y: param.point.y } : null,
+      });
+    };
+    chart.subscribeCrosshairMove(onCrosshair);
+
+    return () => {
+      chart.unsubscribeClick(onClick);
+      chart.unsubscribeCrosshairMove(onCrosshair);
+      window.removeEventListener('keydown', onKeyDown);
+      if (drawingTool === 'path' && pendingPtsRef.current.length >= 2) {
+        addDrawing({
+          id: rid(), symbol, interval, kind: 'path',
+          points: [...pendingPtsRef.current],
+          color: drawingColorRef.current,
+          width: 1,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawingTool, symbol, interval, chartApi, mainSeries]);
+
+  const filteredDrawings = useMemo(
+    () => drawings.filter((d) => d.symbol === symbol && d.interval === interval),
+    [drawings, symbol, interval],
+  );
+
+  const textDraftInitial = textDraft?.editId
+    ? drawings.find((d) => d.id === textDraft.editId)?.text
+    : undefined;
+
+  const saveTextDraft = useCallback(
+    (text: string) => {
+      if (!textDraft) return;
+      if (textDraft.editId) {
+        updateDrawing(textDraft.editId, { text });
+      } else {
+        addDrawing({
+          id: rid(),
+          symbol,
+          interval,
+          kind: 'text',
+          points: [{ time: textDraft.time, price: textDraft.price }],
+          color: drawingColorRef.current,
+          width: 1,
+          text,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      setTextDraft(null);
+    },
+    [textDraft, updateDrawing, addDrawing, symbol, interval],
+  );
+
+  const cancelTextDraft = useCallback(() => {
+    setTextDraft(null);
+  }, []);
+
+  const clearDrawings = useCallback(() => {
+    clearForSymbol(symbol, interval);
+  }, [clearForSymbol, symbol, interval]);
+
+  return {
+    drawingTool,
+    setDrawingTool,
+    drawingColor,
+    setDrawingColor,
+    textDraft,
+    textDraftInitial,
+    saveTextDraft,
+    cancelTextDraft,
+    clearDrawings,
+    filteredDrawings,
+  };
+}
