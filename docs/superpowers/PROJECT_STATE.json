@@ -164,13 +164,13 @@
     {
       "id": "TREND-VALIDATION-P01",
       "name": "Option contract identity and evidence parity (#935–937)",
-      "status": "not_started",
+      "status": "in_progress",
       "tracking_issue": 875,
       "branch": "integration/trend-validation-875",
       "size": "XL",
       "complexity": 5,
       "priority": "P2",
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/search-profiles/redesign/P01.md",
       "verify": {
         "kind": "absent",
@@ -179,7 +179,7 @@
       "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
-      "note": "Audit capped with six findings. See P01.md. No live execution change or backup approved."
+      "note": "Original plan audit capped. Separate integration plan and authenticated action design reviewed. Isolated reader only, see docs/search-profiles/redesign/P01-936-evidence-review.md. No production recovery or activation."
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
