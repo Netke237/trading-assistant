@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "board/chart-drawings-future-1b9bc15f",
       "claimed_at": "2026-12-20T20:34:20Z",
-      "expires_at": "2026-12-20T23:34:20Z",
+      "expires_at": "2026-12-20T23:40:08Z",
       "note": "Apply R3-F1/R3-F2, split Phase A/B, run authorized plan re-audit, cut tickets for #890",
       "task": "CHART-DRAWINGS-FUTURE"
     }
