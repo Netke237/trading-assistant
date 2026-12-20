@@ -15,6 +15,14 @@
       "expires_at": "2026-12-20T23:20:25Z",
       "note": "Plan draft and plan audit for #890 (needs-kenneth + size:XL gate before tickets)",
       "task": "CHART-DRAWINGS-FUTURE"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/income-scanner-t3-0063bdc9",
+      "claimed_at": "2026-12-20T20:21:12Z",
+      "expires_at": "2026-12-20T23:21:12Z",
+      "note": "T3 (#921): market-safety gate for Income scanner (#915)",
+      "task": "INCOME-SCANNER-T3"
     }
   ]
 }
