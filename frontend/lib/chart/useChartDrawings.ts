@@ -14,6 +14,7 @@ import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
 import { hitTestDrawing, type Handle } from '@/lib/chart/hitTest';
+import { buildChartTimeMapper } from '@/lib/chart/futureTime';
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
 
@@ -34,6 +35,7 @@ export interface UseChartDrawingsArgs {
   mainSeries: ISeriesApi<'Candlestick'> | null;
   symbol: string;
   interval: Interval;
+  candleTimes: readonly number[];
   onToolPopover: (popover: ToolPopoverRequest) => void;
 }
 
@@ -48,6 +50,7 @@ export interface UseChartDrawingsResult {
   cancelTextDraft: () => void;
   clearDrawings: () => void;
   filteredDrawings: Drawing[];
+  toX: (time: number) => number | null;
 }
 
 interface DragState {
@@ -59,6 +62,20 @@ interface DragState {
   lastUpdateMs?: number;
 }
 
+const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
+  'trendline',
+  'hline',
+  'rect',
+  'arrow',
+  'arrow_up',
+  'arrow_down',
+  'circle',
+  'path',
+  'text',
+]);
+
+const DRAWING_RIGHT_OFFSET = 20;
+
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 export function useChartDrawings({
@@ -66,6 +83,7 @@ export function useChartDrawings({
   mainSeries,
   symbol,
   interval,
+  candleTimes,
   onToolPopover,
 }: UseChartDrawingsArgs): UseChartDrawingsResult {
   const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
@@ -81,6 +99,33 @@ export function useChartDrawings({
   // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
   // Used to suppress the text-edit popover when the user drags a drawing instead of clicking it.
   const wasDragRef = useRef(false);
+
+  // Updated synchronously during render so cleanups can distinguish a tool switch
+  // on the same (symbol, interval) from a symbol/interval change or unmount (Plan Audit R1-F4).
+  const activeKeyRef = useRef(`${symbol}:${interval}`);
+  activeKeyRef.current = `${symbol}:${interval}`;
+
+  const candleTimesRef = useRef<readonly number[]>(candleTimes);
+  candleTimesRef.current = candleTimes;
+  const intervalRef = useRef<Interval>(interval);
+  intervalRef.current = interval;
+  const chartApiRef = useRef<IChartApi | null>(chartApi);
+  chartApiRef.current = chartApi;
+
+  const savedRightOffsetRef = useRef<number | null>(null);
+
+  const getMapper = useCallback(() => {
+    const chart = chartApiRef.current;
+    if (!chart) return null;
+    return buildChartTimeMapper(chart.timeScale(), candleTimesRef.current, intervalRef.current);
+  }, []);
+
+  // Referentially stable so DrawingOverlays does not detach/re-attach primitives on every live tick.
+  const drawingToX = useCallback((time: number): number | null => {
+    const chart = chartApiRef.current;
+    if (!chart) return null;
+    return buildChartTimeMapper(chart.timeScale(), candleTimesRef.current, intervalRef.current).toX(time);
+  }, []);
 
   const drawings = useDrawingStore((s) => s.drawings);
   const addDrawing = useDrawingStore((s) => s.addDrawing);
@@ -111,6 +156,43 @@ export function useChartDrawings({
   useEffect(() => {
     useDrawingStore.getState().syncFromBackend(symbol, interval);
   }, [symbol, interval]);
+
+  // Add right-edge breathing room only while a drawing placement tool is active (#892 item 6).
+  // Never touches fixRightEdge.
+  const needsRightSpace = DRAWING_PLACEMENT_TOOLS.has(drawingTool);
+  useEffect(() => {
+    const chart = chartApi;
+    if (!chart) return;
+
+    if (needsRightSpace) {
+      if (savedRightOffsetRef.current == null) {
+        try {
+          const ts = chart.timeScale();
+          savedRightOffsetRef.current = ts.options().rightOffset ?? 0;
+          ts.applyOptions({ rightOffset: DRAWING_RIGHT_OFFSET });
+        } catch {
+          savedRightOffsetRef.current = null;
+        }
+      }
+      return () => {
+        if (savedRightOffsetRef.current != null) {
+          const restore = savedRightOffsetRef.current;
+          savedRightOffsetRef.current = null;
+          try {
+            chart.timeScale().applyOptions({ rightOffset: restore });
+          } catch { /* chart may be disposed */ }
+        }
+      };
+    }
+
+    if (savedRightOffsetRef.current != null) {
+      const restore = savedRightOffsetRef.current;
+      savedRightOffsetRef.current = null;
+      try {
+        chart.timeScale().applyOptions({ rightOffset: restore });
+      } catch { /* chart may be disposed */ }
+    }
+  }, [chartApi, needsRightSpace]);
 
   // Drag-to-move drawings (cursor tool only)
   useEffect(() => {
@@ -246,11 +328,12 @@ export function useChartDrawings({
     previewRef.current?.setState({ kind: null, origin: null, cursor: null });
     pendingPtsRef.current = [];
 
+    const capturedKey = `${symbol}:${interval}`;
+
     const onClick = (param: MouseEventParams<Time>) => {
       if (!param.point) return;
       const price = series.coordinateToPrice(param.point.y);
       if (price == null) return;
-      const time = Number(param.time ?? 0);
       if (drawingTool === 'cursor' || drawingTool === 'text') {
         // Check if clicking (not dragging) on an existing text drawing — open popover in edit mode
         if (!wasDragRef.current) {
@@ -277,8 +360,11 @@ export function useChartDrawings({
         if (hit) removeDrawing(hit.id);
         return;
       }
-      if (drawingTool === 'alert') { onToolPopoverRef.current({ kind: 'alert', price, time }); return; }
-      if (drawingTool === 'buy') { onToolPopoverRef.current({ kind: 'buy', price, time }); return; }
+      if (drawingTool === 'alert') { onToolPopoverRef.current({ kind: 'alert', price, time: Number(param.time ?? 0) }); return; }
+      if (drawingTool === 'buy') { onToolPopoverRef.current({ kind: 'buy', price, time: Number(param.time ?? 0) }); return; }
+      const mapper = getMapper();
+      const time = mapper?.toTime(param.point.x) ?? null;
+      if (time == null || !mapper) return;
       if (drawingTool === 'text') { setTextDraft({ time, price }); return; }
       if (drawingTool === 'arrow_up') {
         addDrawing({ id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
@@ -292,8 +378,7 @@ export function useChartDrawings({
         addDrawing({ id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
         return;
       }
-      // 2-point tools: ignore clicks in chart whitespace (no time → off-screen endpoint at epoch 0)
-      if ((drawingTool === 'trendline' || drawingTool === 'rect' || drawingTool === 'arrow' || drawingTool === 'circle' || drawingTool === 'path') && param.time == null) return;
+      const snappedOriginX = mapper.toX(time) ?? param.point.x;
       pendingPtsRef.current.push({ time, price });
       if (pendingPtsRef.current.length === 1) {
         // First point recorded — show origin marker
@@ -303,14 +388,14 @@ export function useChartDrawings({
             : drawingTool === 'path'
             ? 'trendline'
             : 'rect',
-          origin: { x: param.point.x, y: param.point.y },
+          origin: { x: snappedOriginX, y: param.point.y },
           cursor: null,
         });
       } else if (pendingPtsRef.current.length === 2) {
         if (drawingTool === 'path') {
           previewRef.current?.setState({
             kind: 'trendline',
-            origin: { x: param.point.x, y: param.point.y },
+            origin: { x: snappedOriginX, y: param.point.y },
             cursor: null,
           });
         } else {
@@ -322,7 +407,7 @@ export function useChartDrawings({
       } else if (pendingPtsRef.current.length > 2 && drawingTool === 'path') {
         previewRef.current?.setState({
           kind: 'trendline',
-          origin: { x: param.point.x, y: param.point.y },
+          origin: { x: snappedOriginX, y: param.point.y },
           cursor: null,
         });
       }
@@ -340,9 +425,21 @@ export function useChartDrawings({
     // Crosshair subscription — active only while a first point is pending
     const onCrosshair = (param: MouseEventParams<Time>) => {
       if (pendingPtsRef.current.length !== 1) return;
+      if (!param.point) {
+        previewRef.current?.setState({
+          ...previewRef.current.state,
+          cursor: null,
+        });
+        return;
+      }
+      const mapper = getMapper();
+      const snappedTime = mapper?.toTime(param.point.x) ?? null;
+      const snappedX = snappedTime != null && mapper
+        ? (mapper.toX(snappedTime) ?? param.point.x)
+        : param.point.x;
       previewRef.current?.setState({
         ...previewRef.current.state,
-        cursor: param.point ? { x: param.point.x, y: param.point.y } : null,
+        cursor: { x: snappedX, y: param.point.y },
       });
     };
     chart.subscribeCrosshairMove(onCrosshair);
@@ -360,6 +457,7 @@ export function useChartDrawings({
           createdAt: new Date().toISOString(),
         });
       }
+      void capturedKey;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawingTool, symbol, interval, chartApi, mainSeries]);
@@ -415,5 +513,6 @@ export function useChartDrawings({
     cancelTextDraft,
     clearDrawings,
     filteredDrawings,
+    toX: drawingToX,
   };
 }

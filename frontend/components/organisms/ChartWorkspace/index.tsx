@@ -183,6 +183,11 @@ export default function ChartWorkspace() {
   const vpPrimRef = useRef<VolumeProfilePrimitive | null>(null);
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
 
+  const candleTimes = useMemo(
+    () => candles.map((c) => (typeof c.time === 'number' ? c.time : Number(c.time))).filter(Number.isFinite),
+    [candles],
+  );
+
   const {
     drawingTool,
     setDrawingTool,
@@ -194,11 +199,13 @@ export default function ChartWorkspace() {
     cancelTextDraft,
     clearDrawings,
     filteredDrawings,
+    toX: drawingToX,
   } = useChartDrawings({
     chartApi,
     mainSeries,
     symbol,
     interval,
+    candleTimes,
     onToolPopover: setClickPopover,
   });
 
@@ -536,6 +543,7 @@ export default function ChartWorkspace() {
               chart={chartApi}
               mainSeries={mainSeries}
               drawings={filteredDrawings}
+              toX={drawingToX}
             />
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}
             {showStructure && <StructurePanel onClose={() => setShowStructure(false)} />}
