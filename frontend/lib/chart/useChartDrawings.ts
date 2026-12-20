@@ -13,8 +13,13 @@ import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-
 import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
-import { hitTestDrawing, type Handle } from '@/lib/chart/hitTest';
+import { hitTestDrawing } from '@/lib/chart/hitTest';
 import { buildChartTimeMapper } from '@/lib/chart/futureTime';
+import {
+  shiftDrawingPointsByLogicalDelta,
+  updateDrawingHandlePoint,
+  type DrawingHandle,
+} from '@/lib/chart/drawingGeometry';
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
 
@@ -55,11 +60,12 @@ export interface UseChartDrawingsResult {
 
 interface DragState {
   id: string;
-  handle: Handle;
+  pointerId: number;
+  handle: DrawingHandle;
   startDrawing: Drawing;
   startX: number;
   startY: number;
-  lastUpdateMs?: number;
+  lastValidPoints: DrawingPoint[] | null;
 }
 
 const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
@@ -203,40 +209,123 @@ export function useChartDrawings({
     const el = chart.chartElement();
 
     const calcUpdatedPoints = (drag: DragState, x: number, y: number): DrawingPoint[] | null => {
-      const newTime = chart.timeScale().coordinateToTime(x);
+      const mapper = getMapper();
+      if (!mapper) return null;
       const newPrice = series.coordinateToPrice(y);
-      if (newTime == null || newPrice == null) return null;
       const startPrice0 = series.coordinateToPrice(drag.startY);
-      if (startPrice0 == null) return null;
+      if (
+        newPrice == null ||
+        startPrice0 == null ||
+        !Number.isFinite(newPrice) ||
+        !Number.isFinite(startPrice0)
+      ) {
+        return null;
+      }
       const dp = newPrice - startPrice0;
       const { handle, startDrawing } = drag;
-      // coordinateToTime returns Time (string on daily charts, number on intraday).
-      // Number(string_date) = NaN which corrupts stored points. Cast directly instead.
-      const asDrawingTime = (t: Time) => t as unknown as number;
-      if (handle === 'p0') return [{ time: asDrawingTime(newTime), price: newPrice }, ...startDrawing.points.slice(1)];
-      if (handle === 'p1') return [startDrawing.points[0], { time: asDrawingTime(newTime), price: newPrice }];
-      if (handle === 'whole' && startDrawing.kind === 'hline') return startDrawing.points.map((p) => ({ time: p.time, price: p.price + dp }));
-      // For whole-body move of 2-point drawings: apply pixel offset to each point's x, then snap to
-      // the nearest bar. Raw timestamp arithmetic (p.time + dt) produces timestamps that don't
-      // correspond to any bar when dragging across data gaps, making timeToCoordinate return null.
-      const dx = x - drag.startX;
-      return startDrawing.points.map((p) => {
-        const origX = chart.timeScale().timeToCoordinate(p.time as unknown as Time);
-        const snapTime = origX != null ? chart.timeScale().coordinateToTime(origX + dx) : null;
-        return { time: snapTime != null ? asDrawingTime(snapTime) : p.time, price: p.price + dp };
-      });
+
+      if (handle === 'whole' && startDrawing.kind === 'hline') {
+        return updateDrawingHandlePoint(startDrawing, handle, 0, newPrice, dp);
+      }
+
+      if (handle === 'whole') {
+        const startLogical = chart.timeScale().coordinateToLogical(drag.startX);
+        const curLogical = chart.timeScale().coordinateToLogical(x);
+        if (
+          startLogical == null ||
+          curLogical == null ||
+          !Number.isFinite(startLogical) ||
+          !Number.isFinite(curLogical)
+        ) {
+          return null;
+        }
+        const deltaLogical = Math.round(curLogical) - Math.round(startLogical);
+        const shifted = shiftDrawingPointsByLogicalDelta(
+          startDrawing.points,
+          deltaLogical,
+          candleTimesRef.current,
+          intervalRef.current,
+        );
+        if (!shifted) return null;
+        return shifted.map((p) => ({ time: p.time, price: p.price + dp }));
+      }
+
+      const newTime = mapper.toTime(x);
+      if (newTime == null || !Number.isFinite(newTime)) return null;
+      return updateDrawingHandlePoint(startDrawing, handle, newTime, newPrice, dp);
     };
 
-    const toX = (t: number): number | null => {
-      const coord = chart.timeScale().timeToCoordinate(t as unknown as Time);
-      return coord ?? null;
-    };
+    const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
     const toY = (p: number): number | null => {
       const coord = series.priceToCoordinate(p);
       return coord ?? null;
     };
 
+    let listenersAttached = false;
+
+    const onPointerMove = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (drag == null || e.pointerId !== drag.pointerId) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (Math.hypot(x - drag.startX, y - drag.startY) > 4) {
+        wasDragRef.current = true;
+      }
+      if (!wasDragRef.current) return;
+      const updatedPoints = calcUpdatedPoints(drag, x, y);
+      if (!updatedPoints) return;
+      drag.lastValidPoints = updatedPoints;
+      updateDrawingRef.current(drag.id, { points: updatedPoints }, { persist: false });
+    };
+
+    const detachWindowListeners = () => {
+      if (!listenersAttached) return;
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      listenersAttached = false;
+    };
+
+    const attachWindowListeners = () => {
+      if (listenersAttached) return;
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerCancel);
+      listenersAttached = true;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (drag == null || e.pointerId !== drag.pointerId) return;
+      detachWindowListeners();
+      dragRef.current = null;
+      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed */ }
+      if (!wasDragRef.current) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const finalPoints = calcUpdatedPoints(drag, x, y) ?? drag.lastValidPoints;
+      if (finalPoints != null) {
+        updateDrawingRef.current(drag.id, { points: finalPoints }, { persist: true });
+      } else {
+        updateDrawingRef.current(drag.id, { points: drag.startDrawing.points }, { persist: false });
+      }
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      const drag = dragRef.current;
+      if (drag == null || e.pointerId !== drag.pointerId) return;
+      detachWindowListeners();
+      if (wasDragRef.current) {
+        updateDrawingRef.current(drag.id, { points: drag.startDrawing.points }, { persist: false });
+      }
+      dragRef.current = null;
+      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed */ }
+    };
+
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 || dragRef.current != null) return;
       wasDragRef.current = false;
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -244,70 +333,46 @@ export function useChartDrawings({
       const candidates = useDrawingStore.getState().drawings.filter(
         (d) => d.symbol === symbol && d.interval === interval,
       );
-      const hit = candidates.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
+      let hit: Drawing | null = null;
+      let hitHandle: DrawingHandle = null;
+      for (const d of candidates) {
+        const res = hitTestDrawing(d, x, y, toX, toY, 8);
+        if (res.hit) {
+          hit = d;
+          hitHandle = res.handle;
+          break;
+        }
+      }
       if (!hit) return;
-      const result = hitTestDrawing(hit, x, y, toX, toY, 8);
       dragRef.current = {
         id: hit.id,
-        handle: result.handle,
+        pointerId: e.pointerId,
+        handle: hitHandle,
         startDrawing: { ...hit, points: hit.points.map((p) => ({ ...p })) },
         startX: x,
         startY: y,
+        lastValidPoints: null,
       };
       chart.applyOptions({ handleScroll: false, handleScale: false });
+      attachWindowListeners();
       e.stopPropagation();
     };
 
-    const onPointerMove = (e: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      if (Math.hypot(x - drag.startX, y - drag.startY) > 4) {
-        wasDragRef.current = true;
-      }
-      const updatedPoints = calcUpdatedPoints(drag, x, y);
-      if (!updatedPoints) return;
-      const now = Date.now();
-      if (now - (drag.lastUpdateMs ?? 0) >= 50) {
-        drag.lastUpdateMs = now;
-        updateDrawingRef.current(drag.id, { points: updatedPoints });
-      }
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const updatedPoints = calcUpdatedPoints(drag, x, y);
-      if (updatedPoints) {
-        updateDrawingRef.current(drag.id, { points: updatedPoints });
-      }
-      dragRef.current = null;
-      chart.applyOptions({ handleScroll: true, handleScale: true });
-    };
-
-    const onPointerCancel = () => {
-      if (!dragRef.current) return;
-      dragRef.current = null;
-      chart.applyOptions({ handleScroll: true, handleScale: true });
-    };
-
     el.addEventListener('pointerdown', onPointerDown);
-    el.addEventListener('pointermove', onPointerMove);
-    el.addEventListener('pointerup', onPointerUp);
-    el.addEventListener('pointercancel', onPointerCancel);
 
     return () => {
       el.removeEventListener('pointerdown', onPointerDown);
-      el.removeEventListener('pointermove', onPointerMove);
-      el.removeEventListener('pointerup', onPointerUp);
-      el.removeEventListener('pointercancel', onPointerCancel);
-      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed on unmount */ }
+      detachWindowListeners();
+      const activeDrag = dragRef.current;
+      if (activeDrag != null && wasDragRef.current) {
+        updateDrawingRef.current(
+          activeDrag.id,
+          { points: activeDrag.startDrawing.points },
+          { persist: false },
+        );
+      }
       dragRef.current = null;
+      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed on unmount */ }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawingTool, symbol, interval, chartApi, mainSeries]);
@@ -337,7 +402,7 @@ export function useChartDrawings({
       if (drawingTool === 'cursor' || drawingTool === 'text') {
         // Check if clicking (not dragging) on an existing text drawing — open popover in edit mode
         if (!wasDragRef.current) {
-          const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
+          const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
           const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
           const textDrawings = useDrawingStore.getState().drawings.filter(
             d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
@@ -353,7 +418,7 @@ export function useChartDrawings({
         // For text tool: fall through to create a new annotation
       }
       if (drawingTool === 'eraser') {
-        const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
+        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
         const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
         const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);

@@ -7,6 +7,7 @@ import type { Interval } from '@/lib/chartStore';
 import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 
 interface MockChartEnv {
+  el: HTMLDivElement;
   chartApi: IChartApi;
   mainSeries: ISeriesApi<'Candlestick'>;
   click: (param: Partial<MouseEventParams<Time>>) => void;
@@ -14,6 +15,24 @@ interface MockChartEnv {
   getRightOffset: () => number;
   applyOptionsSpy: jest.Mock;
   getPreview: () => PreviewPrimitive | null;
+  setPriceNullWhen: (fn: ((y: number) => boolean) | null) => void;
+  setLogicalNullWhen: (fn: ((x: number) => boolean) | null) => void;
+}
+
+function dispatchPointer(
+  target: EventTarget,
+  type: string,
+  opts: { clientX: number; clientY: number; button?: number; pointerId?: number },
+): void {
+  const evt = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: opts.clientX,
+    clientY: opts.clientY,
+    button: opts.button ?? 0,
+  });
+  Object.defineProperty(evt, 'pointerId', { value: opts.pointerId ?? 1 });
+  target.dispatchEvent(evt);
 }
 
 function createMockChartEnv(
@@ -24,6 +43,8 @@ function createMockChartEnv(
   let crosshairCb: ((p: MouseEventParams<Time>) => void) | null = null;
   let rightOffset = initialRightOffset;
   let attachedPreview: PreviewPrimitive | null = null;
+  let priceNullWhen: ((y: number) => boolean) | null = null;
+  let logicalNullWhen: ((x: number) => boolean) | null = null;
 
   const el = document.createElement('div');
   el.getBoundingClientRect = () =>
@@ -46,7 +67,10 @@ function createMockChartEnv(
       return null;
     }),
     logicalToCoordinate: jest.fn((logical: number) => logical * 10),
-    coordinateToLogical: jest.fn((x: number) => Math.round(x / 10)),
+    coordinateToLogical: jest.fn((x: number) => {
+      if (logicalNullWhen?.(x)) return null;
+      return Math.round(x / 10);
+    }),
     options: jest.fn(() => ({ rightOffset })),
     applyOptions: applyOptionsSpy,
   };
@@ -62,13 +86,17 @@ function createMockChartEnv(
   } as unknown as IChartApi;
 
   const mainSeries = {
-    coordinateToPrice: jest.fn((y: number) => 100 + (300 - y)),
+    coordinateToPrice: jest.fn((y: number) => {
+      if (priceNullWhen?.(y)) return null;
+      return 100 + (300 - y);
+    }),
     priceToCoordinate: jest.fn((p: number) => 300 - (p - 100)),
     attachPrimitive: jest.fn((prim: PreviewPrimitive) => { attachedPreview = prim; }),
     detachPrimitive: jest.fn((prim: PreviewPrimitive) => { if (attachedPreview === prim) attachedPreview = null; }),
   } as unknown as ISeriesApi<'Candlestick'>;
 
   return {
+    el,
     chartApi,
     mainSeries,
     click: (param) => clickCb?.(param as MouseEventParams<Time>),
@@ -76,6 +104,8 @@ function createMockChartEnv(
     getRightOffset: () => rightOffset,
     applyOptionsSpy,
     getPreview: () => attachedPreview,
+    setPriceNullWhen: (fn) => { priceNullWhen = fn; },
+    setLogicalNullWhen: (fn) => { logicalNullWhen = fn; },
   };
 }
 
@@ -86,14 +116,17 @@ describe('useChartDrawings (D2 future placement, stable toX, rightOffset)', () =
   const baseCandles = [day0, day1, day2];
   const futureSlots = buildFutureSlots(day2, '1D');
 
+  const origUpdateDrawing = useDrawingStore.getState().updateDrawing;
+
   beforeEach(() => {
-    useDrawingStore.setState({ drawings: [] });
+    useDrawingStore.setState({ drawings: [], updateDrawing: origUpdateDrawing });
     global.fetch = jest.fn(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
     );
   });
 
   afterEach(() => {
+    useDrawingStore.setState({ updateDrawing: origUpdateDrawing });
     jest.restoreAllMocks();
   });
 
@@ -354,5 +387,547 @@ describe('useChartDrawings (D2 future placement, stable toX, rightOffset)', () =
     expect(result.current.toX).toBe(initialToX);
     // nextSlots[0] is now logical index 4 (x=40)
     expect(result.current.toX(nextSlots[0])).toBe(40);
+  });
+});
+
+async function flushMicrotasks(turns = 6): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+describe('useChartDrawings (D3 drag/resize into future, click jitter, window listeners, multi-pointer safety)', () => {
+  const day0 = utcWallToUnix(2026, 12, 16, 0, 0); // Wed (x=0)
+  const day1 = utcWallToUnix(2026, 12, 17, 0, 0); // Thu (x=10)
+  const day2 = utcWallToUnix(2026, 12, 18, 0, 0); // Fri (x=20, last candle)
+  const baseCandles = [day0, day1, day2];
+  const futureSlots = buildFutureSlots(day2, '1D');
+
+  const origUpdateDrawing = useDrawingStore.getState().updateDrawing;
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [], updateDrawing: origUpdateDrawing });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+
+  afterEach(() => {
+    useDrawingStore.setState({ updateDrawing: origUpdateDrawing });
+    jest.restoreAllMocks();
+  });
+
+  it('finds a future drawing via mapper.toX so it can be dragged back onto historical bars', () => {
+    const env = createMockChartEnv(baseCandles);
+    // Future rect spanning futureSlots[0] (x=30) to futureSlots[2] (x=50), price 200 -> y=200
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'future-rect',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'rect',
+        points: [
+          { time: futureSlots[0], price: 200 },
+          { time: futureSlots[2], price: 220 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    // Hit top border midpoint at x=40, y=200 (whole drag), shift left by -2 bars (dx=-20) onto historical bars.
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 40, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 20, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointerup', { clientX: 20, clientY: 200, pointerId: 1 });
+    });
+
+    const updated = useDrawingStore.getState().drawings.find((d) => d.id === 'future-rect');
+    expect(updated?.points).toEqual([
+      { time: day1, price: 200 },
+      { time: futureSlots[0], price: 220 },
+    ]);
+  });
+
+  it('uses persist:false during pointermove (0 POSTs) and sends exactly 1 POST on pointerup', async () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'drag-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: [
+          { time: day0, price: 200 }, // x=0, y=200
+          { time: day2, price: 200 }, // x=20, y=200
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 20, clientY: 190, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    // Zero POSTs during drag moves, while local state already previews the shifted position.
+    const postCallsDuringMove = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCallsDuringMove).toHaveLength(0);
+    expect(useDrawingStore.getState().drawings[0].points).toEqual([
+      { time: day2, price: 220 },
+      { time: futureSlots[1], price: 220 },
+    ]);
+
+    act(() => {
+      dispatchPointer(window, 'pointerup', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    const postCallsAfterUp = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCallsAfterUp).toHaveLength(1);
+  });
+
+  it('pointerup fallback (R1-F2): persists lastValidPoints if released outside valid bounds after valid move', async () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'fallback-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: [
+          { time: day0, price: 200 },
+          { time: day2, price: 200 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 190, pointerId: 1 });
+      // Release where coordinateToPrice returns null
+      env.setPriceNullWhen((y) => y < 0);
+      dispatchPointer(window, 'pointerup', { clientX: 50, clientY: -50, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    const expectedPoints = [
+      { time: day2, price: 210 },
+      { time: futureSlots[1], price: 210 },
+    ];
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(expectedPoints);
+    const postCalls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCalls).toHaveLength(1);
+    expect(JSON.parse(postCalls[0][1].body as string).points).toEqual(expectedPoints);
+  });
+
+  it('pointerup fallback (R1-F2): restores startDrawing.points with persist:false when no valid move occurred', async () => {
+    const env = createMockChartEnv(baseCandles);
+    const startPoints = [
+      { time: day0, price: 200 },
+      { time: day2, price: 200 },
+    ];
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'restore-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: startPoints,
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const updateSpy = jest.spyOn(useDrawingStore.getState(), 'updateDrawing');
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      // Every move (>4px) and the pointerup happen where price cannot be resolved.
+      env.setPriceNullWhen((y) => y < 0);
+      dispatchPointer(window, 'pointermove', { clientX: 20, clientY: -20, pointerId: 1 });
+      dispatchPointer(window, 'pointerup', { clientX: 30, clientY: -50, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+    expect(updateSpy).toHaveBeenCalledWith(
+      'restore-1',
+      { points: startPoints },
+      { persist: false },
+    );
+    const postCalls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  });
+
+  it('ignores 1-4px non-drag click jitter with zero updateDrawing calls and zero POSTs (R2-F3)', async () => {
+    const env = createMockChartEnv(baseCandles);
+    const startPoints = [
+      { time: day0, price: 200 },
+      { time: day2, price: 200 },
+    ];
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'jitter-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: startPoints,
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const updateSpy = jest.spyOn(useDrawingStore.getState(), 'updateDrawing');
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 13, clientY: 200, pointerId: 1 }); // 3px jitter
+      dispatchPointer(window, 'pointerup', { clientX: 13, clientY: 200, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+    const postCalls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  });
+
+  it('restores startDrawing.points with persist:false when unmounted or tool changed mid-drag (R2-F1)', async () => {
+    const env = createMockChartEnv(baseCandles);
+    const startPoints = [
+      { time: day0, price: 200 },
+      { time: day2, price: 200 },
+    ];
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'cleanup-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: startPoints,
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const updateSpy = jest.spyOn(useDrawingStore.getState(), 'updateDrawing');
+
+    const { result, unmount } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    // Drag mid-way and switch tool
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    expect(useDrawingStore.getState().drawings[0].points).not.toEqual(startPoints);
+
+    act(() => {
+      result.current.setDrawingTool('trendline');
+    });
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      'cleanup-1',
+      { points: startPoints },
+      { persist: false },
+    );
+
+    // Drag mid-way again and unmount
+    act(() => { result.current.setDrawingTool('cursor'); });
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    expect(useDrawingStore.getState().drawings[0].points).not.toEqual(startPoints);
+
+    unmount();
+    await flushMicrotasks();
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+    const postCalls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
+  });
+
+  it('ignores right-click, second touch pointerdown, and second pointerup mid-drag (R3-F1)', async () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'mp-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: [
+          { time: day0, price: 200 },
+          { time: day2, price: 200 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, button: 0, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 20, clientY: 190, pointerId: 1 });
+      // Interference: right-click, second touch down, second touch up
+      dispatchPointer(env.el, 'pointerdown', { clientX: 50, clientY: 50, button: 2, pointerId: 1 });
+      dispatchPointer(env.el, 'pointerdown', { clientX: 50, clientY: 50, button: 0, pointerId: 2 });
+      dispatchPointer(window, 'pointermove', { clientX: 70, clientY: 70, pointerId: 2 });
+      dispatchPointer(window, 'pointerup', { clientX: 70, clientY: 70, pointerId: 2 });
+    });
+    await flushMicrotasks();
+
+    // Still previewing pointer 1's position; no POST committed yet.
+    const postsBeforeP1Up = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postsBeforeP1Up).toHaveLength(0);
+
+    // Finish drag with pointer 1 -> commits cleanly.
+    act(() => {
+      dispatchPointer(window, 'pointerup', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    await flushMicrotasks();
+
+    expect(useDrawingStore.getState().drawings[0].points).toEqual([
+      { time: day2, price: 220 },
+      { time: futureSlots[1], price: 220 },
+    ]);
+    const postsAfterP1Up = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postsAfterP1Up).toHaveLength(1);
+  });
+
+  it('eraser hitTest uses mapper.toX so future drawings can be erased', () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'erase-future',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'rect',
+        points: [
+          { time: futureSlots[0], price: 200 },
+          { time: futureSlots[2], price: 220 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 40, y: 200 } as never, time: undefined }); });
+
+    expect(useDrawingStore.getState().drawings).toHaveLength(0);
+  });
+
+  it('cursor text-edit click hitTest uses mapper.toX so future text drawings open popover', () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'future-text',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'text',
+        points: [{ time: futureSlots[1], price: 200 }],
+        color: '#ffffff',
+        width: 1,
+        text: 'Hello future',
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => { env.click({ point: { x: 40, y: 200 } as never, time: undefined }); });
+
+    expect(result.current.textDraft).toEqual({
+      time: futureSlots[1],
+      price: 200,
+      editId: 'future-text',
+    });
+  });
+
+  it('pointercancel restores startDrawing.points with persist:false when pointer moved > 4px', () => {
+    const env = createMockChartEnv(baseCandles);
+    const startPoints = [
+      { time: day0, price: 200 },
+      { time: day2, price: 200 },
+    ];
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'cancel-1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: startPoints,
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    (global.fetch as jest.Mock).mockClear();
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 30, clientY: 180, pointerId: 1 });
+      // Wrong pointer cancel is ignored
+      dispatchPointer(window, 'pointercancel', { clientX: 30, clientY: 180, pointerId: 2 });
+    });
+    expect(useDrawingStore.getState().drawings[0].points).not.toEqual(startPoints);
+
+    act(() => {
+      dispatchPointer(window, 'pointercancel', { clientX: 30, clientY: 180, pointerId: 1 });
+    });
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+    const postCalls = (global.fetch as jest.Mock).mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(postCalls).toHaveLength(0);
   });
 });
