@@ -1,20 +1,20 @@
 """Build backend/app/data/sector_overrides.csv: a sector for every symbol in the
-app's S&P 500 list (sp500.csv) and its NDX 100 list (universe_presets.NDX100).
+app's S&P 500 list and its NDX 100 list (both read through app.data.index_lists).
 
 Sources (decision T1-H0A-SOURCES-2026-10-09, STOCKS-HORIZON-T1 H0a):
 
 - S&P 500 names: the "GICS Sector" column of the Wikipedia page "List of S&P 500
   companies" (table id="constituents"), parsed with BeautifulSoup and the
   standard html.parser. source = "wikipedia-gics".
-- NDX-only names (in NDX100, not in that table): yfinance `.info["sector"]`, the
+- NDX-only names (in the NDX 100 list, not in that table): yfinance `.info["sector"]`, the
   source update_sp500_liquidity.py already uses. source = "yfinance".
 
 Every name is mapped through sector_names.NORMALIZE. A name that maps to nothing
 canonical is an error naming it. A symbol neither source resolves is printed as
 unmatched and never written as "Unknown".
 
-sector_map.sector_for_symbol reads this file only where sp500.csv says Unknown;
-the daily sp500.csv updater never writes it. Re-running is a manual refresh.
+sector_map.sector_for_symbol reads this file last, only where no list file and no
+retired.csv row has a sector; the daily liquidity updater never writes it. Re-running is a manual refresh.
 
 Run from repo root (needs internet):
     python backend/scripts/fill_sectors.py [--dry-run]
@@ -32,14 +32,13 @@ from typing import Callable
 # Allow running from repo root: python backend/scripts/fill_sectors.py
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.data.sector_names import NORMALIZE  # noqa: E402
-from app.data.universe_presets import NDX100  # noqa: E402
+from app.data import index_lists  # noqa: E402
 
 import httpx  # noqa: E402
 import yfinance as yf  # noqa: E402
 from bs4 import BeautifulSoup  # noqa: E402
 
 DATA_DIR = Path(__file__).parent.parent / "app" / "data"
-SP500_CSV = DATA_DIR / "sp500.csv"
 OVERRIDES_CSV = DATA_DIR / "sector_overrides.csv"
 WIKIPEDIA_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
 USER_AGENT = "bamendjou-trading-assistant/1.0 (https://github.com/Netke237/trading-assistant)"
@@ -144,8 +143,7 @@ def fetch_wikipedia_html() -> str:
 
 
 def _read_sp500() -> dict[str, str]:
-    with SP500_CSV.open(newline="", encoding="utf-8") as f:
-        return {csv_key(r["symbol"]): (r.get("sector") or "").strip() for r in csv.DictReader(f) if r.get("symbol")}
+    return {csv_key(r["symbol"]): (r.get("sector") or "").strip() for r in index_lists.load_rows("sp500")}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -162,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         time.sleep(0.3)  # avoid yfinance rate limiting
         return yfinance_sector(sym)
 
-    rows, unmatched = build_overrides(list(sp500), NDX100, gics, date.today().isoformat(), _paced)
+    rows, unmatched = build_overrides(list(sp500), index_lists.symbols("ndx100"), gics, date.today().isoformat(), _paced)
 
     by_source: dict[str, int] = {}
     for r in rows:
@@ -172,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"UNMATCHED ({len(unmatched)}; not written):")
         for sym in unmatched:
             csv_sector = sp500.get(sym)
-            note = "not in sp500.csv" if csv_sector is None else f"sp500.csv sector: {csv_sector or 'empty'}"
+            note = "not in the sp500 list" if csv_sector is None else f"sp500 list sector: {csv_sector or 'empty'}"
             print(f"  {sym}  ({note})")
     else:
         print("UNMATCHED: none")

@@ -112,3 +112,9 @@ backend/data/tuning_cache/
 # Per-horizon tuner run outputs (STOCKS-HORIZON-T1 H10): per-cell JSON with
 # trade lists, written by backend/scripts/tune_horizons.py --data.
 backend/data/tuning_runs/
+
+# Runtime copies of the S&P 500 / Nasdaq-100 / Dow lists, retired.csv and refresh state
+# (INDEX-LISTS-AUTO-UPDATE): rewritten while the backend runs, so never tracked. The committed
+# seeds are backend/app/data/{sp500,ndx100,dow30}.csv.
+backend/data/index_lists/
+backend/data/valuation_cache/

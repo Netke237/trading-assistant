@@ -199,7 +199,7 @@ async def test_manual_detail_lists_sanitised_cards_without_secrets(env, held):
         assert [c["symbol"] for c in body["candidates"]] == [sym]
         assert set(body["candidates"][0]) == {"symbol", "price", "score", "status", "regime_alignment",
                                               "iv_rank", "event_days", "event_label", "event_veto",
-                                              "reward_risk"}
+                                              "reward_risk", "order_hint"}
         _assert_no_secret(r)
     assert (await env.client.get("/api/scan-jobs/manual/crypto")).status_code == 404
 
@@ -271,7 +271,7 @@ async def test_job_card_found_for_both_modes(env, held):
     b = r.json()
     assert b["origin"] == "phone" and b["id"] == jid and b["mode"] == "options"
     assert b["finished_at"] and b["card"]["symbol"] == "AAPL"
-    assert b["card"]["contract"] is None      # persisted text is blank: a dash, never ''
+    assert b["card"]["contract"] == "AAPL|200|2027-01-15|C"   # a stored run keeps the contract label (#721 T1)
     sid = await env.add_job(_persisted(_stk_result()), mode="stocks")
     r = await env.client.get(f"/api/scan-jobs/{sid}/card/MSFT")
     assert r.status_code == 200 and r.json()["card"]["shares"] == 10

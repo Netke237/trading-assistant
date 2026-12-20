@@ -105,6 +105,12 @@ class ScheduleUpdate(BaseModel):
     time: str = Field(description="HH:MM in 24-hour format, e.g. '03:00'")
 
 
+class Sp500ScheduleUpdate(ScheduleUpdate):
+    days_of_week: list[int] | None = Field(default=None, description="0 = Monday ... 6 = Sunday")
+    timezone: str | None = Field(default=None, description="Europe/Berlin, America/New_York or null (operator zone)")
+    membership_enabled: bool | None = None
+
+
 @router.get("/ingest/schedule")
 async def get_schedule() -> dict:
     """Return the current nightly ingestion schedule configuration."""
@@ -201,28 +207,44 @@ async def get_sp500_schedule() -> dict:
 
 
 @router.post("/sp500/schedule")
-async def update_sp500_schedule(body: ScheduleUpdate) -> dict:
+async def update_sp500_schedule(body: Sp500ScheduleUpdate) -> dict:
     if not _TIME_RE.match(body.time):
         raise HTTPException(status_code=422, detail="time must be HH:MM, e.g. '16:30'")
     hour, minute = int(body.time[:2]), int(body.time[3:])
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         raise HTTPException(status_code=422, detail="time out of range")
-    from app.services.sp500_schedule_store import sp500_schedule_store
+    from app.services.sp500_schedule_store import clean_days, ZONE_NAMES, sp500_schedule_store
     from app.services import sp500_scheduler
-    sp500_schedule_store.set(body.enabled, body.time)
-    sp500_scheduler.configure(body.enabled, body.time)
-    return {"ok": True, "enabled": body.enabled, "time": body.time, "next_run": sp500_scheduler.next_run_time()}
+    given = body.model_fields_set
+    changes: dict = {}
+    if "days_of_week" in given and body.days_of_week is not None:
+        days = clean_days(body.days_of_week)
+        if days is None:
+            raise HTTPException(status_code=422, detail="days_of_week must be a non-empty list of 0-6")
+        changes["days_of_week"] = days
+    if "timezone" in given:
+        if body.timezone is not None and body.timezone not in ZONE_NAMES:
+            raise HTTPException(status_code=422, detail=f"timezone must be one of {list(ZONE_NAMES)} or null")
+        changes["timezone"] = body.timezone
+    if "membership_enabled" in given and body.membership_enabled is not None:
+        changes["membership_enabled"] = body.membership_enabled
+    sp500_schedule_store.set(body.enabled, body.time, **changes)
+    cfg = sp500_schedule_store.get()
+    sp500_scheduler.configure(cfg["enabled"], cfg["time"], cfg["days_of_week"], cfg["timezone"])
+    return {"ok": True, **cfg, "next_run": sp500_scheduler.next_run_time()}
 
 
 @router.post("/sp500/update", status_code=202)
 async def trigger_sp500_update() -> dict:
-    """Trigger an immediate S&P 500 liquidity update in the background."""
+    """Trigger the Run pipeline (membership, volume, follow-up ingestion) in the background.
+    409 when a run is in progress or another process (CLI, Apply) holds the writer lock."""
+    import asyncio
     from app.services.sp500_update_service import start_update_task, get_update_state
     if get_update_state()["in_progress"]:
         raise HTTPException(status_code=409, detail="Update already running")
-    started = start_update_task()
+    started = start_update_task("manual", loop=asyncio.get_running_loop())
     if not started:
-        raise HTTPException(status_code=409, detail="Update already running")
+        raise HTTPException(status_code=409, detail="Update already running, or another process is updating the lists")
     return {"status": "started"}
 
 

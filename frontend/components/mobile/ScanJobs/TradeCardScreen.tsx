@@ -3,16 +3,20 @@
 /*
  * TradeCardScreen — one candidate's read-only trade card (MOBILE-SCAN-RESULTS-812).
  * It prints what the server stored, as it is stored: a missing value is a dash,
- * nothing is worked out, no null is shown as a zero. It is a reading screen only:
- * there is no control on it but the link back, and it never offers to act on the
- * card. Asked once, never polled; needs a connection and keeps nothing.
+ * nothing is worked out, no null is shown as a zero. It is a reading screen apart
+ * from the "Paper order" box at the top (MOBILE-ORDER-BLOCK-REASONS): the server's
+ * order check, in its words, with "Check again" and, when the card can be ordered,
+ * "Prepare paper order" (MOBILE-P3-PAPER-TRADE), which only opens the order screen C.
+ * A stock card's box asks nothing. Asked once, never polled; needs a connection and
+ * keeps nothing.
  */
 
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { OrderCheckBox, StockOrderBox, useOrderCheck } from '@/components/mobile/Order';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Data, Text } from '@/components/primitives';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
-import { scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
+import { orderRefOf, scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
   fetchCard, type CardSource, type OptionsCard, type ScanResult, type StockCard, type TradeCardView,
 } from '@/lib/mobile/scanJobs';
@@ -256,6 +260,15 @@ function StockBody({ c, background }: { c: StockCard; background: boolean }) {
   );
 }
 
+/** The box of an options card: the check is asked once the card is there. */
+function OptionsOrderBox({ source }: { source: CardSource }) {
+  const order = useMemo(() => orderRefOf(source), [source]);
+  const { view, again, online } = useOrderCheck(order, { ask: true, reuse: false });
+  return order === null
+    ? <StockOrderBox />
+    : <OrderCheckBox order={order} view={view} again={again} online={online} withButton />;
+}
+
 export function TradeCardScreen({ source }: { source: CardSource }) {
   const { result } = useScanData(() => load(source), neverLive);
   const loaded = result?.status === 'ok' ? result.data : null;
@@ -278,6 +291,7 @@ export function TradeCardScreen({ source }: { source: CardSource }) {
                 : `Scan-time figures from ${formatLocalTime(at)} - not a live quote.`}
             </Text>
           </div>
+          {view.mode === 'options' ? <OptionsOrderBox source={source} /> : <StockOrderBox />}
           {view.mode === 'options'
             ? <OptionsBody c={view.card} background={background} />
             : <StockBody c={view.card} background={background} />}

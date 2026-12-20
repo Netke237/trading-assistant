@@ -19,6 +19,7 @@ import { Row, SectionIntro } from './SettingsRow';
 import { useSettingsSaveStatus, trackSave, settleAll, outstanding, retryLocalWrites, isSaving, setDraft as reportDraft, discardDraft, clearDiscarded } from '@/lib/settingsSaveStatus';
 import { IvThresholdsSection } from './IvThresholdsSection';
 import { HorizonCellAdopt } from '@/components/organisms/HorizonCellAdopt';
+import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { TiingoBudget } from '@/components/molecules/TiingoBudget';
 import { useRiskStore, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useThemeStore, type Density } from '@/lib/theme';
@@ -26,7 +27,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { resolveProfileToScanRequest, scheduleRiskIgnored } from '@/lib/scanScheduleResolve';
-import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getConfidenceSchedule, saveConfidenceSchedule, triggerConfidenceRun, getConfidenceStatus, type ConfidenceSchedule, type ConfidenceStatus, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
+import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getConfidenceSchedule, saveConfidenceSchedule, triggerConfidenceRun, getConfidenceStatus, type ConfidenceSchedule, type ConfidenceStatus, getIndexListReport, previewIndexLists, applyIndexLists, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type IndexListReport, type IndexListPreview, type IndexListName, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
 import type { RiskLimits } from '@/types/domain';
 import { PREMIUM_STOP_MAX_PCT, premiumStopMinWholeCentEntry, premiumStopPctLabel } from '@/lib/premiumStop';
 import type { SearchProfile } from '@/types/searchProfile';
@@ -1342,7 +1343,7 @@ function SpreadsSection() {
   );
 }
 
-function Toggle({ defaultOn, onChange }: { defaultOn?: boolean; onChange?: (on: boolean) => void }) {
+function Toggle({ defaultOn, onChange, label }: { defaultOn?: boolean; onChange?: (on: boolean) => void; label?: string }) {
   const [on, setOn] = useState(defaultOn ?? false);
   // Sync with external state changes (e.g., Reset button updates the store).
   useEffect(() => { setOn(defaultOn ?? false); }, [defaultOn]);
@@ -1351,6 +1352,7 @@ function Toggle({ defaultOn, onChange }: { defaultOn?: boolean; onChange?: (on: 
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       onClick={() => {
         const next = !on;
         setOn(next);
@@ -2732,19 +2734,332 @@ function EdgarScheduleSection() {
   );
 }
 
+/* ---------- Index lists and volume (INDEX-LISTS-AUTO-UPDATE) ---------- */
+
+const INDEX_LIST_LABELS: Record<IndexListName, string> = { sp500: 'S&P 500', ndx100: 'Nasdaq-100', dow30: 'Dow 30' };
+const INDEX_LIST_ORDER: IndexListName[] = ['sp500', 'ndx100', 'dow30'];
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const ZONE_OPTIONS: { value: string; label: string }[] = [
+  { value: '', label: 'Operator setting (Scan → Operator timezone)' },
+  { value: 'Europe/Berlin', label: 'Berlin (Europe/Berlin)' },
+  { value: 'America/New_York', label: 'New York (America/New_York)' },
+];
+/** Stop watching for a finished run this long after Run now / Apply (the run itself is not limited). */
+const REPORT_WATCH_MS = 10 * 60_000;
+const REPORT_POLL_MS = 10_000;
+
+/** "Thu 17 Dec, 04:00" on a 24-hour clock in the named zone; a dash when there is no time. */
+function formatInZone(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(d);
+}
+
+function localTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
+
+/** "API /api/x → 409: reason" becomes "reason". */
+function apiReason(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.replace(/^API \S+ → \d+: /, '');
+}
+
+function listChangeText(added: string[], removed: string[], verbAdd: string, verbRemove: string): string {
+  const parts: string[] = [];
+  if (added.length) parts.push(`${verbAdd}: ${added.join(', ')}.`);
+  if (removed.length) parts.push(`${verbRemove}: ${removed.join(', ')}.`);
+  return parts.join(' ');
+}
+
 function Sp500ScheduleSection() {
+  const channel = 'schedule:sp500';
+  const saveLabel = 'S&P 500 liquidity update';
+  const [enabled, setEnabled] = useState(false);
+  const [time, setTime] = useState('04:00');
+  const [days, setDays] = useState<number[]>(ALL_DAYS);
+  const [zone, setZone] = useState('');
+  const [membership, setMembership] = useState(true);
+  const [nextRun, setNextRun] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveResult, setSaveResult] = useState('');
+  const [baseline, setBaseline] = useState<string | null>(null);
+
+  const [triggering, setTriggering] = useState(false);
+  const [triggerResult, setTriggerResult] = useState('');
+  const [report, setReport] = useState<IndexListReport | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportLoaded, setReportLoaded] = useState(false);
+
+  const [preview, setPreview] = useState<IndexListPreview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyMessage, setApplyMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const scheduleValue = JSON.stringify([enabled, time, days, zone, membership]);
+  const mounted = useSaveDraft(channel, saveLabel, scheduleValue, baseline);
+
+  const watch = useRef<{ timer: ReturnType<typeof setInterval>; since: number } | null>(null);
+  const stopWatching = useCallback(() => {
+    if (watch.current) { clearInterval(watch.current.timer); watch.current = null; }
+  }, []);
+
+  const loadReport = useCallback(async () => {
+    try {
+      const r = await getIndexListReport();
+      if (!mounted.current) return null;
+      setReport({ last_run: r?.last_run ?? null, last_skip: r?.last_skip ?? null });
+      setReportError(null);
+      return r;
+    } catch (e) {
+      if (mounted.current) { setReportError(apiReason(e)); setReport(null); }
+      return null;
+    } finally {
+      if (mounted.current) setReportLoaded(true);
+    }
+  }, [mounted]);
+
+  /** After Run now / Apply: look for the finished report every few seconds, for a while. */
+  const watchForReport = useCallback(() => {
+    stopWatching();
+    const since = Date.now();
+    const timer = setInterval(async () => {
+      const r = await loadReport();
+      const finished = r?.last_run?.finished_at ? new Date(r.last_run.finished_at).getTime() : 0;
+      if (finished >= since - 1000 || Date.now() - since > REPORT_WATCH_MS) stopWatching();
+    }, REPORT_POLL_MS);
+    watch.current = { timer, since };
+  }, [loadReport, stopWatching]);
+
+  useEffect(() => () => stopWatching(), [stopWatching]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSp500Schedule()
+      .then((s) => {
+        if (cancelled) return;
+        const d = Array.isArray(s.days_of_week) && s.days_of_week.length ? s.days_of_week : ALL_DAYS;
+        const z = s.timezone ?? '';
+        const m = s.membership_enabled ?? true;
+        setBaseline(JSON.stringify([s.enabled, s.time, d, z, m]));
+        setEnabled(s.enabled); setTime(s.time); setDays(d); setZone(z); setMembership(m); setNextRun(s.next_run);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => { void loadReport(); }, [loadReport]);
+
+  async function handleSave() {
+    setSaving(true); setSaveResult('');
+    try {
+      const r = await trackSave(channel, saveLabel, () => saveSp500Schedule({
+        enabled, time, days_of_week: days, timezone: (zone || null) as 'Europe/Berlin' | 'America/New_York' | null,
+        membership_enabled: membership,
+      }));
+      if (!mounted.current) return;
+      setBaseline(JSON.stringify([r.enabled, r.time, r.days_of_week ?? days, r.timezone ?? zone, r.membership_enabled ?? membership]));
+      setNextRun(r.next_run);
+      setSaveResult('Saved');
+    } catch { setSaveResult('Save failed'); }
+    finally { setSaving(false); setTimeout(() => setSaveResult(''), 2500); }
+  }
+
+  async function handleTrigger() {
+    setTriggering(true); setTriggerResult('');
+    try {
+      await triggerSp500Update();
+      setTriggerResult('Started');
+      void loadReport();
+      watchForReport();
+    } catch (e) { setTriggerResult(`Failed — ${apiReason(e)}`); }
+    finally { setTriggering(false); setTimeout(() => setTriggerResult(''), 4000); }
+  }
+
+  async function handlePreview() {
+    setPreviewing(true); setPreviewError(null); setApplyMessage(null);
+    try {
+      const p = await previewIndexLists();
+      if (mounted.current) setPreview(p);
+    } catch (e) {
+      if (mounted.current) { setPreview(null); setPreviewError(apiReason(e)); }
+    } finally { if (mounted.current) setPreviewing(false); }
+  }
+
+  async function handleApply() {
+    if (!preview) return;
+    setConfirmOpen(false); setApplying(true); setApplyMessage(null);
+    try {
+      await applyIndexLists(preview.id);
+      if (!mounted.current) return;
+      setPreview(null);
+      setApplyMessage({ ok: true, text: 'Apply started. The report below updates when it finishes.' });
+      void loadReport();
+      watchForReport();
+    } catch (e) {
+      if (mounted.current) setApplyMessage({ ok: false, text: `Apply refused: ${apiReason(e)}` });
+    } finally { if (mounted.current) setApplying(false); }
+  }
+
+  const previewHasChanges = !!preview && INDEX_LIST_ORDER.some((n) => {
+    const l = preview.lists[n];
+    return l?.status === 'preview' && (l.added.length > 0 || l.removed.length > 0);
+  });
+  const run = report?.last_run ?? null;
+
   return (
-    <ScheduleSection
-      channel="schedule:sp500" saveLabel="S&P 500 liquidity update"
-      title="S&P 500 list update"
-      blurb="Re-fetches 20-day average dollar volume for every symbol in sp500.csv and updates the liquidity column. Run after market close so the day's data is included."
-      manualBlurb="Run the S&P 500 liquidity update immediately. Downloads ~500 symbols from Yahoo Finance — takes 1–3 minutes."
-      defaultTime="16:30"
-      loadSchedule={getSp500Schedule}
-      saveSchedule={saveSp500Schedule}
-      onTrigger={triggerSp500Update}
-      triggerLabel="Run now"
-    />
+    <>
+      <SectionIntro
+        title="Index lists and volume"
+        blurb="Keeps the S&P 500, Nasdaq-100 and Dow 30 lists (members, sectors, industries) current from their Wikipedia pages, then refreshes the S&P 500 volume (20-day average dollar volume) and starts price-history loading for newly added stocks. One run does all of it, in that order. The default time is 04:00. The time follows the zone you pick, so it moves with the clock changes by itself."
+      />
+      <Row label="Enable schedule" hint={formatScheduleCadence(true, days)} defaultValue="Off">
+        <Toggle defaultOn={enabled} onChange={(on) => setEnabled(on)} label="Enable schedule" />
+      </Row>
+      <Row label="Run time (HH:MM)" hint="24-hour clock in the zone chosen below" defaultValue="04:00">
+        <input type="time" className={styles.input} disabled={!enabled} value={time} onChange={(e) => setTime(e.target.value)} />
+      </Row>
+      <Row label="Time zone" hint="Europe and the US change their clocks on different weekends; the zone decides which clock the time follows" defaultValue="Operator setting">
+        <select className={styles.input} aria-label="Time zone of the run time" disabled={!enabled}
+          value={zone} onChange={(e) => setZone(e.target.value)}>
+          {ZONE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Row>
+      <Row label="Active days" hint="Which weekdays the run happens on" defaultValue="Every day">
+        <DaysOfWeekPicker days={days} onChange={setDays} />
+      </Row>
+      <Row label="Membership" hint="Off: only the volume is refreshed. A change of more than 20 (S&P 500), 12 (Nasdaq-100) or 4 (Dow 30) symbols, or one not seen on two runs at least 12 hours apart, is held for you to approve with Preview and Apply" defaultValue="On">
+        <Toggle defaultOn={membership} onChange={(on) => setMembership(on)} label="Update list membership" />
+      </Row>
+      <Row label="Next scheduled run" hint="Calculated after saving">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span data-testid="next-run-berlin"><Text size={13} tone="secondary">Berlin: {formatInZone(nextRun, 'Europe/Berlin')}</Text></span>
+          <span data-testid="next-run-new-york"><Text size={13} tone="secondary">New York: {formatInZone(nextRun, 'America/New_York')}</Text></span>
+        </div>
+      </Row>
+      <div className={styles.row}>
+        <div className={styles.rowLabel} />
+        <div className={styles.rowControl} style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={handleSave}
+            disabled={saving || days.length === 0}>
+            {saving ? 'Saving…' : 'Save schedule'}
+          </button>
+          {days.length === 0 && <Text size={12} tone="reject">Pick at least one day.</Text>}
+          {saveResult && <Text size={12} tone="secondary">{saveResult}</Text>}
+        </div>
+      </div>
+
+      <SectionIntro
+        title="Manual run"
+        blurb="Run now does the whole run at once with the same safety limits (no waiting for a second sighting). Preview fetches the three pages and shows what would change without writing anything; Apply then carries out exactly that preview, also when it was held for being over the limit."
+      />
+      <div className={styles.row}>
+        <div className={styles.rowLabel} />
+        <div className={styles.rowControl} style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className={styles.btn} onClick={handleTrigger} disabled={triggering}>
+            {triggering ? 'Starting…' : 'Run now'}
+          </button>
+          <button type="button" className={styles.btn} onClick={handlePreview} disabled={previewing}>
+            {previewing ? 'Fetching…' : 'Preview changes'}
+          </button>
+          <button type="button" className={styles.btn} onClick={() => setConfirmOpen(true)}
+            disabled={!preview || !previewHasChanges || applying}>
+            Apply previewed changes
+          </button>
+          {triggerResult && <Text size={12} tone="secondary">{triggerResult}</Text>}
+        </div>
+      </div>
+      {previewError !== null && <Text as="p" size={12} tone="reject">Preview failed: {previewError}</Text>}
+      {applyMessage && <Text as="p" size={12} tone={applyMessage.ok ? 'secondary' : 'reject'}>{applyMessage.text}</Text>}
+      {preview && (
+        <div role="region" aria-label="Preview of the index list changes" style={{ display: 'flex', flexDirection: 'column', gap: 4, margin: '8px 0' }}>
+          <Text size={12} weight={600}>Preview, valid until {localTime(preview.expires_at)}. Nothing has been written.</Text>
+          {INDEX_LIST_ORDER.map((n) => {
+            const l = preview.lists[n];
+            if (!l) return null;
+            const label = INDEX_LIST_LABELS[n];
+            if (l.status !== 'preview') {
+              return <Text key={n} size={12} tone="reject">{label}: page rejected ({l.reason}). This list would stay as it is.</Text>;
+            }
+            const change = listChangeText(l.added, l.removed, 'Add', 'Remove');
+            return (
+              <Text key={n} size={12} tone="secondary">
+                {label}: {l.current_count} now{l.fetched_count !== null ? `, ${l.fetched_count} on the page` : ''}.{' '}
+                {change || 'No change.'}
+                {l.over_limit ? ` Over the limit of ${l.limit}: a scheduled run would hold this.` : ''}
+              </Text>
+            );
+          })}
+        </div>
+      )}
+
+      <SectionIntro
+        title="Last run"
+        blurb="The result of the last run, scheduled or manual, kept across restarts. A run that never started (another update was running, or a second scheduled run came within six hours) is listed apart."
+      />
+      <div className={styles.row}>
+        <div className={styles.rowLabel} />
+        <div className={styles.rowControl} style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <button type="button" className={styles.btn} onClick={() => { void loadReport(); }}>Refresh report</button>
+        </div>
+      </div>
+      {reportError !== null && <Text as="p" size={12} tone="reject">Last run report unavailable: {reportError}</Text>}
+      {reportError === null && reportLoaded && !run && !report?.last_skip && (
+        <Text as="p" size={12} tone="dim">No run recorded yet.</Text>
+      )}
+      {run && (
+        <div role="region" aria-label="Last index list run" style={{ display: 'flex', flexDirection: 'column', gap: 4, margin: '8px 0' }}>
+          <Text size={12} weight={600}>
+            {run.mode} run, started {localTime(run.started_at)}{run.finished_at ? `, finished ${localTime(run.finished_at)}` : ''}: {run.ok ? 'ok' : 'needs a look'}
+          </Text>
+          {run.error && <Text size={12} tone="reject">Run error: {run.error}</Text>}
+          {!run.membership.ran && <Text size={12} tone="dim">Membership step was off.</Text>}
+          {run.membership.error && <Text size={12} tone="reject">Membership step failed: {run.membership.error}</Text>}
+          {INDEX_LIST_ORDER.map((n) => {
+            const l = run.membership.lists[n];
+            if (!l) return null;
+            const held = l.status === 'held';
+            const change = held ? listChangeText(l.added, l.removed, 'Would add', 'Would remove')
+              : listChangeText(l.added, l.removed, 'Added', 'Removed');
+            return (
+              <Text key={n} size={12} tone={l.status === 'rejected' ? 'reject' : 'secondary'}>
+                {INDEX_LIST_LABELS[n]}: {l.status}{l.reason ? ` (${l.reason})` : ''}.{change ? ` ${change}` : ''}
+                {l.sector_changes ? ` ${l.sector_changes} sector changes.` : ''}
+              </Text>
+            );
+          })}
+          <Text size={12} tone={run.volume.status === 'done' ? 'secondary' : 'reject'}>
+            Volume: {run.volume.status === 'done' ? `${run.volume.updated} symbols with a volume above zero` : `${run.volume.status}${run.volume.error ? ` (${run.volume.error})` : ''}`}.
+          </Text>
+          <Text size={12} tone="secondary">
+            Follow-up ({run.follow_up.symbols.length} added): ingestion {run.follow_up.ingestion}; fundamentals {run.follow_up.fundamentals}.
+          </Text>
+          <Text size={12} tone="dim">Notification: {run.notification}.</Text>
+        </div>
+      )}
+      {report?.last_skip && (
+        <Text as="p" size={12} tone="dim">
+          Last run that did not start ({report.last_skip.mode}, {localTime(report.last_skip.at)}): {report.last_skip.reason}
+        </Text>
+      )}
+
+      {confirmOpen && preview && (
+        <ConfirmDialog
+          title="Apply the previewed changes?"
+          body="This rewrites the lists named in the preview now, with a backup of each. Scans then cover a different set of stocks. Added stocks get a volume and start loading price history; removed stocks keep their stored data, positions and alerts. It cannot be undone except by restoring a backup."
+          confirmLabel="Apply changes"
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={() => { void handleApply(); }}
+        />
+      )}
+    </>
   );
 }
 

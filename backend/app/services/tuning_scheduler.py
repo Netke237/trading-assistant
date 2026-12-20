@@ -6,7 +6,7 @@ import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from app.services.scheduling_tz import get_or_rebuild_scheduler
+from app.services.scheduling_tz import get_or_rebuild_scheduler, operator_zone
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,8 @@ def configure(enabled: bool, time_str: str, days_of_week: list[int] | None = Non
         dow = days_of_week if days_of_week else _DEFAULT_DAYS_OF_WEEK
         sched.add_job(
             _run_daily,
-            CronTrigger(hour=hour, minute=minute, day_of_week=",".join(str(d) for d in dow)),
+            CronTrigger(hour=hour, minute=minute, day_of_week=",".join(str(d) for d in dow),
+                        timezone=operator_zone()),
             id=_JOB_ID,
             replace_existing=True,
         )

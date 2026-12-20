@@ -74,6 +74,19 @@ export interface ScanCandidate {
   event_label: string | null;
   event_veto: boolean | null;
   reward_risk: number | null;
+  /**
+   * The list line, worked out by the server from the stored scan only
+   * (MOBILE-ORDER-BLOCK-REASONS T4). Null (or missing, from an older server) when
+   * the result is not one the order path trusts: the card then says to open it.
+   */
+  order_hint?: OrderHint | null;
+}
+
+/** "Order: <text>" on a list card; `text` is the server's words, printed as sent. */
+export interface OrderHint {
+  state: 'blocked' | 'confirm' | 'open_card' | 'not_phone';
+  code: string | null;
+  text: string;
 }
 
 /** The PC's last manual run of each mode; null where none has run. */
@@ -91,12 +104,18 @@ type B = boolean | null;
 
 export interface CardSentiment { conviction_pct: N; state: T; conviction_label: T; interpretation: T }
 
+export interface OptionsAlternative {
+  strike: N; expiry: T; right: T; dte: N; mid: N; delta: N; score: N; contractConfidence: T; rrRatio: N; reason: T;
+}
+
 export interface OptionsCard {
   symbol: string; company: T; price: N; direction: T; finalStatus: T;
   stockScore: N; contractScore: N; rrRatio: N; nextEventDays: N; earningsDays: N; netDebitCredit: N;
   maxProfit: N; maxLoss: N; breakeven: N; alternativesCount: N; stopCostPct: N;
   contract: T; nextEventLabel: T; unvalidatedReason: T;
   earningsVeto: B; earningsUnknown: B; isEtf: B; noLiveQuote: B;
+  /** The position would be held through earnings (yellow), and the server's sentence for red or yellow. */
+  earningsHold: B; earningsReason: T;
   status: T; stockConfidence: T; contractConfidence: T; spreadType: T; stopCostStatus: T;
   contractDetails: {
     strike: N; mid: N; delta: N; theta: N; ivRank: N; iv: N; ivPercentile: N; dte: N; expiry: T; right: T;
@@ -105,7 +124,13 @@ export interface OptionsCard {
   exit: {
     invalidation: N; premiumStop: N; timeStopDays: N; target: N; stockStopLoss: N; rrRiskBasis: T; targetSource: T;
     targets: Array<{ targetPrice: N; stockPrice: N; estimatedOptionPrice: N }> | null;
+    finalStop: {
+      price: N; structuralPrice: N; atrFloorPrice: N; distanceDollar: N; atr: N;
+      source: T; stopSource: T; structuralSource: T; computedAt: T;
+    } | null;
   } | null;
+  /** In the server's order: the index of one is what a paper order names. */
+  alternatives: OptionsAlternative[] | null;
   legs: Array<{ strike: N; qty: N; bid: N; ask: N; right: T; expiry: T; action: T }> | null;
   sentiment: CardSentiment | null;
   stockBreakdown: { trend: N; pullback: N; trigger: N; event: N; volatility: N } | null;
@@ -338,8 +363,8 @@ function optionsCard(c: unknown): OptionsCard {
     n: ['price', 'stockScore', 'contractScore', 'rrRatio', 'nextEventDays', 'earningsDays', 'netDebitCredit',
       'maxProfit', 'maxLoss', 'breakeven', 'alternativesCount', 'stopCostPct'],
     t: ['symbol', 'company', 'direction', 'finalStatus', 'contract', 'nextEventLabel', 'unvalidatedReason', 'status',
-      'stockConfidence', 'contractConfidence', 'spreadType', 'stopCostStatus'],
-    b: ['earningsVeto', 'earningsUnknown', 'isEtf', 'noLiveQuote'],
+      'stockConfidence', 'contractConfidence', 'spreadType', 'stopCostStatus', 'earningsReason'],
+    b: ['earningsVeto', 'earningsHold', 'earningsUnknown', 'isEtf', 'noLiveQuote'],
   });
   const r = c as Record<string, unknown>;
   const ex = sub(r, 'exit', {
@@ -349,6 +374,10 @@ function optionsCard(c: unknown): OptionsCard {
     ex.targets = list(r.exit as Record<string, unknown>, 'targets', (t) => pick(t, {
       n: ['targetPrice', 'stockPrice', 'estimatedOptionPrice'],
     }));
+    ex.finalStop = sub(r.exit as Record<string, unknown>, 'finalStop', {
+      n: ['price', 'structuralPrice', 'atrFloorPrice', 'distanceDollar', 'atr'],
+      t: ['source', 'stopSource', 'structuralSource', 'computedAt'],
+    });
   }
   return {
     ...top,
@@ -357,6 +386,9 @@ function optionsCard(c: unknown): OptionsCard {
     }),
     entry: sub(r, 'entry', { n: ['limit', 'maxFill'], t: ['orderType'] }),
     exit: ex,
+    alternatives: list(r, 'alternatives', (a) => pick(a, {
+      n: ['strike', 'dte', 'mid', 'delta', 'score', 'rrRatio'], t: ['expiry', 'right', 'reason', 'contractConfidence'],
+    })),
     legs: list(r, 'legs', (l) => pick(l, { n: ['strike', 'qty', 'bid', 'ask'], t: ['right', 'expiry', 'action'] })),
     sentiment: sub(r, 'sentiment', SENTIMENT),
     stockBreakdown: sub(r, 'stockBreakdown', { n: ['trend', 'pullback', 'trigger', 'event', 'volatility'] }),

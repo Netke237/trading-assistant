@@ -107,3 +107,75 @@ export const cardBody = (
 ) => ({
   mode, origin: 'manual', id: MANUAL_ID, scan_id: MANUAL_ID, finished_at: '2026-12-02T14:55:00+00:00', card, ...over,
 });
+
+/** A single-leg bullish call card with what the order screens read (MOBILE-P3-PAPER-TRADE T6). */
+export const orderCardWire = (over: Record<string, unknown> = {}) => optionsCardWire({
+  spreadType: 'single', legs: null, earningsVeto: false, earningsHold: false, earningsReason: null, noLiveQuote: false,
+  contractDetails: { strike: 195, mid: 3.2, delta: 0.55, theta: -0.05, ivRank: 34, iv: 0.3, ivPercentile: 45, dte: 45, expiry: '2027-01-15', right: 'C' },
+  entry: { limit: 6.4, maxFill: 6.6, orderType: 'LIMIT' },
+  exit: {
+    invalidation: 188.5, premiumStop: 1.6, timeStopDays: 10, target: 210, stockStopLoss: 1.24, rrRiskBasis: 'premium', targetSource: 'atr',
+    targets: [{ targetPrice: 202, stockPrice: 202, estimatedOptionPrice: 9.1 }],
+    finalStop: {
+      price: 188.5, structuralPrice: 189, atrFloorPrice: 187, distanceDollar: 2, atr: 3.1, source: 'structural',
+      stopSource: 'structural', structuralSource: 'swing_low', computedAt: '2026-12-02T14:55:00Z',
+    },
+  },
+  alternatives: [
+    { strike: 190, expiry: '2027-01-15', right: 'C', dte: 45, mid: 9.1, delta: 0.67, score: 70, contractConfidence: 'PASS', rrRatio: 1.8, reason: 'Moves more with the stock, costs more.' },
+    // Not orderable: no expiry stored.
+    { strike: 200, expiry: null, right: 'C', dte: 45, mid: 5, delta: 0.5, score: 60, contractConfidence: 'CAUTION', rrRatio: 2, reason: 'No expiry' },
+    { strike: 205, expiry: '2027-01-15', right: 'C', dte: 45, mid: 4.2, delta: 0.42, score: 65, contractConfidence: 'CAUTION', rrRatio: 2.4, reason: 'Cheaper, needs a bigger move.' },
+  ],
+  ...over,
+});
+
+export const REC_ID = 'REC-1765450000000-AB12';
+
+/** POST /api/phone-orders/exit-methods, as the server answers it. */
+/** GET /api/phone-orders/checks/<origin>/<id>/<SYM> (MOBILE-ORDER-BLOCK-REASONS): ready unless overridden. */
+export const orderCheckWire = (over: Record<string, unknown> = {}) => ({
+  state: 'ready', reasons: [], alternatives_tried: [], orderable_alternative: null, needs_ok: false,
+  warnings: [], contract: 'AAPL|195|2027-01-15|C', checked_at: '2026-12-02T15:00:00+00:00',
+  later: 'Size, daily budget and duplicate positions are checked on review.', ...over,
+});
+
+export const exitMethodsWire = (over: Record<string, unknown> = {}) => ({
+  result_id: 'result-1', method: 'ladder', contract: 'AAPL|195|2027-01-15|C', expires_at: '2099-01-01T00:00:00+00:00',
+  rows: [
+    { row: 0, label: 'T1', price: 202, stock_price: 202, option_price: null, estimated_option_price: 9.1, days: null },
+    { row: 1, label: 'T2', price: 208, stock_price: 208, option_price: null, estimated_option_price: 13.2, days: 12 },
+  ],
+  ...over,
+});
+
+/** POST /api/phone-orders/preview, as the server answers it (MOBILE-P3-PAPER-TRADE T7). */
+export const previewWire = (over: Record<string, unknown> = {}) => ({
+  draft_id: 'draft-1', rec_id: REC_ID, expires_at: '2099-01-01T00:00:00+00:00', action: 'order', broker: 'tradier_paper',
+  symbol: 'AAPL', contract: 'AAPL|195|2027-01-15|C', order_type: 'LMT', limit_price: 6.4, quantity: 3, max_quantity: 3,
+  stock_stop: 188.5, max_loss: 1920, scan_price: 200, live_price: 201.2, option_price: 6.35,
+  earnings: { days: 60, zone: 'none', reason: null, unknown: false }, warnings: [],
+  pick: { method: 'ladder', row: 0, stop_basis: 'stock', rows: exitMethodsWire().rows },
+  passkey: { challenge: 'CeS-DKcA9GiZ5jZjv-p4wspe5zv8tUb7MNg6v6V_tU93esolY-y7RmItlAuhYXrwqRjJIUF4BSl8Kuu81J_mVQ', timeout: 60000, rpId: 'example.test', allowCredentials: [], userVerification: 'required' },
+  ...over,
+});
+
+/** POST /api/phone-orders/confirm. */
+export const confirmWire = (over: Record<string, unknown> = {}) => ({
+  result: 'sent', rec_id: REC_ID, action: 'order', contract: 'AAPL|195|2027-01-15|C', quantity: 3, order_type: 'LMT',
+  limit_price: 6.4, order_id: '123', reason: null, ...over,
+});
+
+/** GET /api/phone-orders/{rec_id}. */
+export const statusWire = (over: Record<string, unknown> = {}) => ({
+  rec_id: REC_ID, status: 'working', contract: 'AAPL|195|2027-01-15|C', quantity: 3, order_type: 'LMT', limit_price: 6.4,
+  filled_quantity: 0, avg_fill_price: null, ...over,
+});
+
+/** GET /api/phone-orders. */
+export const ordersWire = () => ({
+  orders: [
+    { rec_id: REC_ID, label: 'AAPL 195C 01/15/27', quantity: 3, order_type: 'LMT', limit_price: 6.4, created_at: '2026-12-02T09:30:00+00:00' },
+    { rec_id: 'REC-1765450000001-CD34', label: 'MSFT 400C 01/15/27', quantity: 1, order_type: 'MKT', limit_price: null, created_at: '2026-12-01T09:30:00+00:00' },
+  ],
+});

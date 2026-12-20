@@ -74,6 +74,11 @@ export function RunScanButton() {
       return;
     }
 
+    if (screenerMode === 'income') {
+      router.push('/screener/step-1-income');
+      return;
+    }
+
     if (isEmpty) {
       useAlertStore.getState().addToast({
         kind: 'Critical',
@@ -259,15 +264,15 @@ export function RunScanButton() {
         type="button"
         className={styles.fab}
         onClick={onClick}
-        disabled={scanning || (screenerMode !== 'prebreakout' && isEmpty)}
+        disabled={scanning || (screenerMode !== 'prebreakout' && screenerMode !== 'income' && isEmpty)}
         title={isEmpty ? universeEmptyReason(activePick) : undefined}
-        aria-label={scanning ? 'Scan in progress' : screenerMode === 'stocks' ? 'Run stock scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : 'Run scan'}
+        aria-label={scanning ? 'Scan in progress' : screenerMode === 'stocks' ? 'Run stock scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : screenerMode === 'income' ? 'Go to Income Scan' : 'Run scan'}
         aria-live="polite"
       >
         <span className={`${styles.icon} ${scanning ? styles.spin : ''}`} aria-hidden>
           {scanning ? <SpinnerIcon /> : <PlayIcon />}
         </span>
-        <span>{scanning ? 'Scanning…' : screenerMode === 'stocks' ? 'Run Stock Scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : 'Run Scan'}</span>
+        <span>{scanning ? 'Scanning…' : screenerMode === 'stocks' ? 'Run Stock Scan' : screenerMode === 'prebreakout' ? 'Go to Setup Scanner' : screenerMode === 'income' ? 'Go to Income Scan' : 'Run Scan'}</span>
       </button>
     </>
   );

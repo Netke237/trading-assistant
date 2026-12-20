@@ -5,8 +5,8 @@ import json
 import math
 
 from app.schemas import (
-    ContractDetails, ContractScoreBreakdown, ScanResult, ScoreBreakdown, SentimentData, TradeCardData,
-    TradeEntry, TradeExit, OptionLeg,
+    AlternativeContract, ContractDetails, ContractScoreBreakdown, EventWindow, FinalStopOut,
+    ScanResult, ScoreBreakdown, SentimentData, TargetLevel, TradeCardData, TradeEntry, TradeExit, OptionLeg,
 )
 from app.schemas.stock_scan import (
     BacktestOut, CellVerdictOut, GateFlag, PositionCardOut, StockScanResult, StrategySignalOut,
@@ -80,13 +80,15 @@ def _walk(value):
 
 
 FORBIDDEN = ("cell_grant", "backtest_artifact_id", "backtest_artifact_status", "regimeGate", "evidence_ref",
-             "grant", "artifact", "alternatives", "fundamentals", "explanation")
+             "grant", "artifact", "fundamentals", "explanation")
+ALTERNATIVE_KEYS = {"strike", "expiry", "right", "dte", "mid", "delta", "score", "contractConfidence", "rrRatio",
+                    "reason"}
 
 
 def _assert_clean(view):
     for s in _walk(view):
         for bad in FORBIDDEN:
-            assert bad not in s.lower() or bad == "alternatives" and s == "alternativesCount", (bad, s)
+            assert bad not in s.lower(), (bad, s)
         assert GRANT not in s and ARTIFACT not in s and "secret" not in s.lower()
 
 
@@ -174,13 +176,13 @@ def test_real_persisted_options_result():
     v = options_card_view(raw)
     _assert_clean(v)
     assert v["symbol"] == "AAPL" and v["price"] == 190.5 and v["stockScore"] == 81 and v["rrRatio"] == 2.4
-    assert v["company"] is None and v["contract"] is None
+    assert v["company"] is None and v["contract"] == "AAPL|200|2027-01-15|C"
     cd = v["contractDetails"]
-    assert cd["expiry"] is None and cd["right"] == "C"
+    assert cd["expiry"] == "2027-01-15" and cd["right"] == "C"
     assert cd["strike"] == 200 and cd["mid"] == 4.2 and cd["delta"] == 0.45 and cd["dte"] == 37
     assert v["entry"]["limit"] == 4.2 and v["entry"]["orderType"] == "Limit"
     assert v["exit"]["invalidation"] == 180.0
-    assert v["legs"][0]["expiry"] is None and v["legs"][0]["strike"] == 200
+    assert v["legs"][0]["expiry"] == "2027-01-15" and v["legs"][0]["strike"] == 200
     assert v["sentiment"]["interpretation"] is None and v["sentiment"]["conviction_pct"] == 72
     assert v["finalStatus"] == "CAUTION"
 
@@ -199,3 +201,106 @@ def test_real_persisted_stock_result():
     assert v["gate_flags"][0]["gate"] == "backtest" and v["gate_flags"][0]["detail"] is None
     # ADOPTED/UNVALIDATED/BLOCKED_BEARISH are not in lifecycle's 'state' domain, so persisted text blanks them.
     assert v["cell_verdict"]["state"] is None and v["cell_verdict"]["reason"] is None
+
+
+def _alternative(**changes) -> AlternativeContract:
+    fields = dict(
+        symbol="AAPL", strike=205, expiry="2027-02-19", right="C", dte=70, mid=5.1, delta=0.41, theta=-0.04,
+        ivRank=40, iv=0.31, score=61, contractConfidence="PASS",
+        contractBreakdown=ContractScoreBreakdown(dteFit=1, delta=2, ivAttractiveness=3, liquidity=4, spread=5),
+        rrRatio=2.1, rrModel="BS repriced (IV-derived)", reason="longer DTE",
+    )
+    fields.update(changes)
+    return AlternativeContract(**fields)
+
+
+ALTERNATIVE_VIEW = {"strike": 205, "expiry": "2027-02-19", "right": "C", "dte": 70, "mid": 5.1, "delta": 0.41,
+                    "score": 61, "contractConfidence": "PASS", "rrRatio": 2.1, "reason": "longer DTE"}
+
+
+def _order_card() -> TradeCardData:
+    """A bullish card carrying everything a phone order reads."""
+    card = _options_card()
+    card.spreadType = None
+    card.legs = None
+    card.earningsHold = True
+    card.earningsReason = "You will hold through earnings"
+    card.alternatives = [_alternative()]
+    card.alternativesCount = 1
+    card.exit.targets = [TargetLevel(targetPrice=210.0, stockPrice=210.0, estimatedOptionPrice=9.5,
+                                     pricingMethod="Delta approximation", rrContribution=2.0)]
+    card.exit.finalStop = FinalStopOut(price=181.25, source="final_stop", stopSource="structural",
+                                       structuralSource="swing_low", structuralPrice=181.25, atrFloorPrice=183.0,
+                                       distanceDollar=1.75, atr=3.5, computedAt="2026-12-01T15:00:00+00:00")
+    return card
+
+
+def test_options_view_adds_earnings_alternatives_and_final_stop():
+    card = _order_card().model_dump(mode="json")
+    v = options_card_view(card)
+    _assert_clean(v)
+    assert v["earningsHold"] is True and v["earningsReason"] == "You will hold through earnings"
+    assert v["alternatives"] == [ALTERNATIVE_VIEW]
+    assert v["exit"]["finalStop"] == {
+        "price": 181.25, "source": "final_stop", "stopSource": "structural", "structuralSource": "swing_low",
+        "structuralPrice": 181.25, "atrFloorPrice": 183.0, "distanceDollar": 1.75, "atr": 3.5,
+        "computedAt": "2026-12-01T15:00:00+00:00"}
+
+
+def test_alternatives_carry_only_the_listed_keys():
+    alt = _alternative(contractExplanation=None, spreadType="bear_put", netDebitCredit=1.0, maxLoss=100.0)
+    card = _order_card().model_dump(mode="json")
+    card["alternatives"] = [{**alt.model_dump(mode="json"), "cell_grant": GRANT, "extra": "x"}]
+    v = options_card_view(card)
+    _assert_clean(v)
+    assert set(v["alternatives"][0]) == ALTERNATIVE_KEYS
+
+
+def test_new_fields_are_type_checked_and_capped():
+    card = _order_card().model_dump(mode="json")
+    card["earningsHold"] = 1
+    card["earningsReason"] = "x" * 500
+    card["alternatives"] = [{"strike": "205", "expiry": 5, "right": None, "dte": True, "mid": float("nan"),
+                             "delta": math.inf, "score": "61", "contractConfidence": "MAYBE", "rrRatio": False,
+                             "reason": "y" * 500}] * 30
+    card["exit"]["finalStop"] = {"price": "181", "source": 4, "atr": float("inf")}
+    v = options_card_view(card)
+    assert v["earningsHold"] is None and len(v["earningsReason"]) == 200
+    assert len(v["alternatives"]) == 20
+    first = v["alternatives"][0]
+    assert len(first.pop("reason")) == 200 and set(first.values()) == {None}
+    assert set(v["exit"]["finalStop"].values()) == {None}
+    json.dumps(v, allow_nan=False)
+
+
+def test_missing_new_fields_are_none():
+    card = _options_card().model_dump(mode="json")
+    for key in ("earningsHold", "earningsReason", "alternatives"):
+        del card[key]
+    del card["exit"]["finalStop"]
+    v = options_card_view(card)
+    assert v["earningsHold"] is None and v["earningsReason"] is None
+    assert v["alternatives"] is None and v["exit"]["finalStop"] is None
+
+
+def test_persisted_result_keeps_what_an_order_reads():
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=99,
+                        candidates=[_order_card()], rejected=[],
+                        event_window=EventWindow(reject_days=7, caution_days=14, veto_days=10,
+                                                 hold_caution_days=45, hold_max_days=90))
+    stored = json.loads(json.dumps(persisted_result(result), allow_nan=False))
+    window = stored["event_window"]
+    assert (window["veto_days"], window["hold_caution_days"], window["hold_max_days"]) == (10, 45, 90)
+    raw = stored["candidates"][0]
+    assert raw["contract"] == "AAPL|200|2027-01-15|C"
+    assert raw["contractDetails"]["expiry"] == "2027-01-15"
+    assert raw["exit"]["stockStopLoss"] == 1.24
+    assert raw["exit"]["finalStop"]["price"] == 181.25 and raw["exit"]["finalStop"]["source"] == "final_stop"
+    target = raw["exit"]["targets"][0]
+    assert (target["targetPrice"], target["stockPrice"], target["estimatedOptionPrice"]) == (210.0, 210.0, 9.5)
+    assert raw["alternatives"][0]["expiry"] == "2027-02-19" and raw["alternatives"][0]["strike"] == 205
+    v = options_card_view(raw)
+    _assert_clean(v)
+    assert v["earningsHold"] is True and v["earningsReason"] is None          # free text stays blanked
+    assert v["alternatives"] == [{**ALTERNATIVE_VIEW, "reason": None}]
+    assert v["exit"]["finalStop"]["price"] == 181.25 and v["exit"]["finalStop"]["computedAt"] is None

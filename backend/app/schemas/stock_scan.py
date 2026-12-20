@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from app.schemas.payload_depth import validate_payload_depth
+import datetime as _dt
+from datetime import date
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.schemas import SentimentData, FundamentalsOut, StockExplanation
@@ -294,6 +296,142 @@ class StockAnalysisRequest(StockScanRequest):
     strategy: Strategy = "pullback_ema"
 
 
+class ValuationSplitOut(BaseModel):
+    ex_date: date
+    ratio: float          # new shares per old share: 4-for-1 = 4.0, 1-for-10 = 0.1
+
+
+class ValuationPointOut(BaseModel):
+    day: date
+    cheap: float          # stepped lines, on today's share basis
+    fair: float
+    rich: float
+    pe: float
+
+
+class ValuationWindowOut(BaseModel):
+    years: float
+    available: bool
+    reason: Optional[str] = None
+    window_start: Optional[date] = None
+    sample_start: Optional[date] = None
+    sample_end: Optional[date] = None
+    readings: int = 0
+    excluded_bars: int = 0
+    multiple_cap: Optional[float] = None
+    reference: Optional[float] = None
+    sigma: Optional[float] = None
+    k: Optional[float] = None
+    latest_reading_date: Optional[date] = None
+    current: bool = False
+    no_reading_reason: Optional[str] = None
+    points: list[ValuationPointOut] = Field(default_factory=list)
+
+
+class ValuationPercentileOut(BaseModel):
+    richer_than: float    # share of long-history readings strictly below today's P/E
+    cheaper_than: float
+    years: float
+    first: date
+    last: date
+    readings: int
+
+
+class ValuationOut(BaseModel):
+    """Additive Analysis-page section. `available` False carries a reason and NO number."""
+    available: bool
+    reason: Optional[str] = None          # code (valuation.REASONS plus index, eps_fetch_failed, valuation_failed)
+    reason_text: Optional[str] = None     # plain language
+    note: str = ""
+    price_as_of: Optional[date] = None
+    eps_as_of: Optional[date] = None
+    stale_eps: bool = False
+    latest_ttm_eps: Optional[float] = None
+    non_raw_bars: int = 0
+    splits: list[ValuationSplitOut] = Field(default_factory=list)
+    percentile: Optional[ValuationPercentileOut] = None
+    windows: list[ValuationWindowOut] = Field(default_factory=list)
+
+
+class PastMovesOut(BaseModel):
+    available: bool = False
+    reason: Optional[str] = None
+
+
+class EarningsDetailOut(BaseModel):
+    """Built from the SAME single lookup as the scan's earnings gate (never a second one)."""
+    date: Optional[_dt.date] = None         # None = unknown (no date, failed lookup or past date)
+    days_away: Optional[int] = None
+    inside_window: Optional[bool] = None    # the scan's own red/yellow zones; None when unknown
+    confirmed: str = "not stated"
+    past_moves: PastMovesOut = Field(default_factory=PastMovesOut)
+
+
+class RewardRiskOut(BaseModel):
+    available: bool
+    reason: Optional[str] = None
+    target_distance_pct: Optional[float] = None   # |target - entry| / entry, from the scan's strategy
+    stop_distance_pct: Optional[float] = None
+    ratio: Optional[float] = None                 # the strategy's own rr_ratio
+
+
+class QuarterRowOut(BaseModel):
+    end: Optional[date] = None              # None = a quarter missing from every concept
+    revenue: Optional[float] = None
+    revenue_growth_pct: Optional[float] = None    # versus the same quarter a year earlier
+    eps: Optional[float] = None                   # GAAP, today's share basis
+    operating_margin_pct: Optional[float] = None
+    gross_margin_pct: Optional[float] = None
+    implied: bool = False                         # Q4 worked out as fiscal year minus Q1-Q3
+
+
+class QuarterlyTrendOut(BaseModel):
+    available: bool
+    reason: Optional[str] = None
+    note: str = ""
+    eps_note: Optional[str] = None
+    quarters: list[QuarterRowOut] = Field(default_factory=list)
+
+
+class VerdictLaneOut(BaseModel):
+    """One lane of the verdict. `outcome` is set on the setup lane only; `lowers` says whether
+    this lane moved the result down (valuation and timing can only lower Buy now / Short now)."""
+    lane: str
+    state: str
+    outcome: Optional[str] = None
+    lowers: bool = False
+    stretched: Optional[bool] = None      # valuation lane only: the reading, even when it is not counted
+    reason: Optional[str] = None
+
+
+class VerdictHeldBackOut(BaseModel):
+    gate: str
+    status: str
+    detail: str
+
+
+class VerdictNotAvailableOut(BaseModel):
+    state: Literal["not_available"] = "not_available"
+    reason: str
+
+
+class VerdictOut(BaseModel):
+    """Additive Analysis-page section: one answer on whether the stock is worth acting on now.
+    Read-only: it never feeds back into the score, status, gates, ranking or orders."""
+    outcome: Literal["Buy now", "Short now", "Watch", "Avoid"]
+    direction: str
+    horizon: str
+    setup: VerdictLaneOut
+    valuation: VerdictLaneOut
+    timing: VerdictLaneOut
+    reasons: list[str] = Field(default_factory=list)          # at most three, in order of effect
+    held_back: list[VerdictHeldBackOut] = Field(default_factory=list)
+    entry_note: str = ""
+    maturity: VerdictNotAvailableOut
+    reversal_risk: VerdictNotAvailableOut
+    scoring_version: str
+
+
 class StockAnalysisOut(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     symbol: str
@@ -332,6 +470,14 @@ class StockAnalysisOut(BaseModel):
     cell_verdict: Optional[CellVerdictOut] = None
     cell_grant: Optional[str] = None
     profile_overridden: bool = False
+    # ANALYSIS-REDESIGN-P1 T4: additive and read-only; never feeds score, status or gates.
+    valuation: Optional[ValuationOut] = None
+    # ANALYSIS-REDESIGN-P1 T5: additive and read-only, same rule.
+    earnings_detail: Optional[EarningsDetailOut] = None
+    reward_risk: Optional[RewardRiskOut] = None
+    quarterly_trend: Optional[QuarterlyTrendOut] = None
+    # ANALYSIS-REDESIGN-P1 T6: additive and read-only, same rule.
+    verdict: Optional[VerdictOut] = None
 
 
 class StockPipeline(BaseModel):

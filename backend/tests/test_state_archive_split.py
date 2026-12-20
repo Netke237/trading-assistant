@@ -123,6 +123,103 @@ def test_split_then_load_gives_back_the_original(tmp_path):
     assert merged == original
 
 
+# --- stage records of clean live entries (STATE-ARCHIVE-STAGE-DETAILS) -------
+
+MOVED_PROSE = {"summary": "s", "code_stage": {"rounds": 1, "clean": True, "reviewer": "r"},
+               "code_stages": [{"rounds": 1, "closed_by": "clean"}]}
+KEPT_STAGE = {"plan_stage": {"rounds": 1, "closed_by": "clean"},
+              "plan_stages": [{"rounds": 1, "closed_by": "clean"}]}
+
+
+def _with_stage_fields(entry):
+    entry = dict(entry)
+    entry.update(json.loads(json.dumps({**MOVED_PROSE, **KEPT_STAGE})))
+    return entry
+
+
+def test_split_moves_prose_stage_records_of_clean_entries_only():
+    shipped_item = _with_stage_fields({"name": "ITEM", "audit_clean": True, "audit_rounds": 1})
+    live = _base_live(
+        active_phase="ACTIVE", archive_files=[],
+        phases=[_with_stage_fields(_phase("ACTIVE", status="built")),
+                _with_stage_fields(_phase("CLEAN", status="built")),
+                _with_stage_fields(_phase("DIRTY", status="built", clean=False))],
+        already_shipped=[shipped_item],
+    )
+    new_live, moved = _arch.split(live, "archive/h.json")
+    by_id = {p["id"]: p for p in new_live["phases"]}
+    for field in MOVED_PROSE:
+        assert field not in by_id["CLEAN"], field
+        assert moved["entry_details"]["phases"]["CLEAN"][field] == MOVED_PROSE[field]
+        assert by_id["DIRTY"][field] == MOVED_PROSE[field]
+        assert by_id["ACTIVE"][field] == MOVED_PROSE[field]  # the active target keeps them live
+    item = new_live["already_shipped"]
+    # an audit-clean already_shipped entry is itself archived whole; details only apply to live ones
+    assert item == [] and moved["already_shipped"][0]["name"] == "ITEM"
+    for field in KEPT_STAGE:  # the hard cap reads these: never moved
+        assert by_id["CLEAN"][field] == KEPT_STAGE[field], field
+        assert field not in moved["entry_details"]["phases"].get("CLEAN", {})
+
+
+def test_split_keeps_prose_stage_records_of_active_or_unclean_already_shipped_entries():
+    live = _base_live(active_phase="X", archive_files=[], phases=[],
+                      already_shipped=[_with_stage_fields({"name": "ITEM", "audit_clean": True, "audit_rounds": 1,
+                                                           "status": "shipped"})])
+    live["already_shipped"][0]["name"] = "X"  # the active target is never archived, so it stays live
+    new_live, moved = _arch.split(live, "archive/h.json")
+    assert new_live["already_shipped"][0]["summary"] == "s"  # active: kept
+    live2 = _base_live(active_phase="X", archive_files=[], phases=[_with_stage_fields(_phase("CLEAN", status="built"))],
+                       already_shipped=[_with_stage_fields({"name": "ITEM", "audit_clean": False, "audit_rounds": 1})])
+    new2, moved2 = _arch.split(live2, "archive/h.json")
+    assert new2["already_shipped"][0]["code_stage"] == MOVED_PROSE["code_stage"]  # not clean: kept
+    assert "ITEM" not in moved2.get("entry_details", {}).get("already_shipped", {})
+
+
+def test_split_with_stage_records_then_load_gives_back_the_original(tmp_path):
+    original = _base_live(active_phase="ACTIVE", archive_files=[], decisions=[],
+                          phases=[_phase("ACTIVE"), _with_stage_fields(_phase("LIVE1", status="built"))])
+    new_live, moved = _arch.split(original, "archive/h.json")
+    assert "code_stage" not in new_live["phases"][1] and "plan_stage" in new_live["phases"][1]
+    path = _write_tree(tmp_path, new_live, moved)
+    merged = _mod.load_state(path)
+    merged.pop("_archived")
+    merged.pop("archive_files"); original.pop("archive_files")
+    assert merged == original
+
+
+def _two_archives(tmp_path, first, second, live_entry):
+    live = _base_live(phases=[live_entry], archive_files=["archive/a.json", "archive/b.json"])
+    sp = tmp_path / "docs" / "superpowers"
+    (sp / "archive").mkdir(parents=True)
+    (tmp_path / "src.txt").write_text("NEEDLE_PRESENT\n", encoding="utf-8")
+    (sp / "PROJECT_STATE.json").write_text(json.dumps(live), encoding="utf-8")
+    (sp / "archive" / "a.json").write_text(json.dumps({"entry_details": {"phases": {"P": first}}}), encoding="utf-8")
+    (sp / "archive" / "b.json").write_text(json.dumps({"entry_details": {"phases": {"P": second}}}), encoding="utf-8")
+    return _mod.load_state(sp / "PROJECT_STATE.json")
+
+
+def test_two_archives_with_different_fields_for_one_entry_both_come_back(tmp_path):
+    merged = _two_archives(tmp_path, {"note": "old note"}, {"code_stage": {"rounds": 1}}, _phase("P", status="built"))
+    entry = merged["phases"][0]
+    assert entry["note"] == "old note" and entry["code_stage"] == {"rounds": 1}
+
+
+def test_two_archives_with_the_same_field_the_later_one_wins(tmp_path):
+    merged = _two_archives(tmp_path, {"audit_history": [{"round": 1}]},
+                           {"audit_history": [{"round": 1}, {"round": 2}]}, _phase("P", status="built"))
+    assert merged["phases"][0]["audit_history"] == [{"round": 1}, {"round": 2}]
+
+
+def test_reactivated_entry_reads_its_live_values(tmp_path):
+    entry = _phase("P", status="built")
+    entry["code_stage"] = {"rounds": 2, "reviewer": "new"}
+    entry["plan_stage"] = {"rounds": 1, "closed_by": "clean"}
+    merged = _two_archives(tmp_path, {"code_stage": {"rounds": 1, "reviewer": "old"}}, {"summary": "s"}, entry)
+    got = merged["phases"][0]
+    assert got["code_stage"] == {"rounds": 2, "reviewer": "new"}  # a live value wins
+    assert got["plan_stage"] == {"rounds": 1, "closed_by": "clean"} and got["summary"] == "s"
+
+
 # --- the real files ---------------------------------------------------------
 
 def test_real_live_file_is_small_and_keeps_what_the_gate_needs():

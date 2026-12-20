@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 # Read at call time, never bound in a default argument, so tests can patch it.
 CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
 
-FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml")
+FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
 
 
 class _Raises:
@@ -63,19 +63,24 @@ CHECK_RISK_PARSES = "risk_rules.yaml parses"
 CHECK_RISK_KEYS = "risk_rules.yaml: unknown keys"
 CHECK_CONTRACT_PARSES = "contract_rules.yaml parses"
 CHECK_CONTRACT_KEYS = "contract_rules.yaml: unknown keys"
+CHECK_VALUATION_PARSES = "valuation.yaml parses"
+CHECK_VALUATION_KEYS = "valuation.yaml: unknown keys"
+CHECK_VALUATION_VALUES = "valuation.yaml: keys and values"
 CHECK_DUPLICATES = "duplicate keys"
 CHECK_STALENESS = "running config vs disk"
 
 CHECK_ORDER = (
     CHECK_SCORING_PARSES, CHECK_MONEY, CHECK_SIZING, CHECK_REGIME, CHECK_CONVICTION,
     CHECK_TOP_LEVEL, CHECK_HORIZONS, CHECK_SCORING_KEYS, CHECK_RISK_PARSES,
-    CHECK_RISK_KEYS, CHECK_CONTRACT_PARSES, CHECK_CONTRACT_KEYS, CHECK_DUPLICATES,
+    CHECK_RISK_KEYS, CHECK_CONTRACT_PARSES, CHECK_CONTRACT_KEYS, CHECK_VALUATION_PARSES,
+    CHECK_VALUATION_KEYS, CHECK_VALUATION_VALUES, CHECK_DUPLICATES,
     CHECK_STALENESS,
 )
 _PARSE_CHECK = {
     "scoring_rules.yaml": CHECK_SCORING_PARSES,
     "risk_rules.yaml": CHECK_RISK_PARSES,
     "contract_rules.yaml": CHECK_CONTRACT_PARSES,
+    "valuation.yaml": CHECK_VALUATION_PARSES,
 }
 
 # What this slice does not check (§9.11: never an unscoped green). A literal;
@@ -97,6 +102,7 @@ _BLOCKS_FILE = {
     "scoring_rules.yaml": "everything that reads scoring_rules.yaml",
     "risk_rules.yaml": "everything that reads risk_rules.yaml",
     "contract_rules.yaml": "everything that reads contract_rules.yaml",
+    "valuation.yaml": "the valuation lines on the Analysis page",
 }
 
 _HORIZONS = ("intraday", "swing", "position")
@@ -182,6 +188,11 @@ RISK_KEYS: dict = {
         "clamp": {"min_days": None, "max_fraction_of_dte": None},
     },
 }
+VALUATION_KEYS: dict = {k: None for k in (
+    "windows_years", "min_bars", "max_multiple_factor", "k", "iqr_divisor",
+    "max_eps_stale_days", "ttl_hours", "split_cache_ttl_days",
+    "stretched_percentile", "max_ttm_span_days")}
+
 CONTRACT_KEYS: dict = {
     "contract_score_thresholds": {"pass": None, "caution": None},
     "dte_holding_multiplier": None,
@@ -477,6 +488,9 @@ class ConfigHealth:
                       (CHECK_SCORING_KEYS, _check_scoring_other))
         elif file == "risk_rules.yaml":
             checks = ((CHECK_RISK_KEYS, _check_risk_keys),)
+        elif file == "valuation.yaml":
+            checks = ((CHECK_VALUATION_KEYS, _check_valuation_keys),
+                      (CHECK_VALUATION_VALUES, _check_valuation_values))
         else:
             checks = ((CHECK_CONTRACT_KEYS, _check_contract_keys),)
         checks += ((CHECK_DUPLICATES, lambda _doc, res: _check_duplicates(file, text, res)),)
@@ -635,6 +649,20 @@ def _check_risk_keys(doc: dict, r: _FileResult) -> None:
 
 def _check_contract_keys(doc: dict, r: _FileResult) -> None:
     _walk_closed(doc, CONTRACT_KEYS, "", r, "contract_rules.yaml")
+
+
+def _check_valuation_keys(doc: dict, r: _FileResult) -> None:
+    _walk_closed(doc, VALUATION_KEYS, "", r, "valuation.yaml")
+
+
+def _check_valuation_values(doc: dict, r: _FileResult) -> None:
+    """Missing keys and bad values: the loader raises on these, so the page's
+    valuation would be unavailable. Reported as an error, naming the key."""
+    from app.services import config_loader
+    try:
+        config_loader.validate_valuation_cfg(doc)
+    except ValueError as exc:
+        r.errors.append(_error("valuation.yaml", "", str(exc)))
 
 
 def _check_duplicates(file: str, text: str, r: _FileResult) -> None:

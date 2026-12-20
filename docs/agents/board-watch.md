@@ -9,9 +9,11 @@ A GitHub job (`.github/workflows/board-watch.yml`, logic in `scripts/board_watch
 | `Spec #N cut into K tickets, proposed P2` | A spec just had its tickets cut. Silence means go; he overrules by changing the priority label or adding `hold`. |
 | `WAITING FOR YOUR OK` | A spec labelled `ready-for-tickets` that is P1, `door:one-way` or size XL. |
 | `NEEDS YOU` | Any issue or PR labelled `needs-kenneth`. |
-| `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent too, worded differently.) |
+| `ONE-WAY DOOR, waits for your merge` | A PR labelled `waiting-merge` + `door:one-way`. (A `waiting-merge` PR without `door:one-way` is sent as "Waits for your merge (reason in the PR comment)".) |
 | `BLOCKED` | Any issue or PR labelled `blocked`. |
 | `STALLED` | A board item still marked `agent-in-progress` whose claim ran out an hour or more ago. |
+| `BOARD IDLE` | Ready board items exist (nothing holds or blocks them), no board item has a live claim, and each ready item has been seen ready for at least 2 hours. Skipped when the claims ledger cannot be read. |
+| `RESTARTER STUCK` | A ready board item showed no sign of progress over 3 scheduled restarter runs in a row (Berlin 06:00 to 22:00, every 2 hours; a run counts 20 minutes after its slot, only with no live claim anywhere and the item untouched). Usually the usage limit is not lifted or the job is paused. Any activity on the item starts the count again. Skipped when the claims ledger cannot be read. |
 | `MAIN IS RED` | The latest finished run of a workflow on `main` failed. |
 | `REVERTED` | A "Revert ..." PR was merged in the last 7 days. |
 | Morning summary | Once a day at 08:00 Berlin time: everything still waiting, or "nothing needs you" (proof the watcher is alive). |
@@ -21,6 +23,12 @@ Berlin time: GitHub schedules in UTC, so the workflow lists 06:00 UTC (summer) a
 ## No repeats
 
 Each waiting item has a key, for example `needs:717`. The keys already sent are stored in one comment on the Board issue #151, written by the GitHub bot, starting with a hidden marker. A key is sent once. When the item stops needing him (label removed, PR merged) its key is dropped, so a later repeat is announced again. Deleting that comment is safe: the next run sends one "Board watch is on" message and records the current state quietly. If a send fails, nothing is recorded and the next run tries again.
+
+The watcher also stores a small record per ready board item (since when it has been ready) as a second hidden line, `<!-- ticks:... -->`, in the same state comment. It is what lets `BOARD IDLE` wait 2 hours before speaking; a missing or damaged line just starts the wait again.
+
+## START/SKIP check (for the scheduled restart)
+
+`python scripts/board_start_check.py` reads the same snapshot and prints exactly one line: `START: <reason>` when a board item is ready and nobody is on it (a stalled item to resume counts as ready), `SKIP: <reason>` when a live claim exists, only a `hold` item is left, or nothing is ready, and `ERROR: cannot verify (<class>)` with exit 1 when the snapshot cannot be read (no token, GitHub error, claims ledger unreadable; the session then stops). Order of checks: live claim, ready item, hold, nothing. Token: `GITHUB_TOKEN`, else `GH_TOKEN`, else `gh auth token`; it is never printed. The watcher itself keeps reading with a lenient ledger (`gather(strict=False)`); only this check is strict. How Kenneth sets up and pauses the scheduled job, and what to do about the two new alerts: `board-restart.md`.
 
 ## One-time setup (Kenneth, about 10 minutes)
 

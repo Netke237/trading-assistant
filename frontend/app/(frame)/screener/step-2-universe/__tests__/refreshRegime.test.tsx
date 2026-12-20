@@ -24,6 +24,7 @@ jest.mock('@/lib/api', () => ({
     startHistoryPrefetch: jest.fn(),
   },
   getLastDataRefresh: jest.fn().mockResolvedValue({ last_refresh: null }),
+  getIndexListStatus: jest.fn().mockResolvedValue({ lists: {} }),
 }));
 
 const BULLISH = {

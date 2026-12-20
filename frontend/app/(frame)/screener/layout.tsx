@@ -22,6 +22,7 @@ import { useUniverseStore } from '@/lib/universeStore';
 import { isValidUniverse } from '@/lib/universeResolution';
 import { StepNavBar } from '@/components/organisms/StepNavBar';
 import { ScreenerStepGate } from '@/components/organisms/ScreenerStepGate';
+import { NewerScanNotice } from '@/components/organisms/NewerScanNotice';
 import styles from './screenerLayout.module.css';
 
 export default function ScreenerLayout({ children }: { children: React.ReactNode }) {
@@ -58,8 +59,16 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
         >
           Pre-Breakout
         </button>
+        <button
+          type="button"
+          className={`${styles.modeBtn} ${mode === 'income' ? styles.modeBtnActive : ''}`}
+          onClick={() => setMode('income')}
+        >
+          Income
+        </button>
       </div>
       <div className={styles.scroll}>
+        <NewerScanNotice />
         <ScreenerStepGate>{children}</ScreenerStepGate>
       </div>
       <StepNavBar />

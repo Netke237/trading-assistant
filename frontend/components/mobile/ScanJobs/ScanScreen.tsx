@@ -19,7 +19,7 @@ import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
 import { formatLocalTime } from '@/lib/mobile/formatTime';
 import { useMobileData } from '@/lib/mobile/useMobileData';
-import { scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
+import { orderListHash, scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
   cancelJob, fetchEntries, fetchJobs, fetchManualRuns, isLive, startJob,
   type ManualRuns, type ScanEntry, type ScanMode, type ScanJob, type ScanResult, type WriteResult,
@@ -206,6 +206,7 @@ export function ScanScreen() {
 
   return (
     <ScreenFrame title="Scan">
+      <a className={styles.link} href={orderListHash()}>My phone orders</a>
       <ManualSection />
       {result === null && <Text size={13} tone="dim">Loading…</Text>}
       {result && result.status !== 'ok' && <ScanProblem status={result.status} what="Scans unavailable" />}

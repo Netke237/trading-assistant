@@ -122,6 +122,16 @@ def test_full_configuration_mounts_exactly_the_contract_and_nothing_else_changes
         ("/api/mobile-auth/session", ("GET",)),
         ("/api/mobile-auth/logout", ("POST",)),
         ("/api/mobile-auth/passkeys", ("GET",)),
+        # MOBILE-P3-PAPER-TRADE: mounted with mobile login.
+        ("/api/phone-orders/exit-methods", ("POST",)),
+        ("/api/phone-orders/preview", ("POST",)),
+        ("/api/phone-orders/confirm", ("POST",)),
+        ("/api/phone-orders", ("GET",)),
+        ("/api/phone-orders/{rec_id}", ("GET",)),
+        ("/api/phone-orders/{rec_id}/cancel", ("POST",)),
+        ("/api/phone-orders/{rec_id}/reconcile", ("POST",)),
+        # MOBILE-ORDER-BLOCK-REASONS: the read-only order check.
+        ("/api/phone-orders/checks/{origin}/{id}/{symbol}", ("GET",)),
     }
     added = set(_inventory(app)) - set(_inventory(baseline))
     assert added == expected

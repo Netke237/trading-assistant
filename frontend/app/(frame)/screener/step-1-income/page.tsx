@@ -1,0 +1,142 @@
+'use client';
+
+/*
+ * Income / Wheel scanner screen (INCOME-SCANNER-T1, #915). Scan and display only.
+ * No send dialog, no broker, no auto-trade: this screen cannot place an order.
+ * T1 shows the empty result shape; later tickets fill candidates, paused, waiting and the
+ * dropped list (each drop names the gate that dropped the stock).
+ */
+
+import { useState, useCallback } from 'react';
+import { Title, Text, Data } from '@/components/primitives';
+import {
+  INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
+  type IncomeMode, type IncomeScanResult,
+} from '@/lib/incomeScan';
+import styles from './page.module.css';
+
+export default function IncomeScanPage() {
+  const [mode, setMode] = useState<IncomeMode>('monthly_churn');
+  const [scanning, setScanning] = useState(false);
+  const [result, setResult] = useState<IncomeScanResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const onRun = useCallback(async () => {
+    setScanning(true);
+    setError(null);
+    try {
+      setResult(await runIncomeScan(mode));
+    } catch (e) {
+      setResult(null);
+      setError(e instanceof Error ? e.message : 'Income scan failed');
+    } finally {
+      setScanning(false);
+    }
+  }, [mode]);
+
+  const label = result?.label ?? INCOME_UNVALIDATED_LABEL;
+  const nothingSent = result?.nothing_sent_text ?? INCOME_NOTHING_SENT_TEXT;
+  const empty = result && result.candidates.length === 0 && result.paused.length === 0
+    && result.waiting.length === 0 && result.dropped.length === 0;
+
+  return (
+    <div className={styles.main}>
+      <div className={styles.header}>
+        <div className={styles.badges}>
+          <Title as="h1" size={20}>Income scanner</Title>
+          <span className={styles.unvalidated}><Text size={11} weight={500} tone="caution">{label}</Text></span>
+        </div>
+        <Text size={12} tone="secondary">Look for puts to sell (cash-secured puts). Research only.</Text>
+      </div>
+
+      <div className={styles.notice}><Text size={12} tone="secondary">{nothingSent}</Text></div>
+
+      <div className={styles.controls}>
+        <label className={styles.field}>
+          <Text size={11} tone="dim">Mode</Text>
+          <select
+            aria-label="Mode"
+            className={styles.select}
+            value={mode}
+            onChange={(e) => setMode(e.target.value as IncomeMode)}
+          >
+            {INCOME_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+        <button type="button" className={styles.runBtn} onClick={onRun} disabled={scanning}>
+          {scanning ? 'Scanning…' : 'Run Income Scan'}
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" className={`${styles.notice} ${styles.error}`}>
+          <Text size={12} tone="reject">{error}</Text>
+        </div>
+      )}
+
+      {result && result.unverified_ripster_clouds.length > 0 && (
+        <div className={`${styles.notice} ${styles.warn}`}>
+          <Text size={12} tone="caution">
+            Ripster periods for {result.unverified_ripster_clouds.join(', ')} are unverified defaults.
+            Confirm them in your TradingView indicator settings.
+          </Text>
+        </div>
+      )}
+
+      {result && result.config_warnings.map((w) => (
+        <div key={w} className={`${styles.notice} ${styles.warn}`}><Text size={12} tone="caution">{w}</Text></div>
+      ))}
+
+      {result && result.market_safety.verdict === 'unsafe' && (
+        <div className={`${styles.notice} ${styles.error}`}>
+          <Text size={12} weight={500} tone="reject">Market unsafe: scan stopped</Text>
+          {result.market_safety.reasons.map((r) => <div key={r}><Text size={12} tone="reject">{r}</Text></div>)}
+        </div>
+      )}
+
+      {result && empty && <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>}
+
+      {result && result.candidates.length > 0 && (
+        <Section title="Candidates">
+          {result.candidates.map((c) => (
+            <Row key={c.symbol} symbol={c.symbol} tag="candidate" text={c.mapped_from ? `mapped from ${c.mapped_from}` : ''} />
+          ))}
+        </Section>
+      )}
+      {result && result.waiting.length > 0 && (
+        <Section title="Waiting">
+          {result.waiting.map((s) => <Row key={s.symbol} symbol={s.symbol} tag="waiting" text={s.reason} />)}
+        </Section>
+      )}
+      {result && result.paused.length > 0 && (
+        <Section title="Paused">
+          {result.paused.map((s) => <Row key={s.symbol} symbol={s.symbol} tag="paused" text={s.reason} />)}
+        </Section>
+      )}
+      {result && result.dropped.length > 0 && (
+        <Section title="Dropped">
+          {result.dropped.map((s) => <Row key={`${s.symbol}-${s.gate}`} symbol={s.symbol} tag={s.gate} text={s.reason} />)}
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className={styles.section}>
+      <Text size={12} weight={500}>{title}</Text>
+      <div className={styles.tableWrap}>{children}</div>
+    </div>
+  );
+}
+
+function Row({ symbol, tag, text }: { symbol: string; tag: string; text: string }) {
+  return (
+    <div className={styles.row}>
+      <Data size={12}>{symbol}</Data>
+      <Text size={11} tone="dim">{tag}</Text>
+      <Text size={12} tone="secondary">{text}</Text>
+    </div>
+  );
+}

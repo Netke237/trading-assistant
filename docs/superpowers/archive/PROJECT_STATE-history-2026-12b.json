@@ -1,0 +1,22 @@
+{
+  "entry_details": {
+    "phases": {
+      "INDEX-LISTS-AUTO-UPDATE": {
+        "note": "2026-12-16. Built on claude/index-lists-auto-update; plan 3 rounds clean, code round 1 clean (0 gate findings). Manual checks in the browser not done. Merge is Kenneth's: it sends notifications and changes which stocks are scanned and ingested."
+      },
+      "MOBILE-P3-PAPER-TRADE": {
+        "note": "Kenneth 2026-12-10: options only, first release ends at order status/Portfolio row/cancel of an unfilled order, no phone auto-trade; 2026-12-11: Tradier paper only."
+      },
+      "TREND-VALIDATION-DOCS": {
+        "note": "Documentation delivery only. The screening implementation #875 is separate and remains unstarted."
+      }
+    }
+  },
+  "decisions": [
+    {
+      "id": "MOBILE-P3-PAPER-TRADE-PLAN-STAGE-2-2026-12-11",
+      "q": "MOBILE-P3-PAPER-TRADE used its three plan rounds without a clean one. Allow one more review round, clear the label and build if it passes?",
+      "a": "Kenneth answered 'Yes, one more round' in chat on 2026-12-11. MOBILE-P3-PAPER-TRADE opens a new plan stage covering plan rounds 4-6. Kenneth asked for one round only, limited to the round-3 fix. Round 4 came back clean and closed the stage."
+    }
+  ]
+}

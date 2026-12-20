@@ -338,13 +338,51 @@ async def _stored_symbols_to_refresh() -> set[str]:
         return {str(sym).upper() for (sym,) in result.all()}
 
 
+async def held_symbols() -> set[str]:
+    """Symbols Kenneth still holds a stake in: an open portfolio position, a watchlist entry, a
+    strategy watch or an alert rule. A symbol dropped from every index list stays here, so it keeps
+    getting prices even when its bars came only from another provider (INDEX-LISTS-AUTO-UPDATE 3.5).
+
+    Each source fails open on its own (a warning, the other sources still count). Only well-formed
+    tickers are kept."""
+    from app.data.index_lists import TICKER_RE
+    found: set[str] = set()
+
+    def add(values) -> None:
+        for v in values:
+            sym = str(v or "").strip().upper()
+            if TICKER_RE.fullmatch(sym):
+                found.add(sym)
+
+    async def from_db(label: str, column) -> None:
+        try:
+            async with AsyncSessionLocal() as db:
+                add(sym for (sym,) in (await db.execute(select(column))).all())
+        except Exception as exc:
+            logger.warning("ingestion: %s unavailable, their symbols are not added — %s", label, exc)
+
+    from app.models.alert import AlertRuleModel
+    from app.models.portfolio import PortfolioPositionModel
+    from app.models.watchlist import WatchlistSymbolModel
+    await from_db("open positions", PortfolioPositionModel.symbol)
+    await from_db("watchlist", WatchlistSymbolModel.symbol)
+    await from_db("alert rules", AlertRuleModel.symbol)
+    try:
+        from app.services.strategy_watch_store import strategy_watch_store
+        add(w.get("symbol") for w in strategy_watch_store.list_watches())
+    except Exception as exc:
+        logger.warning("ingestion: strategy watches unavailable, their symbols are not added — %s", exc)
+    return found
+
+
 async def nightly_universe() -> list[str]:
     """Universe of the scheduled and startup runs (plan 4.4).
 
     ``ingestion_universe()`` (reference first, index lists minus scan exclusions) plus every other
-    stored symbol that has an Alpaca row or a history-state row, scan exclusions aside, sorted after
-    the index list. If the stored-symbol query fails the run covers the index list only.
-    A manual ingest request does not go through here.
+    stored symbol that has an Alpaca row or a history-state row, plus every held symbol (open
+    position, watchlist, strategy watch, alert rule; ``held_symbols``), scan exclusions aside,
+    sorted after the index list. If the stored-symbol query fails the run still covers the index
+    list and the held symbols. A manual ingest request does not go through here.
     """
     universe = ingestion_universe()
     try:
@@ -353,11 +391,12 @@ async def nightly_universe() -> list[str]:
         logger.warning(
             "ingestion: stored symbols unavailable, ingesting the index list only — %s", exc,
         )
-        return universe
+        stored = set()
+    held = await held_symbols()
     known = set(universe)
-    extra = _without_scan_exclusions(sorted(stored - known))
+    extra = _without_scan_exclusions(sorted((stored | held) - known))
     if extra:
-        logger.info("ingestion: %d stored non-index symbols added: %s", len(extra), ", ".join(extra))
+        logger.info("ingestion: %d stored or held non-index symbols added: %s", len(extra), ", ".join(extra))
     return [*universe, *extra]
 
 

@@ -168,7 +168,8 @@ def test_legacy_stocks_result_is_unavailable_and_persisted_one_is_shown():
     assert d["status_counts"] == {"PASS": 1, "CAUTION": 0, "REJECT": 0} and d["regime"] == "Bear"
     assert d["candidates"] == [{
         "symbol": "MSFT", "price": 410.0, "score": 77, "status": "PASS", "regime_alignment": "Diverging",
-        "iv_rank": None, "event_days": 3, "event_label": "dividend", "event_veto": True, "reward_risk": 1.8}]
+        "iv_rank": None, "event_days": 3, "event_label": "dividend", "event_veto": True, "reward_risk": 1.8,
+        "order_hint": {"state": "not_phone", "code": None, "text": "not from the phone"}}]
 
 
 def test_detail_candidates_of_a_trusted_options_run():
@@ -176,7 +177,10 @@ def test_detail_candidates_of_a_trusted_options_run():
     d = view.run_detail(row, _entry(), now=NOW)
     assert d["candidates"][0] == {
         "symbol": "AAPL", "price": 190.5, "score": 81, "status": "CAUTION", "regime_alignment": "Aligned",
-        "iv_rank": 42, "event_days": 30, "event_label": "earnings", "event_veto": False, "reward_risk": 2.4}
+        "iv_rank": 42, "event_days": 30, "event_label": "earnings", "event_veto": False, "reward_risk": 2.4,
+        # OPT_CARD stores no direction: only a Bullish card can be ordered
+        "order_hint": {"state": "blocked", "code": "bearish", "text": "blocked: Bearish setups are not "
+                       "validated yet, so no opening order is placed for them."}}
     assert d["candidate_count"] == len(d["candidates"]) == 2
 
 
