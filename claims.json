@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/kenneth-a2-p0b-market-hours-check-10283835",
+      "claimed_at": "2026-12-20T18:19:19Z",
+      "expires_at": "2026-12-20T21:19:19Z",
+      "note": "Resuming #107 P0B verification (paper broker configured; Sunday market-closed disclosure)",
+      "task": "KENNETH-A2-P0B-MARKET-HOURS-CHECK"
+    }
+  ]
 }
