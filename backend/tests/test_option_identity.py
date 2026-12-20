@@ -331,3 +331,24 @@ def test_serialized_marker_on_leg_keeps_later_choices_in_place():
     assert row.alternatives[0].identity is None
     assert row.alternatives[1].identity.strike == 120
     assert row.selected.identity.strike == 110
+
+@pytest.mark.parametrize("alternative", [False, True])
+def test_linked_leg_conflict_preserves_matching_leg_and_both_positions(alternative):
+    job, report = linked_pair()
+    for raw in [job, report["result"]]:
+        row = raw["candidates"][0]
+        if alternative:
+            row["alternatives"] = [spread()]
+        else:
+            row.update(spreadType="bear_put", legs=spread()["legs"])
+    other = report["result"]["candidates"][0]
+    changed = other["alternatives"][0] if alternative else other
+    changed["legs"][1]["qty"] = 2
+    merged = linked(job, report).candidates[0]
+    result = merged.alternatives[0].spread if alternative else merged.spread
+    assert result.reason == "conflict"
+    first, second = result.legs
+    assert (first.index, first.identity.strike, first.qty) == (0, 110, 1)
+    assert (second.index, second.identity, second.reason) == (1, None, "conflict")
+    if alternative:
+        assert merged.alternatives[0].identity is None

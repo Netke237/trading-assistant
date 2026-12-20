@@ -236,6 +236,7 @@ def validate_option_identity(result, *, mode=None):
 
 
 def _unique_object(pairs):
+    """An ambiguous document cannot establish provenance, even for a sibling."""
     record = {}
     for key, value in pairs:
         if key in record:
@@ -328,13 +329,30 @@ def _require(record, **expected):
             raise _Unavailable("conflict")
 
 
+def _agree_spread(left, right):
+    if left == right:
+        return left
+    if left is None or right is None or len(left.legs) != len(right.legs):
+        return Spread(reason="conflict")
+    legs = tuple(a if a == b else Leg(a.index, reason="conflict")
+                 for a, b in zip(left.legs, right.legs, strict=True))
+    return Spread(legs=legs, reason="conflict")
+
+
+def _agree_alternative(left, right):
+    if left == right:
+        return left
+    return Alternative(left.index, spread=_agree_spread(left.spread, right.spread),
+                       reason="conflict")
+
+
 def _agree(left, right):
     selected = left.selected if left.selected == right.selected else Selection(reason="conflict")
-    spread = left.spread if left.spread == right.spread else Spread(reason="conflict")
+    spread = _agree_spread(left.spread, right.spread)
     if (left.alternatives_reason != right.alternatives_reason
             or len(left.alternatives) != len(right.alternatives)):
         return Candidate(left.index, selected, spread, alternatives_reason="conflict")
-    slots = tuple(a if a == b else Alternative(a.index, reason="conflict")
+    slots = tuple(_agree_alternative(a, b)
                   for a, b in zip(left.alternatives, right.alternatives, strict=True))
     return Candidate(left.index, selected, spread, slots, left.alternatives_reason)
 
