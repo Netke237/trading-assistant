@@ -193,3 +193,141 @@ def test_container_markers_and_path_traps():
     assert result.candidates[1].alternatives_reason == "malformed"
     assert all(row.alternatives == () for row in result.candidates)
     assert validate(card(request=card(), diagnostics=card(), arbitrary=card())) == validate(card())
+
+
+def test_serialized_source_blocks_precision_loss_and_preserves_neighbors():
+    from app.data.option_identity import read_option_identity
+    raw = b'{"schema_version":3,"candidates":[null,{"symbol":"UPS","contract":"UPS|110|2027-06-18|C","contractDetails":{"strike":110.0000000000000001,"expiry":"2027-06-18","right":"C"}},{"symbol":"UPS","contract":"UPS|110.125|2027-06-18|C","contractDetails":{"strike":110.125,"expiry":"2027-06-18","right":"C"}}]}'
+    result = read_option_identity(raw, mode="options")
+    assert [c.index for c in result.candidates] == [0, 1, 2]
+    assert result.candidates[0].selected.reason == "malformed"
+    assert result.candidates[1].selected.reason == "malformed"
+    assert result.candidates[2].selected.label == "UPS|110.125|2027-06-18|C"
+
+
+@pytest.mark.parametrize("source", [
+    b'{"schema_version":2,"schema_version":3,"candidates":[]}',
+    b'{"schema_version":3,"candidates":[{"symbol":"BAD","symbol":"UPS"}]}',
+    b'{"schema_version":3,"candidates":[],"extra":NaN}',
+    b'{"schema_version":3,"candidates":[],"extra":Infinity}',
+    b'{"schema_version":3,"candidates":[',
+    b'\xff',
+])
+def test_serialized_ambiguous_source_fails_closed(source):
+    from app.data.option_identity import read_option_identity
+    result = read_option_identity(source, mode="options")
+    assert result.reason == "malformed"
+    assert not result.candidates
+
+
+def test_serialized_source_requires_explicit_options_and_version():
+    from app.data.option_identity import read_option_identity
+    raw = '{"schema_version":3,"candidates":[]}'
+    assert read_option_identity(raw, mode="stocks").reason == "unsupported"
+    assert read_option_identity(raw.replace("3", "2"), mode="options").reason == "unsupported"
+
+
+def linked_pair():
+    result = dict(schema_version=3, scan_id="synthetic", report_run_id="run-1", report_generation=7,
+                  report_persistence="saved", candidates=[card(), card(
+                      symbol="BRK.B", contract="BRK.B|22.5|2027-06-18|P",
+                      contractDetails=option(22.5, "P"))])
+    report = dict(schema_version=1, category="options", run_id="run-1", generation=7,
+                  status="complete", persistence="saved", result=deepcopy(result))
+    return result, report
+
+
+def linked(result, report):
+    import json
+    from app.data.option_identity import read_linked_option_identity
+    return read_linked_option_identity(json.dumps(result), json.dumps(report),
+                                       run_id="run-1", generation=7)
+
+
+def test_linked_report_validates_original_identity_and_keeps_unaffected_candidate():
+    result, report = linked_pair()
+    assert linked(result, report).candidates[0].selected.identity.strike == 110
+    report["result"]["candidates"][0] = card(contract="UPS|111|2027-06-18|C",
+                                              contractDetails=option(111))
+    first, second = linked(result, report).candidates
+    assert first.selected.identity is None and first.selected.reason == "conflict"
+    assert second.selected.label == "BRK.B|22.5|2027-06-18|P"
+
+
+@pytest.mark.parametrize("key,value", [
+    ("schema_version", True), ("schema_version", 3), ("category", "stocks"),
+    ("run_id", "run-2"), ("generation", 7.0), ("status", "running"),
+    ("result_unavailable", True), ("persistence", "unavailable"),
+])
+def test_linked_report_requires_distinct_v1_envelope_and_matching_revision(key, value):
+    result, report = linked_pair()
+    report[key] = value
+    assert linked(result, report).reason is not None
+
+
+@pytest.mark.parametrize("key,value", [
+    ("schema_version", 1), ("report_run_id", "run-2"),
+    ("report_generation", 8), ("report_persistence", "unavailable"),
+    ("report_run_id_unavailable", True),
+])
+def test_linked_report_checks_both_v3_copies(key, value):
+    for side in ("job", "nested"):
+        job, report = linked_pair()
+        (job if side == "job" else report["result"])[key] = value
+        assert linked(job, report).reason is not None
+
+
+def test_linked_disagreement_does_not_shift_alternatives_or_replace_selected():
+    job, report = linked_pair()
+    slots = [None, spread(), dict(symbol="UPS", **option(120))]
+    job["candidates"][0]["alternatives"] = slots
+    copy = report["result"]["candidates"][0]
+    copy["alternatives"] = deepcopy(slots)
+    copy["alternatives"][1]["legs"][1]["qty"] = 3
+    first = linked(job, report).candidates[0]
+    assert first.selected.identity.strike == 110
+    assert [a.index for a in first.alternatives] == [0, 1, 2]
+    assert first.alternatives[1].reason == "conflict"
+    assert first.alternatives[2].identity.strike == 120
+    copy["alternatives"].pop(0)
+    assert linked(job, report).candidates[0].alternatives_reason == "conflict"
+
+
+def test_linked_copies_cannot_disagree_about_scan_or_candidate_count():
+    job, report = linked_pair()
+    report["result"]["scan_id"] = "other-scan"
+    assert linked(job, report).reason == "conflict"
+    report["result"]["scan_id"] = job["scan_id"]
+    job["candidates"].pop()
+    assert linked(job, report).reason == "conflict"
+
+@pytest.mark.parametrize("path", [
+    "result.candidates[0].contractDetails.expiry",
+    "result.candidates[0].contractDetails", "result.candidates[0].contract",
+    "result.candidates[0]", "result.candidates",
+])
+def test_serialized_unavailable_paths_override_intact_fields(path):
+    import json
+    from app.data.option_identity import read_option_identity
+    job, report = linked_pair()
+    job["fields_unavailable"] = [path]
+    view = read_option_identity(json.dumps(job), mode="options")
+    if path == "result.candidates":
+        assert view.reason == "flagged"
+    else:
+        assert view.candidates[0].selected.identity is None
+        assert view.candidates[1].selected.identity.strike == 22.5
+    match = linked(job, report)
+    assert match.reason or match.candidates[0].selected.identity is None
+
+
+def test_serialized_marker_on_leg_keeps_later_choices_in_place():
+    job, report = linked_pair()
+    for raw in [job, report["result"]]:
+        raw["candidates"][0]["alternatives"] = [spread(), dict(symbol="UPS", **option(120))]
+        raw["fields_unavailable"] = ["result.candidates[0].alternatives[0].legs[0].expiry",
+                                     "result.candidates[0].company"]
+    row = linked(job, report).candidates[0]
+    assert row.alternatives[0].identity is None
+    assert row.alternatives[1].identity.strike == 120
+    assert row.selected.identity.strike == 110

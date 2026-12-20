@@ -1,7 +1,10 @@
 """Read-only identity checks for synthetic Options fixtures, independent of trading."""
 from __future__ import annotations
 
+import json
+import math
 import re
+from decimal import Decimal, InvalidOperation
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -228,5 +231,141 @@ def validate_option_identity(result, *, mode=None):
         if type(candidates) is not list:
             raise _Unavailable("malformed")
         return Result(tuple(_candidate(i, row) for i, row in enumerate(candidates)))
+    except _Unavailable as error:
+        return Result(reason=error.reason)
+
+
+def _unique_object(pairs):
+    record = {}
+    for key, value in pairs:
+        if key in record:
+            raise ValueError("ambiguous serialized record")
+        record[key] = value
+    return record
+
+
+def _invalid_constant(_):
+    raise ValueError("nonfinite JSON value")
+
+
+def _exact_number(text):
+    # JSON's default float parser can turn 110.0000000000000001 into 110.
+    # A non-round-tripping decimal must fail the existing numeric type check
+    # at its own slot. Never round a rejected strike into a valid neighbor.
+    number = float(text)
+    if math.isfinite(number) and Decimal(text) == Decimal(str(number)):
+        return number
+    return _INVALID_NUMBER
+
+
+_INVALID_NUMBER = object()
+
+
+def _decode(source):
+    try:
+        if isinstance(source, bytes):
+            source = source.decode("utf-8")
+        return json.loads(source, object_pairs_hook=_unique_object,
+                          parse_constant=_invalid_constant, parse_float=_exact_number)
+    except (ValueError, TypeError, RecursionError, InvalidOperation):
+        raise _Unavailable("malformed") from None
+
+
+def _apply_paths(raw):
+    """Honor path-only flags on our private decode, without compacting slots."""
+    paths = _field(raw, "fields_unavailable", optional=True)
+    if "fields_unavailable" not in raw:
+        return
+    if type(paths) is not list or any(type(p) is not str for p in paths):
+        raise _Unavailable("malformed")
+    flagged = set(paths)
+    if "result" in flagged or "result.fields_unavailable" in flagged:
+        raise _Unavailable("flagged")
+
+    def visit(record, path, kind):
+        if type(record) is not dict:
+            return
+        for key in ("schema_version", "mode", "scan_id", "report_run_id",
+                    "report_generation", "report_persistence", "candidates",
+                    "symbol", "contract", "contractDetails", "alternatives",
+                    "spreadType", "legs", "right", "strike", "expiry", "qty", "action"):
+            child = f"{path}.{key}"
+            if child in flagged:
+                record[key + "_unavailable"] = True
+        if kind == "candidates":
+            visit(record.get("contractDetails"), path + ".contractDetails", "details")
+        children = {"result": ("candidates",), "candidates": ("alternatives", "legs"),
+                    "alternatives": ("legs",)}
+        for key in children.get(kind, ()):
+            rows = record.get(key)
+            if type(rows) is list:
+                for index, row in enumerate(rows):
+                    slot = f"{path}.{key}[{index}]"
+                    if slot in flagged:
+                        rows[index] = None
+                    else:
+                        visit(row, slot, key)
+
+    visit(raw, "result", "result")
+
+
+def read_option_identity(source: bytes | str, *, mode: str) -> Result:
+    """Inspect an original serialized result before model defaults or coercion."""
+    if mode != "options":
+        return Result(reason="unsupported")
+    try:
+        raw = _decode(source)
+        _apply_paths(raw)
+        return validate_option_identity(raw, mode=mode)
+    except _Unavailable as error:
+        return Result(reason=error.reason)
+
+
+def _require(record, **expected):
+    for key, value in expected.items():
+        actual = _field(record, key)
+        if type(actual) is not type(value) or actual != value:
+            raise _Unavailable("conflict")
+
+
+def _agree(left, right):
+    selected = left.selected if left.selected == right.selected else Selection(reason="conflict")
+    spread = left.spread if left.spread == right.spread else Spread(reason="conflict")
+    if (left.alternatives_reason != right.alternatives_reason
+            or len(left.alternatives) != len(right.alternatives)):
+        return Candidate(left.index, selected, spread, alternatives_reason="conflict")
+    slots = tuple(a if a == b else Alternative(a.index, reason="conflict")
+                  for a, b in zip(left.alternatives, right.alternatives, strict=True))
+    return Candidate(left.index, selected, spread, slots, left.alternatives_reason)
+
+
+def read_linked_option_identity(source: bytes | str, envelope: bytes | str, *,
+                                run_id: str, generation: int) -> Result:
+    """Compare original job/schedule and report bytes against a trusted Options revision.
+
+    This is read-only evidence. Agreement does not grant action eligibility.
+    """
+    if type(run_id) is not str or not run_id or type(generation) is not int or generation < 1:
+        return Result(reason="malformed")
+    try:
+        report = _decode(envelope)
+        _require(report, schema_version=1, category="options", run_id=run_id,
+                 generation=generation, status="complete", persistence="saved")
+        scan_id = _field(_field(report, "result"), "scan_id")
+        if type(scan_id) is not str or not scan_id:
+            return Result(reason="malformed")
+        copies = []
+        for raw in (_decode(source), _field(report, "result")):
+            _apply_paths(raw)
+            _require(raw, scan_id=scan_id, report_run_id=run_id, report_generation=generation,
+                     report_persistence="saved")
+            view = validate_option_identity(raw, mode="options")
+            if view.reason:
+                return view
+            copies.append(view.candidates)
+        left, right = copies
+        if len(left) != len(right):
+            return Result(reason="conflict")
+        return Result(tuple(_agree(a, b) for a, b in zip(left, right, strict=True)))
     except _Unavailable as error:
         return Result(reason=error.reason)
