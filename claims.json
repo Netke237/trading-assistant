@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p01-e341bf14",
       "claimed_at": "2026-12-20T17:29:14Z",
-      "expires_at": "2026-12-20T20:47:05Z",
+      "expires_at": "2026-12-20T20:47:37Z",
       "note": "Isolated synthetic #936 integration for #875 under revised Q78",
       "task": "TREND-VALIDATION-P01"
     }
