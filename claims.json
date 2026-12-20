@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/trend-validation-docs-d882bc50",
+      "claimed_at": "2026-12-20T12:10:17Z",
+      "expires_at": "2026-12-20T15:10:17Z",
+      "note": "Reconcile PR #863 state from draft #880 against current main",
+      "task": "TREND-VALIDATION-DOCS"
+    }
+  ]
 }
