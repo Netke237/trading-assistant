@@ -15,6 +15,14 @@
       "expires_at": "2026-12-21T16:10:39Z",
       "note": "Work board item #1017",
       "task": "NOTIFY-BANNER-UX"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/chart-pane-proportions-e0f73898",
+      "claimed_at": "2026-12-21T13:18:38Z",
+      "expires_at": "2026-12-21T16:18:38Z",
+      "note": "Work board item #1016",
+      "task": "CHART-PANE-PROPORTIONS"
     }
   ]
 }
