@@ -1,4 +1,4 @@
-"""Last real-send outcome per alert channel, for the config-health banner.
+"""Last alert delivery outcome per channel, for the config-health banner.
 
 NOTIFY-DELIVERY-HEALTH (plan docs/superpowers/plans/2026-11-30-notify-delivery-health-plan-v2.md).
 Gmail alerts once failed silently for ~3 months (revoked App Password) because
@@ -7,8 +7,9 @@ fingerprint are observations (failed or unsaved-credential Settings tests do not
 overwrite the saved config's record).
 
 State is IN MEMORY: after a backend restart every enabled channel is
-"unverified" until its next real send, and after a fix a channel stays shown
-until the next real send. That is the accepted limit.
+"unverified" until its next real send or matching successful Settings test, and
+after a fix a channel stays shown until one of those succeeds. That is the
+accepted limit.
 
 Each record carries a sha256 of the credentials/target the send actually used.
 report() counts a record only when it matches the CURRENT saved config, so an
