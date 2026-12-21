@@ -16,6 +16,7 @@ import { useDrawingStore } from '@/lib/drawingStore';
 import { hitTestDrawing } from '@/lib/chart/hitTest';
 import { buildChartTimeMapper } from '@/lib/chart/futureTime';
 import {
+  buildDuplicateDrawing,
   shiftDrawingPointsByLogicalDelta,
   updateDrawingHandlePoint,
   type DrawingHandle,
@@ -55,7 +56,20 @@ export interface UseChartDrawingsResult {
   cancelTextDraft: () => void;
   clearDrawings: () => void;
   filteredDrawings: Drawing[];
+  selectedId: string | null;
+  selectedDrawing: Drawing | null;
+  updateSelectedDrawing: (patch: Partial<Drawing>) => void;
+  editSelectedText: () => void;
+  duplicateSelectedDrawing: () => void;
+  deleteSelectedDrawing: () => void;
   toX: (time: number) => number | null;
+}
+
+interface EmptyClickState {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  wasDrag: boolean;
 }
 
 interface DragState {
@@ -98,12 +112,14 @@ export function useChartDrawings({
   useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
 
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const previewRef = useRef<PreviewPrimitive | null>(null);
   const pendingPtsRef = useRef<DrawingPoint[]>([]);
   const dragRef = useRef<DragState | null>(null);
+  const emptyClickRef = useRef<EmptyClickState | null>(null);
   // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
-  // Used to suppress the text-edit popover when the user drags a drawing instead of clicking it.
+  // Used to distinguish drag moves from single-click selection.
   const wasDragRef = useRef(false);
 
   // Updated synchronously during render in preparation for Phase B Ticket D7 (undo),
@@ -164,9 +180,20 @@ export function useChartDrawings({
     useDrawingStore.getState().syncFromBackend(symbol, interval);
   }, [symbol, interval]);
 
-  // Add right-edge breathing room only while a drawing placement tool is active (#892 item 6).
+  // Clear selection when leaving cursor mode or switching symbol/interval.
+  useEffect(() => {
+    if (drawingTool !== 'cursor') {
+      setSelectedId(null);
+    }
+  }, [drawingTool]);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [symbol, interval]);
+
+  // Add right-edge breathing room while a drawing placement tool or selected shape needs it (#892 item 6).
   // Never touches fixRightEdge.
-  const needsRightSpace = DRAWING_PLACEMENT_TOOLS.has(drawingTool);
+  const needsRightSpace = DRAWING_PLACEMENT_TOOLS.has(drawingTool) || selectedId != null;
   useEffect(() => {
     const chart = chartApi;
     if (!chart) return;
@@ -265,6 +292,16 @@ export function useChartDrawings({
     let listenersAttached = false;
 
     const onPointerMove = (e: PointerEvent) => {
+      const emptyClick = emptyClickRef.current;
+      if (emptyClick != null && e.pointerId === emptyClick.pointerId) {
+        const rect = el.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        if (Math.hypot(x - emptyClick.startX, y - emptyClick.startY) > 4) {
+          emptyClick.wasDrag = true;
+        }
+        return;
+      }
       const drag = dragRef.current;
       if (drag == null || e.pointerId !== drag.pointerId) return;
       const rect = el.getBoundingClientRect();
@@ -297,12 +334,24 @@ export function useChartDrawings({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      const emptyClick = emptyClickRef.current;
+      if (emptyClick != null && e.pointerId === emptyClick.pointerId) {
+        detachWindowListeners();
+        emptyClickRef.current = null;
+        if (!emptyClick.wasDrag) {
+          setSelectedId(null);
+        }
+        return;
+      }
       const drag = dragRef.current;
       if (drag == null || e.pointerId !== drag.pointerId) return;
       detachWindowListeners();
       dragRef.current = null;
       try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed */ }
-      if (!wasDragRef.current) return;
+      if (!wasDragRef.current) {
+        setSelectedId(drag.id);
+        return;
+      }
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -315,6 +364,12 @@ export function useChartDrawings({
     };
 
     const onPointerCancel = (e: PointerEvent) => {
+      const emptyClick = emptyClickRef.current;
+      if (emptyClick != null && e.pointerId === emptyClick.pointerId) {
+        detachWindowListeners();
+        emptyClickRef.current = null;
+        return;
+      }
       const drag = dragRef.current;
       if (drag == null || e.pointerId !== drag.pointerId) return;
       detachWindowListeners();
@@ -326,7 +381,7 @@ export function useChartDrawings({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || dragRef.current != null) return;
+      if (e.button !== 0 || dragRef.current != null || emptyClickRef.current != null) return;
       wasDragRef.current = false;
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
@@ -344,7 +399,16 @@ export function useChartDrawings({
           break;
         }
       }
-      if (!hit) return;
+      if (!hit) {
+        emptyClickRef.current = {
+          pointerId: e.pointerId,
+          startX: x,
+          startY: y,
+          wasDrag: false,
+        };
+        attachWindowListeners();
+        return;
+      }
       dragRef.current = {
         id: hit.id,
         pointerId: e.pointerId,
@@ -359,11 +423,28 @@ export function useChartDrawings({
       e.stopPropagation();
     };
 
+    const onDoubleClick = (e: MouseEvent) => {
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const textDrawings = useDrawingStore.getState().drawings.filter(
+        (d) => d.symbol === symbol && d.interval === interval && d.kind === 'text',
+      );
+      const hitText = textDrawings.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
+      if (hitText) {
+        setSelectedId(hitText.id);
+        setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
+      }
+    };
+
     el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('dblclick', onDoubleClick);
 
     return () => {
       el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('dblclick', onDoubleClick);
       detachWindowListeners();
+      emptyClickRef.current = null;
       const activeDrag = dragRef.current;
       if (activeDrag != null && wasDragRef.current) {
         updateDrawingRef.current(
@@ -400,30 +481,33 @@ export function useChartDrawings({
       if (!param.point) return;
       const price = series.coordinateToPrice(param.point.y);
       if (price == null) return;
-      if (drawingTool === 'cursor' || drawingTool === 'text') {
-        // Check if clicking (not dragging) on an existing text drawing — open popover in edit mode
-        if (!wasDragRef.current) {
-          const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
-          const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-          const textDrawings = useDrawingStore.getState().drawings.filter(
-            d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
-          );
-          const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
-          if (hitText) {
-            setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
-            return;
-          }
+      if (drawingTool === 'cursor') {
+        // Single-click selection and double-click text edit are handled in the pointer/dblclick listeners above.
+        return;
+      }
+      if (drawingTool === 'text') {
+        // Clicking an existing text drawing while using the text tool opens the edit popover immediately.
+        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
+        const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
+        const textDrawings = useDrawingStore.getState().drawings.filter(
+          d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
+        );
+        const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
+        if (hitText) {
+          setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
+          return;
         }
-        // For cursor tool: do nothing further (drag handles moves)
-        if (drawingTool === 'cursor') return;
-        // For text tool: fall through to create a new annotation
+        // Otherwise fall through to create a new annotation.
       }
       if (drawingTool === 'eraser') {
         const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
         const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
         const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
-        if (hit) removeDrawing(hit.id);
+        if (hit) {
+          removeDrawing(hit.id);
+          setSelectedId((prev) => (prev === hit.id ? null : prev));
+        }
         return;
       }
       if (drawingTool === 'alert') { onToolPopoverRef.current({ kind: 'alert', price, time: Number(param.time ?? 0) }); return; }
@@ -533,6 +617,46 @@ export function useChartDrawings({
     [drawings, symbol, interval],
   );
 
+  const selectedDrawing = useMemo(
+    () => (selectedId == null ? null : filteredDrawings.find((d) => d.id === selectedId) ?? null),
+    [filteredDrawings, selectedId],
+  );
+
+  const updateSelectedDrawing = useCallback(
+    (patch: Partial<Drawing>) => {
+      if (!selectedId) return;
+      updateDrawing(selectedId, patch);
+    },
+    [selectedId, updateDrawing],
+  );
+
+  const editSelectedText = useCallback(() => {
+    if (!selectedDrawing || selectedDrawing.kind !== 'text') return;
+    setTextDraft({
+      time: selectedDrawing.points[0].time,
+      price: selectedDrawing.points[0].price,
+      editId: selectedDrawing.id,
+    });
+  }, [selectedDrawing]);
+
+  const duplicateSelectedDrawing = useCallback(() => {
+    if (!selectedDrawing) return;
+    const dup = buildDuplicateDrawing(
+      selectedDrawing,
+      candleTimesRef.current,
+      intervalRef.current,
+      rid(),
+    );
+    addDrawing(dup);
+    setSelectedId(dup.id);
+  }, [selectedDrawing, addDrawing]);
+
+  const deleteSelectedDrawing = useCallback(() => {
+    if (!selectedId) return;
+    removeDrawing(selectedId);
+    setSelectedId(null);
+  }, [selectedId, removeDrawing]);
+
   const textDraftInitial = textDraft?.editId
     ? drawings.find((d) => d.id === textDraft.editId)?.text
     : undefined;
@@ -566,6 +690,7 @@ export function useChartDrawings({
 
   const clearDrawings = useCallback(() => {
     clearForSymbol(symbol, interval);
+    setSelectedId(null);
   }, [clearForSymbol, symbol, interval]);
 
   return {
@@ -579,6 +704,12 @@ export function useChartDrawings({
     cancelTextDraft,
     clearDrawings,
     filteredDrawings,
+    selectedId,
+    selectedDrawing,
+    updateSelectedDrawing,
+    editSelectedText,
+    duplicateSelectedDrawing,
+    deleteSelectedDrawing,
     toX: drawingToX,
   };
 }
