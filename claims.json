@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p01-0e6bbf53",
       "claimed_at": "2026-12-21T19:41:55Z",
-      "expires_at": "2026-12-21T22:54:17Z",
+      "expires_at": "2026-12-21T22:54:32Z",
       "note": "Resume #936 historical report evidence after merged #1012 for #875",
       "task": "TREND-VALIDATION-P01"
     }
