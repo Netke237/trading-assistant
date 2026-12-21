@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-21 CHART-DRAWINGS-FUTURE-B: code audit round 1 clean (0 gate findings)",
+  "updated": "2026-12-21 CHART-DRAWINGS-FUTURE-B: shipped via PR #1014 at 460e4c574",
   "updated_by": "CHART-DRAWINGS-FUTURE-B: code round 1 clean (0 gate findings, conv 73f02897)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-future-b-e109d047",
@@ -998,13 +998,13 @@
     {
       "id": "CHART-DRAWINGS-FUTURE",
       "name": "Draw beyond the last candle, edit and undo drawings (#890)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 890,
       "branch": "board/chart-drawings-future-1b9bc15f",
       "size": "L",
       "complexity": 4,
       "priority": "P2",
-      "completion_pct": 85,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
       "audit_rounds": 4,
       "audit_clean": true,
@@ -1082,13 +1082,13 @@
     {
       "id": "CHART-DRAWINGS-FUTURE-B",
       "name": "Draw beyond the last candle, Phase B: D5, D6, D7, D4-B (#890)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 890,
       "branch": "board/chart-drawings-future-b-e109d047",
       "size": "L",
       "complexity": 3,
       "priority": "P2",
-      "completion_pct": 85,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
       "audit_rounds": 1,
       "audit_clean": true,
@@ -1111,7 +1111,8 @@
         "sabotage_check": "S1 (isEditableTarget disabled) -> useChartDrawings.test.tsx RED; S3 (e.button !== 0 removed, closes Phase A coverage gap) -> useChartDrawings.test.tsx RED; S4 (c01->c10 swap in hitTest.ts) -> hitTest.test.ts RED. S2 (activeKeyRef guard removed) stayed green because the [symbol, interval] effect clears historyRef immediately after click-to-draw cleanup."
       },
       "pr": 1014,
-      "note": "SELF-MERGE PENDING, PR #1014, audited head 1c132ac7d. Built D5 (#1004), D6 (#1005), D7 (#1006), D4-B (#1007). Code audit round 1 clean (0 gate findings, conv 73f02897)."
+      "merge_commit": "460e4c574762cb04154832a0a9f23b1cd527aa1f",
+      "note": "Merged via PR #1014 at 460e4c574 (all 6/6 exact-head CI checks passed on 33989dee1). Code audit round 1 clean (0 gate findings, conv 73f02897). Issue #890 closed."
     }
   ],
   "already_shipped": [
