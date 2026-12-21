@@ -1,0 +1,77 @@
+{
+  "inputs": {
+    "request": {
+      "direction": "Bullish",
+      "min_price": 5,
+      "overrides": {
+        "fast_ema": 9
+      },
+      "params_override": {
+        "slow_ema": 21
+      }
+    },
+    "configuration_observations": [
+      {
+        "source": "options.scoring",
+        "values": {
+          "threshold": 17
+        }
+      }
+    ]
+  },
+  "diagnostics": {
+    "accepted_symbols": [
+      "UPS"
+    ],
+    "scanned": 4
+  },
+  "result": {
+    "schema_version": 3,
+    "scan_id": "12345678",
+    "report_run_id": "00000000-0000-0000-0000-000000000936",
+    "report_generation": 1,
+    "report_persistence": "saved",
+    "candidates": [
+      {
+        "symbol": "UPS",
+        "stockScore": 72,
+        "contractDetails": {
+          "strike": 110.125,
+          "right": "C",
+          "expiry": "2027-06-18"
+        },
+        "alternatives": [
+          {
+            "identity_unavailable": true,
+            "identity_reason": "malformed"
+          },
+          {
+            "symbol": "UPS",
+            "strike": 120,
+            "right": "C",
+            "expiry": "2027-07-16"
+          }
+        ],
+        "contract": "UPS|110.125|2027-06-18|C",
+        "spread_unavailable": true,
+        "spread_reason": "conflict",
+        "legs": [
+          {
+            "action": "BUY",
+            "strike": 110,
+            "right": "P",
+            "expiry": "2027-06-18",
+            "qty": 1
+          },
+          {
+            "action": "SELL",
+            "strike": 105,
+            "right": "P",
+            "expiry": "2027-06-18",
+            "qty": 1
+          }
+        ]
+      }
+    ]
+  }
+}
