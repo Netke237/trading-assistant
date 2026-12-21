@@ -43,7 +43,7 @@ async def send_gmail(
 ) -> bool:
     """Send plain-text email via SMTP. Runs smtplib in a thread to avoid blocking."""
     user = smtp_user or os.getenv('BAMENDJOU_GMAIL_USER', '')
-    password = smtp_password or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')
+    password = (smtp_password or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', '')
     if not user or not password:
         logger.warning('Gmail not configured; skipping send')
         return False

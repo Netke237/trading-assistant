@@ -34,6 +34,7 @@ from app.services.composite_trigger_evaluator import (
 from app.services.historical_store import get_bars
 from app.services.indicator_compute import compute_indicators_for_conditions, parse_indicator_reference
 from app.services.market_structure import compute_structure
+from app.services.notifications import channel_health
 from app.services.notifications.dispatch import dispatch as _dispatch, load_notification_config as _load_notification_config
 from app.services.notifications.alert_notifier import _format_dt, _TZ_LABEL
 
@@ -805,13 +806,13 @@ async def create_history_entry(body: AlertHistoryCreate, db: AsyncSession = Depe
     if _gmail.get('enabled'):
         logger.info('Dispatching alert email for %s [%s]', entry_dict.get('symbol'), entry_dict.get('interval'))
         await _dispatch('gmail',
-            to=_gmail.get('to', ''), subject=subject, body=plain_body,
+            to=_gmail.get('to', '') or os.getenv('BAMENDJOU_GMAIL_TO', ''), subject=subject, body=plain_body,
             smtp_user=_gmail.get('smtp_user', ''), smtp_password=_gmail.get('smtp_password', ''),
         )
     if _tg.get('enabled'):
         logger.info('Dispatching alert Telegram for %s [%s]', entry_dict.get('symbol'), entry_dict.get('interval'))
         await _dispatch('telegram',
-            bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', ''), text=html_body,
+            bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''), text=html_body,
         )
 
     return entry_dict
@@ -900,11 +901,13 @@ async def test_notification(body: NotificationTestRequest):
         import smtplib
         from app.services.notifications.gmail import send_gmail as _send_gmail
         saved = (_load_notification_config().get('gmail') or {})
+        saved_fp = channel_health.fp_from_cfg('gmail', saved)
         user = body.smtp_user or saved.get('smtp_user') or os.getenv('BAMENDJOU_GMAIL_USER', '')
         # Google shows App Passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
         password = (body.smtp_password or saved.get('smtp_password')
                     or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', '')
-        to = body.to or saved.get('to') or os.getenv('BAMENDJOU_GMAIL_RECIPIENT', user)
+        to = body.to or saved.get('to') or os.getenv('BAMENDJOU_GMAIL_TO', '') or user
+        fp = channel_health.fp_from_send('gmail', {'smtp_user': user, 'smtp_password': password, 'to': to})
         try:
             sent = await _send_gmail(
                 to=to,
@@ -922,21 +925,31 @@ async def test_notification(body: NotificationTestRequest):
             raise HTTPException(status_code=502, detail=f'Gmail send failed: {type(e).__name__}: {e}')
         if not sent:
             raise HTTPException(status_code=400, detail='Gmail is not configured: enter the SMTP user and App Password.')
+        current_saved = (_load_notification_config().get('gmail') or {})
+        if fp == saved_fp == channel_health.fp_from_cfg('gmail', current_saved):
+            channel_health.record('gmail', True, '', fp)
         return {'status': 'sent', 'channel': 'gmail'}
     elif body.channel == 'telegram':
         from app.services.notifications.telegram import send_telegram as _send_tg
         saved = (_load_notification_config().get('telegram') or {})
+        saved_fp = channel_health.fp_from_cfg('telegram', saved)
+        bot_token = body.bot_token or saved.get('bot_token') or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', '')
+        chat_id = body.chat_id or str(saved.get('chat_id') or '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', '')
+        fp = channel_health.fp_from_send('telegram', {'bot_token': bot_token, 'chat_id': chat_id})
         try:
             sent = await _send_tg(
                 text='<b>Bamendjou</b> - Test notification from your trading assistant.',
-                bot_token=body.bot_token or saved.get('bot_token') or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', ''),
-                chat_id=body.chat_id or str(saved.get('chat_id') or '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''),
+                bot_token=bot_token,
+                chat_id=chat_id,
             )
         except Exception as e:
             logger.error('Telegram test send failed', exc_info=True)
             raise HTTPException(status_code=502, detail=f'Telegram send failed: {type(e).__name__}')
         if not sent:
             raise HTTPException(status_code=400, detail='Telegram is not configured: enter the bot token and chat id.')
+        current_saved = (_load_notification_config().get('telegram') or {})
+        if fp == saved_fp == channel_health.fp_from_cfg('telegram', current_saved):
+            channel_health.record('telegram', True, '', fp)
         return {'status': 'sent', 'channel': 'telegram'}
     raise HTTPException(status_code=400, detail=f'Unknown channel: {body.channel}')
 
@@ -1171,13 +1184,13 @@ async def evaluate_and_notify_for_symbol(
             if _gmail.get('enabled'):
                 logger.info('Dispatching WS alert email for %s [%s]', entry['symbol'], entry['interval'])
                 await _dispatch('gmail',
-                    to=_gmail.get('to', ''), subject=subject, body=plain_body,
+                    to=_gmail.get('to', '') or os.getenv('BAMENDJOU_GMAIL_TO', ''), subject=subject, body=plain_body,
                     smtp_user=_gmail.get('smtp_user', ''), smtp_password=_gmail.get('smtp_password', ''),
                 )
             if _tg.get('enabled'):
                 logger.info('Dispatching WS alert Telegram for %s [%s]', entry['symbol'], entry['interval'])
                 await _dispatch('telegram',
-                    bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', ''), text=html_body,
+                    bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''), text=html_body,
                 )
 
         # ── Composite rule evaluation ─────────────────────────────────────────
@@ -1391,10 +1404,10 @@ async def evaluate_and_notify_for_symbol(
                 _gm = _ncfg.get('gmail', {})
                 _tg = _ncfg.get('telegram', {})
                 if _gm.get('enabled'):
-                    await _dispatch('gmail', to=_gm.get('to', ''), subject=_subj, body=_plain,
+                    await _dispatch('gmail', to=_gm.get('to', '') or os.getenv('BAMENDJOU_GMAIL_TO', ''), subject=_subj, body=_plain,
                               smtp_user=_gm.get('smtp_user', ''), smtp_password=_gm.get('smtp_password', ''))
                 if _tg.get('enabled'):
-                    await _dispatch('telegram', bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', ''), text=_html)
+                    await _dispatch('telegram', bot_token=_tg.get('bot_token', ''), chat_id=_tg.get('chat_id', '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''), text=_html)
                 triggered.append(_entry)
 
         await db.commit()

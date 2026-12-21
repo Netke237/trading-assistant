@@ -1,13 +1,15 @@
-"""Last real-send outcome per alert channel, for the config-health banner.
+"""Last alert delivery outcome per channel, for the config-health banner.
 
 NOTIFY-DELIVERY-HEALTH (plan docs/superpowers/plans/2026-11-30-notify-delivery-health-plan-v2.md).
 Gmail alerts once failed silently for ~3 months (revoked App Password) because
-dispatch._safe_notify only logged the failure. Only REAL alert sends are
-observations (the Settings test button records nothing).
+dispatch._safe_notify only logged the failure. Both REAL alert sends and successful Settings tests matching the saved config
+fingerprint are observations (failed or unsaved-credential Settings tests do not
+overwrite the saved config's record).
 
 State is IN MEMORY: after a backend restart every enabled channel is
-"unverified" until its next real send, and after a fix a channel stays shown
-until the next real send. That is the accepted limit.
+"unverified" until its next real send or matching successful Settings test, and
+after a fix a channel stays shown until one of those succeeds. That is the
+accepted limit.
 
 Each record carries a sha256 of the credentials/target the send actually used.
 report() counts a record only when it matches the CURRENT saved config, so an
@@ -41,20 +43,22 @@ def _fp(*parts) -> str:
 
 
 def fp_from_send(channel: str, kw: dict) -> str:
-    """Fingerprint of what a send actually used (the kwargs plus the sender's own env fallback)."""
+    """Fingerprint of what a send actually used (the kwargs plus env fallbacks;
+    BAMENDJOU_GMAIL_TO is applied by callers such as dispatch.py and chart_alerts.py,
+    not by send_gmail)."""
     if channel == 'gmail':
         return _fp(kw.get('smtp_user') or os.getenv('BAMENDJOU_GMAIL_USER', ''),
-                   kw.get('smtp_password') or os.getenv('BAMENDJOU_GMAIL_PASSWORD', ''),
-                   kw.get('to', ''))
+                   str(kw.get('smtp_password') or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', ''),
+                   kw.get('to') or os.getenv('BAMENDJOU_GMAIL_TO', ''))
     return _fp(kw.get('bot_token') or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', ''),
-               kw.get('chat_id', ''))
+               kw.get('chat_id') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''))
 
 
 def fp_from_cfg(channel: str, block: dict) -> str:
     """Fingerprint of the credentials a send made from this saved block would use now."""
     if channel == 'gmail':
         return _fp(block.get('smtp_user', '') or os.getenv('BAMENDJOU_GMAIL_USER', ''),
-                   block.get('smtp_password', '') or os.getenv('BAMENDJOU_GMAIL_PASSWORD', ''),
+                   str(block.get('smtp_password', '') or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', ''),
                    block.get('to', '') or os.getenv('BAMENDJOU_GMAIL_TO', ''))
     return _fp(block.get('bot_token', '') or os.getenv('BAMENDJOU_TELEGRAM_BOT_TOKEN', ''),
                block.get('chat_id', '') or os.getenv('BAMENDJOU_TELEGRAM_CHAT_ID', ''))

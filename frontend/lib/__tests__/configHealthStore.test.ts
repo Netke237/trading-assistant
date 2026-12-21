@@ -129,17 +129,30 @@ describe('configHealthStore', () => {
     expect(result.current.tier).toBe('unknown');
   });
 
-  it('S7: collapse holds only for the collapsed fingerprint', async () => {
+  it('S7: collapse starts true, holds across changes and clean cycles, changes only on setCollapsed', async () => {
     getHealth.mockResolvedValueOnce(clone(WARNING_REPORT));
     await poll();
     const { result } = renderHook(() => useConfigHealthView());
-    const fp = result.current.fingerprint;
-    act(() => st().setCollapsed(true, fp));
     expect(result.current.collapsed).toBe(true);
+    const fp = result.current.fingerprint;
+
     const changed = { ...clone(WARNING_REPORT),
       warnings: [{ ...WARNING_REPORT.warnings[0], message: 'something else' }] };
     getHealth.mockResolvedValueOnce(changed);
     await act(async () => { await poll(); });
+    expect(result.current.collapsed).toBe(true);
+
+    getHealth.mockResolvedValueOnce(clone(CLEAN_REPORT));
+    await act(async () => { await poll(); });
+    expect(result.current.collapsed).toBe(true);
+
+    getHealth.mockResolvedValueOnce(clone(WARNING_REPORT));
+    await act(async () => { await poll(); });
+    expect(result.current.collapsed).toBe(true);
+
+    act(() => st().setCollapsed(false, fp));
     expect(result.current.collapsed).toBe(false);
+    act(() => st().setCollapsed(true, fp));
+    expect(result.current.collapsed).toBe(true);
   });
 });

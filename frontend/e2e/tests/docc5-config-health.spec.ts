@@ -30,6 +30,7 @@ test.describe('DOCC-5 config health', () => {
       const banner = page.locator('#config-health-banner');
       await expect(banner).toBeVisible();
       await expect(banner).toContainText('Config error: 1 problem in scoring_rules.yaml');
+      await banner.getByRole('button', { name: 'Show details' }).click();
       await expect(banner).toContainText('must be a number between 0 and 100');
       await expect(page.getByRole('button', { name: 'Config error' })).toBeVisible();
     });
