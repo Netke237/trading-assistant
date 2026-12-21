@@ -10,12 +10,12 @@
     {
       "id": "CHART-LEVELS-ATR",
       "name": "Chart page: support/resistance zones and ATR target lines (#827)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 827,
       "branch": "board/chart-levels-atr-4385583c",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 85,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-09-chart-levels-atr-targets-plan.md",
       "door": "two-way (display-only /chart overlay, new client-side localStorage key, read-only X-Candles-Adjusted header)",
       "audit_rounds": 6,
@@ -39,11 +39,12 @@
         "kind": "present",
         "path": "frontend/components/organisms/ChartWorkspace/index.tsx",
         "pattern": "<ChartLevels",
-        "note": "Expected absent until ticket T4 (#832) mounts the Levels overlay on /chart; T0 and T1 are on the branch. Presence only, not proof of behaviour, audit or merge."
+        "note": "Presence only; not proof of behaviour, audit or merge. Merged via PR #997 at 32b11c5e."
       },
       "owner": "agent",
       "summary": "Tickets T0-T6 = #828-#834 under tracking issue #827. Display only: no order path, no backend data change beyond an extra response header (T0).",
-      "merge_note": "SELF-MERGE PENDING, PR #997, audited head f23ad7d4"
+      "merge_commit": "32b11c5ec4c02c90751c7c73abf824aa4520e0cf",
+      "merge_note": "PR #997 MERGED at 32b11c5ec4c02c90751c7c73abf824aa4520e0cf on 2026-12-20 (supersedes draft #917). All 6/6 CI checks passed on head 7a661338ffb0f8ae584ba0bbfe4865ddd917718a; plan 3 rounds clean, code 3 rounds clean (0 gate findings on round 3); 4/4 sabotage checks red and restored."
     },
     {
       "id": "INDEX-LISTS-AUTO-UPDATE",
