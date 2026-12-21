@@ -105,10 +105,15 @@ describe('hitTestDrawing — circle', () => {
   const toX = (t: number) => t as number;
   const toY = (p: number) => p as number;
   it('hits near circumference (right side, tol=8)', () => {
-    expect(hitTestDrawing(d, 150, 100, toX, toY, 8).hit).toBe(true);
+    const res = hitTestDrawing(d, 150, 100, toX, toY, 8);
+    expect(res).toEqual({ hit: true, handle: 'whole' });
   });
-  it('hits at centre (inside filled area)', () => {
-    expect(hitTestDrawing(d, 100, 100, toX, toY, 8).hit).toBe(true);
+  it('returns handle p1 at circle perimeter handle point', () => {
+    expect(hitTestDrawing(d, 100, 150, toX, toY, 8)).toEqual({ hit: true, handle: 'p1' });
+    expect(hitTestDrawing(d, 104, 148, toX, toY, 8)).toEqual({ hit: true, handle: 'p1' });
+  });
+  it('hits at centre (inside filled area) with handle whole', () => {
+    expect(hitTestDrawing(d, 100, 100, toX, toY, 8)).toEqual({ hit: true, handle: 'whole' });
   });
   it('misses well outside', () => {
     expect(hitTestDrawing(d, 200, 100, toX, toY, 8).hit).toBe(false);
@@ -137,8 +142,37 @@ describe('hitTestDrawing — path', () => {
   it('misses far from all segments', () => {
     expect(hitTestDrawing(d, 50, 80, toX, toY, 8).hit).toBe(false);
   });
+  it('returns vertex handles at each path vertex before segment hit', () => {
+    expect(hitTestDrawing(d, 0, 0, toX, toY, 8)).toEqual({ hit: true, handle: 'vertex:0' });
+    expect(hitTestDrawing(d, 50, 50, toX, toY, 8)).toEqual({ hit: true, handle: 'vertex:1' });
+    expect(hitTestDrawing(d, 102, 2, toX, toY, 8)).toEqual({ hit: true, handle: 'vertex:2' });
+  });
   it('returns false for single-point path', () => {
     const single: Drawing = { ...d, points: [{ time: 0, price: 0 }] };
-    expect(hitTestDrawing(single, 0, 0, toX, toY, 8).hit).toBe(false);
+    expect(hitTestDrawing(single, 0, 0, toX, toY, 8)).toEqual({ hit: false, handle: null });
+  });
+});
+
+describe('hitTestDrawing — rect corners', () => {
+  const d: Drawing = {
+    id: 'r', symbol: 'S', interval: '1D' as const,
+    kind: 'rect',
+    points: [{ time: 10, price: 20 }, { time: 110, price: 120 }],
+    color: '#fff', width: 1, createdAt: '',
+  };
+  const toX = (t: number) => t;
+  const toY = (p: number) => p;
+
+  it('returns p0, p1, c01, c10 at the 4 corners and whole on borders', () => {
+    expect(hitTestDrawing(d, 10, 20, toX, toY, 8)).toEqual({ hit: true, handle: 'p0' });
+    expect(hitTestDrawing(d, 110, 120, toX, toY, 8)).toEqual({ hit: true, handle: 'p1' });
+    expect(hitTestDrawing(d, 10, 120, toX, toY, 8)).toEqual({ hit: true, handle: 'c01' });
+    expect(hitTestDrawing(d, 110, 20, toX, toY, 8)).toEqual({ hit: true, handle: 'c10' });
+    expect(hitTestDrawing(d, 60, 20, toX, toY, 8)).toEqual({ hit: true, handle: 'whole' });
+  });
+
+  it('returns { hit: false, handle: null } for degenerate rect with only 1 point', () => {
+    const single: Drawing = { ...d, points: [{ time: 10, price: 20 }] };
+    expect(hitTestDrawing(single, 10, 20, toX, toY, 8)).toEqual({ hit: false, handle: null });
   });
 });

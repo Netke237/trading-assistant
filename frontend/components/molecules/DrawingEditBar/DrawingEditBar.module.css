@@ -1,0 +1,97 @@
+.bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.colorLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+}
+
+.colorInput {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+}
+
+.widthBtn {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-dm);
+  font-size: 11px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.widthBtn:hover {
+  background: var(--bg-surface-2);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.widthBtnActive {
+  background: var(--bg-surface-2);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.actionBtn {
+  height: 24px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-dm);
+  font-size: 11px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.actionBtn:hover {
+  background: var(--bg-surface-2);
+  border-color: var(--border-strong);
+}
+
+.deleteBtn {
+  color: var(--text-reject);
+  border-color: color-mix(in srgb, var(--reject) 40%, var(--bg-surface));
+}
+
+.deleteBtn:hover {
+  background: color-mix(in srgb, var(--reject) 12%, var(--bg-surface));
+  border-color: var(--reject);
+}

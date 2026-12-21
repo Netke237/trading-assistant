@@ -15,11 +15,13 @@ import { ArrowUpPrimitive } from '@/lib/chartPrimitives/ArrowUpPrimitive';
 import { ArrowDownPrimitive } from '@/lib/chartPrimitives/ArrowDownPrimitive';
 import { CirclePrimitive } from '@/lib/chartPrimitives/CirclePrimitive';
 import { PathPrimitive } from '@/lib/chartPrimitives/PathPrimitive';
+import { SelectionPrimitive } from '@/lib/chartPrimitives/SelectionPrimitive';
 
 interface Props {
   chart: IChartApi | null;
   mainSeries: ISeriesApi<'Candlestick'> | null;
   drawings: Drawing[];
+  selectedDrawing?: Drawing | null;
   toX?: (time: number) => number | null;
 }
 
@@ -45,8 +47,9 @@ function makePrimitive(
   }
 }
 
-export default function DrawingOverlays({ chart, mainSeries, drawings, toX }: Props) {
+export default function DrawingOverlays({ chart, mainSeries, drawings, selectedDrawing = null, toX }: Props) {
   const attachedRef = useRef<Map<string, AttachedEntry>>(new Map());
+  const selectionRef = useRef<SelectionPrimitive | null>(null);
 
   useEffect(() => {
     if (!chart || !mainSeries) return;
@@ -76,6 +79,28 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, toX }: Pr
   }, [chart, mainSeries, drawings, toX]);
 
   useEffect(() => {
+    if (!chart || !mainSeries) return;
+    if (!selectedDrawing) {
+      if (selectionRef.current) {
+        try {
+          mainSeries.detachPrimitive(selectionRef.current);
+        } catch (e) {
+          if (process.env.NODE_ENV !== 'production') throw e;
+        }
+        selectionRef.current = null;
+      }
+      return;
+    }
+    if (!selectionRef.current) {
+      const prim = new SelectionPrimitive(selectedDrawing, toX);
+      mainSeries.attachPrimitive(prim);
+      selectionRef.current = prim;
+    } else {
+      selectionRef.current.update(selectedDrawing, toX);
+    }
+  }, [chart, mainSeries, selectedDrawing, toX]);
+
+  useEffect(() => {
     return () => {
       const attached = attachedRef.current;
       for (const entry of attached.values()) {
@@ -86,6 +111,14 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, toX }: Pr
         }
       }
       attached.clear();
+      if (selectionRef.current) {
+        try {
+          mainSeries?.detachPrimitive(selectionRef.current);
+        } catch (e) {
+          if (process.env.NODE_ENV !== 'production') throw e;
+        }
+        selectionRef.current = null;
+      }
     };
   }, [chart, mainSeries]);
 

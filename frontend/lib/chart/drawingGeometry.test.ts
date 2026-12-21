@@ -1,4 +1,5 @@
 import {
+  buildDuplicateDrawing,
   shiftDrawingPointsByLogicalDelta,
   updateDrawingHandlePoint,
 } from './drawingGeometry';
@@ -148,10 +149,103 @@ describe('drawingGeometry', () => {
       expect(updateDrawingHandlePoint(path, 'vertex:9', futureSlots[0], 125, 15)).toBeNull();
     });
 
+    it('updates circle p1 perimeter handle while keeping centre p0 unchanged', () => {
+      const circle: Drawing = {
+        id: 'c1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'circle',
+        points: [
+          { time: candles[2], price: 100 },
+          { time: candles[4], price: 110 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      };
+      expect(updateDrawingHandlePoint(circle, 'p1', futureSlots[1], 125, 15)).toEqual([
+        { time: candles[2], price: 100 },
+        { time: futureSlots[1], price: 125 },
+      ]);
+    });
+
     it('returns null for null handle or non-finite inputs', () => {
       expect(updateDrawingHandlePoint(baseRect, null, candles[2], 100, 0)).toBeNull();
       expect(updateDrawingHandlePoint(baseRect, 'p0', Number.NaN, 100, 0)).toBeNull();
       expect(updateDrawingHandlePoint(baseRect, 'p1', candles[2], Number.POSITIVE_INFINITY, 0)).toBeNull();
+    });
+  });
+
+  describe('buildDuplicateDrawing', () => {
+    it('preserves attributes, assigns a distinct id and createdAt, and shifts +1 logical slot when room exists', () => {
+      const styledRect: Drawing = {
+        ...baseRect,
+        color: '#ff3366',
+        width: 3,
+      };
+      const dup = buildDuplicateDrawing(styledRect, candles, '1D', 'dup-1', '2026-12-21T10:00:00Z');
+      expect(dup).toEqual({
+        ...styledRect,
+        id: 'dup-1',
+        createdAt: '2026-12-21T10:00:00Z',
+        points: [
+          { time: candles[6], price: 100 },
+          { time: futureSlots[0], price: 120 },
+        ],
+      });
+      expect(dup.id).not.toBe(styledRect.id);
+    });
+
+    it('shifts -1 logical slot when already at the right reach cap', () => {
+      const maxFutureIdx = futureSlots.length - 1;
+      const atCap: Drawing = {
+        ...baseRect,
+        points: [
+          { time: futureSlots[maxFutureIdx - 2], price: 100 },
+          { time: futureSlots[maxFutureIdx], price: 120 },
+        ],
+      };
+      const dup = buildDuplicateDrawing(atCap, candles, '1D', 'dup-cap', '2026-12-21T10:00:00Z');
+      expect(dup.points).toEqual([
+        { time: futureSlots[maxFutureIdx - 3], price: 100 },
+        { time: futureSlots[maxFutureIdx - 1], price: 120 },
+      ]);
+    });
+
+    it('keeps time and shifts price slightly for hline', () => {
+      const hline: Drawing = {
+        id: 'h1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'hline',
+        points: [{ time: candles[4], price: 200 }],
+        color: '#00ffaa',
+        width: 2,
+        createdAt: '2026-12-18T00:00:00Z',
+      };
+      const dup = buildDuplicateDrawing(hline, candles, '1D', 'dup-h', '2026-12-21T10:00:00Z');
+      expect(dup.id).toBe('dup-h');
+      expect(dup.color).toBe('#00ffaa');
+      expect(dup.width).toBe(2);
+      expect(dup.points[0].time).toBe(candles[4]);
+      expect(dup.points[0].price).toBeGreaterThan(200);
+    });
+
+    it('falls back to slight price offset when neither +1 nor -1 can shift time', () => {
+      const singleBar = [candles[0]];
+      const singleBarSlots = buildFutureSlots(candles[0], '1D');
+      // Unresolvable timestamp forces shiftDrawingPointsByLogicalDelta to return null.
+      const unresolvable: Drawing = {
+        ...baseRect,
+        points: [
+          { time: utcWallToUnix(2020, 1, 2, 0, 0), price: 100 },
+          { time: singleBarSlots[0], price: 120 },
+        ],
+      };
+      const dup = buildDuplicateDrawing(unresolvable, singleBar, '1D', 'dup-fallback', '2026-12-21T10:00:00Z');
+      expect(dup.points[0].time).toBe(unresolvable.points[0].time);
+      expect(dup.points[0].price).toBeGreaterThan(100);
+      expect(dup.points[1].price).toBeGreaterThan(120);
     });
   });
 });

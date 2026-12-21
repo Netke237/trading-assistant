@@ -19,6 +19,7 @@ import AlertRuleBuilder from '@/components/organisms/AlertRuleBuilder';
 import AlertToast from '@/components/organisms/AlertToast';
 import ChartClickPopover from '@/components/molecules/ChartClickPopover';
 import TextInputPopover from '@/components/molecules/TextInputPopover';
+import DrawingEditBar from '@/components/molecules/DrawingEditBar';
 import type { SeriesConfig } from '@/components/organisms/ChartPane';
 import ChartPane from '@/components/organisms/ChartPane';
 import { mainSeriesId } from '@/lib/chart/mainSeriesId';
@@ -199,6 +200,11 @@ export default function ChartWorkspace() {
     cancelTextDraft,
     clearDrawings,
     filteredDrawings,
+    selectedDrawing,
+    updateSelectedDrawing,
+    editSelectedText,
+    duplicateSelectedDrawing,
+    deleteSelectedDrawing,
     toX: drawingToX,
   } = useChartDrawings({
     chartApi,
@@ -543,8 +549,19 @@ export default function ChartWorkspace() {
               chart={chartApi}
               mainSeries={mainSeries}
               drawings={filteredDrawings}
+              selectedDrawing={selectedDrawing}
               toX={drawingToX}
             />
+            {selectedDrawing && (
+              <DrawingEditBar
+                drawing={selectedDrawing}
+                onColorChange={(color) => updateSelectedDrawing({ color })}
+                onWidthChange={(width) => updateSelectedDrawing({ width })}
+                onEditText={editSelectedText}
+                onDuplicate={duplicateSelectedDrawing}
+                onDelete={deleteSelectedDrawing}
+              />
+            )}
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}
             {showStructure && <StructurePanel onClose={() => setShowStructure(false)} />}
             {showLevels && (
