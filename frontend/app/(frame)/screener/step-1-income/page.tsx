@@ -17,6 +17,7 @@ import styles from './page.module.css';
 
 export default function IncomeScanPage() {
   const [mode, setMode] = useState<IncomeMode>('monthly_churn');
+  const [beginnerOnly, setBeginnerOnly] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<IncomeScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,14 +26,14 @@ export default function IncomeScanPage() {
     setScanning(true);
     setError(null);
     try {
-      setResult(await runIncomeScan(mode));
+      setResult(await runIncomeScan(mode, undefined, beginnerOnly));
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : 'Income scan failed');
     } finally {
       setScanning(false);
     }
-  }, [mode]);
+  }, [mode, beginnerOnly]);
 
   const label = result?.label ?? INCOME_UNVALIDATED_LABEL;
   const nothingSent = result?.nothing_sent_text ?? INCOME_NOTHING_SENT_TEXT;
@@ -62,6 +63,14 @@ export default function IncomeScanPage() {
           >
             {INCOME_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
+        </label>
+        <label className={styles.checkboxField}>
+          <input
+            type="checkbox"
+            checked={beginnerOnly}
+            onChange={(e) => setBeginnerOnly(e.target.checked)}
+          />
+          <Text size={12} weight={400}>Beginner list (ETFs only)</Text>
         </label>
         <button type="button" className={styles.runBtn} onClick={onRun} disabled={scanning}>
           {scanning ? 'Scanning…' : 'Run Income Scan'}
@@ -98,9 +107,27 @@ export default function IncomeScanPage() {
 
       {result && result.candidates.length > 0 && (
         <Section title="Candidates">
-          {result.candidates.map((c) => (
-            <Row key={c.symbol} symbol={c.symbol} tag="candidate" text={c.mapped_from ? `mapped from ${c.mapped_from}` : ''} />
-          ))}
+          {result.candidates.map((c) => {
+            const capText = typeof c.market_cap_billion === 'number'
+              ? `$${c.market_cap_billion.toFixed(2)}B`
+              : '—';
+            const fundText = typeof c.fundamentals_score === 'number'
+              ? `${c.fundamentals_score}/100${c.fundamentals_quality ? ` · ${c.fundamentals_quality}` : ''}`
+              : '—';
+            const parts = [
+              `Cap: ${capText}`,
+              `Fundamentals: ${fundText}`,
+              ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
+            ];
+            return (
+              <Row
+                key={c.symbol}
+                symbol={c.symbol}
+                tag={c.qualification ?? 'candidate'}
+                text={parts.join(' · ')}
+              />
+            );
+          })}
         </Section>
       )}
       {result && result.waiting.length > 0 && (

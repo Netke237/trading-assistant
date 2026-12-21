@@ -14,7 +14,9 @@ def client():
     return TestClient(create_app())
 
 
-def test_empty_scan_returns_the_full_shape(client):
+def test_empty_scan_returns_the_full_shape(client, monkeypatch):
+    from app.services import income_universe
+    monkeypatch.setattr(income_universe, "qualify_universe", lambda _cfg, **_kw: ([], []))
     r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
     assert r.status_code == 200
     body = r.json()
@@ -23,9 +25,36 @@ def test_empty_scan_returns_the_full_shape(client):
     assert body["waiting"] == []
     assert body["dropped"] == []
     assert body["mode"] == "monthly_churn"
+    assert body["beginner_only"] is False
     assert body["label"] == "Unvalidated"
     assert "nothing is sent anywhere" in body["nothing_sent_text"].lower()
     assert body["market_safety"]["verdict"] == "not_checked"
+
+
+def test_scan_qualifies_universe_and_respects_beginner_only(client, monkeypatch):
+    from app.services import income_universe
+    caps = {"NVDA": 3_000_000_000_000, "AAPL": 190_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["beginner_only"] is False
+    by_sym = {c["symbol"]: c for c in body["candidates"]}
+    assert by_sym["NVDA"]["qualification"] == "market_cap"
+    assert by_sym["NVDA"]["market_cap_billion"] == 3000.0
+    assert by_sym["NVDA"]["fundamentals_score"] is None
+    assert by_sym["QQQ"]["qualification"] == "beginner_etf"
+    assert by_sym["TQQQ"]["qualification"] == "leveraged_etf"
+    dropped_syms = {d["symbol"]: d for d in body["dropped"]}
+    assert dropped_syms["AAPL"]["gate"] == "universe"
+    assert "$190.00B" in dropped_syms["AAPL"]["reason"]
+
+    r_beg = client.post("/api/income/scan", json={"mode": "monthly_churn", "beginner_only": True})
+    assert r_beg.status_code == 200
+    beg = r_beg.json()
+    assert beg["beginner_only"] is True
+    assert beg["dropped"] == []
+    assert {c["symbol"] for c in beg["candidates"]} == {"QQQ", "IWM", "SMH", "TQQQ", "TNA", "SOXL"}
 
 
 def test_scan_default_mode_is_monthly_churn(client):

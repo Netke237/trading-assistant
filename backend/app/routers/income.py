@@ -12,7 +12,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from app.schemas.income import IncomeScanRequest, IncomeScanResult, MarketSafety
-from app.services import income_config
+from app.services import income_config, income_universe
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +27,15 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         logger.error("income scan refused: %s", exc)
         raise HTTPException(status_code=503, detail="Income rules file is unusable; see /api/income/config-health")
     clouds = cfg["ripster"]
+    candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
     return IncomeScanResult(
         mode=body.mode,
+        beginner_only=body.beginner_only,
         label=cfg["labels"]["unvalidated"],
         nothing_sent_text=cfg["labels"]["nothing_sent"],
         market_safety=MarketSafety(verdict="not_checked"),
+        candidates=candidates,
+        dropped=dropped,
         unverified_ripster_clouds=[c for c in income_config.CLOUD_IDS if not clouds[c]["verified"]],
         config_warnings=[w["message"] for w in income_config.health()["warnings"]],
     )
