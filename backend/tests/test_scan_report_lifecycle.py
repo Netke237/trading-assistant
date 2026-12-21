@@ -374,3 +374,32 @@ def test_projection_rejects_noncanonical_strike_label_even_with_matching_value()
     projected, = saved["candidates"]
     assert projected["contract_unavailable"] is True
     assert projected["contractDetails"]["expiry_unavailable"] is True
+
+
+@pytest.mark.parametrize("suffix", [
+    ".contractDetails.strike", ".contractDetails", ".legs[0].strike",
+    ".alternatives[0].strike", ".alternatives", ".legs",
+])
+def test_projection_path_only_strike_refusal_survives_phone_round_trip(suffix):
+    from app.services.phone_trade_card import options_card_view
+    from app.services.scan_report_lifecycle import persisted_result
+
+    row = _projection_candidate()
+    row.update(spreadType="bear_call", legs=[
+        dict(strike=115, right="C", expiry="2027-06-18", action="SELL", qty=1),
+        dict(strike=120, right="C", expiry="2027-07-16", action="BUY", qty=2),
+    ], alternatives=[dict(symbol="UPS", strike=130, right="C", expiry="2027-06-18")])
+    path = "result.candidates[0]" + suffix
+    raw = dict(schema_version=3, candidates=[row], fields_unavailable=[path])
+    before = json.dumps(raw)
+    saved = persisted_result(raw, mode="options")
+    assert json.dumps(raw) == before
+    card = options_card_view(json.loads(json.dumps(saved))["candidates"][0])
+    assert card["stockScore"] == 72
+    if suffix.startswith(".contractDetails"):
+        assert card["contractDetails"]["strike"] is None
+    elif suffix.startswith(".legs"):
+        assert card["legs"][0]["strike"] is None
+    else:
+        assert card["alternatives"][0]["strike"] is None
+    assert path in saved["fields_unavailable"]

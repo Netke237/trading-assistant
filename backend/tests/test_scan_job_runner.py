@@ -794,3 +794,36 @@ async def test_contradictory_job_label_cannot_survive_as_actionable_expiry(offli
     assert job["candidates"] == report["candidates"]
     assert view["contract"] is None and view["contractDetails"]["expiry"] is None
     assert view["stockScore"] == 72
+
+
+async def test_bad_alternative_position_cannot_abort_next_scheduled_run(offline_identity_job, monkeypatch):
+    from app.models.scheduled_scan_run import ScheduledScanRunModel
+
+    env, _ = offline_identity_job
+    eid = env.add_entry(enabled=True)
+    monkeypatch.setattr(sss, "scan_schedule_store", runner.scan_schedule_store)
+    pushes = []
+
+    async def fake_push(run_id, label, **kwargs):
+        pushes.append((run_id, kwargs))
+
+    monkeypatch.setattr(sss, "_push_scheduled_run", fake_push)
+    result = _identity_result(symbol="UPS", label="UPS|110|2027-06-18|C", strike=110,
+                              expiry="2027-06-18", right="C", direction="Bullish")
+    broken = result.model_copy(deep=True)
+    broken.candidates[0].alternatives = ["invalid-fixture-token"]
+    _fake_core(monkeypatch, result=broken)
+    await sss._run_scheduled_entry(eid)
+    async with env.factory() as db:
+        first = await sss.get_latest_successful_run(db, eid)
+        snapshot = first.result_json
+    assert "invalid-fixture-token" not in snapshot
+    assert json.loads(snapshot)["candidates"][0]["alternatives"] == [{}]
+    _fake_core(monkeypatch, result=result)
+    await sss._run_scheduled_entry(eid)
+    assert len(pushes) == 2 and pushes[-1][1] == {"candidate_count": 1}
+    async with env.factory() as db:
+        assert (await db.get(ScheduledScanRunModel, first.id)).result_json == snapshot
+        last = await db.get(ScheduledScanRunModel, pushes[-1][0])
+        assert last.status == "success"
+        assert json.loads(last.result_json)["candidates"][0]["contract"] == "UPS|110|2027-06-18|C"

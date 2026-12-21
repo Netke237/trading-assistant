@@ -14,6 +14,7 @@ import math
 import re
 
 from fastapi import HTTPException
+from pydantic import BaseModel
 from app.data.option_identity import projection_text
 from app.database import AsyncSessionLocal
 from app.services import scan_reports
@@ -327,10 +328,13 @@ def observe_no_data():
 
 def persisted_result(result, *, mode=None):
     unavailable = []
-    raw = _dump(result)
-    # Mode comes from dispatch, never from result text. Interpret path flags
-    # only on a separate validation copy, preserving the original evidence.
-    identity = projection_text(deepcopy(raw), mode=mode) if mode == 'options' else None
+    # A Pydantic warning can echo the original text of a malformed slot.
+    # Refusals are recorded as bounded paths by the projection below.
+    raw = (result.model_dump(mode='json', warnings=False)
+           if mode == 'options' and isinstance(result, BaseModel) else _dump(result))
+    # Use dispatch mode. Carry path refusals into inline flags on our private
+    # dump so a phone reader cannot display a refused number as available.
+    identity = projection_text(raw, mode=mode, unavailable=unavailable) if mode == 'options' else None
     projected = project(raw, path='result', unavailable=unavailable, _identity=identity)
     c = current_collector()
     if c is not None and isinstance(projected, dict):
@@ -341,6 +345,7 @@ def persisted_result(result, *, mode=None):
                 row.update(reason='data_processing_failed', reason_unavailable=True)
             elif row.get('symbol') in excluded:
                 row.update(reason='excluded_by_scan_policy', reason_unavailable=True)
+    unavailable = list(dict.fromkeys(unavailable))
     return {'candidates': projected, 'fields_unavailable': unavailable} if isinstance(projected, list) else {**projected, 'fields_unavailable': unavailable}
 
 

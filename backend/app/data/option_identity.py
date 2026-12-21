@@ -272,18 +272,21 @@ def _decode(source):
         raise _Unavailable("malformed") from None
 
 
-def _apply_paths(raw):
-    """Honor path-only flags on our private decode, without compacting slots."""
+def _apply_paths(raw, *, unavailable=None):
+    """Honor trusted path shapes only. The argument is a private decode."""
     paths = _field(raw, "fields_unavailable", optional=True)
     if "fields_unavailable" not in raw:
-        return
+        paths = []
     if type(paths) is not list or any(type(p) is not str for p in paths):
         raise _Unavailable("malformed")
     flagged = set(paths)
     if "result" in flagged or "result.fields_unavailable" in flagged:
         raise _Unavailable("flagged")
 
-    def visit(record, path, kind):
+    children = {"result": ("candidates",), "candidates": ("alternatives", "legs"),
+                "alternatives": ("legs",)}
+
+    def visit(record, path, kind, parent_blocked=False):
         if type(record) is not dict:
             return
         for key in ("schema_version", "mode", "scan_id", "report_run_id",
@@ -291,12 +294,15 @@ def _apply_paths(raw):
                     "symbol", "contract", "contractDetails", "alternatives",
                     "spreadType", "legs", "right", "strike", "expiry", "qty", "action"):
             child = f"{path}.{key}"
-            if child in flagged:
-                record[key + "_unavailable"] = True
+            marker = key + "_unavailable"
+            if (child in flagged or record.get(marker, False) is not False
+                    or (parent_blocked and key in record)):
+                record[marker] = True
+                if unavailable is not None:
+                    unavailable.append(child)
         if kind == "candidates":
-            visit(record.get("contractDetails"), path + ".contractDetails", "details")
-        children = {"result": ("candidates",), "candidates": ("alternatives", "legs"),
-                    "alternatives": ("legs",)}
+            visit(record.get("contractDetails"), path + ".contractDetails", "details",
+                  record.get("contractDetails_unavailable", False))
         for key in children.get(kind, ()):
             rows = record.get(key)
             if type(rows) is list:
@@ -305,18 +311,24 @@ def _apply_paths(raw):
                     if slot in flagged:
                         rows[index] = None
                     else:
-                        visit(row, slot, key)
+                        visit(row, slot, key, record.get(key + "_unavailable", False))
 
     visit(raw, "result", "result")
 
 
-def projection_text(raw, *, mode):
-    """Allow only verified text at exact result paths on a private result copy."""
+def projection_text(raw, *, mode, unavailable):
+    """Apply refusal markers and authorize exact text on a private result copy."""
     if mode != "options":
         return {}
     try:
-        _apply_paths(raw)
+        _apply_paths(raw, unavailable=unavailable)
     except _Unavailable:
+        # A corrupt marker list cannot establish which identity fields are safe.
+        if type(raw) is dict:
+            raw.pop("fields_unavailable", None)
+            raw.pop("fields_unavailable_unavailable", None)
+            raw["candidates_unavailable"] = True
+            _apply_paths(raw, unavailable=unavailable)
         return {}
     allowed = {}
 
