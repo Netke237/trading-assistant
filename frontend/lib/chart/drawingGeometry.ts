@@ -120,3 +120,57 @@ export function updateDrawingHandlePoint(
 
   return null;
 }
+
+function shiftPricesUp(points: readonly DrawingPoint[]): DrawingPoint[] {
+  return points.map((p) => {
+    const delta = Math.max(Math.abs(p.price) * 0.005, 0.01);
+    return { time: p.time, price: Number((p.price + delta).toFixed(6)) };
+  });
+}
+
+function timesEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.time === b[i].time);
+}
+
+/**
+ * Builds a duplicate of `drawing` with a new `id` and `createdAt`, preserving
+ * `symbol`, `interval`, `kind`, `color`, `width`, and optional `text`.
+ * Shifts +1 logical slot when within the reach cap, else -1; `hline` (and any
+ * fallback where neither time shift moves) keeps timestamps and shifts price slightly.
+ */
+export function buildDuplicateDrawing(
+  drawing: Drawing,
+  candleTimes: readonly number[],
+  interval: Interval,
+  newId: string,
+  createdAt?: string,
+): Drawing {
+  let nextPoints: DrawingPoint[];
+  if (drawing.kind === 'hline') {
+    nextPoints = shiftPricesUp(drawing.points);
+  } else {
+    const forward = shiftDrawingPointsByLogicalDelta(drawing.points, 1, candleTimes, interval);
+    if (forward && !timesEqual(forward, drawing.points)) {
+      nextPoints = forward;
+    } else {
+      const backward = shiftDrawingPointsByLogicalDelta(drawing.points, -1, candleTimes, interval);
+      if (backward && !timesEqual(backward, drawing.points)) {
+        nextPoints = backward;
+      } else {
+        nextPoints = shiftPricesUp(drawing.points);
+      }
+    }
+  }
+
+  return {
+    id: newId,
+    symbol: drawing.symbol,
+    interval: drawing.interval,
+    kind: drawing.kind,
+    points: nextPoints,
+    color: drawing.color,
+    width: drawing.width,
+    ...(drawing.text !== undefined ? { text: drawing.text } : {}),
+    createdAt: createdAt ?? new Date().toISOString(),
+  };
+}
