@@ -46,6 +46,7 @@ class IncomeCandidate(BaseModel):
     fundamentals_score: int | None = None
     fundamentals_quality: str | None = None
     fundamentals_risk: str | None = None
+    fundamentals_flags: list[str] = Field(default_factory=list)
 
 
 class RipsterCloudSnapshot(BaseModel):

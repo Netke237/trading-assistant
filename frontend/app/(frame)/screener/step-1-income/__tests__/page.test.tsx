@@ -156,3 +156,50 @@ test('a failed scan shows an error, not an empty result', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/503/));
   expect(screen.queryByText(/no candidates/i)).toBeNull();
 });
+
+test('candidate with complete fundamentals renders score, quality, and risk', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      {
+        symbol: 'NVDA',
+        mapped_from: null,
+        qualification: 'market_cap',
+        market_cap_billion: 3000,
+        fundamentals_score: 82,
+        fundamentals_quality: 'Strong',
+        fundamentals_risk: 'Low',
+        fundamentals_flags: [],
+      },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
+  expect(screen.getByText(/Fundamentals: 82\/100 · Strong · Risk: Low/)).toBeInTheDocument();
+});
+
+test('candidate with withheld score renders dash, quality, and caution flag pills', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      {
+        symbol: 'BA',
+        mapped_from: null,
+        qualification: 'market_cap',
+        market_cap_billion: 210,
+        fundamentals_score: null,
+        fundamentals_quality: 'Strong',
+        fundamentals_risk: null,
+        fundamentals_flags: ['negative_equity', 'incomplete_fundamentals'],
+      },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('BA')).toBeInTheDocument());
+  expect(screen.getByText(/Fundamentals: — · Strong/)).toBeInTheDocument();
+  expect(screen.getByText('negative equity')).toBeInTheDocument();
+  expect(screen.getByText('incomplete fundamentals')).toBeInTheDocument();
+  expect(screen.queryByText(/0\/100/)).toBeNull();
+});
