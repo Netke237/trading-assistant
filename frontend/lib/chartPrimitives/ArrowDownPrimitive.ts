@@ -16,11 +16,14 @@ class ArrowDownRenderer implements IPrimitivePaneRenderer {
     private readonly d: Drawing,
     private readonly chart: IChartApi,
     private readonly series: ISeriesApi<'Candlestick'>,
+    private readonly customToX?: (time: number) => number | null,
   ) {}
 
   draw(target: CanvasRenderingTarget2D): void {
     target.useMediaCoordinateSpace(({ context: ctx }) => {
-      const x = this.chart.timeScale().timeToCoordinate(this.d.points[0].time as unknown as Time);
+      const x = this.customToX
+        ? this.customToX(this.d.points[0].time)
+        : this.chart.timeScale().timeToCoordinate(this.d.points[0].time as unknown as Time);
       const y = this.series.priceToCoordinate(this.d.points[0].price);
       if (x == null || y == null) return;
 
@@ -43,9 +46,10 @@ class ArrowDownPaneView implements IPrimitivePaneView {
     private readonly d: Drawing,
     private readonly chart: IChartApi,
     private readonly series: ISeriesApi<'Candlestick'>,
+    private readonly toX?: (time: number) => number | null,
   ) {}
   renderer(): IPrimitivePaneRenderer | null {
-    return new ArrowDownRenderer(this.d, this.chart, this.series);
+    return new ArrowDownRenderer(this.d, this.chart, this.series, this.toX);
   }
 }
 
@@ -54,7 +58,10 @@ export class ArrowDownPrimitive implements UpdatablePrimitive {
   private series: ISeriesApi<'Candlestick'> | null = null;
   private requestUpdateFn?: () => void;
 
-  constructor(private d: Drawing) {}
+  constructor(
+    private d: Drawing,
+    private readonly toX?: (time: number) => number | null,
+  ) {}
 
   attached(param: SeriesAttachedParameter): void {
     this.chart = param.chart;
@@ -70,6 +77,6 @@ export class ArrowDownPrimitive implements UpdatablePrimitive {
 
   paneViews(): readonly IPrimitivePaneView[] {
     if (!this.chart || !this.series) return [];
-    return [new ArrowDownPaneView(this.d, this.chart, this.series)];
+    return [new ArrowDownPaneView(this.d, this.chart, this.series, this.toX)];
   }
 }

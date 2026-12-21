@@ -15,11 +15,13 @@ class TrendLineRenderer implements IPrimitivePaneRenderer {
     private readonly d: Drawing,
     private readonly chart: IChartApi,
     private readonly series: ISeriesApi<'Candlestick'>,
+    private readonly customToX?: (time: number) => number | null,
   ) {}
 
   draw(target: CanvasRenderingTarget2D): void {
     target.useMediaCoordinateSpace(({ context: ctx }) => {
-      const toX = (t: number) => this.chart.timeScale().timeToCoordinate(t as unknown as Time);
+      const toX = (t: number) =>
+        this.customToX ? this.customToX(t) : this.chart.timeScale().timeToCoordinate(t as unknown as Time);
       const toY = (p: number) => this.series.priceToCoordinate(p);
 
       const x0 = toX(this.d.points[0].time);
@@ -44,10 +46,11 @@ class TrendLinePaneView implements IPrimitivePaneView {
     private readonly d: Drawing,
     private readonly chart: IChartApi,
     private readonly series: ISeriesApi<'Candlestick'>,
+    private readonly toX?: (time: number) => number | null,
   ) {}
 
   renderer(): IPrimitivePaneRenderer | null {
-    return new TrendLineRenderer(this.d, this.chart, this.series);
+    return new TrendLineRenderer(this.d, this.chart, this.series, this.toX);
   }
 }
 
@@ -56,7 +59,10 @@ export class TrendLinePrimitive implements UpdatablePrimitive {
   private series: ISeriesApi<'Candlestick'> | null = null;
   private requestUpdateFn?: () => void;
 
-  constructor(private d: Drawing) {}
+  constructor(
+    private d: Drawing,
+    private readonly toX?: (time: number) => number | null,
+  ) {}
 
   attached(param: SeriesAttachedParameter): void {
     this.chart = param.chart;
@@ -72,6 +78,6 @@ export class TrendLinePrimitive implements UpdatablePrimitive {
 
   paneViews(): readonly IPrimitivePaneView[] {
     if (!this.chart || !this.series) return [];
-    return [new TrendLinePaneView(this.d, this.chart, this.series)];
+    return [new TrendLinePaneView(this.d, this.chart, this.series, this.toX)];
   }
 }

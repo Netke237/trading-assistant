@@ -20,19 +20,23 @@ interface Props {
   chart: IChartApi | null;
   mainSeries: ISeriesApi<'Candlestick'> | null;
   drawings: Drawing[];
+  toX?: (time: number) => number | null;
 }
 
-function makePrimitive(drawing: Drawing): UpdatablePrimitive | null {
+function makePrimitive(
+  drawing: Drawing,
+  toX?: (time: number) => number | null,
+): UpdatablePrimitive | null {
   switch (drawing.kind) {
     case 'hline':      return new HorizontalLinePrimitive(drawing);
-    case 'trendline':  return new TrendLinePrimitive(drawing);
-    case 'rect':       return new RectanglePrimitive(drawing);
-    case 'text':       return new TextPrimitive(drawing);
-    case 'arrow':      return new ArrowPrimitive(drawing);
-    case 'arrow_up':   return new ArrowUpPrimitive(drawing);
-    case 'arrow_down': return new ArrowDownPrimitive(drawing);
-    case 'circle':     return new CirclePrimitive(drawing);
-    case 'path':       return new PathPrimitive(drawing);
+    case 'trendline':  return new TrendLinePrimitive(drawing, toX);
+    case 'rect':       return new RectanglePrimitive(drawing, toX);
+    case 'text':       return new TextPrimitive(drawing, toX);
+    case 'arrow':      return new ArrowPrimitive(drawing, toX);
+    case 'arrow_up':   return new ArrowUpPrimitive(drawing, toX);
+    case 'arrow_down': return new ArrowDownPrimitive(drawing, toX);
+    case 'circle':     return new CirclePrimitive(drawing, toX);
+    case 'path':       return new PathPrimitive(drawing, toX);
     default: {
       const _exhaustive: never = drawing.kind;
       void _exhaustive;
@@ -41,7 +45,7 @@ function makePrimitive(drawing: Drawing): UpdatablePrimitive | null {
   }
 }
 
-export default function DrawingOverlays({ chart, mainSeries, drawings }: Props) {
+export default function DrawingOverlays({ chart, mainSeries, drawings, toX }: Props) {
   const attachedRef = useRef<Map<string, AttachedEntry>>(new Map());
 
   useEffect(() => {
@@ -64,12 +68,12 @@ export default function DrawingOverlays({ chart, mainSeries, drawings }: Props) 
     }
 
     for (const drawing of toAdd) {
-      const primitive = makePrimitive(drawing);
+      const primitive = makePrimitive(drawing, toX);
       if (!primitive) continue;
       mainSeries.attachPrimitive(primitive);
       attached.set(drawing.id, { primitive, drawing });
     }
-  }, [chart, mainSeries, drawings]);
+  }, [chart, mainSeries, drawings, toX]);
 
   useEffect(() => {
     return () => {
