@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-22 CHART-DRAWINGS-D8D9: plan written (plan audit pending); 2026-12-21 CHART-DRAWINGS-FUTURE + -B archived as shipped (PR #1014 at 460e4c574); 2026-12-21 NOTIFY-BANNER-UX: code audit clean (code round 2); merged origin/main ba652832",
+  "updated": "2026-12-22 CHART-DRAWINGS-D8D9: plan audit clean (round 3); 2026-12-21 CHART-DRAWINGS-FUTURE + -B archived as shipped (PR #1014 at 460e4c574); 2026-12-21 NOTIFY-BANNER-UX: code audit clean (code round 2); merged origin/main ba652832",
   "updated_by": "gemini (NOTIFY-BANNER-UX)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-future-b-e109d047",
@@ -1070,16 +1070,17 @@
       "branch": "board/chart-drawings-d8d9-3544e6ec",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 5,
+      "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "door": "mixed: stages S1-S4 two-way; stage S5 CHART-DRAWINGS-LOCK one-way (database schema)",
-      "audit_rounds": 2,
+      "audit_rounds": 3,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "plan_stage": {
-        "rounds": 2,
-        "clean": false,
-        "reviewer": "round 1 fresh gate-auditor agent, whole plan at 4b71cddbc checked against drawingStore.ts, useChartDrawings.ts, futureTime.ts, drawingGeometry.ts, hitTest.ts, chart_drawings.py, migrations, #891/#893/#894: 2 gate findings. F1 channel slope divides by x1-x0, reachable after placement (D8 coarser view, p1 handle onto p0's candle) -> Infinity/NaN written to points[2].price -> null in localStorage. F2 whole-body drag rewrites every stored time even at delta 0, so a price-only nudge on a coarser interval silently moves points (Measure numbers change on the drawn-on interval). Both fixed in the plan: T5 same-candle guard + backend p0.time != p1.time; T1.7 delta 0 keeps times, delta != 0 keeps the offset into the candle, handle drag writes only the moved point; tests added. || round 2 fresh gate-auditor agent, diff 4b71cddbc..8304f451a: F1/F2 closed for the named paths; 1 gate finding R2-F1: a whole-body drag (or duplicate) can give a channel's main points equal times (next-candle-mapped p0 and exact p1 on one 1h candle), unguarded -> saved locally, 422 from the backend, silent divergence. Fixed in the plan: one isSavableDrawing check mirroring the backend validator on every write path (placement, handles, width, whole drag, duplicate, undo/redo, extend switch), failing closed; tests added."
+        "rounds": 3,
+        "clean": true,
+        "reviewer": "round 1 fresh gate-auditor agent, whole plan at 4b71cddbc checked against drawingStore.ts, useChartDrawings.ts, futureTime.ts, drawingGeometry.ts, hitTest.ts, chart_drawings.py, migrations, #891/#893/#894: 2 gate findings. F1 channel slope divides by x1-x0, reachable after placement (D8 coarser view, p1 handle onto p0's candle) -> Infinity/NaN written to points[2].price -> null in localStorage. F2 whole-body drag rewrites every stored time even at delta 0, so a price-only nudge on a coarser interval silently moves points (Measure numbers change on the drawn-on interval). Both fixed in the plan: T5 same-candle guard + backend p0.time != p1.time; T1.7 delta 0 keeps times, delta != 0 keeps the offset into the candle, handle drag writes only the moved point; tests added. || round 2 fresh gate-auditor agent, diff 4b71cddbc..8304f451a: F1/F2 closed for the named paths; 1 gate finding R2-F1: a whole-body drag (or duplicate) can give a channel's main points equal times (next-candle-mapped p0 and exact p1 on one 1h candle), unguarded -> saved locally, 422 from the backend, silent divergence. Fixed in the plan: one isSavableDrawing check mirroring the backend validator on every write path (placement, handles, width, whole drag, duplicate, undo/redo, extend switch), failing closed; tests added. || round 3 fresh gate-auditor agent, diff 8304f451a..ad1897ef9: R2-F1 closed, write-path list verified complete against useChartDrawings.ts (placement, path unmount, drag move persist:false still writes localStorage, drop, duplicate, undo/redo, updateSelectedDrawing, reverts, sync), refusal keeps data consistent: 0 gate findings. Plan stage CLEAN.",
+        "closed_by": "clean"
       },
       "verify": {
         "kind": "present",
@@ -1087,7 +1088,7 @@
         "pattern": "syncFromBackend: \\(symbol: string\\) =>",
         "note": "Presence only (S1 D8 symbol-only sync); not proof of behaviour, audit or merge."
       },
-      "note": "Spec phase: plan written 2026-12-22, plan audit pending. Q1 (where tool switches are saved) pending Kenneth. Build runs as five stage phases S1-S4 + LOCK, each its own PR and code-audit target."
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds) for Q1 answer A. If Kenneth answers B, the plan changes (stage order S5 before S4, settings column) and needs a plan re-audit, which only Kenneth can open (plan stage is at its cap). Tickets wait for Kenneth's explicit ok (one-way door S5, size XL)."
     }
   ],
   "already_shipped": [
