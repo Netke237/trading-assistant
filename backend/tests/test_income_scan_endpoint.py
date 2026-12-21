@@ -10,12 +10,35 @@ from app.schemas.income import DroppedStock, IncomeScanResult
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    from app.services import income_market_safety
+    monkeypatch.setattr(income_market_safety, "fetch_market_safety_inputs", lambda _cfg: ([], [], None))
     return TestClient(create_app())
+
+
+def _stub_safe_market(monkeypatch) -> None:
+    from datetime import date, datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.services import income_market_safety
+    et = ZoneInfo("America/New_York")
+    days = []
+    cur = date(2026, 12, 18)
+    while len(days) < 520:
+        if cur.weekday() < 5:
+            days.append(cur)
+        cur -= timedelta(days=1)
+    days.reverse()
+    qqq = [{"time": d.isoformat(), "open": 300 + i * 0.4, "high": 301 + i * 0.4,
+            "low": 299 + i * 0.4, "close": 300 + i * 0.4, "volume": 100} for i, d in enumerate(days)]
+    vix = [{"time": "2026-12-17", "open": 15, "high": 15, "low": 15, "close": 15, "volume": 0},
+           {"time": "2026-12-18", "open": 15.5, "high": 15.5, "low": 15.5, "close": 15.5, "volume": 0}]
+    monkeypatch.setattr(income_market_safety, "fetch_market_safety_inputs", lambda _cfg: (qqq, vix, None))
+    monkeypatch.setattr(income_market_safety, "_now_et", lambda: datetime(2026, 12, 20, 15, 0, tzinfo=et))
 
 
 def test_empty_scan_returns_the_full_shape(client, monkeypatch):
     from app.services import income_universe
+    _stub_safe_market(monkeypatch)
     monkeypatch.setattr(income_universe, "qualify_universe", lambda _cfg, **_kw: ([], []))
     r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
     assert r.status_code == 200
@@ -28,11 +51,30 @@ def test_empty_scan_returns_the_full_shape(client, monkeypatch):
     assert body["beginner_only"] is False
     assert body["label"] == "Unvalidated"
     assert "nothing is sent anywhere" in body["nothing_sent_text"].lower()
-    assert body["market_safety"]["verdict"] == "not_checked"
+    assert body["market_safety"]["verdict"] == "safe"
+    assert body["market_safety"]["qqq_weekly_green_clouds"] == 3
+    assert body["market_safety"]["cash_reserve_text"]
+
+
+def test_unsafe_scan_stops_and_reports_reason(client, monkeypatch):
+    from app.services import income_market_safety, income_universe
+    monkeypatch.setattr(income_market_safety, "fetch_market_safety_inputs", lambda _cfg: ([], [], None))
+    def _must_not_run(*_a, **_kw):
+        raise AssertionError("qualify_universe must not run when market safety is unsafe")
+    monkeypatch.setattr(income_universe, "qualify_universe", _must_not_run)
+    r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["market_safety"]["verdict"] == "unsafe"
+    assert body["market_safety"]["reasons"]
+    assert body["candidates"] == []
+    assert body["dropped"] == []
+    assert body["market_safety"]["cash_reserve_text"]
 
 
 def test_scan_qualifies_universe_and_respects_beginner_only(client, monkeypatch):
     from app.services import income_universe
+    _stub_safe_market(monkeypatch)
     caps = {"NVDA": 3_000_000_000_000, "AAPL": 190_000_000_000}
     monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
     r = client.post("/api/income/scan", json={"mode": "monthly_churn"})

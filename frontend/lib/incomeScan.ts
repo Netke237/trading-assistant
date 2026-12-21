@@ -1,5 +1,5 @@
 /**
- * Income / Wheel scanner client (INCOME-SCANNER-T1, #915). Scan and display only:
+ * Income / Wheel scanner client (INCOME-SCANNER-T1/T3, #915). Scan and display only:
  * this module calls one read-style scan endpoint and nothing else. It never imports a
  * broker, order, exposure, daily-risk or auto-trade module.
  */
@@ -29,12 +29,28 @@ export interface IncomeCandidate {
   fundamentals_risk?: string | null;
 }
 
+export interface RipsterCloudSnapshot {
+  fast: number;
+  slow: number;
+  state: 'green' | 'red' | 'neutral' | 'unavailable';
+  verified: boolean;
+}
+
 export interface IncomeScanResult {
   mode: IncomeMode;
   beginner_only?: boolean;
   label: string;
   nothing_sent_text: string;
-  market_safety: { verdict: 'not_checked' | 'safe' | 'unsafe'; reasons: string[]; cash_reserve_text: string | null };
+  market_safety: {
+    verdict: 'not_checked' | 'safe' | 'unsafe';
+    reasons: string[];
+    cash_reserve_text: string | null;
+    qqq_weekly_green_clouds?: number | null;
+    qqq_weekly_clouds?: Record<string, RipsterCloudSnapshot> | null;
+    vix_change_pct?: number | null;
+    vix_latest?: number | null;
+    macro_events_out_of_date?: boolean | null;
+  };
   candidates: IncomeCandidate[];
   paused: Array<{ symbol: string; reason: string }>;
   waiting: Array<{ symbol: string; reason: string }>;

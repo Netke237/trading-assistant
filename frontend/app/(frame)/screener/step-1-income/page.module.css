@@ -26,10 +26,15 @@
   border-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 10%, var(--bg-surface));
 }
+.safe {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 10%, var(--bg-surface));
+}
 .error {
   border-color: var(--reject);
   background: color-mix(in srgb, var(--reject) 10%, var(--bg-surface));
 }
+.safetyMeta { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .section { display: flex; flex-direction: column; gap: 6px; }
 .tableWrap { border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
 .row {

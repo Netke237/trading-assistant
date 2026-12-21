@@ -96,14 +96,24 @@ export default function IncomeScanPage() {
         <div key={w} className={`${styles.notice} ${styles.warn}`}><Text size={12} tone="caution">{w}</Text></div>
       ))}
 
+      {result && result.market_safety.verdict === 'safe' && (
+        <div className={`${styles.notice} ${styles.safe}`}>
+          <Text size={12} weight={500} tone="pass">Market safe</Text>
+          <MarketSafetyDetails ms={result.market_safety} />
+        </div>
+      )}
+
       {result && result.market_safety.verdict === 'unsafe' && (
         <div className={`${styles.notice} ${styles.error}`}>
           <Text size={12} weight={500} tone="reject">Market unsafe: scan stopped</Text>
           {result.market_safety.reasons.map((r) => <div key={r}><Text size={12} tone="reject">{r}</Text></div>)}
+          <MarketSafetyDetails ms={result.market_safety} />
         </div>
       )}
 
-      {result && empty && <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>}
+      {result && empty && result.market_safety.verdict !== 'unsafe' && (
+        <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>
+      )}
 
       {result && result.candidates.length > 0 && (
         <Section title="Candidates">
@@ -144,6 +154,38 @@ export default function IncomeScanPage() {
         <Section title="Dropped">
           {result.dropped.map((s) => <Row key={`${s.symbol}-${s.gate}`} symbol={s.symbol} tag={s.gate} text={s.reason} />)}
         </Section>
+      )}
+    </div>
+  );
+}
+
+function MarketSafetyDetails({ ms }: { ms: IncomeScanResult['market_safety'] }) {
+  const clouds = ms.qqq_weekly_clouds
+    ? Object.entries(ms.qqq_weekly_clouds).map(([id, c]) => `${id} ${c.state}`).join(', ')
+    : null;
+  const vixPct = typeof ms.vix_change_pct === 'number'
+    ? `${ms.vix_change_pct >= 0 ? '+' : ''}${ms.vix_change_pct.toFixed(2)}% 1d`
+    : null;
+  return (
+    <div className={styles.safetyMeta}>
+      {typeof ms.qqq_weekly_green_clouds === 'number' && (
+        <div>
+          <Text size={12} tone="secondary">
+            QQQ weekly: {ms.qqq_weekly_green_clouds}/3 green{clouds ? ` (${clouds})` : ''}
+          </Text>
+        </div>
+      )}
+      {typeof ms.vix_latest === 'number' && (
+        <div>
+          <Text size={12} tone="secondary">
+            VIX: {ms.vix_latest.toFixed(2)}{vixPct ? ` (${vixPct})` : ''}
+          </Text>
+        </div>
+      )}
+      {ms.cash_reserve_text && (
+        <div>
+          <Text size={12} tone="secondary">{ms.cash_reserve_text}</Text>
+        </div>
       )}
     </div>
   );
