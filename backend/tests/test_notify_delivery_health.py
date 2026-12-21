@@ -334,14 +334,16 @@ def test_inflight_config_change_during_settings_test_does_not_verify_new_config(
 
     async def ok_after_save(**kw):
         current['cfg'] = new_cfg
+        ch.record('gmail', False, 'Gmail rejected the login', ch.fp_from_cfg('gmail', new_cfg['gmail']))
         return True
 
     monkeypatch.setattr(gmail_mod, 'send_gmail', ok_after_save)
     assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail'))) == {
         'status': 'sent', 'channel': 'gmail'
     }
-    assert _by(ch.report(new_cfg, True))['gmail']['state'] == 'unverified'
-    assert 'gmail' not in _by(ch.report(CFG, True))
+    e = _by(ch.report(new_cfg, True))['gmail']
+    assert e['state'] == 'failing' and e['reason'] == 'Gmail rejected the login'
+    assert _by(ch.report(CFG, True))['gmail']['state'] == 'unverified'
 
 
 def test_gmail_spaced_app_password_matches_and_strips_spaces_on_send(monkeypatch):

@@ -43,7 +43,9 @@ def _fp(*parts) -> str:
 
 
 def fp_from_send(channel: str, kw: dict) -> str:
-    """Fingerprint of what a send actually used (the kwargs plus the sender's own env fallback)."""
+    """Fingerprint of what a send actually used (the kwargs plus env fallbacks;
+    BAMENDJOU_GMAIL_TO is applied by callers such as dispatch.py and chart_alerts.py,
+    not by send_gmail)."""
     if channel == 'gmail':
         return _fp(kw.get('smtp_user') or os.getenv('BAMENDJOU_GMAIL_USER', ''),
                    str(kw.get('smtp_password') or os.getenv('BAMENDJOU_GMAIL_PASSWORD', '')).replace(' ', ''),

@@ -925,7 +925,8 @@ async def test_notification(body: NotificationTestRequest):
             raise HTTPException(status_code=502, detail=f'Gmail send failed: {type(e).__name__}: {e}')
         if not sent:
             raise HTTPException(status_code=400, detail='Gmail is not configured: enter the SMTP user and App Password.')
-        if fp == saved_fp:
+        current_saved = (_load_notification_config().get('gmail') or {})
+        if fp == saved_fp == channel_health.fp_from_cfg('gmail', current_saved):
             channel_health.record('gmail', True, '', fp)
         return {'status': 'sent', 'channel': 'gmail'}
     elif body.channel == 'telegram':
@@ -946,7 +947,8 @@ async def test_notification(body: NotificationTestRequest):
             raise HTTPException(status_code=502, detail=f'Telegram send failed: {type(e).__name__}')
         if not sent:
             raise HTTPException(status_code=400, detail='Telegram is not configured: enter the bot token and chat id.')
-        if fp == saved_fp:
+        current_saved = (_load_notification_config().get('telegram') or {})
+        if fp == saved_fp == channel_health.fp_from_cfg('telegram', current_saved):
             channel_health.record('telegram', True, '', fp)
         return {'status': 'sent', 'channel': 'telegram'}
     raise HTTPException(status_code=400, detail=f'Unknown channel: {body.channel}')
