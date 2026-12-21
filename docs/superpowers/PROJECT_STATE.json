@@ -1066,7 +1066,7 @@
       "id": "CHART-DRAWINGS-D8D9",
       "name": "Chart drawings: share across intervals (D8), hide, lock, Measure/Fibonacci/Channel tools (D9) -- spec for 5 stages (#891)",
       "status": "not_started",
-      "tracking_issue": null,
+      "tracking_issue": 1027,
       "branch": "board/chart-drawings-d8d9-3544e6ec",
       "size": "XL",
       "complexity": 4,
