@@ -79,6 +79,7 @@ def test_scan_qualifies_universe_and_respects_beginner_only(client, monkeypatch)
     monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", lambda *_a, **_kw: {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"})
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: None)
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
     r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
     assert r.status_code == 200
     body = r.json()
@@ -105,6 +106,7 @@ def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monke
     from app.services import income_chain, income_universe
     _stub_safe_market(monkeypatch)
     monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: 3_000_000_000_000 if sym == "NVDA" else None)
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
 
     def _chain(sym, dte_min, dte_max, **_kw):
         assert (dte_min, dte_max) == (25, 35)
@@ -157,6 +159,56 @@ def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monke
     other = r_other.json()
     assert all(c["iv_status"] == "not_checked" and c["atm_iv_pct"] is None for c in other["candidates"])
     assert any("low_risk_weekly" in w and "T10" in w for w in other["config_warnings"])
+
+
+def test_scan_returns_fundamentals_on_passing_stocks_and_empty_on_etfs(client, monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from app.data.edgar import FundamentalsSnapshot
+    from app.services import income_chain, income_universe
+
+    _stub_safe_market(monkeypatch)
+    caps = {"NVDA": 3_000_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    snap = FundamentalsSnapshot(
+        symbol="NVDA",
+        fiscal_period_end=date(2023, 12, 31),
+        filed_date=date(2024, 2, 15),
+        cik="0001045810",
+        stockholders_eq=Decimal("100"),
+        revenue_growth_yoy=0.075,
+        eps_growth_yoy=0.15,
+        gross_margin=0.40,
+        operating_margin=0.15,
+        debt_to_equity=0.5,
+        current_ratio=1.5,
+        share_growth_yoy=0.015,
+    )
+    called: list[str] = []
+
+    def _stub_fund(sym: str):
+        called.append(sym)
+        return snap if sym == "NVDA" else None
+
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", _stub_fund)
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", lambda *_a, **_kw: {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"})
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: None)
+
+    r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
+    assert r.status_code == 200
+    by_sym = {c["symbol"]: c for c in r.json()["candidates"]}
+    assert by_sym["NVDA"]["fundamentals_score"] == 81
+    assert by_sym["NVDA"]["fundamentals_quality"] == "Strong"
+    assert by_sym["NVDA"]["fundamentals_risk"] == "Low"
+    assert by_sym["NVDA"]["fundamentals_flags"] == []
+    assert by_sym["QQQ"]["fundamentals_score"] is None
+    assert by_sym["QQQ"]["fundamentals_quality"] is None
+    assert by_sym["QQQ"]["fundamentals_risk"] is None
+    assert by_sym["QQQ"]["fundamentals_flags"] == []
+    assert by_sym["TQQQ"]["fundamentals_score"] is None
+    assert by_sym["TQQQ"]["fundamentals_flags"] == []
+    assert "QQQ" not in called
+    assert "TQQQ" not in called
 
 
 def test_scan_default_mode_is_monthly_churn(client):

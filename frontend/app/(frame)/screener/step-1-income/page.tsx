@@ -121,9 +121,14 @@ export default function IncomeScanPage() {
             const capText = typeof c.market_cap_billion === 'number'
               ? `$${c.market_cap_billion.toFixed(2)}B`
               : '—';
-            const fundText = typeof c.fundamentals_score === 'number'
-              ? `${c.fundamentals_score}/100${c.fundamentals_quality ? ` · ${c.fundamentals_quality}` : ''}`
-              : '—';
+            const fundParts = [
+              typeof c.fundamentals_score === 'number' && Number.isFinite(c.fundamentals_score)
+                ? `${c.fundamentals_score}/100`
+                : '—',
+              ...(c.fundamentals_quality ? [c.fundamentals_quality] : []),
+              ...(c.fundamentals_risk ? [`Risk: ${c.fundamentals_risk}`] : []),
+            ];
+            const fundText = fundParts.join(' · ');
             const ivText = formatCandidateIv(c, result.iv_thresholds);
             const parts = [
               `Cap: ${capText}`,
@@ -137,6 +142,7 @@ export default function IncomeScanPage() {
                 symbol={c.symbol}
                 tag={c.qualification ?? 'candidate'}
                 text={parts.join(' · ')}
+                flags={c.fundamentals_flags}
               />
             );
           })}
@@ -229,12 +235,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ symbol, tag, text }: { symbol: string; tag: string; text: string }) {
+function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: string; flags?: string[] }) {
   return (
     <div className={styles.row}>
       <Data size={12}>{symbol}</Data>
       <Text size={11} tone="dim">{tag}</Text>
-      <Text size={12} tone="secondary">{text}</Text>
+      <div className={styles.rowContent}>
+        <Text size={12} tone="secondary">{text}</Text>
+        {flags && flags.length > 0 && (
+          <div className={styles.flagList}>
+            {flags.map((flag) => (
+              <span key={flag} className={styles.flagPill}>
+                <Text size={11} tone="caution">{flag.replace(/_/g, ' ')}</Text>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -48,11 +48,10 @@ describe('ConfigHealthChip', () => {
     expect(screen.queryByRole('region', { name: 'Config health scope' })).toBeNull();
   });
 
-  it('C3: an error shows "Config error"; a click re-expands a collapsed banner and focuses it', async () => {
+  it('C3: an error shows "Config error"; the banner starts collapsed and a chip click expands and focuses it', async () => {
     getHealth.mockResolvedValue(clone(ERROR_REPORT));
     render(<><ConfigHealthChip /><ConfigHealthBanner /></>);
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
     expect(screen.getByRole('button', { name: 'Show details' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Config error' }));
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument();

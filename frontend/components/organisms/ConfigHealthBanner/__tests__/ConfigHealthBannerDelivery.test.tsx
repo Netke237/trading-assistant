@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { api } from '@/lib/api';
 import { ConfigHealthBanner } from '../index';
 import { ConfigHealthChip } from '@/components/molecules/ConfigHealthChip';
@@ -48,8 +48,9 @@ describe('ConfigHealthBanner delivery', () => {
     render(<ConfigHealthBanner />);
     await flush();
     expect(document.getElementById('config-health-banner')).toHaveAttribute('data-tier', 'error');
-    expect(screen.getByLabelText('Alert delivery')).toHaveTextContent('Gmail rejected the login');
     expect(document.getElementById('config-health-banner')).toHaveTextContent('· also 1 alert channel');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(screen.getByLabelText('Alert delivery')).toHaveTextContent('Gmail rejected the login');
   });
 
   it('N4: the next poll with delivery cleared removes the banner', async () => {

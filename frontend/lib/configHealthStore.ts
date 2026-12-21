@@ -2,7 +2,7 @@
 //
 // NO persist(): a health verdict from an earlier page load is exactly the stale
 // green this slice exists to prevent, and collapse must not survive a reload
-// (decision DOCC-5-BANNER-DESIGN-2026-09-30, answer 3).
+// (starts collapsed and never auto-expands; NOTIFY-BANNER-UX / #1017).
 //
 // `poll()` is driven by ConfigHealthBanner (mounted once in the frame layout);
 // the chip only reads. Both go through `useConfigHealthView()`, so they cannot
@@ -48,7 +48,7 @@ export const useConfigHealthStore = create<ConfigHealthState>((set, get) => ({
   pids: [],
   multiWorker: false,
   restartedAt: null,
-  collapsed: false,
+  collapsed: true,
   collapsedFingerprint: null,
   now: Date.now(),
   tick: () => set({ now: Date.now() }),
@@ -71,11 +71,7 @@ export const useConfigHealthStore = create<ConfigHealthState>((set, get) => ({
       const pids = [...prev, report.pid].slice(-PID_WINDOW);
       const multiWorker = sawPidReturn(pids);
       const changed = prev.length > 0 && prev[prev.length - 1] !== report.pid;
-      // Collapse lasts "until the config is clean" (decision 3): a clean
-      // landing resets it, so the same finding coming back shows expanded.
-      const reset = report.ok && !multiWorker ? { collapsed: false, collapsedFingerprint: null } : {};
       set({
-        ...reset,
         report, status: 'ready', error: null, fetchedAt: at, now: at, pids, multiWorker,
         restartedAt: changed && !multiWorker ? at : multiWorker ? null : get().restartedAt,
       });
@@ -95,7 +91,7 @@ export const useConfigHealthStore = create<ConfigHealthState>((set, get) => ({
 export interface ConfigHealthViewModel extends HealthView {
   tier: HealthTier;
   fingerprint: string;
-  /** Collapsed only while the findings are the ones the user collapsed. */
+  /** Defaults to true; changed only by explicit user toggle or chip click. */
   collapsed: boolean;
   unknownReason: string | null;
   restartedAt: number | null;
@@ -107,7 +103,7 @@ export function useConfigHealthView(): ConfigHealthViewModel {
   const s = useConfigHealthStore(useShallow((st) => ({
     status: st.status, report: st.report, error: st.error, fetchedAt: st.fetchedAt,
     multiWorker: st.multiWorker, now: st.now, restartedAt: st.restartedAt,
-    collapsedFlag: st.collapsed, collapsedFingerprint: st.collapsedFingerprint,
+    collapsedFlag: st.collapsed,
   })));
   const view: HealthView = {
     status: s.status, report: s.report, error: s.error, fetchedAt: s.fetchedAt,
@@ -118,7 +114,7 @@ export function useConfigHealthView(): ConfigHealthViewModel {
     ...view,
     tier: tierOf(view),
     fingerprint,
-    collapsed: s.collapsedFlag && s.collapsedFingerprint === fingerprint,
+    collapsed: s.collapsedFlag,
     unknownReason: unknownReason(view),
     restartedAt: s.restartedAt,
   };

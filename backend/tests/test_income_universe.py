@@ -6,10 +6,13 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from app.data.edgar import FundamentalsSnapshot
 from app.services import income_config, income_universe
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -17,6 +20,37 @@ BACKEND = Path(__file__).resolve().parent.parent
 
 def _cfg() -> dict:
     return copy.deepcopy(income_config.load_income_rules())
+
+
+def _snap(**kwargs) -> FundamentalsSnapshot:
+    defaults = dict(
+        symbol="NVDA",
+        fiscal_period_end=date(2023, 12, 31),
+        filed_date=date(2024, 2, 15),
+        cik="0001045810",
+        revenue=Decimal("100"),
+        net_income=Decimal("20"),
+        eps_diluted=Decimal("2.0"),
+        gross_profit=Decimal("40"),
+        operating_income=Decimal("15"),
+        op_cash_flow=Decimal("25"),
+        capex=Decimal("5"),
+        total_debt=Decimal("50"),
+        stockholders_eq=Decimal("100"),
+        current_assets=Decimal("60"),
+        current_liab=Decimal("40"),
+        shares_diluted=Decimal("1000"),
+        revenue_growth_yoy=0.075,
+        eps_growth_yoy=0.15,
+        gross_margin=0.40,
+        operating_margin=0.15,
+        fcf=Decimal("20"),
+        debt_to_equity=0.5,
+        current_ratio=1.5,
+        share_growth_yoy=0.015,
+    )
+    defaults.update(kwargs)
+    return FundamentalsSnapshot(**defaults)
 
 
 def test_select_universe_full_and_beginner_deduplicate_in_order():
@@ -131,6 +165,115 @@ def test_runtime_isolation_loads_no_forbidden_module():
     )
     bad = [m for m in loaded if m.startswith("app.") and any(f in p for p in m.split(".") for f in forbidden)]
     assert bad == []
+    assert "app.services.fundamentals_store" not in loaded
+    assert "app.database" not in loaded
+
+
+def test_summarize_fundamentals_snapshot_strict_withholding():
+    assert income_universe.summarize_fundamentals_snapshot(None) == (None, None, None, [])
+
+    all_none = _snap(
+        revenue_growth_yoy=None, eps_growth_yoy=None,
+        gross_margin=None, operating_margin=None,
+        debt_to_equity=None, current_ratio=None, share_growth_yoy=None,
+    )
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(all_none)
+    assert (score, qual, risk) == (None, None, None)
+    assert "incomplete_fundamentals" in flags
+
+    missing_eps = _snap(eps_growth_yoy=None)
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(missing_eps)
+    assert score is None
+    assert qual == "Strong"
+    assert risk == "Low"
+    assert "incomplete_fundamentals" in flags
+
+    partial_margins = _snap(operating_margin=None)
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(partial_margins)
+    assert score is None
+    assert qual is None
+    assert risk == "Low"
+    assert "incomplete_fundamentals" in flags
+
+    missing_de = _snap(debt_to_equity=None)
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(missing_de)
+    assert score is None
+    assert qual == "Strong"
+    assert risk is None
+    assert "incomplete_fundamentals" in flags
+
+    neg_eq_cfg = {"safety": {"reject_on_negative_equity": False}}
+    neg_eq = _snap(stockholders_eq=Decimal("-10"))
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(neg_eq, cfg=neg_eq_cfg)
+    assert score is None
+    assert qual == "Strong"
+    assert risk is None
+    assert "negative_equity" in flags
+
+    neg_de = _snap(stockholders_eq=Decimal("10"), debt_to_equity=-0.5)
+    score, qual, risk, flags = income_universe.summarize_fundamentals_snapshot(neg_de, cfg=neg_eq_cfg)
+    assert score is None
+    assert risk is None
+    assert "negative_equity" in flags
+
+    complete = _snap()
+    assert income_universe.summarize_fundamentals_snapshot(complete) == (81, "Strong", "Low", [])
+
+
+def test_qualify_universe_attaches_display_only_fundamentals_and_skips_etfs():
+    cfg = _cfg()
+    weak = _snap(
+        symbol="WEAK",
+        revenue_growth_yoy=-0.20,
+        eps_growth_yoy=-0.15,
+        gross_margin=0.05,
+        operating_margin=-0.05,
+        debt_to_equity=2.5,
+        current_ratio=1.5,
+        share_growth_yoy=0.10,
+    )
+    neg = _snap(symbol="NEGEQ", stockholders_eq=Decimal("-5"), debt_to_equity=-1.0)
+    snaps = {"GOOD": _snap(symbol="GOOD"), "WEAK": weak, "NEGEQ": neg}
+    called: list[str] = []
+
+    def _fund(sym: str):
+        called.append(sym)
+        if sym == "BOOM":
+            raise RuntimeError("sec down")
+        return snaps.get(sym)
+
+    qualified, dropped = income_universe.qualify_universe(
+        cfg,
+        symbols=["QQQ", "TQQQ", "GOOD", "WEAK", "NEGEQ", "BOOM"],
+        market_cap_fn=lambda _s: 500_000_000_000,
+        fundamentals_fn=_fund,
+    )
+    assert dropped == []
+    assert "QQQ" not in called
+    assert "TQQQ" not in called
+    by_sym = {c.symbol: c for c in qualified}
+    assert by_sym["GOOD"].fundamentals_score == 81
+    assert by_sym["GOOD"].fundamentals_quality == "Strong"
+    assert by_sym["GOOD"].fundamentals_risk == "Low"
+    assert by_sym["GOOD"].fundamentals_flags == []
+
+    # Display-only: weak, negative-equity, and errored snapshots all still qualify.
+    assert by_sym["WEAK"].qualification == "market_cap"
+    assert by_sym["WEAK"].fundamentals_score == 5
+    assert by_sym["WEAK"].fundamentals_quality == "Weak"
+    assert by_sym["WEAK"].fundamentals_risk == "High"
+
+    assert by_sym["NEGEQ"].qualification == "market_cap"
+    assert by_sym["NEGEQ"].fundamentals_score is None
+    assert by_sym["NEGEQ"].fundamentals_risk is None
+    assert "negative_equity" in by_sym["NEGEQ"].fundamentals_flags
+
+    assert by_sym["BOOM"].qualification == "market_cap"
+    assert by_sym["BOOM"].fundamentals_score is None
+    assert by_sym["BOOM"].fundamentals_flags == []
+
+    assert by_sym["QQQ"].fundamentals_score is None
+    assert by_sym["QQQ"].fundamentals_flags == []
 
 
 @pytest.mark.parametrize("info_payload,expected", [

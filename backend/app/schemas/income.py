@@ -67,6 +67,7 @@ class IncomeCandidate(BaseModel):
     quote_state: IncomeQuoteState | None = None
     quote_live: bool | None = None
     bid_age_s: float | None = None
+    fundamentals_flags: list[str] = Field(default_factory=list)
 
 
 class RipsterCloudSnapshot(BaseModel):

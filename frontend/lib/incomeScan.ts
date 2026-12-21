@@ -51,6 +51,7 @@ export interface IncomeCandidate {
   quote_state?: IncomeQuoteState | null;
   quote_live?: boolean | null;
   bid_age_s?: number | null;
+  fundamentals_flags?: string[];
 }
 
 export interface RipsterCloudSnapshot {
