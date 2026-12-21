@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-20 CHART-DRAWINGS-FUTURE-A: started Phase A build on board/chart-drawings-future-a-c43e22df",
+  "updated": "2026-12-21 CHART-DRAWINGS-FUTURE-A: D10/D1/D2/D3/D4-A complete; ready for review and code audit",
   "updated_by": "CHART-DRAWINGS-FUTURE: plan round 4 clean (0 gate findings), split into Phase A & B",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-future-a-c43e22df",
@@ -1181,13 +1181,13 @@
     {
       "id": "CHART-DRAWINGS-FUTURE-A",
       "name": "Draw beyond the last candle, Phase A: D10, D1, D2, D3, D4-A (#890)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 890,
       "branch": "board/chart-drawings-future-a-c43e22df",
       "size": "L",
       "complexity": 4,
       "priority": "P2",
-      "completion_pct": 20,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
       "audit_rounds": 0,
       "audit_clean": false,
@@ -1199,7 +1199,7 @@
         "pattern": "^export function shiftDrawingPointsByLogicalDelta",
         "note": "Phase A completes once Ticket D3 lands drawingGeometry.ts and D4-A verifies in browser."
       },
-      "note": "Phase A implementation started on board/chart-drawings-future-a-c43e22df. D10 (#999) and D1 (#1000) running in parallel."
+      "note": "All Phase A tickets complete (D10 #999, D1 #1000, D2 #1001, D3 #1002, D4-A #1003). origin/main merged. Ready for code review and gate audit loop."
     }
   ],
   "already_shipped": [
