@@ -18,6 +18,7 @@ IncomeGate = Literal["market_safety", "universe", "trend", "entry_timing", "rsi_
 class IncomeScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: IncomeMode = "monthly_churn"
+    beginner_only: bool = False
 
 
 class DroppedStock(BaseModel):
@@ -37,9 +38,14 @@ class WaitingStock(BaseModel):
 
 
 class IncomeCandidate(BaseModel):
-    """Filled by later tickets (put selection, card numbers). T1 only fixes the identity."""
+    """Filled progressively by T4+ (universe, put selection, card numbers)."""
     symbol: str
     mapped_from: str | None = None
+    qualification: Literal["market_cap", "leveraged_etf", "beginner_etf"] | None = None
+    market_cap_billion: float | None = None
+    fundamentals_score: int | None = None
+    fundamentals_quality: str | None = None
+    fundamentals_risk: str | None = None
 
 
 class RipsterCloudSnapshot(BaseModel):
@@ -62,6 +68,7 @@ class MarketSafety(BaseModel):
 
 class IncomeScanResult(BaseModel):
     mode: IncomeMode
+    beginner_only: bool = False
     label: str
     nothing_sent_text: str
     market_safety: MarketSafety

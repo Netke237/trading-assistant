@@ -11,7 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from app.schemas.income import IncomeScanRequest, IncomeScanResult
-from app.services import income_config, income_market_safety
+from app.services import income_config, income_market_safety, income_universe
 
 logger = logging.getLogger(__name__)
 
@@ -39,15 +39,20 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         warnings.append(income_market_safety._MACRO_OUT_OF_DATE_MSG)
 
     clouds = cfg["ripster"]
+    if safety.verdict == "safe":
+        candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
+    else:
+        candidates, dropped = [], []
     return IncomeScanResult(
         mode=body.mode,
+        beginner_only=body.beginner_only,
         label=cfg["labels"]["unvalidated"],
         nothing_sent_text=cfg["labels"]["nothing_sent"],
         market_safety=safety,
-        candidates=[],
+        candidates=candidates,
         paused=[],
         waiting=[],
-        dropped=[],
+        dropped=dropped,
         unverified_ripster_clouds=[c for c in income_config.CLOUD_IDS if not clouds[c]["verified"]],
         config_warnings=warnings,
     )

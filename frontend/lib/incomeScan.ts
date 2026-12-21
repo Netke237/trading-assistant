@@ -17,6 +17,18 @@ export const INCOME_MODES: ReadonlyArray<{ id: IncomeMode; label: string }> = [
 export type IncomeGate =
   'market_safety' | 'universe' | 'trend' | 'entry_timing' | 'rsi_tier' | 'put_selection' | 'earnings';
 
+export type IncomeQualification = 'market_cap' | 'leveraged_etf' | 'beginner_etf';
+
+export interface IncomeCandidate {
+  symbol: string;
+  mapped_from: string | null;
+  qualification?: IncomeQualification | null;
+  market_cap_billion?: number | null;
+  fundamentals_score?: number | null;
+  fundamentals_quality?: string | null;
+  fundamentals_risk?: string | null;
+}
+
 export interface RipsterCloudSnapshot {
   fast: number;
   slow: number;
@@ -26,6 +38,7 @@ export interface RipsterCloudSnapshot {
 
 export interface IncomeScanResult {
   mode: IncomeMode;
+  beginner_only?: boolean;
   label: string;
   nothing_sent_text: string;
   market_safety: {
@@ -38,7 +51,7 @@ export interface IncomeScanResult {
     vix_latest?: number | null;
     macro_events_out_of_date?: boolean | null;
   };
-  candidates: Array<{ symbol: string; mapped_from: string | null }>;
+  candidates: IncomeCandidate[];
   paused: Array<{ symbol: string; reason: string }>;
   waiting: Array<{ symbol: string; reason: string }>;
   dropped: Array<{ symbol: string; gate: IncomeGate; reason: string }>;
@@ -51,12 +64,16 @@ export const INCOME_UNVALIDATED_LABEL = 'Unvalidated';
 export const INCOME_NOTHING_SENT_TEXT =
   'Nothing is sent anywhere. This screen shows numbers only; no order is placed and no broker is called.';
 
-export async function runIncomeScan(mode: IncomeMode, signal?: AbortSignal): Promise<IncomeScanResult> {
+export async function runIncomeScan(
+  mode: IncomeMode,
+  signal?: AbortSignal,
+  beginnerOnly?: boolean,
+): Promise<IncomeScanResult> {
   const path = '/api/income/scan';
   const res = await fetch(`${getApiBase()}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({ mode, beginner_only: Boolean(beginnerOnly) }),
     signal,
   });
   if (!res.ok) {
