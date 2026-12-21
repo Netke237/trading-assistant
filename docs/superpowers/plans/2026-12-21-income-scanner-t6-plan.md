@@ -100,3 +100,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 - No change to `income_chain.py`, `income_universe.py`, `income_rules.yaml`, `market.py`, `contract_rules.yaml`, shared chain rows.
 - No trend / day-drop / RSI / put ranking (T7–T9), no other modes (T10).
 - No verification that the partner tickers are live listings (spec: confirm before relying on a pair; a missing listing shows `no chain`).
+
+## Plan audit record
+
+- **Round 1** (fresh `gate-auditor`, plan at `5f8114fa5`): **0 gate findings, clean.** Noted below the gate (config-only, not in the shipped mapping): if two originals map to the same new partner and that partner is below the minimum, the second original's reason says "already listed" rather than "also below". Logged, not fixed.
