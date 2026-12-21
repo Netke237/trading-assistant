@@ -106,8 +106,9 @@ export function useChartDrawings({
   // Used to suppress the text-edit popover when the user drags a drawing instead of clicking it.
   const wasDragRef = useRef(false);
 
-  // Updated synchronously during render so cleanups can distinguish a tool switch
-  // on the same (symbol, interval) from a symbol/interval change or unmount (Plan Audit R1-F4).
+  // Updated synchronously during render in preparation for Phase B Ticket D7 (undo),
+  // which will compare activeKeyRef.current against capturedKey in path cleanup.
+  // Phase A does not branch on this ref yet; cleanups run unconditionally today.
   const activeKeyRef = useRef(`${symbol}:${interval}`);
   activeKeyRef.current = `${symbol}:${interval}`;
 

@@ -107,7 +107,7 @@ describe('futureTime helpers', () => {
 });
 
 describe('buildFutureSlots', () => {
-  it('generates 1min slots strictly in [09:30, 16:00) ET for 5 trading days (1,950 slots max)', () => {
+  it('generates 1min slots strictly in [09:30, 16:00) ET for 5 trading days (1,950 slots from close)', () => {
     const lastBar = nyWallToUnix(2026, 12, 18, 16, 0, 0); // Friday close
     const slots = buildFutureSlots(lastBar, '1min');
     expect(slots).toHaveLength(5 * 390);
