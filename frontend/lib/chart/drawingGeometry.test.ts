@@ -149,6 +149,26 @@ describe('drawingGeometry', () => {
       expect(updateDrawingHandlePoint(path, 'vertex:9', futureSlots[0], 125, 15)).toBeNull();
     });
 
+    it('updates circle p1 perimeter handle while keeping centre p0 unchanged', () => {
+      const circle: Drawing = {
+        id: 'c1',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'circle',
+        points: [
+          { time: candles[2], price: 100 },
+          { time: candles[4], price: 110 },
+        ],
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      };
+      expect(updateDrawingHandlePoint(circle, 'p1', futureSlots[1], 125, 15)).toEqual([
+        { time: candles[2], price: 100 },
+        { time: futureSlots[1], price: 125 },
+      ]);
+    });
+
     it('returns null for null handle or non-finite inputs', () => {
       expect(updateDrawingHandlePoint(baseRect, null, candles[2], 100, 0)).toBeNull();
       expect(updateDrawingHandlePoint(baseRect, 'p0', Number.NaN, 100, 0)).toBeNull();

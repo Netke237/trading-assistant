@@ -82,7 +82,12 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, selectedD
     if (!chart || !mainSeries) return;
     if (!selectedDrawing) {
       if (selectionRef.current) {
-        selectionRef.current.update(null);
+        try {
+          mainSeries.detachPrimitive(selectionRef.current);
+        } catch (e) {
+          if (process.env.NODE_ENV !== 'production') throw e;
+        }
+        selectionRef.current = null;
       }
       return;
     }
@@ -91,7 +96,7 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, selectedD
       mainSeries.attachPrimitive(prim);
       selectionRef.current = prim;
     } else {
-      selectionRef.current.update(selectedDrawing);
+      selectionRef.current.update(selectedDrawing, toX);
     }
   }, [chart, mainSeries, selectedDrawing, toX]);
 

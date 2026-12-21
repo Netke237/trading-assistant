@@ -21,14 +21,12 @@ const HANDLE_RADIUS = 4.5;
 const CENTRE_DOT_RADIUS = 3;
 const CIRCLE_HANDLE_RADIUS = 5.5;
 
-function drawHandleDot(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, filled: boolean): void {
+function drawHandleDot(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
   ctx.setLineDash([]);
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
-  if (filled) {
-    ctx.fillStyle = HANDLE_FILL;
-    ctx.fill();
-  }
+  ctx.fillStyle = HANDLE_FILL;
+  ctx.fill();
   ctx.strokeStyle = OUTLINE_COLOR;
   ctx.lineWidth = 1.5;
   ctx.stroke();
@@ -115,8 +113,8 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             ctx.moveTo(x0, y0);
             ctx.lineTo(x1, y1);
             ctx.stroke();
-            drawHandleDot(ctx, x0, y0, CENTRE_DOT_RADIUS, true);
-            drawHandleDot(ctx, x1, y1, CIRCLE_HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x0, y0, CENTRE_DOT_RADIUS);
+            drawHandleDot(ctx, x1, y1, CIRCLE_HANDLE_RADIUS);
           }
         }
       } else if (this.d.kind === 'path') {
@@ -132,7 +130,7 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
           ctx.stroke();
         }
         for (const pt of pts) {
-          drawHandleDot(ctx, pt.x, pt.y, HANDLE_RADIUS, true);
+          drawHandleDot(ctx, pt.x, pt.y, HANDLE_RADIUS);
         }
       } else if (this.d.kind === 'rect') {
         const p1 = this.d.points[1];
@@ -148,10 +146,10 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
               Math.abs(x1 - x0) + 4,
               Math.abs(y1 - y0) + 4,
             );
-            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS, true);
-            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS, true);
-            drawHandleDot(ctx, x0, y1, HANDLE_RADIUS, true);
-            drawHandleDot(ctx, x1, y0, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS);
+            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS);
+            drawHandleDot(ctx, x0, y1, HANDLE_RADIUS);
+            drawHandleDot(ctx, x1, y0, HANDLE_RADIUS);
           }
         }
       } else if (this.d.kind === 'trendline' || this.d.kind === 'arrow') {
@@ -166,8 +164,8 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             ctx.moveTo(x0, y0);
             ctx.lineTo(x1, y1);
             ctx.stroke();
-            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS, true);
-            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS);
+            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS);
           }
         }
       }
@@ -197,7 +195,7 @@ export class SelectionPrimitive implements ISeriesPrimitive {
 
   constructor(
     private d: Drawing | null = null,
-    private readonly toX?: (time: number) => number | null,
+    private toX?: (time: number) => number | null,
   ) {}
 
   attached(param: SeriesAttachedParameter): void {
@@ -207,8 +205,11 @@ export class SelectionPrimitive implements ISeriesPrimitive {
     param.requestUpdate();
   }
 
-  update(drawing: Drawing | null): void {
+  update(drawing: Drawing | null, toX?: (time: number) => number | null): void {
     this.d = drawing;
+    if (toX !== undefined) {
+      this.toX = toX;
+    }
     this.requestUpdateFn?.();
   }
 

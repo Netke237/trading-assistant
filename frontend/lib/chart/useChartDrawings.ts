@@ -290,7 +290,7 @@ export function useChartDrawings({
         if (target) {
           e.preventDefault();
           removeDrawingRef.current(id);
-          historyRef.current = pushHistory(historyRef.current, { kind: 'delete', drawing: cloneDrawing(target) });
+          recordHistory({ kind: 'delete', drawing: cloneDrawing(target) });
           setSelectedId(null);
         }
         return;
@@ -309,7 +309,7 @@ export function useChartDrawings({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [replayUndo, replayRedo]);
+  }, [recordHistory, replayUndo, replayRedo]);
 
   // Add right-edge breathing room while a drawing placement tool or selected shape needs it (#892 item 6).
   // Never touches fixRightEdge.
@@ -755,6 +755,13 @@ export function useChartDrawings({
       if (!selectedId) return;
       const existing = useDrawingStore.getState().drawings.find((d) => d.id === selectedId);
       if (!existing) return;
+      const changed = (Object.keys(patch) as Array<keyof Drawing>).some((key) => {
+        if (key === 'points' && patch.points) {
+          return !pointsEqual(existing.points, patch.points);
+        }
+        return patch[key] !== existing[key];
+      });
+      if (!changed) return;
       const before = cloneDrawing(existing);
       const after = cloneDrawing({ ...existing, ...patch });
       updateDrawing(selectedId, patch);

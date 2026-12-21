@@ -88,7 +88,7 @@
 
 .deleteBtn {
   color: var(--text-reject);
-  border-color: color-mix(in srgb, var(--reject) 40%, var(--border-subtle));
+  border-color: color-mix(in srgb, var(--reject) 40%, var(--bg-surface));
 }
 
 .deleteBtn:hover {
