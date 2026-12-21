@@ -11,7 +11,7 @@ import { useState, useCallback } from 'react';
 import { Title, Text, Data } from '@/components/primitives';
 import {
   INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
-  type IncomeMode, type IncomeScanResult,
+  type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeScanResult,
 } from '@/lib/incomeScan';
 import styles from './page.module.css';
 
@@ -121,12 +121,19 @@ export default function IncomeScanPage() {
             const capText = typeof c.market_cap_billion === 'number'
               ? `$${c.market_cap_billion.toFixed(2)}B`
               : '—';
-            const fundText = typeof c.fundamentals_score === 'number'
-              ? `${c.fundamentals_score}/100${c.fundamentals_quality ? ` · ${c.fundamentals_quality}` : ''}`
-              : '—';
+            const fundParts = [
+              typeof c.fundamentals_score === 'number' && Number.isFinite(c.fundamentals_score)
+                ? `${c.fundamentals_score}/100`
+                : '—',
+              ...(c.fundamentals_quality ? [c.fundamentals_quality] : []),
+              ...(c.fundamentals_risk ? [`Risk: ${c.fundamentals_risk}`] : []),
+            ];
+            const fundText = fundParts.join(' · ');
+            const ivText = formatCandidateIv(c, result.iv_thresholds);
             const parts = [
               `Cap: ${capText}`,
               `Fundamentals: ${fundText}`,
+              `IV: ${ivText}`,
               ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
             ];
             return (
@@ -135,6 +142,7 @@ export default function IncomeScanPage() {
                 symbol={c.symbol}
                 tag={c.qualification ?? 'candidate'}
                 text={parts.join(' · ')}
+                flags={c.fundamentals_flags}
               />
             );
           })}
@@ -157,6 +165,33 @@ export default function IncomeScanPage() {
       )}
     </div>
   );
+}
+
+function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds | null): string {
+  const status = c.iv_status ?? 'not_checked';
+  if (status === 'no_iv') return 'no IV';
+  if (status === 'no_chain') return 'no chain';
+  if (status === 'no_expiry_in_window') return 'no expiry in window';
+  if (status === 'not_checked') return '—';
+
+  const display = c.atm_iv_display
+    ?? (typeof c.atm_iv_pct === 'number' && Number.isFinite(c.atm_iv_pct) ? `${c.atm_iv_pct}%` : null);
+  if (!display) return '—';
+
+  const notes: string[] = [];
+  if (status === 'below_min') {
+    notes.push(thresholds?.min_iv_pct != null ? `below ${String(thresholds.min_iv_pct)}%` : 'below minimum');
+  }
+  if (c.iv_in_sweet_spot === true) notes.push('sweet spot');
+  if (c.iv_flags?.some((f) => f.startsWith('iv_above_'))) {
+    notes.push(
+      thresholds?.iv_flag_above_pct != null
+        ? `quality check >${String(thresholds.iv_flag_above_pct)}%`
+        : 'quality check',
+    );
+  }
+  if (c.quote_live === false || c.iv_flags?.includes('not live')) notes.push('not live');
+  return notes.length > 0 ? `${display} (${notes.join(', ')})` : display;
 }
 
 function MarketSafetyDetails({ ms }: { ms: IncomeScanResult['market_safety'] }) {
@@ -200,12 +235,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ symbol, tag, text }: { symbol: string; tag: string; text: string }) {
+function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: string; flags?: string[] }) {
   return (
     <div className={styles.row}>
       <Data size={12}>{symbol}</Data>
       <Text size={11} tone="dim">{tag}</Text>
-      <Text size={12} tone="secondary">{text}</Text>
+      <div className={styles.rowContent}>
+        <Text size={12} tone="secondary">{text}</Text>
+        {flags && flags.length > 0 && (
+          <div className={styles.flagList}>
+            {flags.map((flag) => (
+              <span key={flag} className={styles.flagPill}>
+                <Text size={11} tone="caution">{flag.replace(/_/g, ' ')}</Text>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

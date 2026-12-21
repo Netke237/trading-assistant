@@ -52,13 +52,18 @@ describe('ConfigHealthBanner', () => {
     const b = banner()!;
     expect(b).toHaveAttribute('data-tier', tier);
     expect(b).toHaveTextContent(head);
+    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-expanded', 'false');
+    expect(b).not.toHaveTextContent('Checked:');
+    if (tier === 'error') {
+      expect(screen.getByRole('alert')).toBe(b);
+    } else {
+      expect(screen.queryByRole('alert')).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     const line = [...report.errors, ...report.stale, ...report.warnings][0];
     expect(b).toHaveTextContent(`${line.file} · ${line.path}: ${line.message}`);
     if (tier === 'error') {
       expect(b).toHaveTextContent('Blocks: the stock scan and every auto-trade fire');
-      expect(screen.getByRole('alert')).toBe(b);
-    } else {
-      expect(screen.queryByRole('alert')).toBeNull();
     }
     expect(b).toHaveTextContent(`Checked: ${SHIPPED_CHECKED.join('; ')}`);
     expect(b).toHaveTextContent(`Not checked: ${SHIPPED_NOT_CHECKED[0]}`);
@@ -72,6 +77,8 @@ describe('ConfigHealthBanner', () => {
     const b = banner()!;
     expect(b).toHaveTextContent(/^Config error: 1 problem\.(?! )/);
     expect(b).not.toHaveTextContent('are refused');
+    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(b).toHaveTextContent('Checked: nothing, the health check itself failed');
   });
 
@@ -90,6 +97,7 @@ describe('ConfigHealthBanner', () => {
     render(<ConfigHealthBanner />);
     await flush();
     expect(banner()).toHaveTextContent('Config health unknown: API /api/config/health → 500');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(banner()).toHaveTextContent('Nothing could be checked.');
     getHealth.mockResolvedValueOnce(clone(CLEAN_REPORT));
     await act(async () => { jest.advanceTimersByTime(30_000); });
@@ -127,11 +135,10 @@ describe('ConfigHealthBanner', () => {
     expect(getHealth).toHaveBeenCalledTimes(3);
   });
 
-  it('B5: collapse keeps the headline; a changed finding re-expands; the same one does not', async () => {
+  it('B5: starts collapsed with the headline; stays collapsed on same and changed findings until Show details', async () => {
     getHealth.mockResolvedValue(clone(WARNING_REPORT));
     render(<ConfigHealthBanner />);
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
     expect(banner()).toHaveTextContent('Config warning');
     expect(banner()).not.toHaveTextContent('Checked:');
     expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-expanded', 'false');
@@ -144,7 +151,11 @@ describe('ConfigHealthBanner', () => {
       warnings: [{ ...WARNING_REPORT.warnings[0], message: 'another' }] });
     await act(async () => { jest.advanceTimersByTime(30_000); });
     await flush();
+    expect(banner()).not.toHaveTextContent('Checked:');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(banner()).toHaveTextContent('Checked:');
+    expect(banner()).toHaveTextContent('another');
   });
 
   it('B6: a clean report aged past 70 s behind a hidden tab is unknown on return, via rule 3', async () => {
@@ -159,6 +170,8 @@ describe('ConfigHealthBanner', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(useConfigHealthStore.getState().report).not.toBeNull();   // rule 3, not rule 2
     expect(banner()).toHaveTextContent('Config health unknown: last check is older than 70 s');
+    expect(banner()).not.toHaveTextContent('Checked:');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(banner()).toHaveTextContent('Nothing could be checked.');
     expect(banner()).not.toHaveTextContent('Checked:');
   });
@@ -175,17 +188,21 @@ describe('ConfigHealthBanner', () => {
     expect(banner()).toHaveTextContent('…');
   });
 
-  it('B5b: a clean poll resets collapse, so the same finding returns expanded', async () => {
+  it('B5b: a clean poll does not auto-expand, so the same finding returns collapsed', async () => {
     getHealth.mockResolvedValue(clone(WARNING_REPORT));
     render(<ConfigHealthBanner />);
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-expanded', 'false');
     getHealth.mockResolvedValueOnce(clone(CLEAN_REPORT));
     await act(async () => { jest.advanceTimersByTime(30_000); });
     await flush();
     expect(banner()).toBeNull();
     await act(async () => { jest.advanceTimersByTime(30_000); });
     await flush();
+    expect(banner()).toHaveTextContent('Config warning');
+    expect(banner()).not.toHaveTextContent('Checked:');
+    expect(screen.getByRole('button', { name: 'Show details' })).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(banner()).toHaveTextContent('Checked:');
   });
 

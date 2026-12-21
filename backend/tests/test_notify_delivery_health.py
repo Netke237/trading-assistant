@@ -206,13 +206,322 @@ def test_health_route_never_500_when_delivery_step_raises(monkeypatch):
     assert 'pw-SECRET' not in repr(out)
 
 
-def test_test_endpoint_records_nothing(monkeypatch):
+def test_failed_settings_test_does_not_overwrite_existing_record(monkeypatch):
     import app.routers.chart_alerts as ca
     import app.services.notifications.gmail as gmail_mod
-    monkeypatch.setattr(ca, '_load_notification_config', lambda: {})
-    async def boom(**kw):
-        raise smtplib.SMTPAuthenticationError(535, b'x')
-    monkeypatch.setattr(gmail_mod, 'send_gmail', boom)
-    with pytest.raises(Exception):
-        asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail', smtp_user='a', smtp_password='b')))
+    import app.services.notifications.telegram as tg_mod
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: CFG)
+
+    async def gmail_boom(**kw):
+        raise smtplib.SMTPAuthenticationError(535, b'bad')
+
+    async def tg_boom(**kw):
+        raise RuntimeError('boom')
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', gmail_boom)
+    monkeypatch.setattr(tg_mod, 'send_telegram', tg_boom)
+
+    # Unverified stays unverified after failed test.
+    with pytest.raises(HTTPException) as e:
+        asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail')))
+    assert e.value.status_code == 400
     assert _by(ch.report(CFG, True))['gmail']['state'] == 'unverified'
+
+    # Healthy stays healthy after failed test (both gmail and telegram).
+    _send('gmail', monkeypatch, True)
+    _send('telegram', monkeypatch, True)
+    assert ch.report(CFG, True) == []
+    with pytest.raises(HTTPException):
+        asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail')))
+    with pytest.raises(HTTPException):
+        asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='telegram')))
+    assert ch.report(CFG, True) == []
+
+
+def test_successful_matching_gmail_test_clears_unverified_and_failing(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: CFG)
+
+    async def ok(**kw):
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok)
+
+    # Clears unverified.
+    assert _by(ch.report(CFG, True))['gmail']['state'] == 'unverified'
+    res = asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail')))
+    assert res == {'status': 'sent', 'channel': 'gmail'}
+    assert 'gmail' not in _by(ch.report(CFG, True))
+
+    # Clears failing.
+    _send('gmail', monkeypatch, OSError('down'))
+    assert _by(ch.report(CFG, True))['gmail']['state'] == 'failing'
+    res = asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail')))
+    assert res == {'status': 'sent', 'channel': 'gmail'}
+    assert 'gmail' not in _by(ch.report(CFG, True))
+
+
+def test_successful_matching_telegram_test_clears_unverified(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.telegram as tg_mod
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: CFG)
+
+    async def ok(**kw):
+        return True
+
+    monkeypatch.setattr(tg_mod, 'send_telegram', ok)
+
+    assert _by(ch.report(CFG, True))['telegram']['state'] == 'unverified'
+    res = asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='telegram')))
+    assert res == {'status': 'sent', 'channel': 'telegram'}
+    assert 'telegram' not in _by(ch.report(CFG, True))
+
+
+def test_successful_unsaved_creds_test_does_not_overwrite_saved_record(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+    import app.services.notifications.telegram as tg_mod
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: CFG)
+
+    async def ok(**kw):
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok)
+    monkeypatch.setattr(tg_mod, 'send_telegram', ok)
+
+    # Failing saved records must stay failing when testing different (unsaved) creds.
+    _send('gmail', monkeypatch, OSError('down'))
+    _send('telegram', monkeypatch, httpx.ConnectError('down'))
+    assert _by(ch.report(CFG, True))['gmail']['state'] == 'failing'
+    assert _by(ch.report(CFG, True))['telegram']['state'] == 'failing'
+
+    assert asyncio.run(ca.test_notification(
+        ca.NotificationTestRequest(channel='gmail', smtp_password='other-password')
+    )) == {'status': 'sent', 'channel': 'gmail'}
+    assert asyncio.run(ca.test_notification(
+        ca.NotificationTestRequest(channel='telegram', chat_id='other-chat')
+    )) == {'status': 'sent', 'channel': 'telegram'}
+
+    r = _by(ch.report(CFG, True))
+    assert r['gmail']['state'] == 'failing'
+    assert r['telegram']['state'] == 'failing'
+
+    # Healthy saved records must also stay healthy when testing different creds.
+    _send('gmail', monkeypatch, True)
+    _send('telegram', monkeypatch, True)
+    assert asyncio.run(ca.test_notification(
+        ca.NotificationTestRequest(channel='gmail', to='other@x.com')
+    )) == {'status': 'sent', 'channel': 'gmail'}
+    assert asyncio.run(ca.test_notification(
+        ca.NotificationTestRequest(channel='telegram', bot_token='other:tok')
+    )) == {'status': 'sent', 'channel': 'telegram'}
+    assert ch.report(CFG, True) == []
+
+
+def test_inflight_config_change_during_settings_test_does_not_verify_new_config(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+
+    current = {'cfg': CFG}
+    new_cfg = {'gmail': {**G, 'smtp_password': 'rotated'}, 'telegram': T}
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: current['cfg'])
+
+    async def ok_after_save(**kw):
+        current['cfg'] = new_cfg
+        ch.record('gmail', False, 'Gmail rejected the login', ch.fp_from_cfg('gmail', new_cfg['gmail']))
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok_after_save)
+    assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail'))) == {
+        'status': 'sent', 'channel': 'gmail'
+    }
+    e = _by(ch.report(new_cfg, True))['gmail']
+    assert e['state'] == 'failing' and e['reason'] == 'Gmail rejected the login'
+    assert _by(ch.report(CFG, True))['gmail']['state'] == 'unverified'
+
+
+def test_gmail_spaced_app_password_matches_and_strips_spaces_on_send(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+
+    spaced_cfg = {'gmail': {**G, 'smtp_password': 'abcd efgh'}, 'telegram': T}
+    assert ch.fp_from_cfg('gmail', spaced_cfg['gmail']) == ch.fp_from_send(
+        'gmail', {'to': G['to'], 'smtp_user': G['smtp_user'], 'smtp_password': 'abcdefgh'}
+    )
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: spaced_cfg)
+    real_send_gmail = gmail_mod.send_gmail
+
+    async def ok(**kw):
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok)
+    assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail'))) == {
+        'status': 'sent', 'channel': 'gmail'
+    }
+    assert 'gmail' not in _by(ch.report(spaced_cfg, True))
+
+    # Real send_gmail must strip spaces before SMTP login.
+    seen = {}
+
+    class FakeSMTP:
+        def __init__(self, *a, **k):
+            self.esmtp_features = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def ehlo(self):
+            self.esmtp_features = {'auth': 'PLAIN'}
+
+        def login(self, user, pw):
+            seen['user'] = user
+            seen['pw'] = pw
+
+        def send_message(self, msg):
+            seen['sent'] = True
+
+    monkeypatch.setattr(smtplib, 'SMTP_SSL', FakeSMTP)
+    assert asyncio.run(real_send_gmail(
+        to='me@x.com', subject='s', body='b',
+        smtp_user='u@gmail.com', smtp_password='abcd efgh',
+    )) is True
+    assert seen['pw'] == 'abcdefgh'
+
+
+def test_env_fallback_for_to_and_chat_id_matches_test_fp_and_dispatch(monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+    import app.services.notifications.telegram as tg_mod
+    from app.database import Base
+    from app.models.alert import AlertRuleModel
+
+    monkeypatch.setenv('BAMENDJOU_GMAIL_TO', 'env@x.com')
+    monkeypatch.setenv('BAMENDJOU_TELEGRAM_CHAT_ID', '777')
+    cfg = {
+        'gmail': {'enabled': True, 'to': '', 'smtp_user': 'u@gmail.com', 'smtp_password': 'pw'},
+        'telegram': {'enabled': True, 'bot_token': '123:tok', 'chat_id': ''},
+    }
+
+    assert ch.fp_from_send('gmail', {'smtp_user': 'u@gmail.com', 'smtp_password': 'pw', 'to': ''}) == \
+        ch.fp_from_cfg('gmail', cfg['gmail'])
+    assert ch.fp_from_send('telegram', {'bot_token': '123:tok', 'chat_id': ''}) == \
+        ch.fp_from_cfg('telegram', cfg['telegram'])
+
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: cfg)
+    seen_gmail = {}
+    seen_tg = {}
+
+    async def ok_gmail(**kw):
+        seen_gmail.update(kw)
+        return True
+
+    async def ok_tg(**kw):
+        seen_tg.update(kw)
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok_gmail)
+    monkeypatch.setattr(tg_mod, 'send_telegram', ok_tg)
+
+    assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail'))) == {
+        'status': 'sent', 'channel': 'gmail'
+    }
+    assert seen_gmail['to'] == 'env@x.com'
+    assert 'gmail' not in _by(ch.report(cfg, True))
+
+    assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='telegram'))) == {
+        'status': 'sent', 'channel': 'telegram'
+    }
+    assert seen_tg['chat_id'] == '777'
+    assert 'telegram' not in _by(ch.report(cfg, True))
+
+    # All three direct _dispatch call sites in chart_alerts.py must pass env fallbacks.
+    dispatched: list[tuple[str, dict]] = []
+
+    async def fake_dispatch(channel, **kw):
+        dispatched.append((channel, kw))
+        return True
+
+    monkeypatch.setattr(ca, '_dispatch', fake_dispatch)
+
+    async def run_three_dispatch_sites():
+        engine = create_async_engine('sqlite+aiosqlite:///:memory:', connect_args={'check_same_thread': False})
+        try:
+            Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            monkeypatch.setattr(ca, 'AsyncSessionLocal', Session)
+
+            # 1) create_history_entry
+            async with Session() as db:
+                db.add(AlertRuleModel(
+                    id='r-std', user_id='default', name='Std', symbol='AAPL', interval='15min',
+                    enabled=True, rule_json=json.dumps({
+                        'logic': 'AND', 'conditions': [{'kind': 'price', 'operator': '>', 'value': 100}],
+                    }),
+                    cooldown_minutes=0, expiry_date=None,
+                    created_at='2024-01-01T00:00:00Z', last_triggered_at=None, condition_state='{}',
+                ))
+                db.add(AlertRuleModel(
+                    id='r-comp', user_id='default', name='Comp', symbol='AAPL', interval='15min',
+                    enabled=True, rule_json=json.dumps({
+                        '__type': 'composite', 'primary': {'model': 'any'}, 'min_confirmations': 1,
+                        'confirmations': [{'type': 'structure', 'signal_kind': 'BOS', 'direction': 'Bullish'}],
+                    }),
+                    cooldown_minutes=0, expiry_date=None,
+                    created_at='2024-01-01T00:00:00Z', last_triggered_at=None, condition_state='{}',
+                ))
+                await db.commit()
+                await ca.create_history_entry(ca.AlertHistoryCreate(
+                    rule_id='r-std', symbol='AAPL', interval='15min',
+                    triggered_at='2026-12-21T12:00:00Z', candle={'close': 150},
+                    trigger_values={'close': 150}, reason='Price > 100',
+                ), db=db)
+
+            # 2) WS standard rule + 3) WS composite rule
+            monkeypatch.setattr(ca, 'get_bars', AsyncMock(return_value=[]))
+            candle = {'time': 1700000000, 'open': 140, 'high': 155, 'low': 139, 'close': 150, 'volume': 1000}
+            sigs = [{'kind': 'BOS', 'direction': 'bullish', 'time': 1700000000, 'confidence': 80}]
+            await ca.evaluate_and_notify_for_symbol('AAPL', '15min', candle, [candle], sigs, as_of=1700001000)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run_three_dispatch_sites())
+    gmail_calls = [kw for c, kw in dispatched if c == 'gmail']
+    tg_calls = [kw for c, kw in dispatched if c == 'telegram']
+    assert len(gmail_calls) == 3, f'expected 3 gmail dispatches, got {len(gmail_calls)}'
+    assert len(tg_calls) == 3, f'expected 3 telegram dispatches, got {len(tg_calls)}'
+    assert all(kw['to'] == 'env@x.com' for kw in gmail_calls)
+    assert all(kw['chat_id'] == '777' for kw in tg_calls)
+
+
+def test_gmail_test_without_to_or_env_falls_back_to_user_and_does_not_verify(monkeypatch):
+    import app.routers.chart_alerts as ca
+    import app.services.notifications.gmail as gmail_mod
+
+    cfg = {'gmail': {'enabled': True, 'to': '', 'smtp_user': 'u@gmail.com', 'smtp_password': 'pw'}}
+    monkeypatch.setattr(ca, '_load_notification_config', lambda: cfg)
+    seen = {}
+
+    async def ok(**kw):
+        seen.update(kw)
+        return True
+
+    monkeypatch.setattr(gmail_mod, 'send_gmail', ok)
+    assert asyncio.run(ca.test_notification(ca.NotificationTestRequest(channel='gmail'))) == {
+        'status': 'sent', 'channel': 'gmail'
+    }
+    assert seen['to'] == 'u@gmail.com'
+    assert _by(ch.report(cfg, True))['gmail']['state'] == 'unverified'

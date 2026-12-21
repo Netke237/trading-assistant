@@ -20,7 +20,7 @@ def _call(**kw):
 @pytest.fixture(autouse=True)
 def _no_saved_config(monkeypatch):
     monkeypatch.setattr(ca, '_load_notification_config', lambda: {})
-    for k in ('BAMENDJOU_GMAIL_USER', 'BAMENDJOU_GMAIL_PASSWORD', 'BAMENDJOU_GMAIL_RECIPIENT'):
+    for k in ('BAMENDJOU_GMAIL_USER', 'BAMENDJOU_GMAIL_PASSWORD', 'BAMENDJOU_GMAIL_TO', 'BAMENDJOU_GMAIL_RECIPIENT'):
         monkeypatch.delenv(k, raising=False)
 
 

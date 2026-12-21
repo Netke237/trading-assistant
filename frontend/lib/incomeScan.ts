@@ -19,6 +19,18 @@ export type IncomeGate =
 
 export type IncomeQualification = 'market_cap' | 'leveraged_etf' | 'beginner_etf';
 
+export type IncomeIvStatus =
+  'not_checked' | 'pass' | 'below_min' | 'no_iv' | 'no_chain' | 'no_expiry_in_window';
+
+export type IncomeQuoteState = 'live' | 'one_sided' | 'session_closed' | 'stale';
+
+export interface IncomeIvThresholds {
+  min_iv_pct: number;
+  iv_sweet_spot_low_pct: number;
+  iv_sweet_spot_high_pct: number;
+  iv_flag_above_pct: number;
+}
+
 export interface IncomeCandidate {
   symbol: string;
   mapped_from: string | null;
@@ -27,6 +39,19 @@ export interface IncomeCandidate {
   fundamentals_score?: number | null;
   fundamentals_quality?: string | null;
   fundamentals_risk?: string | null;
+  atm_iv_pct?: number | null;
+  atm_iv_display?: string | null;
+  atm_strike?: number | null;
+  chain_expiry?: string | null;
+  chain_dte?: number | null;
+  iv_status?: IncomeIvStatus;
+  iv_in_sweet_spot?: boolean | null;
+  iv_flags?: string[];
+  iv_reason?: string | null;
+  quote_state?: IncomeQuoteState | null;
+  quote_live?: boolean | null;
+  bid_age_s?: number | null;
+  fundamentals_flags?: string[];
 }
 
 export interface RipsterCloudSnapshot {
@@ -57,6 +82,7 @@ export interface IncomeScanResult {
   dropped: Array<{ symbol: string; gate: IncomeGate; reason: string }>;
   unverified_ripster_clouds: string[];
   config_warnings: string[];
+  iv_thresholds?: IncomeIvThresholds | null;
 }
 
 /** Shown before the first scan; a result carries the backend's own text from income_rules.yaml. */
