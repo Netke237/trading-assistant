@@ -94,11 +94,24 @@ def _symbol(record):
     return symbol
 
 
+def _valid_strike(strike):
+    if type(strike) not in (int, float) or not 0 < strike <= 99999.999:
+        return False
+    try:
+        return parse_strike_text(format_strike(strike)) == strike
+    except ValueError:
+        return False
+
+
+def _valid_quantity(qty):
+    return type(qty) is int and qty > 0
+
+
 def _identity(record, symbol):
     strike = _field(record, "strike")
     expiry = _field(record, "expiry")
     right = _field(record, "right")
-    if type(strike) not in (int, float) or not 0 < strike <= 99999.999:
+    if not _valid_strike(strike):
         raise _Unavailable("malformed")
     if type(expiry) is not str or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", expiry):
         raise _Unavailable("malformed")
@@ -106,8 +119,6 @@ def _identity(record, symbol):
         raise _Unavailable("malformed")
     try:
         if date.fromisoformat(expiry).isoformat() != expiry:
-            raise _Unavailable("malformed")
-        if parse_strike_text(format_strike(strike)) != strike:
             raise _Unavailable("malformed")
     except ValueError:
         raise _Unavailable("malformed") from None
@@ -139,7 +150,7 @@ def _leg(index, record, symbol):
         identity = _identity(record, symbol)
         action = _field(record, "action")
         qty = _field(record, "qty")
-        if action not in ("BUY", "SELL") or type(qty) is not int or qty <= 0:
+        if action not in ("BUY", "SELL") or not _valid_quantity(qty):
             raise _Unavailable("malformed")
         return Leg(index, identity, action, qty)
     except _Unavailable as error:
@@ -289,6 +300,13 @@ def _apply_paths(raw, *, unavailable=None):
     def visit(record, path, kind, parent_blocked=False):
         if type(record) is not dict:
             return
+        # Mark each invalid number independently. A rejected expiry alone
+        # must not hide a genuine strike or another leg's quantity.
+        if unavailable is not None and kind in ("details", "alternatives", "legs"):
+            if "strike" in record and not _valid_strike(record["strike"]):
+                record["strike_unavailable"] = True
+            if kind == "legs" and "qty" in record and not _valid_quantity(record["qty"]):
+                record["qty_unavailable"] = True
         for key in ("schema_version", "mode", "scan_id", "report_run_id",
                     "report_generation", "report_persistence", "candidates",
                     "symbol", "contract", "contractDetails", "alternatives",
