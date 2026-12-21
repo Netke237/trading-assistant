@@ -66,8 +66,8 @@ def iso_week_key(iso_date: str) -> tuple[int, int]:
     return (iso.year, iso.week)
 
 
-def expected_completed_week_key(now: datetime) -> tuple[int, int]:
-    """Return the ISO (year, week) of the latest COMPLETED NYSE trading week at aware `now`."""
+def expected_completed_week_last_trading_day(now: datetime) -> date:
+    """Return the last NYSE trading day of the latest COMPLETED trading week at aware `now`."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("now must be timezone-aware")
     now_et = now.astimezone(MARKET_TZ)
@@ -80,11 +80,17 @@ def expected_completed_week_key(now: datetime) -> tuple[int, int]:
         d > last_trading_day
         or (d == last_trading_day and now_et.time() >= nyse_session_close_time(last_trading_day))
     ):
-        iso = d.isocalendar()
-        return (iso.year, iso.week)
-    # Subtracting 7 calendar days always lands in the exact preceding ISO week (handles 52/53-week years).
-    prev = (d - timedelta(days=7)).isocalendar()
-    return (prev.year, prev.week)
+        return last_trading_day
+    prev_last = monday - timedelta(days=3)  # Friday of the preceding week
+    while not is_nyse_trading_day(prev_last):
+        prev_last -= timedelta(days=1)
+    return prev_last
+
+
+def expected_completed_week_key(now: datetime) -> tuple[int, int]:
+    """Return the ISO (year, week) of the latest COMPLETED NYSE trading week at aware `now`."""
+    iso = expected_completed_week_last_trading_day(now).isocalendar()
+    return (iso.year, iso.week)
 
 
 def build_weekly_bars(daily_candles: list[dict]) -> list[dict]:

@@ -113,8 +113,17 @@ def test_expected_completed_week_key_boundaries():
     assert income_indicators.expected_completed_week_key(datetime(2026, 12, 31, 17, 0, tzinfo=ET)) == (2026, 53)
     assert income_indicators.expected_completed_week_key(datetime(2027, 1, 1, 10, 0, tzinfo=ET)) == (2026, 53)
     assert income_indicators.expected_completed_week_key(datetime(2026, 4, 3, 10, 0, tzinfo=ET)) == (2026, 14)  # Good Friday
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 18, 15, 59, tzinfo=ET)) == date(2026, 12, 11)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 18, 16, 0, tzinfo=ET)) == date(2026, 12, 18)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 24, 13, 0, tzinfo=ET)) == date(2026, 12, 24)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 25, 10, 0, tzinfo=ET)) == date(2026, 12, 24)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 31, 17, 0, tzinfo=ET)) == date(2026, 12, 31)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2027, 1, 4, 10, 0, tzinfo=ET)) == date(2026, 12, 31)
+    assert income_indicators.expected_completed_week_last_trading_day(datetime(2026, 4, 3, 10, 0, tzinfo=ET)) == date(2026, 4, 2)  # Good Friday
     with pytest.raises(ValueError):
         income_indicators.expected_completed_week_key(datetime(2026, 12, 20, 15, 0))
+    with pytest.raises(ValueError):
+        income_indicators.expected_completed_week_last_trading_day(datetime(2026, 12, 20, 15, 0))
 
 
 # -- evaluate_ripster_clouds ----------------------------------------------------

@@ -119,6 +119,42 @@ def test_qqq_stale_weekly_bars_fail_closed():
     assert any("stale" in r.lower() for r in safety.reasons)
 
 
+def test_qqq_incomplete_final_week_fails_closed():
+    cfg = _cfg()
+    # Same ISO week W51 as Sun 2026-12-20, but ends Thu 2026-12-17 (missing Fri 2026-12-18 close).
+    safety_thu = income_market_safety.evaluate_market_safety(
+        cfg,
+        qqq_daily=_qqq_daily_through(date(2026, 12, 17), trend="up"),
+        vix_daily=_vix_pair("2026-12-17", 15.0, "2026-12-18", 15.0),
+        now=NOW_SUN,
+    )
+    assert safety_thu.verdict == "unsafe"
+    assert safety_thu.qqq_weekly_green_clouds is None
+    assert any("2026-12-17" in r and "2026-12-18" in r for r in safety_thu.reasons)
+
+    # Holiday Friday week (Christmas 2026): Thu 2026-12-24 IS the final trading day of W52.
+    now_xmas_sun = datetime(2026, 12, 27, 15, 0, tzinfo=ET)
+    safety_xmas = income_market_safety.evaluate_market_safety(
+        cfg,
+        qqq_daily=_qqq_daily_through(date(2026, 12, 24), trend="up"),
+        vix_daily=_vix_pair("2026-12-23", 15.0, "2026-12-24", 15.0),
+        now=now_xmas_sun,
+    )
+    assert safety_xmas.verdict == "safe"
+    assert safety_xmas.qqq_weekly_green_clouds == 3
+
+    # Missing Thu 2026-12-24 (ends Wed 2026-12-23) in W52 must fail closed.
+    safety_xmas_wed = income_market_safety.evaluate_market_safety(
+        cfg,
+        qqq_daily=_qqq_daily_through(date(2026, 12, 23), trend="up"),
+        vix_daily=_vix_pair("2026-12-23", 15.0, "2026-12-24", 15.0),
+        now=now_xmas_sun,
+    )
+    assert safety_xmas_wed.verdict == "unsafe"
+    assert safety_xmas_wed.qqq_weekly_green_clouds is None
+    assert any("2026-12-23" in r and "2026-12-24" in r for r in safety_xmas_wed.reasons)
+
+
 def test_qqq_corrupt_trailing_bar_and_unsorted_fail_closed():
     cfg = _cfg()
     rows = _qqq_daily_through(date(2026, 12, 18), trend="up")
