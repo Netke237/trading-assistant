@@ -140,8 +140,10 @@ _CONCEPT_MAP: dict[str, list[str]] = {
         "WeightedAverageNumberOfDilutedSharesOutstanding",
         "CommonStockSharesOutstanding",
     ],
-    # total_debt intentionally omitted — handled by _compute_total_debt() which sums
-    # LongTermDebtNoncurrent + LongTermDebtCurrent before falling back to LongTermDebt.
+    # total_debt intentionally omitted — handled by _total_debt_at_end() (called from
+    # _build_snapshot; _compute_total_debt() delegates to it). Sums LongTermDebtNoncurrent
+    # + LongTermDebtCurrent at exact target_end, compares a single component against a
+    # larger aggregate LongTermDebt at target_end, and falls back to LongTermDebt.
 }
 
 
