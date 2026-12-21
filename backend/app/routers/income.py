@@ -11,7 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 
 from app.schemas.income import IncomeIvThresholds, IncomeScanRequest, IncomeScanResult
-from app.services import income_chain, income_config, income_market_safety, income_universe
+from app.services import income_chain, income_config, income_market_safety, income_swap, income_universe
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,9 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
         if body.mode == "monthly_churn":
             candidates = income_chain.enrich_candidates_with_iv(cfg, candidates, mode=body.mode)
+            candidates, swap_dropped = income_swap.apply_leveraged_swap(
+                cfg, candidates, mode=body.mode, beginner_only=body.beginner_only)
+            dropped = dropped + swap_dropped
         else:
             warnings.append(
                 f"Chain fetch and IV gate currently run for monthly_churn only; {body.mode} lands in T10 (#928)."

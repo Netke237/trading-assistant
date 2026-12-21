@@ -259,3 +259,24 @@ test('candidate with withheld score renders dash, quality, and caution flag pill
   expect(screen.getByText('incomplete fundamentals')).toBeInTheDocument();
   expect(screen.queryByText(/0\/100/)).toBeNull();
 });
+
+test('a swapped candidate shows the partner numbers and "mapped from" the original, never the original numbers', async () => {
+  mockFetch({
+    ...EMPTY,
+    iv_thresholds: {
+      min_iv_pct: 50,
+      iv_sweet_spot_low_pct: 40,
+      iv_sweet_spot_high_pct: 70,
+      iv_flag_above_pct: 70,
+    },
+    candidates: [
+      { symbol: 'NVDL', mapped_from: 'NVDA', qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%', iv_in_sweet_spot: true, quote_live: true },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText(/mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: 62\.00% \(sweet spot\)/)).toBeInTheDocument();
+  expect(screen.queryByText('NVDA')).toBeNull();
+});
