@@ -27,6 +27,7 @@ export interface IncomeCandidate {
   fundamentals_score?: number | null;
   fundamentals_quality?: string | null;
   fundamentals_risk?: string | null;
+  fundamentals_flags?: string[];
 }
 
 export interface RipsterCloudSnapshot {
