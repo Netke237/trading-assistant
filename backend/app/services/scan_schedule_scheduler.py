@@ -209,7 +209,7 @@ async def _run_scheduled_entry(entry_id: str) -> None:
                     )
                     result = await run_reported_scan(req, category="options", trigger="scheduled",
                         callback=lambda: _execute_scan_core(req, db, previous_result=previous_result))
-                    result_json = json.dumps(persisted_result(result), allow_nan=False)
+                    result_json = json.dumps(persisted_result(result, mode=mode), allow_nan=False)
                     candidate_count = len(result.candidates)
                     no_live_quotes = _ran_without_live_quotes(
                         candidate_count, len(result.rejected), result.noLiveQuoteNames,
@@ -224,7 +224,7 @@ async def _run_scheduled_entry(entry_id: str) -> None:
                     )
                     result = await run_reported_scan(req, category=req.category, trigger="scheduled",
                         callback=lambda: _execute_stock_scan_core(req, db, previous_result=previous_result))
-                    result_json = json.dumps(persisted_result(result), allow_nan=False)
+                    result_json = json.dumps(persisted_result(result, mode=mode), allow_nan=False)
                     candidate_count = len(result.candidates)
                 else:
                     raise ValueError(f"unknown schedule entry mode {mode!r}")

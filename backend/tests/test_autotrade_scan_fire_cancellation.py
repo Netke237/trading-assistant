@@ -777,7 +777,12 @@ def scheduled(monkeypatch):
     async def reported_callback(request, *, callback, **kwargs):
         return await callback()
     monkeypatch.setattr(sss, "run_reported_scan", reported_callback)
-    monkeypatch.setattr(sss, "persisted_result", lambda result: {})
+
+    def fake_projection(result, *, mode):
+        assert mode == "options"
+        return {}
+
+    monkeypatch.setattr(sss, "persisted_result", fake_projection)
     monkeypatch.setattr(sss, "get_latest_successful_run", AsyncMock(return_value=None))
     record = AsyncMock()
     monkeypatch.setattr(sss, "record_scheduled_scan_run", record)

@@ -5,7 +5,7 @@ import json
 import math
 
 from app.schemas import (
-    AlternativeContract, ContractDetails, ContractScoreBreakdown, EventWindow, FinalStopOut,
+    SCAN_RESULT_SCHEMA_VERSION, AlternativeContract, ContractDetails, ContractScoreBreakdown, EventWindow, FinalStopOut,
     ScanResult, ScoreBreakdown, SentimentData, TargetLevel, TradeCardData, TradeEntry, TradeExit, OptionLeg,
 )
 from app.schemas.stock_scan import (
@@ -168,9 +168,9 @@ def test_invalid_symbol_or_shape_is_none():
 
 
 def test_real_persisted_options_result():
-    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=99,
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=SCAN_RESULT_SCHEMA_VERSION,
                         candidates=[_options_card()], rejected=[])
-    stored = persisted_result(result)
+    stored = persisted_result(result, mode="options")
     raw = stored["candidates"][0]
     assert raw["company"] == "" and raw["company_unavailable"] is True      # the blanking is real
     v = options_card_view(raw)
@@ -284,11 +284,11 @@ def test_missing_new_fields_are_none():
 
 
 def test_persisted_result_keeps_what_an_order_reads():
-    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=99,
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=SCAN_RESULT_SCHEMA_VERSION,
                         candidates=[_order_card()], rejected=[],
                         event_window=EventWindow(reject_days=7, caution_days=14, veto_days=10,
                                                  hold_caution_days=45, hold_max_days=90))
-    stored = json.loads(json.dumps(persisted_result(result), allow_nan=False))
+    stored = json.loads(json.dumps(persisted_result(result, mode="options"), allow_nan=False))
     window = stored["event_window"]
     assert (window["veto_days"], window["hold_caution_days"], window["hold_max_days"]) == (10, 45, 90)
     raw = stored["candidates"][0]

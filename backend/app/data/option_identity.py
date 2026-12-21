@@ -1,4 +1,4 @@
-"""Read-only identity checks for synthetic Options fixtures, independent of trading."""
+"""Read-only Options identity checks. Evidence never grants trading authority."""
 from __future__ import annotations
 
 import json
@@ -217,7 +217,7 @@ def _candidate(index, record):
 
 
 def validate_option_identity(result, *, mode=None):
-    """Validate a decoded schema-v3 result in an explicitly supplied fixture mode."""
+    """Validate a decoded schema-v3 result in an explicitly supplied scan mode."""
     try:
         if mode != "options":
             raise _Unavailable("unsupported")
@@ -308,6 +308,42 @@ def _apply_paths(raw):
                         visit(row, slot, key)
 
     visit(raw, "result", "result")
+
+
+def projection_text(raw, *, mode):
+    """Allow only verified text at exact result paths on a private result copy."""
+    if mode != "options":
+        return {}
+    try:
+        _apply_paths(raw)
+    except _Unavailable:
+        return {}
+    allowed = {}
+
+    def add_legs(base, spread):
+        if spread:
+            for leg in spread.legs:
+                if leg.identity:
+                    allowed[f"{base}.legs[{leg.index}].expiry"] = leg.identity.expiry
+
+    for row in validate_option_identity(raw, mode=mode).candidates:
+        base = f"result.candidates[{row.index}]"
+        # A primary may be independent of a declared spread. Keep its evidence
+        # only if the existing non-single gate will still see that declaration.
+        record = raw["candidates"][row.index]
+        explicit_spread = (isinstance(record, dict)
+                           and record.get("spreadType") in ("bear_put", "bear_call")
+                           and record.get("spreadType_unavailable", False) is False)
+        if row.selected.identity and (not row.spread.reason or explicit_spread):
+            allowed[base + ".contract"] = row.selected.label
+            allowed[base + ".contractDetails.expiry"] = row.selected.identity.expiry
+        add_legs(base, row.spread)
+        for alt in row.alternatives:
+            slot = f"{base}.alternatives[{alt.index}]"
+            if alt.identity:
+                allowed[slot + ".expiry"] = alt.identity.expiry
+            add_legs(slot, alt.spread)
+    return allowed
 
 
 def read_option_identity(source: bytes | str, *, mode: str) -> Result:

@@ -36,7 +36,8 @@ def _stk_result(ts=TS, scan_id=STK_SCAN_ID):
 
 
 def _persisted(result):
-    return persisted_result(result.model_dump(mode="json"))
+    mode = "options" if isinstance(result, ScanResult) else "stocks"
+    return persisted_result(result.model_dump(mode="json"), mode=mode)
 
 
 @pytest.fixture

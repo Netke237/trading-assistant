@@ -735,3 +735,62 @@ async def test_refreshed_card_distinguishes_stripped_fields_from_unsupported_ver
     async with env.factory() as db:
         assert (await store.get_job(db, job["id"], include_result=True))["result"] == result
     assert notices == []
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+async def test_scheduled_identity_matches_report_and_fresh_phone_card(
+    offline_identity_job, monkeypatch, conflict,
+):
+    env, _ = offline_identity_job
+    eid = env.add_entry(enabled=True, resolved_request={
+        "universe": ["UPS"], "direction": "Bullish", "horizon": "Swing", "overrides": {},
+    })
+    monkeypatch.setattr(sss, "scan_schedule_store", runner.scan_schedule_store)
+    pushes = []
+
+    async def fake_push(run_id, label, **kwargs):
+        pushes.append(run_id)
+
+    monkeypatch.setattr(sss, "_push_scheduled_run", fake_push)
+    label = "UPS|110.125|2027-06-18|C"
+    result = _identity_result(symbol="UPS", label=label, strike=111 if conflict else 110.125,
+                              expiry="2027-06-18", right="C", direction="Bullish")
+    _fake_core(monkeypatch, result=result)
+    await sss._run_scheduled_entry(eid)
+    async with env.factory() as db:
+        row = await sss.get_latest_successful_run(db, eid)
+        assert row and pushes == [row.id]
+        raw = row.result_json
+        saved = json.loads(raw)
+        report = await scan_reports.get_run(db, saved["report_run_id"])
+    candidate, = saved["candidates"]
+    assert report["result"]["candidates"] == [candidate]
+    assert candidate["stockScore"] == 72
+    url = f"/api/scan-jobs/scheduled/{row.id}"
+    summary = await env.client.get(url)
+    assert summary.status_code == 200
+    compact, = summary.json()["candidates"]
+    assert compact["symbol"] == "UPS" and compact["score"] == 72
+    assert "contract" not in compact and "contractDetails" not in compact
+    response = await env.client.get(url + "/card/UPS")
+    assert response.status_code == 200
+    card = response.json()["card"]
+    if conflict:
+        assert candidate["contract_unavailable"] and candidate["contract"] == ""
+        assert candidate["contractDetails"]["expiry_unavailable"]
+        assert card["contract"] is None and card["contractDetails"]["expiry"] is None
+    else:
+        assert candidate["contract"] == card["contract"] == label
+        assert card["contractDetails"]["expiry"] == "2027-06-18"
+        assert card["contractDetails"]["strike"] == 110.125
+    async with env.factory() as db:
+        assert (await sss.get_latest_successful_run(db, eid)).result_json == raw
+
+
+async def test_contradictory_job_label_cannot_survive_as_actionable_expiry(offline_identity_job, monkeypatch):
+    result = _identity_result(symbol="UPS", label="UPS|110|2027-06-18|C", strike=110,
+                              expiry="2027-07-16", right="C", direction="Bullish")
+    job, report, view = await _run_identity_job(offline_identity_job, monkeypatch, result)
+    assert job["candidates"] == report["candidates"]
+    assert view["contract"] is None and view["contractDetails"]["expiry"] is None
+    assert view["stockScore"] == 72

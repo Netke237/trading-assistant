@@ -9,12 +9,12 @@ import asyncio
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field, asdict, is_dataclass
-from datetime import date
 import logging
 import math
 import re
 
 from fastapi import HTTPException
+from app.data.option_identity import projection_text
 from app.database import AsyncSessionLocal
 from app.services import scan_reports
 
@@ -23,8 +23,6 @@ HEADERS = ('X-Scan-Report-Run-Id', 'X-Scan-Report-Generation', 'X-Scan-Report-Pe
 _TICKER = re.compile(r'[A-Z][A-Z0-9.\-^]{0,14}\Z')
 _KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,80}\Z')
 _NUMBER = r'-?\d+(?:\.\d+)?'
-_EXPIRY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
-_STRIKE = re.compile(r'[0-9]{1,5}(?:\.[0-9]{1,3})?')
 _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_multi'}
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
@@ -101,23 +99,6 @@ def _safe_key(key):
     return isinstance(key, str) and bool(_KEY.fullmatch(key)) and key.lower() not in scan_reports.FORBIDDEN_KEYS and not any(p in key.lower() for p in ('password', 'token', 'secret', 'credential', 'api_key', 'authorization'))
 
 
-def _is_expiry(value):
-    """A real calendar date written exactly YYYY-MM-DD."""
-    if not _EXPIRY.fullmatch(value):
-        return False
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_contract_label(value):
-    """The scan's contract id, exactly SYMBOL|STRIKE|YYYY-MM-DD|C or P."""
-    parts = value.split('|')
-    return len(parts) == 4 and bool(_TICKER.fullmatch(parts[0]) and _STRIKE.fullmatch(parts[1])) and _is_expiry(parts[2]) and parts[3] in {'C', 'P'}
-
-
 def _safe_string(key, value):
     if key in _DOMAINS:
         return value in _DOMAINS[key]
@@ -130,10 +111,6 @@ def _safe_string(key, value):
         return bool(re.fullmatch(r'[a-fA-F0-9\-]{8,64}', value))
     if key == 'backtest_artifact_id':
         return bool(re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', value))
-    if key == 'expiry':
-        return _is_expiry(value)
-    if key == 'contract':
-        return _is_contract_label(value)
     if key == 'timestamp':
         return bool(re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.+Z\-]{8,30}', value))
     if key in {'reason', 'detail'}:
@@ -141,10 +118,15 @@ def _safe_string(key, value):
     return False
 
 
-def project(value, *, path='', unavailable=None, key=''):
+def project(value, *, path='', unavailable=None, key='', _identity=None):
     """Retain typed measured values and known domain strings, never free text."""
     unavailable = unavailable if unavailable is not None else []
     value = _dump(value)
+    if key in {'contract', 'expiry'}:
+        if isinstance(value, str) and _identity and _identity.get(path) == value:
+            return value
+        unavailable.append(path)
+        return _OMIT
     if value is None or isinstance(value, bool):
         return value
     if (isinstance(value, int) or isinstance(value, float) and math.isfinite(value)):
@@ -158,7 +140,10 @@ def project(value, *, path='', unavailable=None, key=''):
             if not _safe_key(k) or (key in {'overrides', 'params_override'} and k not in _OVERRIDE_KEYS):
                 unavailable.append(p)
                 continue
-            projected = project(v, path=p, unavailable=unavailable, key=k)
+            # A caller-supplied false marker must never undo a rejection.
+            if k.endswith('_unavailable') and out.get(k) is True:
+                continue
+            projected = project(v, path=p, unavailable=unavailable, key=k, _identity=_identity)
             if projected is not _OMIT:
                 out[k] = projected
             else:
@@ -169,7 +154,13 @@ def project(value, *, path='', unavailable=None, key=''):
     if isinstance(value, (list, tuple)):
         out = []
         for i, v in enumerate(value):
-            projected = project(v, path=f'{path}[{i}]', unavailable=unavailable, key=key)
+            slot = f'{path}[{i}]'
+            if _identity is not None and key in {'candidates', 'alternatives', 'legs'} and not isinstance(v, dict):
+                # Phone readers filter non-dicts. Keep the original position.
+                unavailable.append(slot)
+                out.append({})
+                continue
+            projected = project(v, path=slot, unavailable=unavailable, key=key, _identity=_identity)
             if projected is not _OMIT:
                 out.append(projected)
         return out
@@ -334,9 +325,13 @@ def observe_no_data():
         c.no_data = True
 
 
-def persisted_result(result):
+def persisted_result(result, *, mode=None):
     unavailable = []
-    projected = project(result, path='result', unavailable=unavailable)
+    raw = _dump(result)
+    # Mode comes from dispatch, never from result text. Interpret path flags
+    # only on a separate validation copy, preserving the original evidence.
+    identity = projection_text(deepcopy(raw), mode=mode) if mode == 'options' else None
+    projected = project(raw, path='result', unavailable=unavailable, _identity=identity)
     c = current_collector()
     if c is not None and isinstance(projected, dict):
         failed = {x['symbol'] for x in c.data_failures}
@@ -408,7 +403,7 @@ async def run_reported_scan(request, *, category, trigger, callback, response=No
                 raise
             raise HTTPException(500, 'Scan failed', headers=_headers(run, persistence)) from None
         try:
-            snapshot = persisted_result(result)
+            snapshot = persisted_result(result, mode=category)
         except (ValueError, TypeError, OverflowError):
             log.error('scan report serialization unavailable')
             if response is not None:
