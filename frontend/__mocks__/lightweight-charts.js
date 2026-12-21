@@ -33,8 +33,11 @@ function makeSeriesApi(seriesOptions) {
 // holds any more). A static empty-array stub can't distinguish that from
 // the correct case.
 function makePaneApi(seriesList) {
+  let stretchFactor = 1;
   return {
     setHeight: jest.fn(),
+    setStretchFactor: jest.fn((v) => { stretchFactor = v; }),
+    getStretchFactor: jest.fn(() => stretchFactor),
     getSeries: jest.fn(() => seriesList),
   };
 }
