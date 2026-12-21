@@ -1,0 +1,50 @@
+{
+  "inputs": {
+    "request": {
+      "direction": "Bullish",
+      "min_price": 5
+    },
+    "configuration_observations": [
+      {
+        "source": "options.scoring",
+        "values": {
+          "threshold": 17
+        }
+      }
+    ]
+  },
+  "diagnostics": {
+    "accepted_symbols": [
+      "UPS"
+    ],
+    "scanned": 4
+  },
+  "result": {
+    "schema_version": 3,
+    "scan_id": "12345678",
+    "report_run_id": "00000000-0000-0000-0000-000000000936",
+    "report_generation": 1,
+    "report_persistence": "saved",
+    "candidates": [
+      {
+        "symbol": "UPS",
+        "stockScore": 72,
+        "contractDetails": {},
+        "identity_unavailable": true,
+        "identity_reason": "conflict",
+        "alternatives": [
+          {
+            "identity_unavailable": true,
+            "identity_reason": "malformed"
+          },
+          {
+            "symbol": "UPS",
+            "strike": 120,
+            "right": "C",
+            "expiry": "2027-07-16"
+          }
+        ]
+      }
+    ]
+  }
+}

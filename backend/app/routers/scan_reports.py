@@ -24,12 +24,12 @@ async def legacy(db: AsyncSession = Depends(get_db)):
 async def latest(category: str, db: AsyncSession = Depends(get_db)):
     if category not in store.CATEGORIES:
         raise HTTPException(status_code=422, detail='Unknown scan category')
-    return await _read(store.get_latest(db, category))
+    return await _read(store.get_latest(db, category, display=True))
 
 
 @router.get('/runs/{run_id}')
 async def run(run_id: str, db: AsyncSession = Depends(get_db)):
-    report = await _read(store.get_run(db, run_id))
+    report = await _read(store.get_run(db, run_id, display=True))
     if report is None:
         raise HTTPException(status_code=404, detail='Scan report unavailable')
     return report

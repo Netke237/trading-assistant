@@ -140,15 +140,26 @@ async def finish_run(db: AsyncSession, run_id: str, *, status: str,
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
 
-async def get_run(db: AsyncSession, run_id: str) -> dict | None:
+def _read_row(row, display, category=None):
+    if row is None:
+        return None
+    if category is not None and row.category != category:
+        raise ScanReportStorageError("Scan report storage unavailable")
+    if display and row.category == "options":
+        from app.services.options_report_view import present_options_report
+        return present_options_report(row)
+    return json.loads(row.envelope_json)
+
+
+async def get_run(db: AsyncSession, run_id: str, *, display=False) -> dict | None:
     try:
         row = await db.get(ScanReport, run_id, populate_existing=True)
-        return json.loads(row.envelope_json) if row else None
+        return _read_row(row, display)
     except SQLAlchemyError:
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
 
-async def get_latest(db: AsyncSession, category: str) -> dict:
+async def get_latest(db: AsyncSession, category: str, *, display=False) -> dict:
     if category not in CATEGORIES:
         raise ValueError('Unknown scan category')
     try:
@@ -157,13 +168,13 @@ async def get_latest(db: AsyncSession, category: str) -> dict:
         from sqlalchemy.orm import aliased
         latest, usable = aliased(ScanReport), aliased(ScanReport)
         row = (await db.execute(select(ScanReportHead.latest_id, ScanReportHead.usable_id,
-            latest.envelope_json, usable.envelope_json).outerjoin(
+            latest, usable).outerjoin(
             latest, latest.id == ScanReportHead.latest_id).outerjoin(
             usable, usable.id == ScanReportHead.usable_id).where(
-            ScanReportHead.category == category))).one_or_none()
+            ScanReportHead.category == category).execution_options(populate_existing=True))).one_or_none()
         return dict(category=category,
-                    latest_attempt=json.loads(row[2]) if row and row[2] else None,
-                    previous_report=json.loads(row[3]) if row and row[3] and row[0] != row[1] else None)
+                    latest_attempt=_read_row(row[2], display, category) if row else None,
+                    previous_report=_read_row(row[3], display, category) if row and row[0] != row[1] else None)
     except SQLAlchemyError:
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
