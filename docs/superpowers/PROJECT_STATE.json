@@ -1032,125 +1032,6 @@
       },
       "tickets": "#989 T1 9c52b05a, #990 T2 456ba895, #991 T3 2f015ead (all closed; implementers Sonnet 5.5)",
       "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan)."
-    },
-    {
-      "id": "CHART-DRAWINGS-FUTURE",
-      "name": "Draw beyond the last candle, edit and undo drawings (#890)",
-      "status": "shipped",
-      "tracking_issue": 890,
-      "branch": "board/chart-drawings-future-1b9bc15f",
-      "size": "L",
-      "complexity": 4,
-      "priority": "P2",
-      "completion_pct": 100,
-      "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
-      "audit_rounds": 4,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "plan_stage": {
-        "rounds": 4,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "4 fresh independent read-only research subagents (Gemini Helium High; conv ids 126501f0, 58a2547e, 850139c4, 8c0247ed)",
-        "reviewed": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md against origin/main (32b11c5e)",
-        "findings": 0,
-        "round_history": [
-          {
-            "round": 1,
-            "reviewer": "126501f0-e6eb-44b8-b9f1-03f9d9885358",
-            "findings": 4,
-            "ids": [
-              "R1-F1",
-              "R1-F2",
-              "R1-F3",
-              "R1-F4"
-            ],
-            "status": "all fixed in plan"
-          },
-          {
-            "round": 2,
-            "reviewer": "58a2547e-19e6-44da-94b2-442d2bc98618",
-            "findings": 3,
-            "ids": [
-              "R2-F1",
-              "R2-F2",
-              "R2-F3"
-            ],
-            "status": "all fixed in plan; R1-F1 and R1-F4 confirmed clean"
-          },
-          {
-            "round": 3,
-            "reviewer": "850139c4-6b8b-4a44-9e3c-95a5a258381c",
-            "findings": 2,
-            "ids": [
-              "R3-F1",
-              "R3-F2"
-            ],
-            "status": "cap reached in round 3; Kenneth authorized round 4"
-          },
-          {
-            "round": 4,
-            "reviewer": "8c0247ed-9514-4c8b-a458-6a0c82c1ab1b",
-            "findings": 0,
-            "ids": [],
-            "status": "clean (0 gate findings); reviewed R3-F1, R3-F2, and Phase A/B split"
-          }
-        ],
-        "fixes": [
-          "R1-F1: key 1D/1W future slots and matching by UTC date / ISO week (yfinance emits naive midnight -> 00:00 UTC)",
-          "R1-F2: track lastValidPoints on dragRef so pointerup outside bounds persists last valid move or restores startDrawing.points",
-          "R1-F3: per-id pendingById promise queue in drawingStore.ts so DELETE and undo POST execute in order",
-          "R1-F4: activeKeyRef updated synchronously during render so path cleanup never pushes cross-symbol undo entries",
-          "R2-F1: attach active drag pointermove/pointerup/pointercancel on window and restore startDrawing.points in drag effect cleanup when wasDragRef is true",
-          "R2-F2: error-isolated pendingById chaining and syncFromBackend awaiting pendingById before GET and skipping in-flight IDs",
-          "R2-F3: gate pointermove preview and pointerup commit on wasDragRef.current === true so 1-4px click jitter never moves or persists shapes",
-          "R3-F1: guard onPointerDown (e.button !== 0 || dragRef.current != null), record pointerId on DragState, ignore other pointers in move/up/cancel",
-          "R3-F2: monotonic per-ID mutationSeqById incremented in enqueueMutation; syncFromBackend snapshots inFlightBeforeGet + seqBeforeGet right before fetch(GET) and preserves local state for affected IDs"
-        ],
-        "outstanding": [],
-        "authorized_extra_round": "Kenneth approved applying R3-F1/R3-F2, running one fresh plan-audit round, and splitting into Phase A & B in session chat 2026-12-20"
-      },
-      "verify": {
-        "kind": "present",
-        "path": "frontend/lib/chart/drawingHistory.ts",
-        "pattern": "^export function pushHistory",
-        "note": "Whole #890 (Phase A + Phase B) completes with Phase B Ticket D7."
-      }
-    },
-    {
-      "id": "CHART-DRAWINGS-FUTURE-B",
-      "name": "Draw beyond the last candle, Phase B: D5, D6, D7, D4-B (#890)",
-      "status": "shipped",
-      "tracking_issue": 890,
-      "branch": "board/chart-drawings-future-b-e109d047",
-      "size": "L",
-      "complexity": 3,
-      "priority": "P2",
-      "completion_pct": 100,
-      "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
-      "audit_rounds": 1,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "plan_stage_ref": "CHART-DRAWINGS-FUTURE plan round 4 clean (0 gate findings, conv 8c0247ed, Kenneth-authorized after round 3 cap)",
-      "verify": {
-        "kind": "present",
-        "path": "frontend/lib/chart/drawingHistory.ts",
-        "pattern": "^export function pushHistory",
-        "note": "Phase B completes once D5/D6/D7 land and D4-B verifies in browser."
-      },
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "fresh independent read-only gate-auditor subagent (Gemini Helium High; conv 73f02897-6f98-408b-935f-9a597864a29b)",
-        "reviewed": "origin/main..1c132ac7dbc1baf995d37c7b9a0bab00eb8e47c9 (all 15 modified/added frontend files)",
-        "findings": 0,
-        "outstanding": [],
-        "sabotage_check": "S1 (isEditableTarget disabled) -> useChartDrawings.test.tsx RED; S3 (e.button !== 0 removed, closes Phase A coverage gap) -> useChartDrawings.test.tsx RED; S4 (c01->c10 swap in hitTest.ts) -> hitTest.test.ts RED. S2 (activeKeyRef guard removed) stayed green because the [symbol, interval] effect clears historyRef immediately after click-to-draw cleanup."
-      },
-      "pr": 1014,
-      "merge_commit": "460e4c574762cb04154832a0a9f23b1cd527aa1f",
-      "note": "Merged via PR #1014 at 460e4c574 (all 6/6 exact-head CI checks passed on 33989dee1). Code audit round 1 clean (0 gate findings, conv 73f02897). Issue #890 closed."
     }
   ],
   "already_shipped": [
@@ -1306,6 +1187,7 @@
     "archive/PROJECT_STATE-history-2026-12b.json",
     "archive/PROJECT_STATE-history-2026-12c.json",
     "archive/2026-12-21-chart-drawings-a.json",
-    "archive/2026-12-21-chart-drawings-b.json"
+    "archive/2026-12-21-chart-drawings-b.json",
+    "archive/2026-12-21-chart-drawings-b-shipped.json"
   ]
 }
