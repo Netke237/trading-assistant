@@ -1109,7 +1109,9 @@
         "findings": 0,
         "outstanding": [],
         "sabotage_check": "S1 (isEditableTarget disabled) -> useChartDrawings.test.tsx RED; S3 (e.button !== 0 removed, closes Phase A coverage gap) -> useChartDrawings.test.tsx RED; S4 (c01->c10 swap in hitTest.ts) -> hitTest.test.ts RED. S2 (activeKeyRef guard removed) stayed green because the [symbol, interval] effect clears historyRef immediately after click-to-draw cleanup."
-      }
+      },
+      "pr": 1014,
+      "note": "SELF-MERGE PENDING, PR #1014, audited head 1c132ac7d. Built D5 (#1004), D6 (#1005), D7 (#1006), D4-B (#1007). Code audit round 1 clean (0 gate findings, conv 73f02897)."
     }
   ],
   "already_shipped": [
