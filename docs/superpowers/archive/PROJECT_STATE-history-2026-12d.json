@@ -1,0 +1,29 @@
+{
+  "entry_details": {
+    "phases": {
+      "CHART-PANE-PROPORTIONS": {
+        "summary": "Replaced sequential panes[i].setHeight() with proportional setStretchFactor() in ChartPane; added defaultPaneRatios/normalizePaneRatios/sanitizePaneLayoutsByCount and persisted paneLayoutsByCount per pane count in chartStore (bamendjou:chart v2->v3 chained migration); persists genuine separator drags on pointerup without emitting on clicks/pans/uniform rescaling.",
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 2 (code round 1) fresh independent auditor (602a7832), diff origin/main..f0ed8cba: 0 gate findings. Sabotage checks: 3/3 went red and restored.",
+          "reviewed": "origin/main..f0ed8cba"
+        }
+      },
+      "CHART-DRAWINGS-FUTURE-B": {
+        "note": "SELF-MERGE PENDING, PR #1014, audited head 1c132ac7d. Built D5 (#1004), D6 (#1005), D7 (#1006), D4-B (#1007). Code audit round 1 clean (0 gate findings, conv 73f02897).",
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh independent read-only gate-auditor subagent (Gemini Helium High; conv 73f02897-6f98-408b-935f-9a597864a29b)",
+          "reviewed": "origin/main..1c132ac7dbc1baf995d37c7b9a0bab00eb8e47c9 (all 15 modified/added frontend files)",
+          "findings": 0,
+          "outstanding": [],
+          "sabotage_check": "S1 (isEditableTarget disabled) -> useChartDrawings.test.tsx RED; S3 (e.button !== 0 removed, closes Phase A coverage gap) -> useChartDrawings.test.tsx RED; S4 (c01->c10 swap in hitTest.ts) -> hitTest.test.ts RED. S2 (activeKeyRef guard removed) stayed green because the [symbol, interval] effect clears historyRef immediately after click-to-draw cleanup."
+        }
+      }
+    }
+  }
+}
