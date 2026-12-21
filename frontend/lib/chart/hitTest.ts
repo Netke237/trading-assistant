@@ -1,4 +1,5 @@
 import type { Drawing } from '@/types/overlays';
+import type { DrawingHandle } from './drawingGeometry';
 import { ARROW_MARKER_S, ARROW_MARKER_H, ARROW_MARKER_OFFSET } from '@/lib/chartPrimitives/ArrowUpPrimitive';
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -10,7 +11,7 @@ export function distToSegment(px: number, py: number, x1: number, y1: number, x2
   return Math.hypot(px - cx, py - cy);
 }
 
-export type Handle = 'p0' | 'p1' | 'whole' | null;
+export type Handle = DrawingHandle;
 export interface HitResult { hit: boolean; handle: Handle; }
 
 /** toX: time->pixel, toY: price->pixel. tol in pixels. */
@@ -48,9 +49,13 @@ export function hitTestDrawing(
     return { hit, handle: 'whole' };
   }
 
-  // path: hit if near any segment
+  // path: check vertices first for resize handles, then segments
   if (d.kind === 'path') {
     if (d.points.length < 2) return { hit: false, handle: null };
+    for (let i = 0; i < d.points.length; i++) {
+      const vx = toX(d.points[i].time), vy = toY(d.points[i].price);
+      if (near(vx, vy)) return { hit: true, handle: `vertex:${i}` };
+    }
     for (let i = 0; i < d.points.length - 1; i++) {
       const ax = toX(d.points[i].time), ay = toY(d.points[i].price);
       const bx = toX(d.points[i + 1].time), by = toY(d.points[i + 1].price);
@@ -60,16 +65,16 @@ export function hitTestDrawing(
     return { hit: false, handle: null };
   }
 
-  // circle: hit if within filled area (distance from centre ≤ radius + tol)
+  // circle: check perimeter handle p1 first (keeps centre p0 fixed), otherwise filled area
   if (d.kind === 'circle') {
     const p1c = d.points[1];
     if (!p1c) return { hit: false, handle: null };
     const x0 = toX(p0.time), y0 = toY(p0.price);
     const x1 = toX(p1c.time), y1 = toY(p1c.price);
     if (x0 == null || y0 == null || x1 == null || y1 == null) return { hit: false, handle: null };
+    if (near(x1, y1)) return { hit: true, handle: 'p1' };
     const radius = Math.hypot(x1 - x0, y1 - y0);
     const dist = Math.hypot(px - x0, py - y0);
-    // handle is always 'whole': circle has no separate endpoint handles; dragging moves the whole shape
     return { hit: dist <= radius + tol, handle: 'whole' };
   }
 
@@ -83,7 +88,9 @@ export function hitTestDrawing(
   if (d.kind === 'trendline' || d.kind === 'arrow') {
     return { hit: distToSegment(px, py, x0, y0, x1, y1) <= tol, handle: 'whole' };
   }
-  // rect: near any of the 4 borders
+  // rect: opposite corners (c01 = (x0, y1), c10 = (x1, y0)), then 4 borders
+  if (near(x0, y1)) return { hit: true, handle: 'c01' };
+  if (near(x1, y0)) return { hit: true, handle: 'c10' };
   const onBorder =
     distToSegment(px, py, x0, y0, x1, y0) <= tol || distToSegment(px, py, x1, y0, x1, y1) <= tol ||
     distToSegment(px, py, x1, y1, x0, y1) <= tol || distToSegment(px, py, x0, y1, x0, y0) <= tol;

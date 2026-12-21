@@ -16,6 +16,23 @@ import {
 } from './ArrowUpPrimitive';
 
 const OUTLINE_COLOR = 'rgba(88, 133, 255, 0.9)';
+const HANDLE_FILL = '#1E2335';
+const HANDLE_RADIUS = 4.5;
+const CENTRE_DOT_RADIUS = 3;
+const CIRCLE_HANDLE_RADIUS = 5.5;
+
+function drawHandleDot(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, filled: boolean): void {
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  if (filled) {
+    ctx.fillStyle = HANDLE_FILL;
+    ctx.fill();
+  }
+  ctx.strokeStyle = OUTLINE_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
 
 class SelectionRenderer implements IPrimitivePaneRenderer {
   constructor(
@@ -94,6 +111,12 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             ctx.beginPath();
             ctx.arc(x0, y0, radius + 2, 0, Math.PI * 2);
             ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            drawHandleDot(ctx, x0, y0, CENTRE_DOT_RADIUS, true);
+            drawHandleDot(ctx, x1, y1, CIRCLE_HANDLE_RADIUS, true);
           }
         }
       } else if (this.d.kind === 'path') {
@@ -107,6 +130,9 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             ctx.lineTo(pts[i].x, pts[i].y);
           }
           ctx.stroke();
+        }
+        for (const pt of pts) {
+          drawHandleDot(ctx, pt.x, pt.y, HANDLE_RADIUS, true);
         }
       } else if (this.d.kind === 'rect') {
         const p1 = this.d.points[1];
@@ -122,6 +148,10 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
               Math.abs(x1 - x0) + 4,
               Math.abs(y1 - y0) + 4,
             );
+            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x0, y1, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x1, y0, HANDLE_RADIUS, true);
           }
         }
       } else if (this.d.kind === 'trendline' || this.d.kind === 'arrow') {
@@ -136,6 +166,8 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             ctx.moveTo(x0, y0);
             ctx.lineTo(x1, y1);
             ctx.stroke();
+            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS, true);
+            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS, true);
           }
         }
       }
