@@ -15,6 +15,14 @@
       "expires_at": "2026-12-22T01:34:08Z",
       "note": "#924 Income T6 leveraged-partner swap (claude)",
       "task": "INCOME-SCANNER-T6"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/chart-drawings-d8d9-3544e6ec",
+      "claimed_at": "2026-12-21T23:21:38Z",
+      "expires_at": "2026-12-22T02:21:38Z",
+      "note": "#891 D8/D9 + lock/hide spec and plan audit, then tickets (claude)",
+      "task": "CHART-DRAWINGS-D8D9"
     }
   ]
 }
