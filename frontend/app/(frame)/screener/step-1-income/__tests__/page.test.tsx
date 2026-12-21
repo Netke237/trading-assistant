@@ -70,10 +70,48 @@ test('a dropped stock is listed with the gate that dropped it', async () => {
 });
 
 test('an unsafe market is shown with its reasons and nothing is listed as a candidate', async () => {
-  mockFetch({ ...EMPTY, market_safety: { verdict: 'unsafe', reasons: ['QQQ weekly trend is red'], cash_reserve_text: null } });
+  mockFetch({
+    ...EMPTY,
+    market_safety: {
+      verdict: 'unsafe',
+      reasons: ['QQQ weekly trend is red'],
+      cash_reserve_text: 'Recommended cash reserve (text only, not enforced): under 20% healthy, about 40% risky.',
+      qqq_weekly_green_clouds: 0,
+      vix_latest: 22.4,
+      vix_change_pct: 25.0,
+    },
+  });
   render(<Page />);
   fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
   await waitFor(() => expect(screen.getByText('QQQ weekly trend is red')).toBeInTheDocument());
+  expect(screen.getByText(/market unsafe: scan stopped/i)).toBeInTheDocument();
+  expect(screen.getByText(/under 20% healthy, about 40% risky/i)).toBeInTheDocument();
+});
+
+test('a safe market shows QQQ weekly summary, VIX change, and cash-reserve text', async () => {
+  mockFetch({
+    ...EMPTY,
+    market_safety: {
+      verdict: 'safe',
+      reasons: [],
+      cash_reserve_text: 'Recommended cash reserve (text only, not enforced): under 20% healthy, about 40% risky.',
+      qqq_weekly_green_clouds: 3,
+      qqq_weekly_clouds: {
+        cloud2: { fast: 5, slow: 12, state: 'green', verified: true },
+        cloud3: { fast: 34, slow: 50, state: 'green', verified: false },
+        cloud4: { fast: 72, slow: 89, state: 'green', verified: false },
+      },
+      vix_latest: 15.5,
+      vix_change_pct: 3.33,
+    },
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText(/market safe/i)).toBeInTheDocument());
+  expect(screen.getByText(/3\/3 green/i)).toBeInTheDocument();
+  expect(screen.getByText(/15\.50/)).toBeInTheDocument();
+  expect(screen.getByText(/\+3\.33%/)).toBeInTheDocument();
+  expect(screen.getByText(/under 20% healthy, about 40% risky/i)).toBeInTheDocument();
 });
 
 test('a failed scan shows an error, not an empty result', async () => {

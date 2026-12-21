@@ -104,12 +104,39 @@ def test_empty_macro_list_is_reported_as_out_of_date():
     (lambda d: d["put_selection"].update(credit_fill_pct_between_bid_and_ask=-1), "credit_fill"),
     (lambda d: d["leveraged_mapping"].update(NVDA=""), "leveraged_mapping"),
     (lambda d: d.pop("ripster"), "ripster"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through="20261220"), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through="2026-W51-7"), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=""), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=False), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=0), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=[]), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events=[{"name": "", "date": "2027-01-27"}]), "macro_events"),
+    (lambda d: d["market_safety"].update(macro_events=[{"name": "FOMC", "date": "20270127"}]), "macro_events"),
+    (lambda d: d["market_safety"].update(macro_events=["FOMC"]), "macro_events"),
 ])
 def test_bad_values_are_errors(doc, mutate, needle):
     mutate(doc)
     errors = income_config.validate(doc)["errors"]
     assert errors, "a bad file must not validate"
     assert any(needle in e["message"] or needle in e["path"] for e in errors)
+
+
+def test_macro_validation_runs_even_with_unrelated_error(doc):
+    doc["universe"]["min_iv_pct"] = 150
+    doc["market_safety"]["macro_events_valid_through"] = "20261220"
+    errors = income_config.validate(doc)["errors"]
+    assert any("min_iv_pct" in e["path"] for e in errors)
+    assert any("macro_events_valid_through" in e["path"] for e in errors)
+
+
+def test_parse_strict_date_accepts_iso_and_yaml_date_only():
+    import datetime as dt
+    assert income_config.parse_strict_date(None) is None
+    assert income_config.parse_strict_date("2027-01-27") == dt.date(2027, 1, 27)
+    assert income_config.parse_strict_date(dt.date(2027, 1, 27)) == dt.date(2027, 1, 27)
+    for bad in ("", "20261220", "2026-W51-7", False, 0, [], dt.datetime(2027, 1, 27, 0, 0)):
+        with pytest.raises(ValueError):
+            income_config.parse_strict_date(bad)
 
 
 def test_unreadable_doc_is_an_error_not_a_crash():

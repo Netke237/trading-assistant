@@ -12,12 +12,30 @@ from __future__ import annotations
 
 import datetime as _dt
 import os
+import re
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import yaml
 
 CONFIG_PATH = Path(__file__).parent.parent.parent / "config" / "income_rules.yaml"
+_MARKET_TZ = ZoneInfo("America/New_York")
+_STRICT_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def parse_strict_date(val: Any) -> _dt.date | None:
+    """Parse strict YYYY-MM-DD (or unquoted YAML datetime.date, never datetime.datetime).
+
+    Only literal None returns None; falsy values ('', False, 0, []) raise ValueError.
+    """
+    if val is None:
+        return None
+    if isinstance(val, _dt.date) and not isinstance(val, _dt.datetime):
+        return val
+    if isinstance(val, str) and _STRICT_ISO_DATE_RE.fullmatch(val):
+        return _dt.date.fromisoformat(val)
+    raise ValueError(f"must be a YYYY-MM-DD date or null (got {val!r})")
 
 MODE_IDS = ("monthly_churn", "low_risk_weekly", "set_and_forget", "aggressive_assignment")
 CLOUD_IDS = ("cloud2", "cloud3", "cloud4")
@@ -173,20 +191,37 @@ def validate(doc: Any) -> dict:
     if doc["earnings"].get("action") not in ("flag", "drop"):
         errors.append(_err("earnings.action", "earnings.action must be flag or drop"))
 
-    # The macro list is maintained by hand: say so when it cannot protect anything.
-    if not errors:
-        events = ms["macro_events"]
-        through = ms.get("macro_events_valid_through")
-        today = _dt.date.today()
-        try:
-            through_d = _dt.date.fromisoformat(str(through)) if through else None
-        except ValueError:
-            through_d = None
-            errors.append(_err("market_safety.macro_events_valid_through", "must be a YYYY-MM-DD date or null"))
-        if not events or through_d is None or through_d < today:
-            warnings.append({"file": "income_rules.yaml", "path": "market_safety.macro_events",
-                             "message": "macro event list (FOMC, CPI, jobs) is empty or out of date: "
-                                        "the macro-event check cannot protect the scan until it is filled in"})
+    # The macro list is maintained by hand: always validate entries and valid_through,
+    # even when unrelated config blocks already have errors.
+    events = ms.get("macro_events")
+    if isinstance(events, list):
+        for idx, item in enumerate(events):
+            if not isinstance(item, dict):
+                errors.append(_err(f"market_safety.macro_events[{idx}]", "macro event must be a mapping"))
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name.strip():
+                errors.append(_err(f"market_safety.macro_events[{idx}].name", "macro event name must be non-empty text"))
+            try:
+                ev_d = parse_strict_date(item.get("date"))
+            except ValueError:
+                ev_d = None
+            if ev_d is None:
+                errors.append(_err(f"market_safety.macro_events[{idx}].date", "macro event date must be YYYY-MM-DD"))
+
+    through = ms.get("macro_events_valid_through")
+    through_valid = True
+    try:
+        through_d = parse_strict_date(through)
+    except ValueError:
+        through_d = None
+        through_valid = False
+        errors.append(_err("market_safety.macro_events_valid_through", "must be a YYYY-MM-DD date or null"))
+    today_et = _dt.datetime.now(_MARKET_TZ).date()
+    if through_valid and (not isinstance(events, list) or not events or through_d is None or through_d < today_et):
+        warnings.append({"file": "income_rules.yaml", "path": "market_safety.macro_events",
+                         "message": "macro event list (FOMC, CPI, jobs) is empty or out of date: "
+                                    "the macro-event check cannot protect the scan until it is filled in"})
     return {"errors": errors, "warnings": warnings}
 
 

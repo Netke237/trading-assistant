@@ -1,8 +1,7 @@
-"""Income / Wheel scanner endpoints (INCOME-SCANNER-T1, #915): scan and display only.
+"""Income / Wheel scanner endpoints (INCOME-SCANNER-T1/T3, #915): scan and display only.
 
-T1 ships an EMPTY scan: the full result shape with no candidates and the market-safety
-verdict "not_checked". The gates arrive in later tickets. This router never imports an
-order, broker, exposure, daily-risk or auto-trade module
+T3 evaluates Gate 1 (market safety) before returning candidates. This router never imports
+an order, broker, exposure, daily-risk or auto-trade module
 (tests/test_income_never_reaches_orders.py).
 """
 from __future__ import annotations
@@ -11,8 +10,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from app.schemas.income import IncomeScanRequest, IncomeScanResult, MarketSafety
-from app.services import income_config
+from app.schemas.income import IncomeScanRequest, IncomeScanResult
+from app.services import income_config, income_market_safety
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +25,31 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
     except income_config.IncomeConfigError as exc:
         logger.error("income scan refused: %s", exc)
         raise HTTPException(status_code=503, detail="Income rules file is unusable; see /api/income/config-health")
+
+    qqq_daily, vix_daily, live_vix = income_market_safety.fetch_market_safety_inputs(cfg)
+    safety = income_market_safety.evaluate_market_safety(
+        cfg,
+        qqq_daily=qqq_daily,
+        vix_daily=vix_daily,
+        live_vix=live_vix,
+    )
+
+    warnings = [w["message"] for w in income_config.health()["warnings"]]
+    if safety.macro_events_out_of_date and not any("macro" in w.lower() for w in warnings):
+        warnings.append(income_market_safety._MACRO_OUT_OF_DATE_MSG)
+
     clouds = cfg["ripster"]
     return IncomeScanResult(
         mode=body.mode,
         label=cfg["labels"]["unvalidated"],
         nothing_sent_text=cfg["labels"]["nothing_sent"],
-        market_safety=MarketSafety(verdict="not_checked"),
+        market_safety=safety,
+        candidates=[],
+        paused=[],
+        waiting=[],
+        dropped=[],
         unverified_ripster_clouds=[c for c in income_config.CLOUD_IDS if not clouds[c]["verified"]],
-        config_warnings=[w["message"] for w in income_config.health()["warnings"]],
+        config_warnings=warnings,
     )
 
 
