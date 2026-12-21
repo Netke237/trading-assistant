@@ -148,6 +148,15 @@ const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 export default function ChartWorkspace() {
   const params = useSearchParams();
   const { symbol, interval, chartType, activeIndicators, setSymbol, setInterval } = useChartStore();
+  const paneLayoutsByCount = useChartStore((s) => s.paneLayoutsByCount);
+  const setPaneRatios = useChartStore((s) => s.setPaneRatios);
+  const subPaneCount = activeIndicators.filter((i) => i.pane === 'sub').length;
+  const paneCount = 1 + subPaneCount;
+  const paneRatios = useMemo(() => paneLayoutsByCount[paneCount], [paneLayoutsByCount, paneCount]);
+  const handlePaneRatiosChange = useCallback(
+    (ratios: number[]) => { setPaneRatios(ratios.length, ratios); },
+    [setPaneRatios],
+  );
   const [candles, setCandles] = useState<Candle[]>([]);
   // CHART-LEVELS-ATR D13: the symbol the current `candles` belong to (set with them).
   const [candlesSymbol, setCandlesSymbol] = useState<string | null>(null);
@@ -536,6 +545,8 @@ export default function ChartWorkspace() {
               chartApiRef={chartApiRef}
               mainSeriesRef={mainSeriesRef}
               onSeriesReady={handleSeriesReady}
+              paneRatios={paneRatios}
+              onPaneRatiosChange={handlePaneRatiosChange}
             />
             <ChartOverlays
               chart={chartApi}
