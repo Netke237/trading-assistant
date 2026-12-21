@@ -7,14 +7,6 @@
       "expires_at": "2026-12-22T00:44:50Z",
       "note": "#936 next isolated synthetic slice after #1025 (claude)",
       "task": "TREND-VALIDATION-P01"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/income-scanner-t5-f50519b0",
-      "claimed_at": "2026-12-21T21:38:05Z",
-      "expires_at": "2026-12-22T00:38:05Z",
-      "note": "resolve PR #1024 merge conflict with main (T4b), then merge on Kenneth's go",
-      "task": "INCOME-SCANNER-T5"
     }
   ]
 }
