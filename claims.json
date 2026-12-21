@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/chart-drawings-future-b-e109d047",
       "claimed_at": "2026-12-21T10:32:37Z",
-      "expires_at": "2026-12-21T13:32:37Z",
+      "expires_at": "2026-12-21T13:32:58Z",
       "note": "Build Phase B (#890): D5 (#1004), D6 (#1005), D7 (#1006), D4-B (#1007)",
       "task": "CHART-DRAWINGS-FUTURE-B"
     }
