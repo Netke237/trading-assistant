@@ -12,6 +12,7 @@ import {
 } from 'lightweight-charts';
 import type { Candle, Point } from '@/lib/indicators';
 import { isMainSeriesId } from '@/lib/chart/mainSeriesId';
+import { normalizePaneRatios } from '@/lib/chartStore';
 import { useThemeStore } from '@/lib/theme';
 import styles from './ChartPane.module.css';
 
@@ -32,6 +33,10 @@ interface Props {
   mainSeriesRef?: React.MutableRefObject<ISeriesApi<'Candlestick'> | null>;
   /** Called whenever the pane-0 main series is created or replaced (e.g. chart-type switch). */
   onSeriesReady?: (chart: IChartApi, series: ISeriesApi<'Candlestick'>) => void;
+  /** Optional saved proportional ratios for the current pane count. */
+  paneRatios?: number[];
+  /** Called on pointer release after dragging a pane separator changes normalized proportions. */
+  onPaneRatiosChange?: (ratios: number[]) => void;
 }
 
 /** Read a CSS custom property off :root. Mirrors CandlestickChart's helper. */
@@ -65,7 +70,26 @@ function readThemeColors(): ThemeColors {
   };
 }
 
-export default function ChartPane({ series, onCrosshairMove, height = 0, chartApiRef, mainSeriesRef, onSeriesReady }: Props) {
+function applyPaneStretchFactors(chart: IChartApi, ratios?: number[]): number[] | null {
+  const panes = chart.panes();
+  if (panes.length <= 1) return null;
+  const target = normalizePaneRatios(ratios, panes.length);
+  for (let i = 0; i < panes.length; i++) {
+    panes[i].setStretchFactor(target[i]);
+  }
+  return target;
+}
+
+export default function ChartPane({
+  series,
+  onCrosshairMove,
+  height = 0,
+  chartApiRef,
+  mainSeriesRef,
+  onSeriesReady,
+  paneRatios,
+  onPaneRatiosChange,
+}: Props) {
   const theme = useThemeStore((s) => s.theme);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -75,10 +99,16 @@ export default function ChartPane({ series, onCrosshairMove, height = 0, chartAp
   const prevPaneCountRef = useRef(0);
   const isFirstThemeRunRef = useRef(true);
   const seriesRef = useRef(series);
+  const paneRatiosRef = useRef(paneRatios);
+  const onPaneRatiosChangeRef = useRef(onPaneRatiosChange);
+  const lastEmittedKeyRef = useRef('');
+  const lastAppliedKeyRef = useRef('');
   useEffect(() => { seriesRef.current = series; }, [series]);
   useEffect(() => { onCrosshairMoveRef.current = onCrosshairMove; }, [onCrosshairMove]);
   const onSeriesReadyRef = useRef(onSeriesReady);
   useEffect(() => { onSeriesReadyRef.current = onSeriesReady; }, [onSeriesReady]);
+  useEffect(() => { paneRatiosRef.current = paneRatios; }, [paneRatios]);
+  useEffect(() => { onPaneRatiosChangeRef.current = onPaneRatiosChange; }, [onPaneRatiosChange]);
 
   const getHeight = useCallback(() => {
     if (height > 0) return height;
@@ -126,6 +156,62 @@ export default function ChartPane({ series, onCrosshairMove, height = 0, chartAp
   // avoided here.
   useEffect(() => {
     initChart();
+    const containerEl = containerRef.current;
+    let dragBefore: number[] | null = null;
+    let removeWindowDragListeners: (() => void) | null = null;
+
+    const cleanupDragListeners = () => {
+      if (removeWindowDragListeners) {
+        removeWindowDragListeners();
+        removeWindowDragListeners = null;
+      }
+      dragBefore = null;
+    };
+
+    const onPointerDown = () => {
+      cleanupDragListeners();
+      const chart = chartRef.current;
+      if (!chart) return;
+      const panes = chart.panes();
+      if (panes.length <= 1) return;
+      const before = panes.map((p) => p.getStretchFactor());
+      if (!before.every((v) => Number.isFinite(v) && v > 0)) return;
+      dragBefore = before;
+
+      const onPointerUp = () => {
+        const start = dragBefore;
+        cleanupDragListeners();
+        const liveChart = chartRef.current;
+        if (!liveChart || !start) return;
+        const livePanes = liveChart.panes();
+        if (livePanes.length !== start.length || livePanes.length <= 1) return;
+        const after = livePanes.map((p) => p.getStretchFactor());
+        if (!after.every((v) => Number.isFinite(v) && v > 0)) return;
+        const normBefore = normalizePaneRatios(start, start.length);
+        const normAfter = normalizePaneRatios(after, after.length);
+        const hasDiff = normAfter.some((v, i) => Math.abs(v - normBefore[i]) > 0.05);
+        if (hasDiff) {
+          const key = normAfter.join(',');
+          lastEmittedKeyRef.current = key;
+          lastAppliedKeyRef.current = key;
+          onPaneRatiosChangeRef.current?.(normAfter);
+        }
+      };
+
+      const onPointerCancel = () => {
+        cleanupDragListeners();
+      };
+
+      window.addEventListener('pointerup', onPointerUp, { once: true });
+      window.addEventListener('pointercancel', onPointerCancel, { once: true });
+      removeWindowDragListeners = () => {
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerCancel);
+      };
+    };
+
+    containerEl?.addEventListener('pointerdown', onPointerDown);
+
     const observer = new ResizeObserver(() => {
       if (chartRef.current && containerRef.current) {
         chartRef.current.applyOptions({
@@ -134,13 +220,17 @@ export default function ChartPane({ series, onCrosshairMove, height = 0, chartAp
         });
       }
     });
-    if (containerRef.current) observer.observe(containerRef.current);
+    if (containerEl) observer.observe(containerEl);
     return () => {
+      containerEl?.removeEventListener('pointerdown', onPointerDown);
+      cleanupDragListeners();
       observer.disconnect();
       chartRef.current?.remove();
       chartRef.current = null;
       seriesMap.current.clear();
       prevPaneCountRef.current = 0;
+      lastEmittedKeyRef.current = '';
+      lastAppliedKeyRef.current = '';
     };
   }, [initChart]);
 
@@ -288,23 +378,36 @@ export default function ChartPane({ series, onCrosshairMove, height = 0, chartAp
       }
     });
 
-    // Set proportional pane heights only when the pane count changes, not on every data tick.
-    // Main pane (0) gets 60%, remaining 40% is split evenly among sub-panes.
+    // Set proportional pane stretch factors only when the pane count changes,
+    // not on every data tick.
     const panes = chart.panes();
     const currentPaneCount = panes.length;
     if (currentPaneCount !== prevPaneCountRef.current) {
       prevPaneCountRef.current = currentPaneCount;
+      lastEmittedKeyRef.current = '';
       if (currentPaneCount > 1) {
-        const totalHeight = containerRef.current?.clientHeight || getHeight();
-        const mainHeight = Math.round(totalHeight * 0.6);
-        const subHeight = Math.round((totalHeight - mainHeight) / (currentPaneCount - 1));
-        panes[0].setHeight(mainHeight);
-        for (let i = 1; i < currentPaneCount; i++) {
-          panes[i].setHeight(subHeight);
-        }
+        const applied = applyPaneStretchFactors(chart, paneRatiosRef.current);
+        lastAppliedKeyRef.current = applied ? applied.join(',') : '';
+      } else {
+        lastAppliedKeyRef.current = '';
       }
     }
-  }, [series, getHeight, mainSeriesRef]);
+  }, [series, mainSeriesRef]);
+
+  // Apply external paneRatios updates (e.g. post-mount Zustand rehydrate()).
+  // Skip when ratios match what was just emitted by a drag or already applied.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !paneRatios) return;
+    const panes = chart.panes();
+    if (panes.length <= 1) return;
+    const normalized = normalizePaneRatios(paneRatios, panes.length);
+    const key = normalized.join(',');
+    if (key === lastEmittedKeyRef.current || key === lastAppliedKeyRef.current) return;
+    lastEmittedKeyRef.current = '';
+    const applied = applyPaneStretchFactors(chart, normalized);
+    lastAppliedKeyRef.current = applied ? applied.join(',') : '';
+  }, [paneRatios]);
 
   return (
     <div

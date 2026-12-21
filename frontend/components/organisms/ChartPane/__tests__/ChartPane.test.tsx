@@ -1,6 +1,6 @@
-import { render, act } from '@testing-library/react';
+import { render, act, fireEvent } from '@testing-library/react';
 import { createChart } from 'lightweight-charts';
-import ChartPane from '@/components/organisms/ChartPane';
+import ChartPane, { type SeriesConfig } from '@/components/organisms/ChartPane';
 import { mainSeriesId } from '@/lib/chart/mainSeriesId';
 import { useThemeStore } from '@/lib/theme';
 
@@ -417,5 +417,155 @@ describe('ChartPane — malformed bars', () => {
       { time: '2026-01-05', value: 50 },
       { time: '2026-01-07', value: 55 },
     ]);
+  });
+});
+
+describe('ChartPane — pane proportions', () => {
+  beforeEach(() => {
+    (createChart as jest.Mock).mockClear();
+    mockComputedStyle(TOKENS);
+  });
+
+  const makeSeries = (paneCount: number): SeriesConfig[] => {
+    const list: SeriesConfig[] = [
+      { id: mainSeriesId('candle'), type: 'Candlestick', data: [], paneIndex: 0 },
+    ];
+    for (let i = 1; i < paneCount; i++) {
+      list.push({ id: `sub-${i}`, type: 'Line', data: [], paneIndex: i });
+    }
+    return list;
+  };
+
+  it('uses setStretchFactor (never setHeight) with default ratios for 2, 3, and 4 panes', () => {
+    const expected: Record<number, number[]> = {
+      2: [72, 28],
+      3: [58, 21, 21],
+      4: [50, 16.7, 16.7, 16.6],
+    };
+
+    for (const count of [2, 3, 4]) {
+      (createChart as jest.Mock).mockClear();
+      render(<ChartPane series={makeSeries(count)} />);
+      const chart = (createChart as jest.Mock).mock.results[0].value;
+      const panes = chart.panes();
+      expect(panes).toHaveLength(count);
+      for (let i = 0; i < count; i++) {
+        expect(panes[i].setHeight).not.toHaveBeenCalled();
+        expect(panes[i].setStretchFactor).toHaveBeenCalledWith(expected[count][i]);
+        expect(panes[i].getStretchFactor()).toBe(expected[count][i]);
+      }
+    }
+  });
+
+  it('applies custom paneRatios on mount and when updated (post-mount rehydration)', () => {
+    const series = makeSeries(3);
+    const { rerender } = render(<ChartPane series={series} />);
+    const chart = (createChart as jest.Mock).mock.results[0].value;
+    const panes = chart.panes();
+
+    expect(panes.map((p: any) => p.getStretchFactor())).toEqual([58, 21, 21]);
+    panes.forEach((p: any) => p.setStretchFactor.mockClear());
+
+    rerender(<ChartPane series={series} paneRatios={[64, 18, 18]} />);
+    expect(panes[0].setStretchFactor).toHaveBeenCalledWith(64);
+    expect(panes[1].setStretchFactor).toHaveBeenCalledWith(18);
+    expect(panes[2].setStretchFactor).toHaveBeenCalledWith(18);
+    expect(panes.map((p: any) => p.getStretchFactor())).toEqual([64, 18, 18]);
+  });
+
+  it('applies saved paneRatios when pane count changes (3 -> 2 -> 3)', () => {
+    const { rerender } = render(<ChartPane series={makeSeries(3)} paneRatios={[60, 20, 20]} />);
+    const chart = (createChart as jest.Mock).mock.results[0].value;
+    expect(chart.panes().map((p: any) => p.getStretchFactor())).toEqual([60, 20, 20]);
+
+    rerender(<ChartPane series={makeSeries(2)} paneRatios={[75, 25]} />);
+    expect(chart.panes()).toHaveLength(2);
+    expect(chart.panes().map((p: any) => p.getStretchFactor())).toEqual([75, 25]);
+
+    rerender(<ChartPane series={makeSeries(3)} paneRatios={[60, 20, 20]} />);
+    expect(chart.panes()).toHaveLength(3);
+    expect(chart.panes().map((p: any) => p.getStretchFactor())).toEqual([60, 20, 20]);
+  });
+
+  it('emits normalized ratios on pointerup when user drags pane separator, and skips echo re-apply', () => {
+    const onPaneRatiosChange = jest.fn();
+    const series = makeSeries(3);
+    const { container, rerender } = render(
+      <ChartPane series={series} paneRatios={[58, 21, 21]} onPaneRatiosChange={onPaneRatiosChange} />,
+    );
+    const chart = (createChart as jest.Mock).mock.results[0].value;
+    const panes = chart.panes();
+    panes.forEach((p: any) => p.setStretchFactor.mockClear());
+
+    const el = container.firstChild as HTMLElement;
+    fireEvent.pointerDown(el);
+    // Simulate lightweight-charts dragging separator to new stretch factors
+    panes[0].setStretchFactor(3);
+    panes[1].setStretchFactor(1);
+    panes[2].setStretchFactor(1);
+    panes.forEach((p: any) => p.setStretchFactor.mockClear());
+
+    fireEvent.pointerUp(window);
+
+    expect(onPaneRatiosChange).toHaveBeenCalledTimes(1);
+    expect(onPaneRatiosChange).toHaveBeenCalledWith([60, 20, 20]);
+
+    // Echoing the exact emitted ratios back through props must not re-call setStretchFactor
+    rerender(
+      <ChartPane series={series} paneRatios={[60, 20, 20]} onPaneRatiosChange={onPaneRatiosChange} />,
+    );
+    expect(panes[0].setStretchFactor).not.toHaveBeenCalled();
+    expect(panes[1].setStretchFactor).not.toHaveBeenCalled();
+    expect(panes[2].setStretchFactor).not.toHaveBeenCalled();
+  });
+
+  it('does NOT call onPaneRatiosChange on click/pan when stretch factors are unchanged', () => {
+    const onPaneRatiosChange = jest.fn();
+    const { container } = render(
+      <ChartPane series={makeSeries(3)} onPaneRatiosChange={onPaneRatiosChange} />,
+    );
+
+    const el = container.firstChild as HTMLElement;
+    fireEvent.pointerDown(el);
+    fireEvent.pointerUp(window);
+
+    expect(onPaneRatiosChange).not.toHaveBeenCalled();
+  });
+
+  it('does NOT call onPaneRatiosChange when all stretch factors are scaled uniformly (same proportions)', () => {
+    const onPaneRatiosChange = jest.fn();
+    const { container } = render(
+      <ChartPane series={makeSeries(3)} onPaneRatiosChange={onPaneRatiosChange} />,
+    );
+    const chart = (createChart as jest.Mock).mock.results[0].value;
+    const panes = chart.panes();
+
+    const el = container.firstChild as HTMLElement;
+    fireEvent.pointerDown(el);
+    // Scale every pane factor by 2.5x — proportions stay identical ([58, 21, 21])
+    panes[0].setStretchFactor(58 * 2.5);
+    panes[1].setStretchFactor(21 * 2.5);
+    panes[2].setStretchFactor(21 * 2.5);
+    fireEvent.pointerUp(window);
+
+    expect(onPaneRatiosChange).not.toHaveBeenCalled();
+  });
+
+  it('cleans up window pointer listeners when unmounted mid-drag', () => {
+    const onPaneRatiosChange = jest.fn();
+    const { container, unmount } = render(
+      <ChartPane series={makeSeries(2)} onPaneRatiosChange={onPaneRatiosChange} />,
+    );
+    const chart = (createChart as jest.Mock).mock.results[0].value;
+    const panes = chart.panes();
+
+    const el = container.firstChild as HTMLElement;
+    fireEvent.pointerDown(el);
+    panes[0].setStretchFactor(80);
+    panes[1].setStretchFactor(20);
+    unmount();
+
+    fireEvent.pointerUp(window);
+    expect(onPaneRatiosChange).not.toHaveBeenCalled();
   });
 });
