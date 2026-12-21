@@ -13,6 +13,15 @@ from pydantic import BaseModel, ConfigDict, Field
 IncomeMode = Literal["monthly_churn", "low_risk_weekly", "set_and_forget", "aggressive_assignment"]
 IncomeGate = Literal["market_safety", "universe", "trend", "entry_timing", "rsi_tier",
                      "put_selection", "earnings"]
+IncomeIvStatus = Literal["not_checked", "pass", "below_min", "no_iv", "no_chain", "no_expiry_in_window"]
+IncomeQuoteState = Literal["live", "one_sided", "session_closed", "stale"]
+
+
+class IncomeIvThresholds(BaseModel):
+    min_iv_pct: float
+    iv_sweet_spot_low_pct: float
+    iv_sweet_spot_high_pct: float
+    iv_flag_above_pct: float
 
 
 class IncomeScanRequest(BaseModel):
@@ -38,7 +47,7 @@ class WaitingStock(BaseModel):
 
 
 class IncomeCandidate(BaseModel):
-    """Filled progressively by T4+ (universe, put selection, card numbers)."""
+    """Filled progressively by T4+ (universe, chain/IV, put selection, card numbers)."""
     symbol: str
     mapped_from: str | None = None
     qualification: Literal["market_cap", "leveraged_etf", "beginner_etf"] | None = None
@@ -46,6 +55,18 @@ class IncomeCandidate(BaseModel):
     fundamentals_score: int | None = None
     fundamentals_quality: str | None = None
     fundamentals_risk: str | None = None
+    atm_iv_pct: float | None = None
+    atm_iv_display: str | None = None
+    atm_strike: float | None = None
+    chain_expiry: str | None = None
+    chain_dte: int | None = None
+    iv_status: IncomeIvStatus = "not_checked"
+    iv_in_sweet_spot: bool | None = None
+    iv_flags: list[str] = Field(default_factory=list)
+    iv_reason: str | None = None
+    quote_state: IncomeQuoteState | None = None
+    quote_live: bool | None = None
+    bid_age_s: float | None = None
 
 
 class RipsterCloudSnapshot(BaseModel):
@@ -78,3 +99,4 @@ class IncomeScanResult(BaseModel):
     dropped: list[DroppedStock] = Field(default_factory=list)
     unverified_ripster_clouds: list[str] = Field(default_factory=list)
     config_warnings: list[str] = Field(default_factory=list)
+    iv_thresholds: IncomeIvThresholds | None = None

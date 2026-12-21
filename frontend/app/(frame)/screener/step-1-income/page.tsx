@@ -11,7 +11,7 @@ import { useState, useCallback } from 'react';
 import { Title, Text, Data } from '@/components/primitives';
 import {
   INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
-  type IncomeMode, type IncomeScanResult,
+  type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeScanResult,
 } from '@/lib/incomeScan';
 import styles from './page.module.css';
 
@@ -124,9 +124,11 @@ export default function IncomeScanPage() {
             const fundText = typeof c.fundamentals_score === 'number'
               ? `${c.fundamentals_score}/100${c.fundamentals_quality ? ` · ${c.fundamentals_quality}` : ''}`
               : '—';
+            const ivText = formatCandidateIv(c, result.iv_thresholds);
             const parts = [
               `Cap: ${capText}`,
               `Fundamentals: ${fundText}`,
+              `IV: ${ivText}`,
               ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
             ];
             return (
@@ -157,6 +159,36 @@ export default function IncomeScanPage() {
       )}
     </div>
   );
+}
+
+function formatThresholdPct(v: number): string {
+  return Number.isInteger(v) ? String(v) : String(v);
+}
+
+function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds | null): string {
+  const status = c.iv_status ?? 'not_checked';
+  if (status === 'no_iv') return 'no IV';
+  if (status === 'no_chain') return 'no chain';
+  if (status === 'no_expiry_in_window') return 'no expiry in window';
+  if (status === 'not_checked') return '—';
+
+  const display = c.atm_iv_display ?? (typeof c.atm_iv_pct === 'number' ? `${c.atm_iv_pct.toFixed(2)}%` : null);
+  if (!display) return '—';
+
+  const notes: string[] = [];
+  if (status === 'below_min') {
+    notes.push(thresholds?.min_iv_pct != null ? `below ${formatThresholdPct(thresholds.min_iv_pct)}%` : 'below minimum');
+  }
+  if (c.iv_in_sweet_spot === true) notes.push('sweet spot');
+  if (c.iv_flags?.some((f) => f.startsWith('iv_above_'))) {
+    notes.push(
+      thresholds?.iv_flag_above_pct != null
+        ? `quality check >${formatThresholdPct(thresholds.iv_flag_above_pct)}%`
+        : 'quality check',
+    );
+  }
+  if (c.quote_live === false || c.iv_flags?.includes('not live')) notes.push('not live');
+  return notes.length > 0 ? `${display} (${notes.join(', ')})` : display;
 }
 
 function MarketSafetyDetails({ ms }: { ms: IncomeScanResult['market_safety'] }) {

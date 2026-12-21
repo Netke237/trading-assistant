@@ -10,8 +10,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from app.schemas.income import IncomeScanRequest, IncomeScanResult
-from app.services import income_config, income_market_safety, income_universe
+from app.schemas.income import IncomeIvThresholds, IncomeScanRequest, IncomeScanResult
+from app.services import income_chain, income_config, income_market_safety, income_universe
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,21 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         warnings.append(income_market_safety._MACRO_OUT_OF_DATE_MSG)
 
     clouds = cfg["ripster"]
+    uni = cfg["universe"]
+    iv_thresholds = IncomeIvThresholds(
+        min_iv_pct=float(uni["min_iv_pct"]),
+        iv_sweet_spot_low_pct=float(uni["iv_sweet_spot_low_pct"]),
+        iv_sweet_spot_high_pct=float(uni["iv_sweet_spot_high_pct"]),
+        iv_flag_above_pct=float(uni["iv_flag_above_pct"]),
+    )
     if safety.verdict == "safe":
         candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
+        if body.mode == "monthly_churn":
+            candidates = income_chain.enrich_candidates_with_iv(cfg, candidates, mode=body.mode)
+        else:
+            warnings.append(
+                f"Chain fetch and IV gate currently run for monthly_churn only; {body.mode} lands in T10 (#928)."
+            )
     else:
         candidates, dropped = [], []
     return IncomeScanResult(
@@ -55,6 +68,7 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         dropped=dropped,
         unverified_ripster_clouds=[c for c in income_config.CLOUD_IDS if not clouds[c]["verified"]],
         config_warnings=warnings,
+        iv_thresholds=iv_thresholds,
     )
 
 
