@@ -219,7 +219,8 @@ test('saved Options panels preserve the projected report and original choice pos
   expect(panel('Raw report data')).toEqual({diagnostics: data.diagnostics, result: data.result});
   const candidate = panel('Raw record');
   expect(candidate).toEqual(data.result.candidates[0]);
-  expect(candidate.identity_reason).toBe('conflict');
+  expect(candidate.spread_unavailable).toBe(true);
+  expect(candidate.spread_reason).toBe('conflict');
   expect(candidate.alternatives[0].identity_unavailable).toBe(true);
   expect(candidate.alternatives[1].expiry).toBe('2027-07-16');
 });

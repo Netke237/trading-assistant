@@ -2,7 +2,13 @@
   "inputs": {
     "request": {
       "direction": "Bullish",
-      "min_price": 5
+      "min_price": 5,
+      "overrides": {
+        "fast_ema": 9
+      },
+      "params_override": {
+        "slow_ema": 21
+      }
     },
     "configuration_observations": [
       {
@@ -29,9 +35,11 @@
       {
         "symbol": "UPS",
         "stockScore": 72,
-        "contractDetails": {},
-        "identity_unavailable": true,
-        "identity_reason": "conflict",
+        "contractDetails": {
+          "strike": 110.125,
+          "right": "C",
+          "expiry": "2027-06-18"
+        },
         "alternatives": [
           {
             "identity_unavailable": true,
@@ -42,6 +50,25 @@
             "strike": 120,
             "right": "C",
             "expiry": "2027-07-16"
+          }
+        ],
+        "contract": "UPS|110.125|2027-06-18|C",
+        "spread_unavailable": true,
+        "spread_reason": "conflict",
+        "legs": [
+          {
+            "action": "BUY",
+            "strike": 110,
+            "right": "P",
+            "expiry": "2027-06-18",
+            "qty": 1
+          },
+          {
+            "action": "SELL",
+            "strike": 105,
+            "right": "P",
+            "expiry": "2027-06-18",
+            "qty": 1
           }
         ]
       }

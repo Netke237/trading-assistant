@@ -34,7 +34,9 @@ async def api(store):
 async def save(store, *, change=None, pipeline=True):
     async with store() as db:
         head = await begin_run(db, category="options", trigger="scheduled", inputs={
-            "request": {"direction": "Bullish", "contract": TRAP, "min_price": 5},
+            "request": {"direction": "Bullish", "contract": TRAP, "min_price": 5,
+                        "overrides": {"fast_ema": 9, "unapproved_field": 42},
+                        "params_override": {"slow_ema": 21, "unapproved_field": 55}},
             "configuration_observations": [{"source": "options.scoring",
                                             "values": {"expiry": "2027-09-10", "threshold": 17}}],
         })
@@ -74,6 +76,9 @@ async def test_three_http_views_match_and_never_mutate_bytes(store, api):
     assert latest.json()["latest_attempt"] == view
     assert TRAP not in direct.text and "2027-09-10" not in direct.text
     assert view["inputs"]["request"]["min_price"] == 5
+    assert "unapproved_field" not in direct.text
+    assert view["inputs"]["request"]["overrides"] == {"fast_ema": 9}
+    assert view["inputs"]["request"]["params_override"] == {"slow_ema": 21}
     assert view["inputs"]["configuration_observations"][0]["values"]["threshold"] == 17
     assert view["diagnostics"]["pipeline"]["scanned"] == 4
     candidate, = view["result"]["candidates"]
@@ -140,7 +145,7 @@ async def test_ambiguous_envelope_fails_without_exposing_raw_bytes(store, api, r
 
 
 async def test_shared_inspector_response_matches_http(store, api):
-    rid = await save(store, change=lambda r: r["candidates"][0].update(contract=TRAP), pipeline=False)
+    rid = await save(store, change=contradictory_spread, pipeline=False)
     response = await api.get(f"/api/scan-reports/runs/{rid}")
     assert response.status_code == 200
     view = response.json()
@@ -168,3 +173,19 @@ async def test_independent_spread_dates_ratios_and_marker_positions(store, api):
     assert (second["strike"], second["right"], second["expiry"], second["qty"], second["action"]) == (
         120, "C", "2027-07-16", 2, "BUY")
     assert await original(store, rid) == before
+
+
+def contradictory_spread(raw):
+    raw["candidates"][0].update(spreadType="bear_call", legs=[
+        dict(action="BUY", strike=110, right="P", expiry="2027-06-18", qty=1),
+        dict(action="SELL", strike=105, right="P", expiry="2027-06-18", qty=1)])
+
+
+async def test_conflicting_spread_is_reported_independently_of_primary(store, api):
+    rid = await save(store, change=contradictory_spread)
+    response = await api.get(f"/api/scan-reports/runs/{rid}")
+    row, = response.json()["result"]["candidates"]
+    assert row["contract"] == LABEL
+    assert row["spread_unavailable"] is True and row["spread_reason"] == "conflict"
+    assert "spreadType" not in row
+    assert [leg["strike"] for leg in row["legs"]] == [110, 105]

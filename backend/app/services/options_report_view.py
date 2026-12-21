@@ -6,7 +6,7 @@ import re
 from app.data.option_identity import (
     _Unavailable, _decode, _require, projection_text, validate_option_identity,
 )
-from app.services.scan_report_lifecycle import _safe_key, _safe_string
+from app.services.scan_report_lifecycle import _OVERRIDE_KEYS, _safe_key, _safe_string
 from app.services.scan_reports import ERROR_CODES, TRIGGERS, ScanReportStorageError
 
 
@@ -45,7 +45,9 @@ def _clean(value, key=""):
     """Remove identity everywhere first. Rebuild only the validated slots."""
     if isinstance(value, dict):
         return {k: _clean(v, k) for k, v in value.items()
-                if _safe_key(k) and k not in _IDENTITY and k not in {"identity_reason", "identity_unavailable"}}
+                if _safe_key(k) and k not in _IDENTITY
+                and k not in {"identity_reason", "identity_unavailable", "spread_reason", "spread_unavailable"}
+                and (key not in {"overrides", "params_override"} or k in _OVERRIDE_KEYS)}
     if isinstance(value, list):
         return [_clean(item, key) for item in value]
     if isinstance(value, str):
@@ -74,6 +76,10 @@ def _slots(row, key):
 
 
 def _legs(row, spread, refusal, source):
+    if spread and spread.reason:
+        row.update(spread_unavailable=True, spread_reason=spread.reason)
+    elif not spread and ("legs" in row or isinstance(source, dict) and source.get("spreadType")):
+        row.update(spread_unavailable=True, spread_reason=refusal or "malformed")
     if (spread and not spread.reason and spread.kind
             and isinstance(source, dict) and source.get("spreadType") == spread.kind):
         row["spreadType"] = spread.kind
