@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/chart-drawings-future-a-c43e22df",
       "claimed_at": "2026-12-21T07:40:36Z",
-      "expires_at": "2026-12-21T11:21:26Z",
+      "expires_at": "2026-12-21T11:46:20Z",
       "note": "Resume Phase A (#890): D4-A browser verification, code review, gate audit, PR",
       "task": "CHART-DRAWINGS-FUTURE-A"
     }
