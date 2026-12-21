@@ -1314,3 +1314,218 @@ describe('useChartDrawings (D6 handle resize: circle p1, rect c01, path vertex:1
     ]);
   });
 });
+
+describe('useChartDrawings (D7 Delete key, Undo/Redo, cross-symbol path cleanup, input focus guards)', () => {
+  const day0 = utcWallToUnix(2026, 12, 16, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day2 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const baseCandles = [day0, day1, day2];
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function dispatchKey(target: EventTarget, key: string, opts: KeyboardEventInit = {}) {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts }));
+  }
+
+  it('undoes and redoes create, style update, delete via Delete key, and clearAll without pushing replay history', () => {
+    const env = createMockChartEnv(baseCandles);
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    // Create hline
+    act(() => { result.current.setDrawingTool('hline'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never, time: undefined }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+    const createdId = useDrawingStore.getState().drawings[0].id;
+
+    // Select & update colour
+    act(() => { result.current.setDrawingTool('cursor'); });
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 50, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointerup', { clientX: 50, clientY: 200, pointerId: 1 });
+    });
+    expect(result.current.selectedId).toBe(createdId);
+    act(() => { result.current.updateSelectedDrawing({ color: '#ff0000' }); });
+    expect(useDrawingStore.getState().drawings[0].color).toBe('#ff0000');
+
+    // Delete via Delete key
+    act(() => { dispatchKey(window, 'Delete'); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(0);
+    expect(result.current.selectedId).toBeNull();
+
+    // Undo delete -> restores red hline
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+    expect(useDrawingStore.getState().drawings[0].color).toBe('#ff0000');
+
+    // Undo colour update -> restores default colour
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings[0].color).toBe('#dddddd');
+
+    // Redo colour update via Ctrl+Shift+Z
+    act(() => { dispatchKey(window, 'Z', { ctrlKey: true, shiftKey: true }); });
+    expect(useDrawingStore.getState().drawings[0].color).toBe('#ff0000');
+
+    // Clear all -> undo restores it -> redo (Ctrl+Y) clears again
+    act(() => { result.current.clearDrawings(); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(0);
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+    act(() => { dispatchKey(window, 'y', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(0);
+
+    // Extra undo beyond start restores nothing unexpected (no replay pollution)
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+  });
+
+  it('commits pending 2-point path to old symbol on symbol switch without polluting new symbol undo stack (R1-F4)', () => {
+    const env = createMockChartEnv(baseCandles);
+    const { result, rerender } = renderHook(
+      ({ sym }: { sym: string }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol: sym,
+          interval: '1D',
+          candleTimes: baseCandles,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { sym: 'SPY' } },
+    );
+
+    act(() => { result.current.setDrawingTool('path'); });
+    act(() => {
+      env.click({ point: { x: 0, y: 200 } as never, time: undefined });
+      env.click({ point: { x: 10, y: 190 } as never, time: undefined });
+    });
+
+    // Switch symbol while 2-point path is pending
+    rerender({ sym: 'AAPL' });
+    const all = useDrawingStore.getState().drawings;
+    expect(all).toHaveLength(1);
+    expect(all[0].symbol).toBe('SPY');
+    expect(all[0].kind).toBe('path');
+
+    // Undo on AAPL must NOT delete SPY's committed path
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+    expect(useDrawingStore.getState().drawings[0].symbol).toBe('SPY');
+  });
+
+  it('does not delete selected drawing when pressing Backspace/Delete inside an input or while textDraft is open', () => {
+    const env = createMockChartEnv(baseCandles);
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'guard-txt',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'text',
+        points: [{ time: day1, price: 200 }],
+        color: '#ffffff',
+        width: 1,
+        text: 'Note',
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    // Select the text drawing
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200, pointerId: 1 });
+    });
+    expect(result.current.selectedId).toBe('guard-txt');
+
+    // Backspace inside an <input>
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    act(() => { dispatchKey(input, 'Backspace'); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+    input.remove();
+
+    // Open TextInputPopover draft -> Delete/Backspace ignored
+    act(() => { result.current.editSelectedText(); });
+    expect(result.current.textDraft).not.toBeNull();
+    act(() => { dispatchKey(window, 'Backspace'); });
+    act(() => { dispatchKey(window, 'Delete'); });
+    expect(useDrawingStore.getState().drawings).toHaveLength(1);
+
+    // Cancel draft -> Escape clears selectedId
+    act(() => { result.current.cancelTextDraft(); });
+    act(() => { dispatchKey(window, 'Escape'); });
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  it('undoes and redoes drag/resize moves using finalPoints', () => {
+    const env = createMockChartEnv(baseCandles);
+    const startPoints = [
+      { time: day0, price: 200 },
+      { time: day2, price: 200 },
+    ];
+    useDrawingStore.setState({
+      drawings: [{
+        id: 'drag-undo',
+        symbol: 'SPY',
+        interval: '1D',
+        kind: 'trendline',
+        points: startPoints,
+        color: '#ffffff',
+        width: 1,
+        createdAt: '2026-12-18T00:00:00Z',
+      }],
+    });
+
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200, pointerId: 1 });
+      dispatchPointer(window, 'pointermove', { clientX: 20, clientY: 180, pointerId: 1 });
+      dispatchPointer(window, 'pointerup', { clientX: 20, clientY: 180, pointerId: 1 });
+    });
+    const movedPoints = useDrawingStore.getState().drawings[0].points;
+    expect(movedPoints).not.toEqual(startPoints);
+
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(startPoints);
+
+    act(() => { dispatchKey(window, 'z', { ctrlKey: true, shiftKey: true }); });
+    expect(useDrawingStore.getState().drawings[0].points).toEqual(movedPoints);
+  });
+});

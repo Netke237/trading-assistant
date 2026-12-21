@@ -21,6 +21,14 @@ import {
   updateDrawingHandlePoint,
   type DrawingHandle,
 } from '@/lib/chart/drawingGeometry';
+import {
+  EMPTY_HISTORY,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryEntry,
+  type HistoryState,
+} from '@/lib/chart/drawingHistory';
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
 
@@ -98,6 +106,20 @@ const DRAWING_RIGHT_OFFSET = 20;
 
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
+function cloneDrawing(d: Drawing): Drawing {
+  return { ...d, points: d.points.map((p) => ({ ...p })) };
+}
+
+function pointsEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.time === b[i].time && p.price === b[i].price);
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 export function useChartDrawings({
   chartApi,
   mainSeries,
@@ -118,13 +140,19 @@ export function useChartDrawings({
   const pendingPtsRef = useRef<DrawingPoint[]>([]);
   const dragRef = useRef<DragState | null>(null);
   const emptyClickRef = useRef<EmptyClickState | null>(null);
+  const historyRef = useRef<HistoryState>(EMPTY_HISTORY);
+  const textDraftRef = useRef<TextDraft | null>(null);
+  textDraftRef.current = textDraft;
+  const selectedIdRef = useRef<string | null>(null);
+  selectedIdRef.current = selectedId;
+  const drawingToolRef = useRef<DrawingTool>(drawingTool);
+  drawingToolRef.current = drawingTool;
   // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
   // Used to distinguish drag moves from single-click selection.
   const wasDragRef = useRef(false);
 
-  // Updated synchronously during render in preparation for Phase B Ticket D7 (undo),
-  // which will compare activeKeyRef.current against capturedKey in path cleanup.
-  // Phase A does not branch on this ref yet; cleanups run unconditionally today.
+  // Updated synchronously during render so path cleanup can compare activeKeyRef.current
+  // against capturedKey and skip pushing undo history on symbol/interval switches (R1-F4).
   const activeKeyRef = useRef(`${symbol}:${interval}`);
   activeKeyRef.current = `${symbol}:${interval}`;
 
@@ -158,6 +186,52 @@ export function useChartDrawings({
 
   const updateDrawingRef = useRef(updateDrawing);
   useEffect(() => { updateDrawingRef.current = updateDrawing; }, [updateDrawing]);
+  const addDrawingRef = useRef(addDrawing);
+  useEffect(() => { addDrawingRef.current = addDrawing; }, [addDrawing]);
+  const removeDrawingRef = useRef(removeDrawing);
+  useEffect(() => { removeDrawingRef.current = removeDrawing; }, [removeDrawing]);
+
+  const recordHistory = useCallback((entry: HistoryEntry) => {
+    historyRef.current = pushHistory(historyRef.current, entry);
+  }, []);
+
+  const replayUndo = useCallback(() => {
+    const { state, entry } = undoHistory(historyRef.current);
+    if (!entry) return;
+    historyRef.current = state;
+    if (entry.kind === 'create') {
+      removeDrawingRef.current(entry.drawing.id);
+      setSelectedId((prev) => (prev === entry.drawing.id ? null : prev));
+    } else if (entry.kind === 'delete') {
+      addDrawingRef.current(cloneDrawing(entry.drawing));
+    } else if (entry.kind === 'clear') {
+      for (const d of entry.drawings) {
+        addDrawingRef.current(cloneDrawing(d));
+      }
+    } else if (entry.kind === 'update') {
+      updateDrawingRef.current(entry.before.id, cloneDrawing(entry.before));
+    }
+  }, []);
+
+  const replayRedo = useCallback(() => {
+    const { state, entry } = redoHistory(historyRef.current);
+    if (!entry) return;
+    historyRef.current = state;
+    if (entry.kind === 'create') {
+      addDrawingRef.current(cloneDrawing(entry.drawing));
+    } else if (entry.kind === 'delete') {
+      removeDrawingRef.current(entry.drawing.id);
+      setSelectedId((prev) => (prev === entry.drawing.id ? null : prev));
+    } else if (entry.kind === 'clear') {
+      const ids = new Set(entry.drawings.map((d) => d.id));
+      for (const d of entry.drawings) {
+        removeDrawingRef.current(d.id);
+      }
+      setSelectedId((prev) => (prev != null && ids.has(prev) ? null : prev));
+    } else if (entry.kind === 'update') {
+      updateDrawingRef.current(entry.after.id, cloneDrawing(entry.after));
+    }
+  }, []);
 
   const onToolPopoverRef = useRef(onToolPopover);
   useEffect(() => { onToolPopoverRef.current = onToolPopover; }, [onToolPopover]);
@@ -189,7 +263,53 @@ export function useChartDrawings({
 
   useEffect(() => {
     setSelectedId(null);
+    historyRef.current = EMPTY_HISTORY;
   }, [symbol, interval]);
+
+  // Global keyboard shortcuts for Delete/Backspace, Undo/Redo, and Escape (D7).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (textDraftRef.current != null || isEditableTarget(e.target)) return;
+
+      const key = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (key === 'escape') {
+        if (drawingToolRef.current === 'path' && pendingPtsRef.current.length > 0) {
+          pendingPtsRef.current = [];
+          previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+          return;
+        }
+        setSelectedId(null);
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIdRef.current != null) {
+        const id = selectedIdRef.current;
+        const target = useDrawingStore.getState().drawings.find((d) => d.id === id);
+        if (target) {
+          e.preventDefault();
+          removeDrawingRef.current(id);
+          historyRef.current = pushHistory(historyRef.current, { kind: 'delete', drawing: cloneDrawing(target) });
+          setSelectedId(null);
+        }
+        return;
+      }
+
+      if (mod && !e.shiftKey && key === 'z') {
+        e.preventDefault();
+        replayUndo();
+        return;
+      }
+
+      if ((mod && e.shiftKey && key === 'z') || (e.ctrlKey && key === 'y')) {
+        e.preventDefault();
+        replayRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [replayUndo, replayRedo]);
 
   // Add right-edge breathing room while a drawing placement tool or selected shape needs it (#892 item 6).
   // Never touches fixRightEdge.
@@ -358,6 +478,11 @@ export function useChartDrawings({
       const finalPoints = calcUpdatedPoints(drag, x, y) ?? drag.lastValidPoints;
       if (finalPoints != null) {
         updateDrawingRef.current(drag.id, { points: finalPoints }, { persist: true });
+        if (!pointsEqual(drag.startDrawing.points, finalPoints)) {
+          const before = cloneDrawing(drag.startDrawing);
+          const after: Drawing = { ...before, points: finalPoints.map((p) => ({ ...p })) };
+          recordHistory({ kind: 'update', before, after });
+        }
       } else {
         updateDrawingRef.current(drag.id, { points: drag.startDrawing.points }, { persist: false });
       }
@@ -505,6 +630,7 @@ export function useChartDrawings({
         const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
         const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
         if (hit) {
+          recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
           setSelectedId((prev) => (prev === hit.id ? null : prev));
         }
@@ -517,15 +643,21 @@ export function useChartDrawings({
       if (time == null || !mapper) return;
       if (drawingTool === 'text') { setTextDraft({ time, price }); return; }
       if (drawingTool === 'arrow_up') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        const created: Drawing = { id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
+        addDrawing(created);
+        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       if (drawingTool === 'arrow_down') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_down', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        const created: Drawing = { id: rid(), symbol, interval, kind: 'arrow_down', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
+        addDrawing(created);
+        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       if (drawingTool === 'hline') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+        const created: Drawing = { id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
+        addDrawing(created);
+        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       const snappedOriginX = mapper.toX(time) ?? param.point.x;
@@ -551,7 +683,9 @@ export function useChartDrawings({
         } else {
           previewRef.current?.setState({ kind: null, origin: null, cursor: null });
           const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle';
-          addDrawing({ id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
+          const created: Drawing = { id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
+          addDrawing(created);
+          recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
           pendingPtsRef.current = [];
         }
       } else if (pendingPtsRef.current.length > 2 && drawingTool === 'path') {
@@ -563,14 +697,6 @@ export function useChartDrawings({
       }
     };
     chart.subscribeClick(onClick);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && drawingTool === 'path') {
-        pendingPtsRef.current = [];
-        previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
 
     // Crosshair subscription — active only while a first point is pending
     const onCrosshair = (param: MouseEventParams<Time>) => {
@@ -597,17 +723,19 @@ export function useChartDrawings({
     return () => {
       chart.unsubscribeClick(onClick);
       chart.unsubscribeCrosshairMove(onCrosshair);
-      window.removeEventListener('keydown', onKeyDown);
       if (drawingTool === 'path' && pendingPtsRef.current.length >= 2) {
-        addDrawing({
+        const created: Drawing = {
           id: rid(), symbol, interval, kind: 'path',
-          points: [...pendingPtsRef.current],
+          points: pendingPtsRef.current.map((p) => ({ ...p })),
           color: drawingColorRef.current,
           width: 1,
           createdAt: new Date().toISOString(),
-        });
+        };
+        addDrawing(created);
+        if (activeKeyRef.current === capturedKey) {
+          recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+        }
       }
-      void capturedKey;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drawingTool, symbol, interval, chartApi, mainSeries]);
@@ -625,9 +753,14 @@ export function useChartDrawings({
   const updateSelectedDrawing = useCallback(
     (patch: Partial<Drawing>) => {
       if (!selectedId) return;
+      const existing = useDrawingStore.getState().drawings.find((d) => d.id === selectedId);
+      if (!existing) return;
+      const before = cloneDrawing(existing);
+      const after = cloneDrawing({ ...existing, ...patch });
       updateDrawing(selectedId, patch);
+      recordHistory({ kind: 'update', before, after });
     },
-    [selectedId, updateDrawing],
+    [selectedId, updateDrawing, recordHistory],
   );
 
   const editSelectedText = useCallback(() => {
@@ -648,14 +781,19 @@ export function useChartDrawings({
       rid(),
     );
     addDrawing(dup);
+    recordHistory({ kind: 'create', drawing: cloneDrawing(dup) });
     setSelectedId(dup.id);
-  }, [selectedDrawing, addDrawing]);
+  }, [selectedDrawing, addDrawing, recordHistory]);
 
   const deleteSelectedDrawing = useCallback(() => {
     if (!selectedId) return;
+    const existing = useDrawingStore.getState().drawings.find((d) => d.id === selectedId);
+    if (existing) {
+      recordHistory({ kind: 'delete', drawing: cloneDrawing(existing) });
+    }
     removeDrawing(selectedId);
     setSelectedId(null);
-  }, [selectedId, removeDrawing]);
+  }, [selectedId, removeDrawing, recordHistory]);
 
   const textDraftInitial = textDraft?.editId
     ? drawings.find((d) => d.id === textDraft.editId)?.text
@@ -665,9 +803,17 @@ export function useChartDrawings({
     (text: string) => {
       if (!textDraft) return;
       if (textDraft.editId) {
-        updateDrawing(textDraft.editId, { text });
+        const existing = useDrawingStore.getState().drawings.find((d) => d.id === textDraft.editId);
+        if (existing) {
+          const before = cloneDrawing(existing);
+          const after = cloneDrawing({ ...existing, text });
+          updateDrawing(textDraft.editId, { text });
+          recordHistory({ kind: 'update', before, after });
+        } else {
+          updateDrawing(textDraft.editId, { text });
+        }
       } else {
-        addDrawing({
+        const created: Drawing = {
           id: rid(),
           symbol,
           interval,
@@ -677,11 +823,13 @@ export function useChartDrawings({
           width: 1,
           text,
           createdAt: new Date().toISOString(),
-        });
+        };
+        addDrawing(created);
+        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
       }
       setTextDraft(null);
     },
-    [textDraft, updateDrawing, addDrawing, symbol, interval],
+    [textDraft, updateDrawing, addDrawing, symbol, interval, recordHistory],
   );
 
   const cancelTextDraft = useCallback(() => {
@@ -689,9 +837,16 @@ export function useChartDrawings({
   }, []);
 
   const clearDrawings = useCallback(() => {
+    const scopeDrawings = useDrawingStore
+      .getState()
+      .drawings.filter((d) => d.symbol === symbol && d.interval === interval)
+      .map(cloneDrawing);
+    if (scopeDrawings.length > 0) {
+      recordHistory({ kind: 'clear', drawings: scopeDrawings });
+    }
     clearForSymbol(symbol, interval);
     setSelectedId(null);
-  }, [clearForSymbol, symbol, interval]);
+  }, [clearForSymbol, symbol, interval, recordHistory]);
 
   return {
     drawingTool,
