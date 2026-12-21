@@ -204,7 +204,7 @@ def test_projection_keeps_strict_expiry_and_contract_label(symbol, label, strike
         "symbol": symbol, "contract": label,
         "contractDetails": {"strike": strike, "expiry": "2027-01-15", "right": right},
     }
-    assert persisted_result({"candidates": [candidate]})["candidates"] == [candidate]
+    assert persisted_result({"schema_version": 3, "candidates": [candidate]}, mode="options")["candidates"] == [candidate]
 
 
 @pytest.mark.parametrize('key,value', [
@@ -224,10 +224,9 @@ def test_projection_drops_any_other_expiry_or_contract_text(key, value):
 
 
 class IdentityStillAvailable(AssertionError):
-    """The expected failure is specific to the identity assertion."""
+    """The projection retained a prohibited identity."""
 
 
-@pytest.mark.xfail(strict=True, raises=IdentityStillAvailable, reason="P01 #936: contradictory selected identity survives")
 @pytest.mark.parametrize("label", [
     pytest.param("MSFT|110|2027-06-18|C", id="symbol"),
     pytest.param("UPS|115|2027-06-18|C", id="strike"),
@@ -238,8 +237,8 @@ def test_projection_marks_contradictory_selected_option_unavailable(label):
     from app.services.scan_report_lifecycle import persisted_result
 
     details = {"strike": 110, "expiry": "2027-06-18", "right": "C"}
-    raw = {"candidates": [{"symbol": "UPS", "contract": label, "contractDetails": details, "stockScore": 72}]}
-    row, = persisted_result(raw)["candidates"]
+    raw = {"schema_version": 3, "candidates": [{"symbol": "UPS", "contract": label, "contractDetails": details, "stockScore": 72}]}
+    row, = persisted_result(raw, mode="options")["candidates"]
     assert row["symbol"] == "UPS" and row["stockScore"] == 72
     assert raw["candidates"][0]["contract"] == label
     assert raw["candidates"][0]["contractDetails"] == {"strike": 110, "expiry": "2027-06-18", "right": "C"}
@@ -248,7 +247,6 @@ def test_projection_marks_contradictory_selected_option_unavailable(label):
         raise IdentityStillAvailable(f"{label} conflicts with UPS {details=}, projected {observed=}")
 
 
-@pytest.mark.xfail(strict=True, raises=IdentityStillAvailable, reason="P01 #936: identity strings survive outside Options slots")
 @pytest.mark.parametrize("context,slot,key,value", [
     pytest.param("result", "candidates", "expiry", "2027-06-18", id="stock-candidate"),
     pytest.param("result", "setup", "contract", "UPS|110|2027-06-18|C", id="setup"),
@@ -286,3 +284,122 @@ def test_projection_omits_fake_credentials_in_fields_and_field_names():
     assert row["contractDetails"] == {"expiry": "", "expiry_unavailable": True}
     assert secret not in json.dumps(projected)
     assert "password" not in row
+
+def _projection_candidate():
+    return dict(symbol="UPS", contract="UPS|110.125|2027-06-18|C", stockScore=72,
+                contractDetails=dict(strike=110.125, expiry="2027-06-18", right="C"))
+
+
+@pytest.mark.parametrize("mode,version", [
+    ("stocks", 3), ("options", None), ("options", 99), (None, 3),
+])
+def test_projection_requires_trusted_options_mode_and_supported_schema(mode, version):
+    from app.services.scan_report_lifecycle import persisted_result
+
+    raw = dict(schema_version=version, mode="options", candidates=[_projection_candidate()])
+    row, = persisted_result(raw, mode=mode)["candidates"]
+    assert row["contract_unavailable"] and row["contract"] == ""
+    assert row["contractDetails"]["expiry_unavailable"]
+    assert row["stockScore"] == 72
+
+
+def test_projection_uses_original_slots_and_independent_spread_expiries():
+    from app.services.scan_report_lifecycle import persisted_result
+
+    row = _projection_candidate()
+    legs = [dict(strike=115, right="C", expiry="2027-06-18", action="SELL", qty=1),
+            dict(strike=120, right="C", expiry="2027-07-16", action="BUY", qty=2)]
+    spread = dict(symbol="UPS", strike=115, right="C", expiry="2027-06-18",
+                  spreadType="bear_call", legs=legs)
+    row["alternatives"] = ["token=private", dict(spread, strike=119), spread]
+    row["setup"] = dict(contract=row["contract"], expiry="2027-06-18")
+    raw = dict(schema_version=3, candidates=[row])
+    original = json.dumps(raw)
+    saved = persisted_result(raw, mode="options")
+    assert json.dumps(raw) == original
+    assert "private" not in json.dumps(saved)
+    candidate, = saved["candidates"]
+    assert candidate["contract"] == "UPS|110.125|2027-06-18|C"
+    assert candidate["contractDetails"]["expiry"] == "2027-06-18"
+    assert candidate["setup"]["contract_unavailable"] and candidate["setup"]["expiry_unavailable"]
+    hole, conflict, valid = candidate["alternatives"]
+    assert not hole.get("expiry")
+    assert conflict["expiry_unavailable"] and conflict["expiry"] == ""
+    assert valid["expiry"] == "2027-06-18"
+    assert valid["legs"] == legs
+    assert "result.candidates[0].alternatives[1].expiry" in saved["fields_unavailable"]
+
+
+@pytest.mark.parametrize("slot", ["inline", "paths", "parent"])
+def test_projection_cannot_override_a_refusal_with_a_false_marker(slot):
+    from app.services.scan_report_lifecycle import persisted_result
+
+    row = _projection_candidate()
+    row["contract_unavailable"] = False
+    raw = dict(schema_version=3, candidates=[row])
+    if slot == "inline":
+        row["contractDetails"]["expiry_unavailable"] = True
+    elif slot == "paths":
+        raw["fields_unavailable"] = ["result.candidates[0].contractDetails.expiry"]
+    else:
+        raw["candidates_unavailable"] = True
+    projected, = persisted_result(raw, mode="options")["candidates"]
+    assert projected["contract"] == "" and projected["contract_unavailable"] is True
+    assert projected["contractDetails"]["expiry"] == ""
+    assert projected["contractDetails"]["expiry_unavailable"] is True
+
+
+@pytest.mark.parametrize("changes", [
+    {"spreadType": "single", "legs": [{"strike": 120}]},
+    {"spreadType": "unsupported"}, {"spreadType_unavailable": True},
+    {"legs_unavailable": True},
+])
+def test_projection_cannot_turn_uncertain_structure_into_a_single_call(changes):
+    from app.services.scan_report_lifecycle import persisted_result
+
+    candidate = {**_projection_candidate(), **changes}
+    raw = dict(schema_version=3, candidates=[candidate])
+    projected, = persisted_result(raw, mode="options")["candidates"]
+    assert projected["contract"] == "" and projected["contract_unavailable"]
+    assert projected["contractDetails"]["expiry"] == ""
+
+
+def test_projection_rejects_noncanonical_strike_label_even_with_matching_value():
+    from app.services.scan_report_lifecycle import persisted_result
+
+    candidate = _projection_candidate()
+    candidate["contract"] = "UPS|110.0|2027-06-18|C"
+    candidate["contractDetails"]["strike"] = 110
+    saved = persisted_result(dict(schema_version=3, candidates=[candidate]), mode="options")
+    projected, = saved["candidates"]
+    assert projected["contract_unavailable"] is True
+    assert projected["contractDetails"]["expiry_unavailable"] is True
+
+
+@pytest.mark.parametrize("suffix", [
+    ".contractDetails.strike", ".contractDetails", ".legs[0].strike",
+    ".alternatives[0].strike", ".alternatives", ".legs",
+])
+def test_projection_path_only_strike_refusal_survives_phone_round_trip(suffix):
+    from app.services.phone_trade_card import options_card_view
+    from app.services.scan_report_lifecycle import persisted_result
+
+    row = _projection_candidate()
+    row.update(spreadType="bear_call", legs=[
+        dict(strike=115, right="C", expiry="2027-06-18", action="SELL", qty=1),
+        dict(strike=120, right="C", expiry="2027-07-16", action="BUY", qty=2),
+    ], alternatives=[dict(symbol="UPS", strike=130, right="C", expiry="2027-06-18")])
+    path = "result.candidates[0]" + suffix
+    raw = dict(schema_version=3, candidates=[row], fields_unavailable=[path])
+    before = json.dumps(raw)
+    saved = persisted_result(raw, mode="options")
+    assert json.dumps(raw) == before
+    card = options_card_view(json.loads(json.dumps(saved))["candidates"][0])
+    assert card["stockScore"] == 72
+    if suffix.startswith(".contractDetails"):
+        assert card["contractDetails"]["strike"] is None
+    elif suffix.startswith(".legs"):
+        assert card["legs"][0]["strike"] is None
+    else:
+        assert card["alternatives"][0]["strike"] is None
+    assert path in saved["fields_unavailable"]

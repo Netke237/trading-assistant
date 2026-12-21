@@ -72,6 +72,26 @@ def sync_fixed_time_jobs() -> None:
             )
 
 
+def _previous_options_result(row):
+    """An invalid historical choice cannot provide a typed rank baseline."""
+    from pydantic import ValidationError
+    from app.schemas import ScanResult
+
+    if not row or not row.result_json:
+        return None
+    try:
+        return ScanResult.model_validate_json(row.result_json)
+    except ValidationError as exc:
+        # Never repair or compact a malformed choice, or substitute another run.
+        # Leave unrelated schema/storage failures on the existing error path.
+        for error in exc.errors(include_input=False):
+            loc = error["loc"]
+            if len(loc) < 3 or loc[0] != "candidates" or loc[2] not in ("alternatives", "legs"):
+                raise
+        logger.warning("scan_schedule: previous Options choices unavailable for rank comparison")
+        return None
+
+
 async def _run_scheduled_entry_job(entry_id: str) -> None:
     """APScheduler job callback wrapper — swallow-and-log so a scheduled
     firing can never propagate an unhandled exception into APScheduler's own
@@ -200,16 +220,12 @@ async def _run_scheduled_entry(entry_id: str) -> None:
             try:
                 previous_row = await get_latest_successful_run(db, entry_id)
                 if mode == "options":
-                    from app.schemas import ScanResult
                     from app.routers.scan import _execute_scan_core
                     req = build_request_from_entry(entry)
-                    previous_result = (
-                        ScanResult.model_validate_json(previous_row.result_json)
-                        if previous_row and previous_row.result_json else None
-                    )
+                    previous_result = _previous_options_result(previous_row)
                     result = await run_reported_scan(req, category="options", trigger="scheduled",
                         callback=lambda: _execute_scan_core(req, db, previous_result=previous_result))
-                    result_json = json.dumps(persisted_result(result), allow_nan=False)
+                    result_json = json.dumps(persisted_result(result, mode=mode), allow_nan=False)
                     candidate_count = len(result.candidates)
                     no_live_quotes = _ran_without_live_quotes(
                         candidate_count, len(result.rejected), result.noLiveQuoteNames,
@@ -224,7 +240,7 @@ async def _run_scheduled_entry(entry_id: str) -> None:
                     )
                     result = await run_reported_scan(req, category=req.category, trigger="scheduled",
                         callback=lambda: _execute_stock_scan_core(req, db, previous_result=previous_result))
-                    result_json = json.dumps(persisted_result(result), allow_nan=False)
+                    result_json = json.dumps(persisted_result(result, mode=mode), allow_nan=False)
                     candidate_count = len(result.candidates)
                 else:
                     raise ValueError(f"unknown schedule entry mode {mode!r}")

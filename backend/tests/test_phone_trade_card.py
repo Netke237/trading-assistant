@@ -5,7 +5,7 @@ import json
 import math
 
 from app.schemas import (
-    AlternativeContract, ContractDetails, ContractScoreBreakdown, EventWindow, FinalStopOut,
+    SCAN_RESULT_SCHEMA_VERSION, AlternativeContract, ContractDetails, ContractScoreBreakdown, EventWindow, FinalStopOut,
     ScanResult, ScoreBreakdown, SentimentData, TargetLevel, TradeCardData, TradeEntry, TradeExit, OptionLeg,
 )
 from app.schemas.stock_scan import (
@@ -168,9 +168,9 @@ def test_invalid_symbol_or_shape_is_none():
 
 
 def test_real_persisted_options_result():
-    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=99,
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=SCAN_RESULT_SCHEMA_VERSION,
                         candidates=[_options_card()], rejected=[])
-    stored = persisted_result(result)
+    stored = persisted_result(result, mode="options")
     raw = stored["candidates"][0]
     assert raw["company"] == "" and raw["company_unavailable"] is True      # the blanking is real
     v = options_card_view(raw)
@@ -284,11 +284,11 @@ def test_missing_new_fields_are_none():
 
 
 def test_persisted_result_keeps_what_an_order_reads():
-    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=99,
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00", schema_version=SCAN_RESULT_SCHEMA_VERSION,
                         candidates=[_order_card()], rejected=[],
                         event_window=EventWindow(reject_days=7, caution_days=14, veto_days=10,
                                                  hold_caution_days=45, hold_max_days=90))
-    stored = json.loads(json.dumps(persisted_result(result), allow_nan=False))
+    stored = json.loads(json.dumps(persisted_result(result, mode="options"), allow_nan=False))
     window = stored["event_window"]
     assert (window["veto_days"], window["hold_caution_days"], window["hold_max_days"]) == (10, 45, 90)
     raw = stored["candidates"][0]
@@ -304,3 +304,34 @@ def test_persisted_result_keeps_what_an_order_reads():
     assert v["earningsHold"] is True and v["earningsReason"] is None          # free text stays blanked
     assert v["alternatives"] == [{**ALTERNATIVE_VIEW, "reason": None}]
     assert v["exit"]["finalStop"]["price"] == 181.25 and v["exit"]["finalStop"]["computedAt"] is None
+
+
+def test_persisted_bad_leg_numbers_are_unavailable_without_hiding_valid_siblings():
+    card = _options_card()
+    card.legs[0].strike = 105.0001
+    card.legs.append(OptionLeg(right="P", strike=100.125, expiry="2027-02-19",
+                               action="SELL", qty=2, bid=1.0, ask=1.1))
+    result = ScanResult(scan_id="abc12345", timestamp="2026-12-01T15:00:00+00:00",
+                        schema_version=SCAN_RESULT_SCHEMA_VERSION, candidates=[card], rejected=[])
+    saved = json.loads(json.dumps(persisted_result(result, mode="options"), allow_nan=False))
+    raw, = saved["candidates"]
+    view = options_card_view(raw)
+    assert view["legs"][0]["strike"] is None
+    assert view["legs"][0]["expiry"] is None
+    assert raw["legs"][0]["strike_unavailable"] is True
+    assert "result.candidates[0].legs[0].strike" in saved["fields_unavailable"]
+    valid = view["legs"][1]
+    assert (valid["strike"], valid["expiry"], valid["qty"]) == (100.125, "2027-02-19", 2)
+    assert card.legs[0].strike == 105.0001
+
+
+def test_rejected_numbers_do_not_reach_phone_as_measured_values():
+    raw = _order_card().model_dump(mode="json")
+    raw["contractDetails"]["strike"] = 0
+    raw["alternatives"][0]["strike"] = 205.0001
+    raw["legs"] = [dict(strike=205, right="C", expiry="2027-02-19", action="SELL", qty=-2)]
+    saved = persisted_result(dict(schema_version=3, candidates=[raw]), mode="options")
+    view = options_card_view(saved["candidates"][0])
+    assert view["contractDetails"]["strike"] is None
+    assert view["alternatives"][0]["strike"] is None
+    assert view["legs"][0]["qty"] is None

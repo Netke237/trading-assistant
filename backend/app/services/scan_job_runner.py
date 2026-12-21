@@ -82,7 +82,7 @@ async def _execute(entry: dict):
             from app.routers.stock_scan import _execute_stock_scan_core
             result = await run_reported_scan(req, category=req.category, trigger="scheduled",
                                              callback=lambda: _execute_stock_scan_core(req, db, previous_result=None))
-    return persisted_result(result)
+    return persisted_result(result, mode=mode)
 
 
 async def _finish(job_id: str, **kw) -> dict | None:

@@ -179,7 +179,7 @@
       "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
-      "note": "Original plan audit capped. Separate integration plan and authenticated action design reviewed. Isolated reader only, see docs/search-profiles/redesign/P01-936-evidence-review.md. No production recovery or activation."
+      "note": "Original plan audit capped. Separate integration plan and authenticated action design reviewed. #996 merged on the integration branch. New projection slice audited with synthetic fixtures, see docs/search-profiles/redesign/P01-936-projection.md. Full phase remains open. No production recovery or activation."
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",

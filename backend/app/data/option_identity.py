@@ -1,4 +1,4 @@
-"""Read-only identity checks for synthetic Options fixtures, independent of trading."""
+"""Read-only Options identity checks. Evidence never grants trading authority."""
 from __future__ import annotations
 
 import json
@@ -94,11 +94,24 @@ def _symbol(record):
     return symbol
 
 
+def _valid_strike(strike):
+    if type(strike) not in (int, float) or not 0 < strike <= 99999.999:
+        return False
+    try:
+        return parse_strike_text(format_strike(strike)) == strike
+    except ValueError:
+        return False
+
+
+def _valid_quantity(qty):
+    return type(qty) is int and qty > 0
+
+
 def _identity(record, symbol):
     strike = _field(record, "strike")
     expiry = _field(record, "expiry")
     right = _field(record, "right")
-    if type(strike) not in (int, float) or not 0 < strike <= 99999.999:
+    if not _valid_strike(strike):
         raise _Unavailable("malformed")
     if type(expiry) is not str or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", expiry):
         raise _Unavailable("malformed")
@@ -106,8 +119,6 @@ def _identity(record, symbol):
         raise _Unavailable("malformed")
     try:
         if date.fromisoformat(expiry).isoformat() != expiry:
-            raise _Unavailable("malformed")
-        if parse_strike_text(format_strike(strike)) != strike:
             raise _Unavailable("malformed")
     except ValueError:
         raise _Unavailable("malformed") from None
@@ -139,7 +150,7 @@ def _leg(index, record, symbol):
         identity = _identity(record, symbol)
         action = _field(record, "action")
         qty = _field(record, "qty")
-        if action not in ("BUY", "SELL") or type(qty) is not int or qty <= 0:
+        if action not in ("BUY", "SELL") or not _valid_quantity(qty):
             raise _Unavailable("malformed")
         return Leg(index, identity, action, qty)
     except _Unavailable as error:
@@ -217,7 +228,7 @@ def _candidate(index, record):
 
 
 def validate_option_identity(result, *, mode=None):
-    """Validate a decoded schema-v3 result in an explicitly supplied fixture mode."""
+    """Validate a decoded schema-v3 result in an explicitly supplied scan mode."""
     try:
         if mode != "options":
             raise _Unavailable("unsupported")
@@ -272,31 +283,44 @@ def _decode(source):
         raise _Unavailable("malformed") from None
 
 
-def _apply_paths(raw):
-    """Honor path-only flags on our private decode, without compacting slots."""
+def _apply_paths(raw, *, unavailable=None):
+    """Honor trusted path shapes only. The argument is a private decode."""
     paths = _field(raw, "fields_unavailable", optional=True)
     if "fields_unavailable" not in raw:
-        return
+        paths = []
     if type(paths) is not list or any(type(p) is not str for p in paths):
         raise _Unavailable("malformed")
     flagged = set(paths)
     if "result" in flagged or "result.fields_unavailable" in flagged:
         raise _Unavailable("flagged")
 
-    def visit(record, path, kind):
+    children = {"result": ("candidates",), "candidates": ("alternatives", "legs"),
+                "alternatives": ("legs",)}
+
+    def visit(record, path, kind, parent_blocked=False):
         if type(record) is not dict:
             return
+        # Mark each invalid number independently. A rejected expiry alone
+        # must not hide a genuine strike or another leg's quantity.
+        if unavailable is not None and kind in ("details", "alternatives", "legs"):
+            if "strike" in record and not _valid_strike(record["strike"]):
+                record["strike_unavailable"] = True
+            if kind == "legs" and "qty" in record and not _valid_quantity(record["qty"]):
+                record["qty_unavailable"] = True
         for key in ("schema_version", "mode", "scan_id", "report_run_id",
                     "report_generation", "report_persistence", "candidates",
                     "symbol", "contract", "contractDetails", "alternatives",
                     "spreadType", "legs", "right", "strike", "expiry", "qty", "action"):
             child = f"{path}.{key}"
-            if child in flagged:
-                record[key + "_unavailable"] = True
+            marker = key + "_unavailable"
+            if (child in flagged or record.get(marker, False) is not False
+                    or (parent_blocked and key in record)):
+                record[marker] = True
+                if unavailable is not None:
+                    unavailable.append(child)
         if kind == "candidates":
-            visit(record.get("contractDetails"), path + ".contractDetails", "details")
-        children = {"result": ("candidates",), "candidates": ("alternatives", "legs"),
-                    "alternatives": ("legs",)}
+            visit(record.get("contractDetails"), path + ".contractDetails", "details",
+                  record.get("contractDetails_unavailable", False))
         for key in children.get(kind, ()):
             rows = record.get(key)
             if type(rows) is list:
@@ -305,9 +329,51 @@ def _apply_paths(raw):
                     if slot in flagged:
                         rows[index] = None
                     else:
-                        visit(row, slot, key)
+                        visit(row, slot, key, record.get(key + "_unavailable", False))
 
     visit(raw, "result", "result")
+
+
+def projection_text(raw, *, mode, unavailable):
+    """Apply refusal markers and authorize exact text on a private result copy."""
+    if mode != "options":
+        return {}
+    try:
+        _apply_paths(raw, unavailable=unavailable)
+    except _Unavailable:
+        # A corrupt marker list cannot establish which identity fields are safe.
+        if type(raw) is dict:
+            raw.pop("fields_unavailable", None)
+            raw.pop("fields_unavailable_unavailable", None)
+            raw["candidates_unavailable"] = True
+            _apply_paths(raw, unavailable=unavailable)
+        return {}
+    allowed = {}
+
+    def add_legs(base, spread):
+        if spread:
+            for leg in spread.legs:
+                if leg.identity:
+                    allowed[f"{base}.legs[{leg.index}].expiry"] = leg.identity.expiry
+
+    for row in validate_option_identity(raw, mode=mode).candidates:
+        base = f"result.candidates[{row.index}]"
+        # A primary may be independent of a declared spread. Keep its evidence
+        # only if the existing non-single gate will still see that declaration.
+        record = raw["candidates"][row.index]
+        explicit_spread = (isinstance(record, dict)
+                           and record.get("spreadType") in ("bear_put", "bear_call")
+                           and record.get("spreadType_unavailable", False) is False)
+        if row.selected.identity and (not row.spread.reason or explicit_spread):
+            allowed[base + ".contract"] = row.selected.label
+            allowed[base + ".contractDetails.expiry"] = row.selected.identity.expiry
+        add_legs(base, row.spread)
+        for alt in row.alternatives:
+            slot = f"{base}.alternatives[{alt.index}]"
+            if alt.identity:
+                allowed[slot + ".expiry"] = alt.identity.expiry
+            add_legs(slot, alt.spread)
+    return allowed
 
 
 def read_option_identity(source: bytes | str, *, mode: str) -> Result:
