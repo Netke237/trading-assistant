@@ -179,7 +179,17 @@
       "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": false,
-      "note": "Original plan audit capped. Separate integration plan and authenticated action design reviewed. #996 and #1012 merged into integration. Historical Options report display reviewed with synthetic fixtures, see docs/search-profiles/redesign/P01-936-report-display.md. Full phase remains open. No production recovery or activation."
+      "note": "Original plan audit capped. Separate integration plan and authenticated action design reviewed. #996 and #1012 merged into integration. Historical Options report display reviewed with synthetic fixtures, see docs/search-profiles/redesign/P01-936-report-display.md. Full phase remains open. No production recovery or activation.",
+      "slices": [
+        {
+          "id": "936-linked-reads",
+          "branch": "board/trend-validation-p01-84d9b3d7",
+          "plan": "docs/search-profiles/redesign/P01-936-linked-reads-plan.md",
+          "plan_audit": "round 1 (fresh gate-auditor) 3 findings at 8482507a; round 2 (fresh gate-auditor) 0 gate findings at ce07fca4 -- plan stage clean",
+          "code_audit": "not started",
+          "decisions": "Kenneth 2026-12-21: 'Block orders too'; 'Block them' (pruned linked report fails closed on the phone order path)"
+        }
+      ]
     },
     {
       "id": "EARNINGS-HOLD-FOLLOWUPS",
