@@ -285,16 +285,18 @@ def evaluate_market_safety(
         except ValueError as exc:
             reasons.append(f"QQQ daily candles invalid: {exc}")
         else:
-            expected_week = income_indicators.expected_completed_week_key(now)
+            expected_last_day = income_indicators.expected_completed_week_last_trading_day(now)
+            expected_iso = expected_last_day.isocalendar()
+            expected_week = (expected_iso.year, expected_iso.week)
             completed = [b for b in all_weeks if income_indicators.iso_week_key(b["time"]) <= expected_week]
             if not completed:
                 reasons.append("QQQ completed weekly bars unavailable")
             else:
-                latest_wk = income_indicators.iso_week_key(completed[-1]["time"])
-                if latest_wk != expected_week:
+                latest_time = completed[-1]["time"]
+                if latest_time != expected_last_day.isoformat():
                     reasons.append(
-                        f"QQQ weekly bars are stale (latest week {latest_wk[0]}-W{latest_wk[1]:02d}, "
-                        f"expected {expected_week[0]}-W{expected_week[1]:02d})"
+                        f"QQQ weekly bars are incomplete or stale (latest bar {latest_time}, "
+                        f"expected completed week ending {expected_last_day.isoformat()})"
                     )
                 else:
                     min_green = int(ms_cfg["qqq_weekly_green_clouds_min"])
