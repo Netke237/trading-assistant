@@ -1,5 +1,7 @@
 # P01 #935 synthetic Options read-back
 
+This is the historical baseline. The [#936 projection follow-up](../P01-936-projection.md) converted the eight expected failures to passing regressions on the integration work branch.
+
 The fixture stage uses a fixed-date typed Options result at schema version 3. The phone job launches the real runner and report lifecycle with a fake scan core. A fresh SQLite session reads the completed job result. A separate session uses its stored `report_run_id` to read the matching report's result. A fresh HTTP GET through ASGI reads the phone job card. The report read decodes the saved envelope as written.
 
 | Fixture | Observed |
