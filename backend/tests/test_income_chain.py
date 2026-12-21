@@ -277,6 +277,15 @@ def test_iv_gate_zero_iv_missing_iv_no_bid_and_missing_spot(cfg):
     assert res_nog["iv_status"] == "no_iv"
     assert res_nog["atm_iv_pct"] is None
 
+    # Present greeks dict with missing mid_iv -> "no IV"
+    r_no_mid_iv = income_chain.build_income_put_row(
+        _raw_put(strike=140.0, include_greeks=True, mid_iv=None),
+        symbol="NVDA", expiry="2027-01-22", dte=32, quote_inputs=q,
+    )
+    res_no_mid_iv = income_chain.evaluate_iv_gate(cfg, chain_result=_chain_result([r_no_mid_iv]), spot_price=140.0)
+    assert res_no_mid_iv["iv_status"] == "no_iv"
+    assert res_no_mid_iv["atm_iv_pct"] is None
+
     # bid == 0 with positive mid_iv -> "no IV" (ask-only IV never counts)
     r_nobid = income_chain.build_income_put_row(
         _raw_put(strike=140.0, bid=0.0, ask=0.50, mid_iv=0.80),
@@ -321,6 +330,7 @@ def test_iv_gate_zero_iv_missing_iv_no_bid_and_missing_spot(cfg):
         (0.70001, "pass", "70.01%", False, "iv_above_70"),
         (0.7004, "pass", "70.04%", False, "iv_above_70"),
         (0.75, "pass", "75.00%", False, "iv_above_70"),
+        (0.00001, "below_min", "0.01%", False, None),
     ],
 )
 def test_iv_gate_exact_boundaries_and_directed_display(cfg, mid_iv, exp_status, exp_display, exp_sweet, exp_flag):
@@ -400,6 +410,17 @@ def test_real_t2_fixture_parses_cleanly_and_handles_zero_iv(cfg):
         assert row["hasBid"] is True
         assert row["sellIvPct"] is None
 
+    # Verify real NVDL rows parse cleanly from greeks.mid_iv with no bid/ask keys
+    nvdl_rows = data["symbols"]["NVDL"]["rows"]
+    nvdl_parsed = [
+        income_chain.build_income_put_row(r, symbol="NVDL", expiry="2027-01-22", dte=32, quote_inputs=q)
+        for r in nvdl_rows
+    ]
+    nvdl_parsed = [p for p in nvdl_parsed if p is not None]
+    assert len(nvdl_parsed) == len(nvdl_rows)
+    assert all("bid" not in p and "ask" not in p for p in nvdl_parsed)
+    assert any(p["sellIvPct"] is not None and p["sellIvPct"] > 100.0 for p in nvdl_parsed)
+
     # Verify real QQQ ~30 DTE put evaluates to below_min (< 50%)
     qqq_rows = [
         income_chain.build_income_put_row(r, symbol="QQQ", expiry="2027-01-22", dte=32, quote_inputs=q)
@@ -464,3 +485,67 @@ def test_fetch_income_put_chain_states_and_include_all_roots_false(monkeypatch):
 
     monkeypatch.setattr(market, "_tradier_get", _boom)
     assert income_chain.fetch_income_put_chain("NVDA", 25, 35)["status"] == "no_chain"
+
+    # 5. All-malformed or empty expirations.date -> no_chain (not no_expiry_in_window)
+    monkeypatch.setattr(market, "_tradier_get", lambda *a, **kw: _make_resp({"expirations": {"date": ["bad-date", ""]}}))
+    assert income_chain.fetch_income_put_chain("NVDA", 25, 35)["status"] == "no_chain"
+
+    # 6. Empty chain payload and chain-stage HTTP failure -> no_chain
+    def _fake_empty_chain(url, *, headers=None, params=None, timeout=10):
+        if "expirations" in url:
+            return _make_resp({"expirations": {"date": ["2027-01-22"]}})
+        return _make_resp({"options": None})
+
+    monkeypatch.setattr(market, "_tradier_get", _fake_empty_chain)
+    assert income_chain.fetch_income_put_chain("NVDA", 25, 35)["status"] == "no_chain"
+
+    def _fake_chain_http_err(url, *, headers=None, params=None, timeout=10):
+        if "expirations" in url:
+            return _make_resp({"expirations": {"date": ["2027-01-22"]}})
+        def _raise():
+            raise RuntimeError("HTTP 502")
+        return SimpleNamespace(raise_for_status=_raise, json=lambda: {})
+
+    monkeypatch.setattr(market, "_tradier_get", _fake_chain_http_err)
+    assert income_chain.fetch_income_put_chain("NVDA", 25, 35)["status"] == "no_chain"
+
+    # 7. Late-evening ET (2026-12-21 22:00 ET == 2026-12-22 03:00 UTC): DTE MUST use ET date (2026-12-21 -> 25d, not 24d)
+    late_et_ts = datetime(2026, 12, 21, 22, 0, tzinfo=ET).timestamp()
+    monkeypatch.setattr(market, "_now", lambda: late_et_ts)
+
+    def _fake_late_et(url, *, headers=None, params=None, timeout=10):
+        if "expirations" in url:
+            return _make_resp({"expirations": {"date": ["2027-01-15"]}})
+        return _make_resp({"options": {"option": _raw_put(expiry="2027-01-15", bid=4.60, ask=5.41, mid_iv=0.60, bid_date=int((late_et_ts - 10) * 1000))}})
+
+    monkeypatch.setattr(market, "_tradier_get", _fake_late_et)
+    late_ok = income_chain.fetch_income_put_chain("NVDA", 25, 35)
+    assert late_ok["status"] == "ok"
+    assert late_ok["dte"] == 25
+    assert late_ok["rows"][0]["quoteState"] == "session_closed"
+
+
+def test_fetch_spot_price_branches(monkeypatch):
+    from app.data import market
+
+    monkeypatch.setattr(market, "_tradier_base", lambda: "https://api.tradier.com")
+    monkeypatch.setattr(market, "_headers", lambda: {"Authorization": "Bearer test"})
+
+    def _resp(payload: dict):
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: payload)
+
+    monkeypatch.setattr(market, "_tradier_get", lambda *a, **kw: _resp({"quotes": {"quote": {"last": 141.25, "close": 140.0}}}))
+    assert income_chain.fetch_spot_price("NVDA") == 141.25
+
+    # List-wrapped quote falls back to close when last is invalid/missing
+    monkeypatch.setattr(market, "_tradier_get", lambda *a, **kw: _resp({"quotes": {"quote": [{"last": None, "close": 139.5}]}}))
+    assert income_chain.fetch_spot_price("NVDA") == 139.5
+
+    # Reject bool, zero, negative, NaN
+    for bad in (True, 0, -5.0, float("nan"), "140"):
+        monkeypatch.setattr(market, "_tradier_get", lambda *a, _b=bad, **kw: _resp({"quotes": {"quote": {"last": _b, "close": _b}}}))
+        assert income_chain.fetch_spot_price("NVDA") is None
+
+    # Request failure -> None
+    monkeypatch.setattr(market, "_tradier_get", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("network")))
+    assert income_chain.fetch_spot_price("NVDA") is None

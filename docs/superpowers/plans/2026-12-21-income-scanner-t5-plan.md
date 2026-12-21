@@ -71,7 +71,7 @@ Contains `income` in stem so `test_income_never_reaches_orders.py` checks it aut
 - **ATM selection & Gate 2 IV evaluation:**
   - `evaluate_iv_gate(cfg: dict, *, chain_result: dict, spot_price: float | None) -> dict`:
     - Propagates `"no_chain"` and `"no_expiry_in_window"`.
-    - Validates `spot_price` is finite non-bool `> 0`; else returns `iv_status="no_iv"`, `iv_reason="spot price unavailable for ATM IV"`.
+    - Validates `spot_price` is finite non-bool `> 0`; else returns `iv_status="no_iv"`, `iv_reason="no IV (spot price unavailable for ATM IV)"`.
     - Selects the single put row minimizing `abs(Decimal(str(row["strike"])) - Decimal(str(spot_price)))`, tie-breaking by lower strike. Never falls back to a distant strike.
     - Reads ATM `sellBid`, `crossed`, `sellIvPct`, `quoteState`, `quoteLive`, `bidAgeS`.
     - If `not row["hasBid"]`: `iv_status="no_iv"`, `iv_reason="no IV (ATM put has no bid)"`.
@@ -120,7 +120,7 @@ Contains `income` in stem so `test_income_never_reaches_orders.py` checks it aut
 ### 4. Frontend: `frontend/lib/incomeScan.ts` + `frontend/app/(frame)/screener/step-1-income/page.tsx`
 - Mirror new optional fields (`atm_iv_display`, `iv_thresholds`, etc.) on `IncomeCandidate` and `IncomeScanResult` in `incomeScan.ts`.
 - On each candidate row, append `IV: ...` after `Cap: ... · Fundamentals: ...` (preserving all existing T4 text assertions):
-  - `pass` / `below_min` with `atm_iv_display` (or fallback `typeof atm_iv_pct === 'number' ? `${atm_iv_pct.toFixed(2)}%` : '—'` — never `toFixed(1)`): display the backend's boundary-safe string plus config-driven notes using `result.iv_thresholds` (`below ${min}%` / `below minimum`, `sweet spot`, `quality check (>${flag}%)` / `quality check`, `not live`) — never hardcoded `50%` or `70%`.
+  - `pass` / `below_min` with `atm_iv_display` (or fallback `typeof atm_iv_pct === 'number' && Number.isFinite(atm_iv_pct) ? `${atm_iv_pct}%` : '—'` — never `toFixed(1)` or `toFixed(2)`): display the backend's boundary-safe string plus config-driven notes using `result.iv_thresholds` (`below ${min}%` / `below minimum`, `sweet spot`, `quality check >${flag}%` / `quality check`, `not live`) — never hardcoded `50%` or `70%`.
   - `no_iv` → `no IV`
   - `no_chain` → `no chain`
   - `no_expiry_in_window` → `no expiry in window`

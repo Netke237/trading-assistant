@@ -94,9 +94,10 @@ def _format_iv_pct(iv_d: Decimal, thresholds: tuple[Decimal, ...]) -> str:
     2-dp candidate that does not flip or collapse any threshold comparison; otherwise falls
     back to the exact normalized value with a trailing `%`.
     """
+    checks = (*thresholds, Decimal("0"))
     for mode in (ROUND_HALF_UP, ROUND_DOWN, ROUND_UP):
         rounded = iv_d.quantize(_CENT, rounding=mode)
-        if all(_cmp(rounded, t) == _cmp(iv_d, t) for t in thresholds):
+        if all(_cmp(rounded, t) == _cmp(iv_d, t) for t in checks):
             return f"{rounded:.2f}%"
     return f"{format(iv_d.normalize(), 'f')}%"
 
@@ -333,7 +334,18 @@ def fetch_income_put_chain(
         logger.warning("income expirations fetch failed for %s: %s", symbol, exc)
         return _no_chain()
 
-    target_exp = pick_income_expiration(dates, dte_min, dte_max, today_et)
+    valid_dates: list[str] = []
+    for raw_d in dates:
+        try:
+            parsed_d = income_config.parse_strict_date(raw_d)
+        except ValueError:
+            continue
+        if parsed_d is not None:
+            valid_dates.append(parsed_d.isoformat())
+    if not valid_dates:
+        return _no_chain()
+
+    target_exp = pick_income_expiration(valid_dates, dte_min, dte_max, today_et)
     if target_exp is None:
         return {
             "status": "no_expiry_in_window",

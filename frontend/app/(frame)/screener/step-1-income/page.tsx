@@ -161,10 +161,6 @@ export default function IncomeScanPage() {
   );
 }
 
-function formatThresholdPct(v: number): string {
-  return Number.isInteger(v) ? String(v) : String(v);
-}
-
 function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds | null): string {
   const status = c.iv_status ?? 'not_checked';
   if (status === 'no_iv') return 'no IV';
@@ -172,18 +168,19 @@ function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds |
   if (status === 'no_expiry_in_window') return 'no expiry in window';
   if (status === 'not_checked') return '—';
 
-  const display = c.atm_iv_display ?? (typeof c.atm_iv_pct === 'number' ? `${c.atm_iv_pct.toFixed(2)}%` : null);
+  const display = c.atm_iv_display
+    ?? (typeof c.atm_iv_pct === 'number' && Number.isFinite(c.atm_iv_pct) ? `${c.atm_iv_pct}%` : null);
   if (!display) return '—';
 
   const notes: string[] = [];
   if (status === 'below_min') {
-    notes.push(thresholds?.min_iv_pct != null ? `below ${formatThresholdPct(thresholds.min_iv_pct)}%` : 'below minimum');
+    notes.push(thresholds?.min_iv_pct != null ? `below ${String(thresholds.min_iv_pct)}%` : 'below minimum');
   }
   if (c.iv_in_sweet_spot === true) notes.push('sweet spot');
   if (c.iv_flags?.some((f) => f.startsWith('iv_above_'))) {
     notes.push(
       thresholds?.iv_flag_above_pct != null
-        ? `quality check >${formatThresholdPct(thresholds.iv_flag_above_pct)}%`
+        ? `quality check >${String(thresholds.iv_flag_above_pct)}%`
         : 'quality check',
     );
   }
