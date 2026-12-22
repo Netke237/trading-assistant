@@ -42,14 +42,19 @@ def test_extreme_leverage_flag():
     assert "extreme_leverage" in h.safety_flags
 
 
-def test_none_metrics_return_neutral():
-    # All growth/margin/ratio fields None → score near 50
+def test_all_metrics_missing_withholds_everything():
     h = score_fundamentals(_snap(
         revenue_growth_yoy=None, eps_growth_yoy=None,
         gross_margin=None, operating_margin=None,
         debt_to_equity=None, current_ratio=None, share_growth_yoy=None,
     ), "Bullish")
-    assert 30 <= h.score <= 70
+    assert (h.score, h.growth_score, h.quality_score, h.risk_score) == (None, None, None, None)
+    assert (h.quality_label, h.risk_label) == (None, None)
+    assert h.detail["score_withheld"] is True
+    assert h.detail["missing_metrics"] == [
+        "revenue_growth_yoy", "eps_growth_yoy", "gross_margin", "operating_margin",
+        "debt_to_equity", "current_ratio", "share_growth_yoy",
+    ]
 
 
 def test_weak_fundamentals_scores_low():
@@ -217,9 +222,9 @@ def test_yaml_thresholds_take_effect():
 
 def test_risk_label_boundaries_follow_thresholds():
     """risk_label uses the same inclusive boundaries as _metric_score's invert
-    branch: None → Low (historical), de == strong → Low, de == weak → High."""
+    branch: None → no label, de == strong → Low, de == weak → High."""
     none_de = score_fundamentals(_snap(debt_to_equity=None), "Bullish")
-    assert none_de.risk_label == "Low"
+    assert none_de.risk_label is None
 
     at_strong = score_fundamentals(_snap(debt_to_equity=0.5), "Bullish")
     assert at_strong.risk_label == "Low", "de == strong (0.5) scores 100 and must label Low"
@@ -256,3 +261,63 @@ def test_malformed_threshold_pairs_fall_back_to_known_defaults():
     assert malformed.growth_score == baseline.growth_score
     assert malformed.quality_score == baseline.quality_score
     assert malformed.risk_score == baseline.risk_score
+
+
+# ── #1047: withhold instead of filling missing numbers with 50 ───────────────
+
+def test_complete_snapshot_scores_as_before():
+    """Literals produced by origin/main's scorer on the same input."""
+    h = score_fundamentals(_snap(), "Bullish")
+    assert (h.score, h.growth_score, h.quality_score, h.risk_score) == (88, 74, 100, 89)
+    assert (h.quality_label, h.risk_label) == ("Strong", "Low")
+    assert h.safety_flags == []
+    assert h.detail == {
+        "growth_score": 74, "quality_score": 100, "risk_score": 89,
+        "revenue_growth_yoy": 0.10, "eps_growth_yoy": 0.12,
+        "gross_margin": 0.45, "operating_margin": 0.18,
+        "debt_to_equity": 0.30, "current_ratio": 2.0, "share_growth_yoy": 0.01,
+        "missing_metrics": [], "score_withheld": False,
+    }
+
+
+def test_one_missing_margin_scores_the_other_and_drops_quality_label():
+    h = score_fundamentals(_snap(gross_margin=None), "Bullish")
+    assert (h.score, h.growth_score, h.quality_score, h.risk_score) == (88, 74, 100, 89)
+    assert (h.quality_label, h.risk_label) == (None, "Low")
+    assert h.detail["missing_metrics"] == ["gross_margin"]
+    assert h.detail["score_withheld"] is False
+
+
+def test_empty_growth_group_withholds_overall_only():
+    h = score_fundamentals(_snap(revenue_growth_yoy=None, eps_growth_yoy=None), "Bullish")
+    assert (h.score, h.growth_score, h.quality_score, h.risk_score) == (None, None, 100, 89)
+    assert (h.quality_label, h.risk_label) == ("Strong", "Low")
+    assert h.detail["score_withheld"] is True
+
+
+def test_negative_equity_drops_debt_metric_and_withholds_overall():
+    h = score_fundamentals(_snap(
+        stockholders_eq=Decimal("-10"), total_debt=Decimal("30"), debt_to_equity=-3.0,
+    ), "Bullish")
+    # current ratio 100 and share growth 67 only; debt-to-equity never scores 100
+    assert (h.score, h.growth_score, h.quality_score, h.risk_score) == (None, 74, 100, 84)
+    assert h.risk_label is None
+    assert h.safety_flags == ["negative_equity"]
+    assert h.detail["missing_metrics"] == ["debt_to_equity"]
+    assert h.detail["debt_to_equity"] == -3.0
+
+
+def test_negative_debt_to_equity_with_unknown_equity_is_negative_equity():
+    h = score_fundamentals(_snap(stockholders_eq=None, debt_to_equity=-0.5), "Bullish")
+    assert (h.score, h.risk_score, h.risk_label) == (None, 84, None)
+
+
+def test_missing_debt_to_equity_is_not_low_risk():
+    h = score_fundamentals(_snap(debt_to_equity=None), "Bullish")
+    assert (h.score, h.risk_score, h.risk_label) == (86, 84, None)
+
+
+def test_nan_metric_counts_as_missing():
+    h = score_fundamentals(_snap(eps_growth_yoy=float("nan")), "Bullish")
+    assert (h.score, h.growth_score) == (85, 67)
+    assert h.detail["missing_metrics"] == ["eps_growth_yoy"]

@@ -16,12 +16,13 @@ from app.scoring.signal_confidence import _cfg as _load_yaml_cfg
 
 @dataclass
 class FundamentalHealth:
-    score: int                         # 0-100
-    quality_label: str                 # "Strong" | "Neutral" | "Weak"
-    risk_label: str                    # "Low" | "Medium" | "High"
-    growth_score: int                  # 0-100
-    quality_score: int                 # 0-100
-    risk_score: int                    # 0-100
+    # None = withheld: the filing does not carry enough data (never filled in).
+    score: Optional[int]               # 0-100
+    quality_label: Optional[str]       # "Strong" | "Neutral" | "Weak"
+    risk_label: Optional[str]          # "Low" | "Medium" | "High"
+    growth_score: Optional[int]        # 0-100
+    quality_score: Optional[int]       # 0-100
+    risk_score: Optional[int]          # 0-100
     safety_flags: list[str] = field(default_factory=list)
     detail: dict = field(default_factory=dict)
 
@@ -30,15 +31,26 @@ class FundamentalHealth:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
+def _usable(value) -> bool:
+    """A metric counts only when it is a finite number."""
+    return value is not None and math.isfinite(value)
+
+
+def _group_score(*scores: Optional[int]) -> Optional[int]:
+    """Mean of the metric scores that exist; None when the group has none."""
+    present = [s for s in scores if s is not None]
+    return round(sum(present) / len(present)) if present else None
+
+
 def _metric_score(
     value: Optional[float],
     strong: float,
     weak: float,
     invert: bool = False,
-) -> int:
-    """Map a metric to 0-100. invert=True means lower is better."""
-    if value is None:
-        return 50  # neutral when missing
+) -> Optional[int]:
+    """Map a metric to 0-100 (None if unusable). invert=True means lower is better."""
+    if not _usable(value):
+        return None
     if invert:
         # For debt/share dilution: strong=low value, weak=high value
         if value <= strong:
@@ -140,7 +152,7 @@ def score_fundamentals(
         strong=eps_strong,
         weak=eps_weak,
     )
-    growth_score = round((rev_s + eps_s) / 2)
+    growth_score = _group_score(rev_s, eps_s)
 
     # ---- Quality bucket ------------------------------------------------------
     gm_strong, gm_weak = _threshold_pair(cfg, "gross_margin", 0.40, 0.20)
@@ -155,7 +167,7 @@ def score_fundamentals(
         strong=om_strong,
         weak=om_weak,
     )
-    quality_score = round((gm_s + om_s) / 2)
+    quality_score = _group_score(gm_s, om_s)
 
     # ---- Risk bucket (lower metrics = better = invert where applicable) ------
     de_strong, de_weak = _threshold_pair(
@@ -165,8 +177,15 @@ def score_fundamentals(
     sg_strong, sg_weak = _threshold_pair(
         cfg, "share_growth_yoy", 0.0, 0.03, invert=True,
     )
+    # Negative equity turns debt-to-equity negative, which the inverted metric
+    # would score 100. Same test as Income's summarize_fundamentals_snapshot.
+    negative_equity = (
+        (_usable(snap.stockholders_eq) and snap.stockholders_eq < 0)
+        or (_usable(snap.debt_to_equity) and snap.debt_to_equity < 0)
+    )
+    debt_to_equity = None if negative_equity else snap.debt_to_equity
     de_s = _metric_score(
-        snap.debt_to_equity,
+        debt_to_equity,
         strong=de_strong,
         weak=de_weak,
         invert=True,
@@ -182,33 +201,39 @@ def score_fundamentals(
         weak=sg_weak,
         invert=True,
     )
-    risk_score = round((de_s + cr_s + sg_s) / 3)
+    risk_score = _group_score(de_s, cr_s, sg_s)
 
     # ---- Combined weighted score ---------------------------------------------
     weights = cfg.get("weights", {"growth": 0.35, "quality": 0.35, "risk": 0.30})
-    score = round(
-        weights["growth"] * growth_score
-        + weights["quality"] * quality_score
-        + weights["risk"] * risk_score
-    )
-    score = max(0, min(100, score))
+    score: Optional[int] = None
+    if not negative_equity and None not in (growth_score, quality_score, risk_score):
+        score = round(
+            weights["growth"] * growth_score
+            + weights["quality"] * quality_score
+            + weights["risk"] * risk_score
+        )
+        score = max(0, min(100, score))
 
     # ---- Labels --------------------------------------------------------------
     label_thresholds = cfg.get("quality_label_thresholds", {"strong": 65, "neutral": 40})
-    if quality_score >= label_thresholds["strong"]:
+    quality_label: Optional[str]
+    if gm_s is None or om_s is None:
+        quality_label = None
+    elif quality_score >= label_thresholds["strong"]:
         quality_label = "Strong"
     elif quality_score >= label_thresholds["neutral"]:
         quality_label = "Neutral"
     else:
         quality_label = "Weak"
 
-    de = snap.debt_to_equity
     # Boundaries align with _metric_score's inclusive invert branch (score 100
-    # at <= strong, 0 at >= weak) so the label can never contradict the score;
-    # missing debt data keeps the historical "Low" label.
-    if de is None or de <= de_strong:
+    # at <= strong, 0 at >= weak) so the label can never contradict the score.
+    risk_label: Optional[str]
+    if de_s is None:
+        risk_label = None
+    elif debt_to_equity <= de_strong:
         risk_label = "Low"
-    elif de >= de_weak:
+    elif debt_to_equity >= de_weak:
         risk_label = "High"
     else:
         risk_label = "Medium"
@@ -231,6 +256,17 @@ def score_fundamentals(
         safety_flags.append("extreme_leverage")
 
     # ---- Detail dict ---------------------------------------------------------
+    missing_metrics = [
+        name for name, metric_score in (
+            ("revenue_growth_yoy", rev_s),
+            ("eps_growth_yoy", eps_s),
+            ("gross_margin", gm_s),
+            ("operating_margin", om_s),
+            ("debt_to_equity", de_s),
+            ("current_ratio", cr_s),
+            ("share_growth_yoy", sg_s),
+        ) if metric_score is None
+    ]
     detail: dict = {
         "growth_score": growth_score,
         "quality_score": quality_score,
@@ -242,6 +278,8 @@ def score_fundamentals(
         "debt_to_equity": snap.debt_to_equity,
         "current_ratio": snap.current_ratio,
         "share_growth_yoy": snap.share_growth_yoy,
+        "missing_metrics": missing_metrics,
+        "score_withheld": score is None,
     }
 
     return FundamentalHealth(
