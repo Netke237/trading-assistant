@@ -186,8 +186,10 @@
           "branch": "board/trend-validation-p01-84d9b3d7",
           "plan": "docs/search-profiles/redesign/P01-936-linked-reads-plan.md",
           "plan_audit": "round 1 (fresh gate-auditor) 3 findings at 8482507a; round 2 (fresh gate-auditor) 0 gate findings at ce07fca4 -- plan stage clean",
-          "code_audit": "not started",
-          "decisions": "Kenneth 2026-12-21: 'Block orders too'; 'Block them' (pruned linked report fails closed on the phone order path)"
+          "code_audit": "code round 1 (fresh gate-auditor) on d1b72bd8..7831590c: 0 gate findings, 9 sabotage mutations all red -- code stage clean. A follow-up chore commit removed three unrelated local data files swept in by mistake (restored to base, no code).",
+          "decisions": "Kenneth 2026-12-21: 'Block orders too'; 'Block them' (pruned linked report fails closed on the phone order path)",
+          "implementation": "e85da77c (ticket-implementer), review fixes 7831590c after one /pocock-code-review (standards + spec)",
+          "status": "built, PR pending owner merge (one-way)"
         }
       ]
     },
