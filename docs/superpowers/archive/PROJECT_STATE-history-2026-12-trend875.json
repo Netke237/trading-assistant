@@ -1,0 +1,65 @@
+{
+  "phases": [
+    {
+      "id": "INCOME-SCANNER-T8",
+      "name": "Income scanner T8: entry timing (day drop, pullback) and weekly RSI tier router (#926, part of #915)",
+      "status": "shipped",
+      "tracking_issue": 926,
+      "branch": "board/income-scanner-t8-b2ec4987",
+      "size": "M",
+      "complexity": 2,
+      "completion_pct": 100,
+      "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t8-plan.md",
+      "door": "two-way (scan and display only: no order, broker call, deletion, schema change or message)",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/income_entry.py",
+        "pattern": "def apply_entry_gate",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor, plan at e18cb36cc checked against income_trend.py, income_indicators.py, income_market_safety.py, income_config.py, income_rules.yaml, schemas/income.py, indicator_compute.py, routers/income.py and the T7 tests: 0 gate findings (fixture values re-measured with Python 3.11.9). Logged, not gate-level: a bar missing inside the pullback window; split adjustment of Tradier history (shared with T7)."
+      },
+      "review": "one /pocock-code-review of origin/main...4ec0fd34c: Standards 0 hard breaches; Spec 0 blocking. Fixed before the audit: daily RSI added to every RSI-tier reason (spec 'daily shown too'), previous-session check reuses _are_adjacent_trading_days, _num renamed _fmt_bound. Logged, not taken: loop shared with apply_trend_gate, dict-shaped results, three tier branches, wait verdict split, call-asserting tests, two-layer size.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 2 (code round 1) fresh gate-auditor, diff origin/main...11a9b9776, whole target: 0 gate findings; 114 backend Income tests + 16 screen tests passed. Sabotage 9/9 red (coordinator)."
+      },
+      "pr": 1040,
+      "merge": "Merged via PR #1040 at 614b09eb (self-merge under the door rule, two-way; audited head 11a9b9776, PR head 2e35275 = audited + docs-only records; all CI green on that head)."
+    }
+  ],
+  "entry_details": {
+    "phases": {
+      "NOTIFY-BANNER-UX": {
+        "summary": "Matching successful Gmail/Telegram Settings tests verify channel_health (re-checking current saved config fingerprint after await so in-flight saves never clobber); Gmail App Password space-stripping and BAMENDJOU_GMAIL_TO/BAMENDJOU_TELEGRAM_CHAT_ID env fallbacks aligned across channel_health, gmail, dispatch, and chart_alerts direct _dispatch sites; config-health banner defaults collapsed and never auto-expands, and Settings re-polls immediately after successful test.",
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 3 (code round 1) fresh independent auditor (a04d5888), diff origin/main..7284903a: 2 gate findings (F1 in-flight config change overwriting saved failing record; F2 fp_from_send docstring misstating send_gmail BAMENDJOU_GMAIL_TO fallback), fixed in 828ce82c; round 4 (code round 2) fresh independent auditor (4b7e3c21), diff 7284903a..828ce82c: 0 gate findings. Sabotage checks: 5/5 went red and restored.",
+          "reviewed": "origin/main..7284903a, then 7284903a..828ce82c"
+        }
+      },
+      "TREND-VALIDATION-P00": {
+        "note": "Exact audit evidence in baseline/P00-evidence.md. Approved deployment restore and release gates remain open."
+      },
+      "CLOSE-DRAWER-NO-QUOTE": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 1 (code round 1) fresh gate-auditor agent, diff 471c60b06..4da929565 against #1038: 0 gate findings (checked spec match, hasQuote rule, input parsing, typed 0 end to end to the backend, P&L math, freeze-on-open, key={p.contract}, single caller, comments, tests 24/24)."
+        }
+      }
+    }
+  }
+}
