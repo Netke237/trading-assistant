@@ -105,3 +105,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 
 - **Round 1** (fresh `gate-auditor`, plan at `5f8114fa5`): **0 gate findings, clean.** Noted below the gate (config-only, not in the shipped mapping): if two originals map to the same new partner and that partner is below the minimum, the second original's reason says "already listed" rather than "also below". Logged, not fixed.
 - **Code review note** (`/pocock-code-review`, commit `8c59b4388`): the code records a fetched partner only after it passes, so when two originals map to the same new partner and that partner is below the minimum, the second original fetches it again and drops with the correct "also below" reason (one redundant fetch, custom config only). The "already listed" reason applies only when the partner was listed.
+
+## Code audit record
+
+- **Round 1** (fresh `gate-auditor`, diff `origin/main...ee98e5df1`, whole target): **0 gate findings, clean.** Sabotage check (coordinator, auditor confirmed the catching tests exist): router not calling the swap; no-IV stocks made swap-eligible; original's fields copied onto the partner; below-minimum partner kept. Each turned 2 tests red.
