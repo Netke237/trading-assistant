@@ -24,6 +24,11 @@ export type IncomeIvStatus =
 
 export type IncomeQuoteState = 'live' | 'one_sided' | 'session_closed' | 'stale';
 
+/** Gate 5 (T8): weekly-RSI tier; 'below_tiers' = under the lowest configured bound. */
+export type IncomeRsiTier = 'wait' | 'otm_put' | 'atm_put' | 'buy_shares' | 'long_call' | 'below_tiers';
+
+export type IncomeEntryTrigger = 'day_drop' | 'pullback';
+
 export interface IncomeIvThresholds {
   min_iv_pct: number;
   iv_sweet_spot_low_pct: number;
@@ -51,6 +56,16 @@ export interface IncomeCandidate {
   quote_state?: IncomeQuoteState | null;
   quote_live?: boolean | null;
   bid_age_s?: number | null;
+  /** Gate 4 (T8), completed daily bars: last session vs the one before, percent (2 decimals). */
+  day_change_pct?: number | null;
+  /** Percent below the highest high of the pullback window. */
+  pullback_pct?: number | null;
+  recent_high?: number | null;
+  entry_triggers?: IncomeEntryTrigger[];
+  /** Gate 5 (T8): Wilder RSI on completed weekly / daily closes; the tier comes from weekly. */
+  weekly_rsi?: number | null;
+  daily_rsi?: number | null;
+  rsi_tier?: IncomeRsiTier | null;
   fundamentals_flags?: string[];
 }
 

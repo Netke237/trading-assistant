@@ -259,3 +259,72 @@ test('candidate with withheld score renders dash, quality, and caution flag pill
   expect(screen.getByText('incomplete fundamentals')).toBeInTheDocument();
   expect(screen.queryByText(/0\/100/)).toBeNull();
 });
+
+test('a swapped candidate shows the partner numbers and "mapped from" the original, never the original numbers', async () => {
+  mockFetch({
+    ...EMPTY,
+    iv_thresholds: {
+      min_iv_pct: 50,
+      iv_sweet_spot_low_pct: 40,
+      iv_sweet_spot_high_pct: 70,
+      iv_flag_above_pct: 70,
+    },
+    candidates: [
+      { symbol: 'NVDL', mapped_from: 'NVDA', qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%', iv_in_sweet_spot: true, quote_live: true },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText(/mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: 62\.00% \(sweet spot\)/)).toBeInTheDocument();
+  expect(screen.queryByText('NVDA')).toBeNull();
+});
+
+test('trend gate (T7): a paused partner and a held-off stock show their full reasons', async () => {
+  mockFetch({
+    ...EMPTY,
+    paused: [{ symbol: 'NVDL', reason: 'Weekly trend red: 0 of 3 Ripster clouds green (need at least 2); mapped from NVDA' }],
+    waiting: [{ symbol: 'QQQ', reason: 'Daily trend red: 1 of 3 Ripster clouds green (need at least 2); hold off today' }],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  expect(screen.getByText(/Weekly trend red: 0 of 3 Ripster clouds green \(need at least 2\); mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText('Waiting')).toBeInTheDocument();
+  expect(screen.getByText(/Daily trend red: 1 of 3 .*; hold off today/)).toBeInTheDocument();
+  expect(screen.queryByText('Candidates')).toBeNull();
+});
+
+test('entry timing and RSI tier (T8): a candidate shows its entry and weekly/daily RSI with the tier', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      { symbol: 'TSLA', mapped_from: null, qualification: 'market_cap', iv_status: 'pass', atm_iv_pct: 60, atm_iv_display: '60.00%',
+        day_change_pct: -6, pullback_pct: 12.5, recent_high: 300, entry_triggers: ['day_drop', 'pullback'],
+        weekly_rsi: 53.52, daily_rsi: 18.09, rsi_tier: 'atm_put' },
+      { symbol: 'NVDL', mapped_from: 'NVDA', qualification: 'leveraged_etf', iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%',
+        day_change_pct: -7, pullback_pct: 7, recent_high: 50, entry_triggers: ['day_drop'],
+        weekly_rsi: 64.1, daily_rsi: null, rsi_tier: 'otm_put' },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('TSLA')).toBeInTheDocument());
+  expect(screen.getByText(/Entry: last session -6\.00% and 12\.50% below the recent high/)).toBeInTheDocument();
+  expect(screen.getByText(/RSI: weekly 53\.52 \(ATM put\) · daily 18\.09/)).toBeInTheDocument();
+  expect(screen.getByText(/Entry: last session -7\.00% · RSI: weekly 64\.10 \(OTM put\) · daily —/)).toBeInTheDocument();
+});
+
+test('entry timing and RSI tier (T8): a candidate the gates did not check shows no Entry or RSI text', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [{ symbol: 'QQQ', mapped_from: null, qualification: 'beginner_etf', iv_status: 'not_checked' }],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('QQQ')).toBeInTheDocument());
+  expect(screen.queryByText(/Entry:/)).toBeNull();
+  expect(screen.queryByText(/RSI:/)).toBeNull();
+});

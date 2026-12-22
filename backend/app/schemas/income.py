@@ -15,6 +15,9 @@ IncomeGate = Literal["market_safety", "universe", "trend", "entry_timing", "rsi_
                      "put_selection", "earnings"]
 IncomeIvStatus = Literal["not_checked", "pass", "below_min", "no_iv", "no_chain", "no_expiry_in_window"]
 IncomeQuoteState = Literal["live", "one_sided", "session_closed", "stale"]
+# Gate 5 (T8): weekly-RSI tier; "below_tiers" = under the lowest configured bound.
+IncomeRsiTier = Literal["wait", "otm_put", "atm_put", "buy_shares", "long_call", "below_tiers"]
+IncomeEntryTrigger = Literal["day_drop", "pullback"]
 
 
 class IncomeIvThresholds(BaseModel):
@@ -67,6 +70,19 @@ class IncomeCandidate(BaseModel):
     quote_state: IncomeQuoteState | None = None
     quote_live: bool | None = None
     bid_age_s: float | None = None
+    # Gate 3 (T7): green Ripster clouds (of 3) on completed weekly / daily bars; None = not checked.
+    weekly_green_clouds: int | None = None
+    daily_green_clouds: int | None = None
+    # Gate 4 (T8), on completed daily bars: last session vs the one before (percent, 2 decimals),
+    # distance below the highest high of the pullback window, and which entry rule hit.
+    day_change_pct: float | None = None
+    pullback_pct: float | None = None
+    recent_high: float | None = None
+    entry_triggers: list[IncomeEntryTrigger] = Field(default_factory=list)
+    # Gate 5 (T8): Wilder RSI on completed weekly / daily closes (2 decimals); tier from weekly.
+    weekly_rsi: float | None = None
+    daily_rsi: float | None = None
+    rsi_tier: IncomeRsiTier | None = None
     fundamentals_flags: list[str] = Field(default_factory=list)
 
 
