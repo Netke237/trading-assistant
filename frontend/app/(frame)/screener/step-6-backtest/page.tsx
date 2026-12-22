@@ -282,8 +282,8 @@ export default function Step6BacktestPage() {
                     <Data size={12} tone="reject">{Math.abs(bt.max_drawdown_pct).toFixed(1)}%</Data>
                     {c.fundamentals ? (
                       <Tooltip text={fundamentalScoreTooltip('overall', c.fundamentals.score)}>
-                        <Data size={12} tone={toneForScore(c.fundamentals.score, FUNDAMENTAL_BAND)}>
-                          {c.fundamentals.score}
+                        <Data size={12} tone={c.fundamentals.score == null ? 'dim' : toneForScore(c.fundamentals.score, FUNDAMENTAL_BAND)}>
+                          {c.fundamentals.score ?? '—'}
                         </Data>
                       </Tooltip>
                     ) : (

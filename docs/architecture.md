@@ -184,7 +184,7 @@ All stock-mode logic lives in `backend/app/`:
 | Module | Path | Role |
 |---|---|---|
 | `stock_scorer` | `scoring/stock_scorer.py` | 5-rule weighted scorer (trend, pullback, trigger, event, vol) → `StockScoreCard` (0–100) |
-| `fundamentals_scorer` | `scoring/fundamentals_scorer.py` | EDGAR-sourced health score (growth 35%, quality 35%, risk 30%) → `FundamentalHealth` (0–100) |
+| `fundamentals_scorer` | `scoring/fundamentals_scorer.py` | EDGAR-sourced health score (growth 35%, quality 35%, risk 30%) → `FundamentalHealth` (0–100). A group with no usable metric has no score, and the overall score is withheld (null, shown as missing) when any group has none or equity is negative; missing numbers are never filled in |
 | `signal_confidence` | `scoring/signal_confidence.py` | Backtest-based confidence layer |
 | `entry_quality` | `scoring/entry_quality.py` | Entry quality sub-score |
 | `reward_risk` | `scoring/reward_risk.py` | Reward/risk ratio scoring |
@@ -193,7 +193,7 @@ All stock-mode logic lives in `backend/app/`:
 | `walk_forward` | `services/walk_forward.py` | Rolling + anchored WFO fold construction over strategy_backtest |
 | `strategy_param_optimizer` | `services/strategy_param_optimizer.py` | Grid-search param tuning driven by WFO |
 | `strategy_watch_evaluator` | `services/strategy_watch_evaluator.py` | State-machine evaluator — emits transition events (idle→entry, armed→exit) for strategy watches |
-| `fundamentals_gate` | `services/fundamentals_gate.py` | Applies `fundamentalsGate` thresholds (caution/reject/D-E cap) as a status cap |
+| `fundamentals_gate` | `services/fundamentals_gate.py` | Applies `fundamentalsGate` thresholds (caution/reject/D-E cap) as a status cap. A withheld score caps to CAUTION in both directions; safety flags still REJECT first |
 | `valuation` | `services/valuation.py` | Analysis-page valuation lines maths (TTM EPS steps, trailing P/E per bar, median and IQR bands). Pure; its `REASONS` are the codes of the `valuation` section |
 | `valuation_section` | `services/valuation_section.py` | Builds the `valuation` section of `/api/analyze-stock` from raw-source `ohlcv_daily` closes, the cached SEC EPS series and splits. Read-only; never raises, a failure is an unavailable section with a reason |
 | `analysis_sections` | `services/analysis_sections.py` | Other read-only Analysis-page sections: earnings detail, reward/risk, quarterly trend |

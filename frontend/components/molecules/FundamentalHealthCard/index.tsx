@@ -7,10 +7,15 @@ import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
 import type { FundamentalsOut } from '@/types/domain';
 import styles from './FundamentalHealthCard.module.css';
 
-function healthTone(score: number): DataTone {
+function healthTone(score: number | null): DataTone {
+  if (score == null) return 'dim';
   // Fundamentals health intentionally uses the stricter 65/40 band —
   // see FUNDAMENTAL_BAND's docstring in lib/status.ts.
   return toneForScore(score, FUNDAMENTAL_BAND);
+}
+
+export function fundamentalLabelLine(quality: string | null, risk: string | null): string {
+  return `${quality == null ? 'Quality not rated' : `${quality} quality`} · ${risk == null ? 'Risk not rated' : `${risk} risk`}`;
 }
 
 export function FundamentalHealthCard({ f, compact = false }: {
@@ -29,29 +34,29 @@ export function FundamentalHealthCard({ f, compact = false }: {
       <div className={styles.head}>
         <Text size={12} weight={500}>Fundamental Health</Text>
         <Tooltip text={fundamentalScoreTooltip('overall', f.score)}>
-          <Data size={16} tone={healthTone(f.score)}>{f.score}</Data>
+          <Data size={16} tone={healthTone(f.score)}>{f.score ?? 'Not enough data'}</Data>
         </Tooltip>
       </div>
       <div className={styles.row}>
-        <Text size={11} tone="dim">{f.quality_label} quality · {f.risk_label} risk</Text>
+        <Text size={11} tone="dim">{fundamentalLabelLine(f.quality_label, f.risk_label)}</Text>
       </div>
       <div className={styles.buckets}>
         <div className={styles.bucket}>
           <Text size={11} tone="dim">Growth</Text>
           <Tooltip text={fundamentalScoreTooltip('growth', f.growth_score)}>
-            <Data size={13} tone={healthTone(f.growth_score)}>{f.growth_score}</Data>
+            <Data size={13} tone={healthTone(f.growth_score)}>{f.growth_score ?? '—'}</Data>
           </Tooltip>
         </div>
         <div className={styles.bucket}>
           <Text size={11} tone="dim">Quality</Text>
           <Tooltip text={fundamentalScoreTooltip('quality', f.quality_score)}>
-            <Data size={13} tone={healthTone(f.quality_score)}>{f.quality_score}</Data>
+            <Data size={13} tone={healthTone(f.quality_score)}>{f.quality_score ?? '—'}</Data>
           </Tooltip>
         </div>
         <div className={styles.bucket}>
           <Text size={11} tone="dim">Risk</Text>
           <Tooltip text={fundamentalScoreTooltip('risk', f.risk_score)}>
-            <Data size={13} tone={healthTone(f.risk_score)}>{f.risk_score}</Data>
+            <Data size={13} tone={healthTone(f.risk_score)}>{f.risk_score ?? '—'}</Data>
           </Tooltip>
         </div>
       </div>

@@ -69,7 +69,7 @@ function BreakdownRows({
   breakdown,
   weights,
 }: {
-  breakdown: Record<string, number>;
+  breakdown: Record<string, number | null>;
   weights: Record<string, number>;
 }) {
   return (
@@ -107,7 +107,7 @@ function StockRejRow({
 }: {
   score: number;
   count: number;
-  breakdown?: Record<string, number>;
+  breakdown?: Record<string, number | null>;
   weights: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
@@ -158,7 +158,7 @@ function StockRejectionSection({
   if (stockRej.length === 0) return null;
 
   // Group by reason (same score → same row, aggregated count)
-  const groups = new Map<string, { count: number; score: number; breakdown?: Record<string, number> }>();
+  const groups = new Map<string, { count: number; score: number; breakdown?: Record<string, number | null> }>();
   for (const r of stockRej) {
     const m = r.reason.match(/score (\d+)/);
     const score = m ? Number(m[1]) : 0;

@@ -4,7 +4,7 @@ import {api, type AnalyzeStockRequest, type StockAnalysis} from '@/lib/api';
 import {useRiskStore,RISK_UNAVAILABLE_MESSAGE} from '@/lib/riskStore';
 import type {PositionCardData, PreBreakoutResultRow, FibPullbackResultRow} from '@/types/stockDomain';
 import type {StockExplanation, FundamentalsOut} from '@/types/domain';
-import {FundamentalHealthCard} from '@/components/molecules/FundamentalHealthCard';
+import {FundamentalHealthCard, fundamentalLabelLine} from '@/components/molecules/FundamentalHealthCard';
 import {Text, Data} from '@/components/primitives';
 import {StatusBadge} from '@/components/atoms/StatusBadge';
 import {safetyFlagTooltip} from '@/lib/statusTooltips';
@@ -17,7 +17,7 @@ import { RawEvidence } from './RawEvidence';
 type Row = PositionCardData | PreBreakoutResultRow | FibPullbackResultRow;
 type Live = {request: AnalyzeStockRequest; data: StockAnalysis; fetchedAt: string};
 function supportedFundamentals(f: StockAnalysis['fundamentals']): f is FundamentalsOut {
- return !!f && ['Strong','Neutral','Weak'].includes(f.quality_label) && ['Low','Medium','High'].includes(f.risk_label);
+ return !!f && [null,'Strong','Neutral','Weak'].includes(f.quality_label) && [null,'Low','Medium','High'].includes(f.risk_label);
 }
 interface Context {row: Row | null; snapshot?: ScanSnapshot; mode: ScanMode; live: Live | null; reason: string;}
 const display = (v: unknown): string => v == null ? 'Unavailable' : typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -98,7 +98,7 @@ export function SelectedSentimentFundamentals({context:c}: {context:Context}) {
    </div>
    <div className={styles.contextCard}><Text size={12} weight={500}>Fundamental Health · {c.row?.symbol??'Select a candidate'}</Text>
     {supplementaryFundamentals && c.live && <><Text size={11}>Original Pullback fundamentals unavailable; supplementary live fundamentals follow.</Text><LiveScope live={c.live}/></>}
-    {f?<>{supportedFundamentals(f)?<FundamentalHealthCard f={f} compact/>:<><Data size={18}>{f.score}</Data><Text size={12}>{f.quality_label} quality · {f.risk_label} risk</Text><Text size={11}>Growth {f.growth_score} · Quality {f.quality_score} · Risk {f.risk_score}</Text>{(f.safety_flags??[]).map(flag=><Text key={flag} size={11} tone="caution">{flag.replace(/_/g,' ')} · {safetyFlagTooltip(flag)}</Text>)}</>}<Raw label="Complete fundamental evidence and safety flags" value={f}/></>:<Text size={12} tone="dim">Fundamental Health unavailable — no selected-stock fundamentals supplied.</Text>}
+    {f?<>{supportedFundamentals(f)?<FundamentalHealthCard f={f} compact/>:<><Data size={18}>{f.score ?? 'Not enough data'}</Data><Text size={12}>{fundamentalLabelLine(f.quality_label, f.risk_label)}</Text><Text size={11}>Growth {f.growth_score ?? '—'} · Quality {f.quality_score ?? '—'} · Risk {f.risk_score ?? '—'}</Text>{(f.safety_flags??[]).map(flag=><Text key={flag} size={11} tone="caution">{flag.replace(/_/g,' ')} · {safetyFlagTooltip(flag)}</Text>)}</>}<Raw label="Complete fundamental evidence and safety flags" value={f}/></>:<Text size={12} tone="dim">Fundamental Health unavailable — no selected-stock fundamentals supplied.</Text>}
    </div>
   </div>
  </section>;

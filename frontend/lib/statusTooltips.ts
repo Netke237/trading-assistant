@@ -410,7 +410,11 @@ export function safetyFlagTooltip(flag: string): string {
 }
 
 /** FundamentalHealthCard's 4 score cells (overall/growth/quality/risk). */
-export function fundamentalScoreTooltip(kind: 'overall' | 'growth' | 'quality' | 'risk', score: number): string {
+export function fundamentalScoreTooltip(kind: 'overall' | 'growth' | 'quality' | 'risk', score: number | null): string {
+  if (score == null) {
+    const name = { overall: 'Overall fundamental health', growth: 'Growth sub-score', quality: 'Quality sub-score', risk: 'Risk sub-score' }[kind];
+    return `${name}, 0–100 — withheld: not enough filing data.`;
+  }
   const band = score >= FUNDAMENTAL_BAND.passAt ? 'strong' : score >= FUNDAMENTAL_BAND.cautionAt ? 'middling' : 'weak';
   switch (kind) {
     case 'overall': return `Overall fundamental health, 0–100 (${band}). Blends growth (35%), quality (35%), and risk (30%).`;

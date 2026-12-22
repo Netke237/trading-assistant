@@ -83,7 +83,8 @@ export interface ScanContext {
 export interface RejectedEntry {
   symbol: string;
   reason: string;
-  breakdown?: Record<string, number>;
+  /** null = a withheld fundamentals rule. */
+  breakdown?: Record<string, number | null>;
 }
 
 export interface OptionsPipeline {
