@@ -4,7 +4,12 @@
 /*
  * ClosePositionDrawer — sell/close UI for one portfolio position.
  * - Partial sells: qty defaults to full, capped at contracts held.
- * - Exit price pre-filled with the live current price, fully editable.
+ * - Exit price pre-filled with the live current price, fully editable. With
+ *   no live quote (lib/mobile/positionQuote.ts hasQuote: flagged, or the
+ *   backend's 0 default) it starts EMPTY and the confirm stays disabled until a
+ *   fill is typed (#1038): prefilling the entry price booked exit = entry, a
+ *   fake $0 realized P&L. An emptied field, or a negative or unreadable
+ *   entry, never confirms either: it is no price, not a $0 fill.
  * - Realized P&L preview updates live.
  * - "Also send to broker" is intentionally DISABLED (coming soon), mirroring
  *   the Step 7 Send-basket-to-broker feature that is wired but not yet live.
@@ -16,6 +21,7 @@ import { useState } from 'react';
 import { Text, Data } from '@/components/primitives';
 import type { PortfolioPosition } from '@/types/domain';
 import { positionMultiplier } from '@/lib/risk';
+import { hasQuote } from '@/lib/mobile/positionQuote';
 import { formatMoney, formatSignedPct, readableContract } from '@/lib/portfolioFormat';
 import { EXIT_REASONS, exitReasonLabel, defaultExitReason, type ExitReason } from '@/lib/exitReason';
 import styles from './ClosePositionDrawer.module.css';
@@ -36,7 +42,10 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
   const held = position.contracts ?? 1;
   // null until the user edits the quantity: a full close stays full.
   const [qtyInput, setQty] = useState<number | null>(null);
-  const [exitPrice, setExitPrice] = useState<number>(position.currentPrice || position.entryPrice);
+  // Decided once on open, like the exit reason: a quote arriving under an open
+  // dialog must not overwrite what the user typed. null = no price entered.
+  const [quoted] = useState<boolean>(() => hasQuote(position));
+  const [exitPrice, setExitPrice] = useState<number | null>(() => (quoted ? position.currentPrice : null));
   const [exitDate, setExitDate] = useState<string>(todayIso());
   // Computed once on open: a sync poll moving the row must not overwrite the
   // pre-selection (or the user's own pick) under an open dialog.
@@ -57,12 +66,16 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
   const isShortStock = position.direction === 'Bearish' && position.contract.endsWith('|STOCK');
   // Deriving both dollar and pct from this one signed value keeps them from
   // drifting into a contradictory "+$500 (-3.2%)" display for a profitable short close.
-  const priceDelta = isShortStock
-    ? position.entryPrice - exitPrice
-    : exitPrice - position.entryPrice;
-  const realizedDollar = Math.round(priceDelta * positionMultiplier(position) * qty);
-  const realizedPct = position.entryPrice ? (priceDelta / position.entryPrice) * 100 : 0;
-  const tone = realizedDollar > 0 ? 'pass' : realizedDollar < 0 ? 'reject' : undefined;
+  // No price entered -> no preview: missing is shown as missing, never as $0.
+  const realized = (() => {
+    if (exitPrice == null) return null;
+    const priceDelta = isShortStock ? position.entryPrice - exitPrice : exitPrice - position.entryPrice;
+    return {
+      dollar: Math.round(priceDelta * positionMultiplier(position) * qty),
+      pct: position.entryPrice ? (priceDelta / position.entryPrice) * 100 : 0,
+    };
+  })();
+  const tone = realized == null ? undefined : realized.dollar > 0 ? 'pass' : realized.dollar < 0 ? 'reject' : undefined;
 
   return (
     <div className={styles.drawer}>
@@ -86,11 +99,17 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
           <Text size={11} tone="secondary">Exit price (per contract)</Text>
           <input
             type="number" min={0} step={0.05} className={styles.input}
-            value={exitPrice}
-            onChange={(e) => setExitPrice(Math.max(0, Number(e.target.value) || 0))}
+            value={exitPrice ?? ''}
+            placeholder={quoted ? undefined : 'Enter fill'}
+            onChange={(e) => {
+              const typed = Number(e.target.value);
+              setExitPrice(e.target.value === '' || !Number.isFinite(typed) || typed < 0 ? null : typed);
+            }}
             aria-label="Exit price"
           />
-          <Text size={10} tone="dim">Pre-filled with the live price — edit to match your broker fill.</Text>
+          {quoted
+            ? <Text size={10} tone="dim">Pre-filled with the live price — edit to match your broker fill.</Text>
+            : <Text size={10} tone="caution">No live quote was available — enter your broker fill price.</Text>}
         </label>
 
         <label className={styles.field}>
@@ -121,8 +140,9 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
         <div className={styles.field}>
           <Text size={11} tone="secondary">Realized P&L</Text>
           <Data size={16} weight={500} tone={tone}>
-            {formatMoney(realizedDollar, { plus: true })}
-            {'  '}({formatSignedPct(realizedPct, 1)})
+            {realized == null
+              ? '—'
+              : <>{formatMoney(realized.dollar, { plus: true })}{'  '}({formatSignedPct(realized.pct, 1)})</>}
           </Data>
         </div>
       </div>
@@ -137,7 +157,8 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
         <button
           type="button"
           className={`${styles.btn} ${styles.btnPrimary}`}
-          onClick={() => onConfirm({ qtyToClose: qty, exitPrice, exitDate, exitReason })}
+          disabled={exitPrice == null}
+          onClick={() => { if (exitPrice != null) onConfirm({ qtyToClose: qty, exitPrice, exitDate, exitReason }); }}
         >
           {qty >= held ? 'Close position' : `Sell ${qty} of ${held}`}
         </button>
