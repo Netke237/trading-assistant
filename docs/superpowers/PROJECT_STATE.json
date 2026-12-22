@@ -1106,11 +1106,11 @@
       "branch": "board/income-scanner-t9-612cb29c",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 70,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t9-plan.md",
       "door": "two-way (scan and display only: no order, broker call, deletion, schema change or message)",
-      "audit_rounds": 1,
-      "audit_clean": false,
+      "audit_rounds": 2,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
@@ -1124,7 +1124,14 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor, plan at 4e81914e6 checked against income_chain.py, income_swap.py, income_entry.py, income_config.py, income_rules.yaml, schemas/income.py, contract_validator.py, contract_rules.yaml, quote_liveness.py and the T5-T8 tests: 0 gate findings. Noted, not gate-level: label the put's own IV apart from the card's ATM IV; a '(bid)' label is wrong if the fill is above 0."
       },
-      "merge": "Not merged; main record unchanged."
+      "merge": "Not merged; main record unchanged.",
+      "review": "one /pocock-code-review of origin/main...57f7825b0: Standards 0 hard breaches beyond the component-folder rule (fixed); Spec 0 blocking. Fixed before the audit: spread compared unrounded like contract_validator, ATM IV on the card, earnings text from earnings_status, 'no expiry in window' wording, PutCard in its own folder, one ordered fail-rule map, buy-back docstring. Logged, not taken: two-layer size (~1,100 lines), no-bid/no-delta rows only counted in the drop reason, mode labels repeated, dict-shaped row result, duplicated rounding helpers, 29-minute fixture tested at 31.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 2 (code round 1) fresh gate-auditor, diff origin/main...e525132fd, whole target: 0 gate findings; 106 backend Income tests + 19 screen tests passed. Sabotage 9/9 red (coordinator)."
+      }
     }
   ],
   "already_shipped": [
