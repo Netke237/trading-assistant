@@ -153,3 +153,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 3. **RSI length 14** (standard), in the config file.
 4. **Under 30** weekly RSI is "below every tier: not an income setup" (the note lists 30 as the lowest tier).
 5. The 40 and 30 tiers are listed under Dropped with gate `rsi_tier` and the "different instrument, not an income setup" text; the 70+ tier and "wait for a red day" go to Waiting.
+
+## Plan audit record
+
+- **Round 1** (fresh `gate-auditor`, plan at `e18cb36cc`): **0 gate findings, clean.** Checked: completed-session and completed-week filters shared with T7, post-swap symbol only, previous-session gap check (equivalent to `_are_adjacent_trading_days`), inclusive boundaries after 2-decimal rounding (-5.000000000000004 -> -5.0, 19.999999999999996 -> 20.0), tier mapping vs the lower bounds, `period` key not disturbing the tier check, Wilder RSI `None`/flat behaviour, router memo (stubs still apply, exceptions not cached, one `now`), one list per stock, ordering, helper extraction identical to T7, fixture values re-measured (ENTRY_ATM 53.52, ENTRY_OTM 64.10, RSI_WAIT 76.48, BUY_SHARES 47.70). Logged, not gate-level: a bar missing inside the 63-session window would understate the pullback (no evidence Tradier drops bars; T3/T7 accept the same data); whether Tradier history is split-adjusted is shared with merged T7.
