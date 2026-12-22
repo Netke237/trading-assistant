@@ -18,14 +18,6 @@
     },
     {
       "agent": "claude",
-      "branch": "board/chart-drawings-d8d9-s2-adc8d287",
-      "claimed_at": "2026-12-22T17:04:52Z",
-      "expires_at": "2026-12-22T22:04:46Z",
-      "note": "S2 of #1027: Measure tool (#1032)",
-      "task": "CHART-DRAWINGS-D8D9-S2"
-    },
-    {
-      "agent": "claude",
       "branch": "board/option-chain-snapshot-1210eb8f",
       "claimed_at": "2026-12-22T17:31:58Z",
       "expires_at": "2026-12-22T20:59:12Z",
