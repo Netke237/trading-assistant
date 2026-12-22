@@ -78,19 +78,22 @@ Loader `app/services/option_chain_snapshot_config.py`: frozen dataclass + `load_
 | `expiry_targets_dte` | `[30, 60, 90]` | 0-5 distinct ints, each > `min_dte` and <= 400 |
 | `retention_days` | `365` | int >= 0; `0` keeps everything |
 | `size_cap_mb` | `0` | number >= 0; `0` = no cap |
+| `cap_bytes_per_row` | `320` | int 50-5000; converts the cap into a row budget (section 7) |
 | `enforce_size_cap` | `false` | bool; `false` only warns |
 
 A commented block with these keys is added to `config/settings.example.yaml`.
 
 ### 3. Which session a run records (`resolve_snapshot_date(now_utc) -> date | None`)
 
-In America/New_York time, with `is_nyse_trading_day`:
+**Tradier rolls the day at 08:00 ET** (measured in `docs/superpowers/plans/2026-09-30-no-live-quote-plan.md` §1 point 3): every `bid_date` / `ask_date` is re-stamped to about 08:00 ET, `volume`, `bidsize` and `asksize` go to 0 and the quote `close` goes to null, with no new prices; `prevclose` also rolls. After that moment the feed no longer holds the previous session's values, and the stored timestamps would not reveal it. So a session may only be recorded inside its **snapshot window**: from **16:15 ET on the session day** (options on index ETFs trade to 16:15) until **07:55 ET on the next calendar day** (a 5-minute margin before the roll).
 
-- today is a trading day and the time is **16:15 or later** → today (options on index ETFs trade to 16:15);
-- today is a trading day and the time is **09:30 to 16:14:59** → `None`: the session is open, the run refuses ("market open"; no intraday snapshots);
-- otherwise (before 09:30 on a trading day, or a weekend / holiday) → the most recent trading day **before** today.
+In America/New_York time, with `is_nyse_trading_day`, for `now`:
 
-So a holiday or weekend run never invents a date: it records the last completed session, which is skipped anyway when already recorded (section 5). The quotes' own `bid_date` / `ask_date` / `trade_date` are stored, so the real quote time is always visible. Half-day closes are not modelled (the 16:30 schedule is after them anyway).
+- today is a trading day and the time is **16:15 or later** → today;
+- the time is **before 07:55** and **yesterday** (calendar) was a trading day → yesterday;
+- anything else → `None` (outside every window: during the session, between 07:55 and 16:15 on a trading day, or on a weekend / holiday after 07:55). The run refuses with `status="outside_window"` and records nothing.
+
+`snapshot_window_end(session_date)` = 07:55 ET on `session_date + 1 calendar day`. A run that **straddles** the end of the window does not record anything fetched after it: before each symbol's first request **and** again after its last chain response, the run checks `now < window_end`; once false, that symbol and every remaining one are marked `failed` ("window closed") and nothing more is written. A missed session (e.g. the PC was off) is therefore lost rather than recorded from rolled data; the run summary and log say so. Half-day closes are not modelled (the 16:30 schedule is after them anyway).
 
 ### 4. Symbols (`collect_symbols(db, params) -> (symbols, dropped)`)
 
@@ -100,7 +103,7 @@ Order: `extra_symbols`, then watchlist symbols (if enabled), then the options sc
 
 `async run_snapshot(*, now_utc=None, symbols=None, params=None) -> RunSummary`:
 
-1. Load params; resolve the snapshot date (refuse with `status="market_open"` when `None`); resolve symbols (or use the given list, validated the same way).
+1. Load params; resolve the snapshot date (refuse with `status="outside_window"` when `None`); resolve symbols (or use the given list, validated the same way).
 2. Read the already-complete symbols for that date from `option_chain_snapshot_symbol` and skip them (`skipped_existing`). This is the idempotency rule: re-running the same day fetches and writes nothing for a complete symbol, and fills in only the symbols that failed before.
 3. One Tradier quotes call per chunk of 50 remaining symbols (`GET /v1/markets/quotes`, `symbols=A,B,...`, `greeks=false`) for the underlying fields; one `asyncio.to_thread(fetch_iv_metrics_tastytrade, remaining)` call for IV rank/percentile. Either failing leaves those fields NULL; it never fails a symbol.
 4. Per symbol, sequentially, inside its own `try` (any exception, including `RateLimited`, timeouts, HTTP errors and parse errors, marks only that symbol `failed` with a short reason and the run continues):
@@ -129,10 +132,10 @@ Requests: about 1 expirations + 2-4 chain calls per symbol plus a quote call per
 One filter type, used by every count, export and delete so they cannot disagree: `SnapshotRange(date_from: date | None, date_to: date | None, symbols: tuple[str, ...] = (), fetched_before: datetime | None = None)`, inclusive dates; the same predicate applies to the contract table (`underlying IN symbols`) and the symbol table (`symbol IN symbols`).
 
 - `storage_status(db) -> {rows, symbol_days, oldest, newest, table_bytes}`: `table_bytes` = `pg_total_relation_size` of both tables (indexes included) on Postgres; `None` on SQLite (shown as "unknown", never 0).
-- `estimate_bytes(db, rng)`: `rows_in_range x table_bytes / rows`; `None` when `table_bytes` is unknown or the table is empty.
+- `estimate_bytes(db, rng, params)`: `rows_in_range x cap_bytes_per_row` (labelled an estimate). It never uses `table_bytes`, which on Postgres keeps its high-water mark after deletes.
 - `delete_range(db, rng) -> {date: (contract_rows, symbol_rows)}`: the distinct `snapshot_date`s in range, oldest first; **one transaction per date** deleting both tables' matching rows. Nothing outside the predicate is touched.
 - **Retention** (nightly, after the snapshot): `retention_days > 0` → `delete_range(date_to = snapshot_date - retention_days days - 1 day)`, i.e. keep the last `retention_days` calendar days including the snapshot date.
-- **Size cap** (nightly, after retention, when `size_cap_mb > 0` and `table_bytes` is known): Postgres does not shrink a table's file after `DELETE` (autovacuum only marks the space reusable), so re-reading `pg_total_relation_size` after each delete would never drop and would delete everything. The cap therefore works on an estimate fixed **before** deleting: `bytes_per_row = table_bytes / rows`; walk the oldest dates, subtracting each date's `rows x bytes_per_row`, until the estimate is at or under the cap; **the snapshot date itself is never deleted**. `enforce_size_cap: false` → only a warning in the summary and log, naming the dates that would go. SQLite (size unknown) → warning "size unknown, cap not applied".
+- **Size cap** (nightly, after retention, when `size_cap_mb > 0`): Postgres does not shrink a table's file after `DELETE` (autovacuum only marks the space reusable), so `pg_total_relation_size` stays at its high-water mark across nights, and anything derived from it (including `table_bytes / rows`) would keep reporting "over the cap" and delete more history every night. **The cap is therefore a row budget and never reads the file size**: `row_budget = floor(size_cap_mb x 1_000_000 / cap_bytes_per_row)`; with `rows` = the current live contract-row count (`COUNT(*)`, after retention), walk the oldest dates subtracting each date's contract-row count while `rows > row_budget`; **the snapshot date itself is never deleted**. Rows that are gone are not counted again the next night, so once under budget nothing more is deleted, whatever the file size. `enforce_size_cap: false` → only a warning in the summary and log, naming the dates that would go. Works the same on SQLite. `storage_status` separately reports `table_bytes` (file size, informational) and, on a fresh table before any delete, `table_bytes / rows` is the measured figure Kenneth can copy into `cap_bytes_per_row` (documented).
 - **Space reclaim** (documented, not automated): Postgres reuses freed space via autovacuum; returning it to the disk needs `VACUUM FULL option_chain_snapshot` (locks the table) by hand. SQLite needs `VACUUM`.
 
 ### 8. CLI `backend/scripts/option_chain_snapshot_admin.py`
@@ -150,10 +153,10 @@ One filter type, used by every count, export and delete so they cannot disagree:
 
 ## Tickets (proposed breakdown; cut after the plan audit and Kenneth's ok, because the door is one-way)
 
-1. **T1 — Raw snapshot core.** Model + migration (+ env.py, conftest), `select_expiries`, row mapping, `resolve_snapshot_date`, `run_snapshot` with an explicit symbol list, quotes + IV enrichment, per-symbol all-or-nothing write, idempotent skip. Tests: expiry selection (weekly-rich, monthly-only, none eligible, ties, tolerance drop, dedup), session rule (open / after 16:15 / pre-open / weekend / holiday), raw mapping (zero kept 0, null/NaN/bool → NULL, one-sided rows kept, gamma 0.000123 unchanged), idempotency (second run writes nothing, failed symbol filled on re-run), one symbol's chain failing (HTTP 500 / RateLimited) does not abort the others and writes none of its rows, Tradier single-object and `null` list shapes. Tradier mocked with respx; governor via `Governor.for_testing`. Blocked by: none.
+1. **T1 — Raw snapshot core.** Model + migration (+ env.py, conftest), `select_expiries`, row mapping, `resolve_snapshot_date`, `run_snapshot` with an explicit symbol list, quotes + IV enrichment, per-symbol all-or-nothing write, idempotent skip. Tests: expiry selection (weekly-rich, monthly-only, none eligible, ties, tolerance drop, dedup), session window (trading day 16:14:59 refused, 16:15 → today; next morning 07:54:59 → yesterday, 07:55 / 08:00 / 08:30 / 09:29 refused; Saturday 07:00 after a Friday session → Friday, Saturday 10:00 refused; morning after a holiday refused; a run whose clock passes 07:55 between two symbols records the first and marks the second "window closed" with no rows), raw mapping (zero kept 0, null/NaN/bool → NULL, one-sided rows kept, gamma 0.000123 unchanged), idempotency (second run writes nothing, failed symbol filled on re-run), one symbol's chain failing (HTTP 500 / RateLimited) does not abort the others and writes none of its rows, Tradier single-object and `null` list shapes. Tradier mocked with respx; governor via `Governor.for_testing`. Blocked by: none.
 2. **T2 — Schedule, symbols, trigger.** Settings loader, `collect_symbols`, schedule store, scheduler (ET, Mon-Fri), router (`schedule`, `run`, `status` without storage part), lifespan wiring, `.gitignore`. Tests: params validation, symbol order/dedup/cap/old-schema scan, store round-trip and rollback, 409 on a second run, next run in ET across DST. Blocked by: T1.
 3. **T3 — Storage tools.** `SnapshotRange`, `storage_status`, `estimate_bytes`, `delete_range`, CLI (`status`, `run`, `delete`, `export` incl. export-then-delete). Tests: dry run changes nothing; confirmed delete removes exactly the range (rows on the boundary dates and other symbols survive); `--all` guard; export round-trip equals DB rows; export-then-delete with a row written after the start survives; mismatch rolls back the date. Blocked by: T1.
-4. **T4 — Retention, size cap, status, docs.** Nightly prune in `run_snapshot`, size-cap estimate walk (never the snapshot date; warn vs enforce; SQLite unknown), storage part of `GET /status`, `docs/architecture.md`, `docs/data/option-chain-snapshot.md`, settings example block. Tests: retention boundary (day `retention_days` kept, day before deleted), `retention_days: 0` deletes nothing, cap estimate stops at the right date with a fake byte count, never deletes the newest date, warn-only deletes nothing. Blocked by: T2, T3.
+4. **T4 — Retention, size cap, status, docs.** Nightly prune in `run_snapshot`, size-cap row-budget walk (never the snapshot date; warn vs enforce; same on SQLite), storage part of `GET /status`, `docs/architecture.md`, `docs/data/option-chain-snapshot.md`, settings example block. Tests: retention boundary (day `retention_days` kept, day before deleted), `retention_days: 0` deletes nothing, row budget stops at the right date, never deletes the newest date, warn-only deletes nothing, and two simulated nights with an unchanged (high-water) file size: the second night deletes nothing once the live rows are within budget. Blocked by: T2, T3.
 
 ## Acceptance (from the issue) and how it is shown
 
@@ -166,3 +169,7 @@ One filter type, used by every count, export and delete so they cannot disagree:
 ## Out of scope
 
 Deriving or changing any profile value; buying data; intraday snapshots; a UI for the schedule (endpoints only; a settings card can follow); Parquet.
+
+## Plan audit record
+
+- **Round 1** (fresh gate-auditor, plan at 7404a0193): 2 gate findings, both fixed in this file. F1: a run between 08:00 and 09:30 ET would store Tradier's 08:00 ET rolled values under the previous session's date (fixed: snapshot window, section 3). F2: a size cap derived from the Postgres file size would delete more history every night (fixed: row budget, section 7).

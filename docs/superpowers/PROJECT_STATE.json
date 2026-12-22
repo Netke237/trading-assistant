@@ -1168,6 +1168,13 @@
         "path": "backend/app/services/option_chain_snapshot.py",
         "pattern": "async def run_snapshot",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": false,
+        "closed_by": null,
+        "reviewer": "round 1 fresh gate-auditor (Opus), plan at 7404a0193 checked against market.py, governor.py, confidence_scheduler.py, history_gap_detector.py, migrations, conftest, tastytrade_iv.py, watchlist router, mobile_auth_guard.py: 2 gate findings. F1 a run 08:00-09:30 ET stored Tradier's 08:00 rolled values (volume/sizes 0, re-stamped quote times) under the previous session's date and marked it complete -> fixed: snapshot window 16:15 ET to 07:55 ET next calendar day, straddle check per symbol, tests at the boundaries. F2 the size cap derived from pg_total_relation_size (high-water mark after DELETE) deleted more history every night -> fixed: cap is a row budget (size_cap_mb / cap_bytes_per_row) against live COUNT(*), never the file size; two-night test.",
+        "outstanding": "round 2 reviews only the two fixes"
       }
     }
   ],
