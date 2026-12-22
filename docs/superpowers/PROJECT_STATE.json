@@ -338,7 +338,7 @@
     },
     {
       "id": "APP-AUDIT-PRESENTATION",
-      "name": "Lane J \u2014 verify usability and every expanded, empty, error and legacy disclosure (#358)",
+      "name": "Lane J — verify usability and every expanded, empty, error and legacy disclosure (#358)",
       "status": "built",
       "owner": "agent",
       "branch": "board/app-audit-presentation-500b85a3",
@@ -1055,42 +1055,6 @@
       "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan)."
     },
     {
-      "id": "INCOME-SCANNER-T9",
-      "name": "Income scanner T9: put selection for Monthly churn (#927, part of #915)",
-      "status": "shipped",
-      "tracking_issue": 927,
-      "branch": "board/income-scanner-t9-612cb29c",
-      "size": "L",
-      "complexity": 4,
-      "completion_pct": 100,
-      "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t9-plan.md",
-      "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 2,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "verify": {
-        "kind": "present",
-        "path": "backend/app/services/income_put_selection.py",
-        "pattern": "def apply_put_selection",
-        "note": "Presence only; not proof of behaviour, audit or merge."
-      },
-      "plan_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 1 fresh gate-auditor, plan at 4e81914e6: 0 gate findings (details in the plan file)."
-      },
-      "merge": "Merged via PR #1045 at b636e8cb (self-merge under the door rule, two-way; audited head e525132fd, PR head 2676335b = audited + docs-only records + origin/main merges; all CI green on that head, frontend after one next/font flake rerun).",
-      "review": "one /pocock-code-review of origin/main...57f7825b0: nothing blocking; fixes and logged items in the plan file.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh gate-auditor, diff origin/main...e525132fd, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
-      },
-      "pr": 1045
-    },
-    {
       "id": "CHART-DRAWINGS-D8D9",
       "name": "Chart drawings: share across intervals (D8), hide, lock, Measure/Fibonacci/Channel tools (D9) -- spec for 5 stages (#891)",
       "status": "in_progress",
@@ -1107,7 +1071,7 @@
       "plan_stage": {
         "rounds": 3,
         "clean": true,
-        "reviewer": "round 1 fresh gate-auditor agent, whole plan at 4b71cddbc checked against drawingStore.ts, useChartDrawings.ts, futureTime.ts, drawingGeometry.ts, hitTest.ts, chart_drawings.py, migrations, #891/#893/#894: 2 gate findings. F1 channel slope divides by x1-x0, reachable after placement (D8 coarser view, p1 handle onto p0's candle) -> Infinity/NaN written to points[2].price -> null in localStorage. F2 whole-body drag rewrites every stored time even at delta 0, so a price-only nudge on a coarser interval silently moves points (Measure numbers change on the drawn-on interval). Both fixed in the plan: T5 same-candle guard + backend p0.time != p1.time; T1.7 delta 0 keeps times, delta != 0 keeps the offset into the candle, handle drag writes only the moved point; tests added. || round 2 fresh gate-auditor agent, diff 4b71cddbc..8304f451a: F1/F2 closed for the named paths; 1 gate finding R2-F1: a whole-body drag (or duplicate) can give a channel's main points equal times (next-candle-mapped p0 and exact p1 on one 1h candle), unguarded -> saved locally, 422 from the backend, silent divergence. Fixed in the plan: one isSavableDrawing check mirroring the backend validator on every write path (placement, handles, width, whole drag, duplicate, undo/redo, extend switch), failing closed; tests added. || round 3 fresh gate-auditor agent, diff 8304f451a..ad1897ef9: R2-F1 closed, write-path list verified complete against useChartDrawings.ts (placement, path unmount, drag move persist:false still writes localStorage, drop, duplicate, undo/redo, updateSelectedDrawing, reverts, sync), refusal keeps data consistent: 0 gate findings. Plan stage CLEAN.",
+        "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (4b71cddbc): 2 gate findings (channel slope divide-by-zero; whole-body drag rewriting times at delta 0), fixed in the plan. Round 2 (4b71cddbc..8304f451a): 1 gate finding (drag could give a channel's main points equal times), fixed with one isSavableDrawing check on every write path. Round 3 (8304f451a..ad1897ef9): 0 gate findings, CLEAN.",
         "closed_by": "clean",
         "clean_record": "plan round 3 clean, 0 gate findings (canonical subject re-recorded; the earlier 'plan round 3, clean' subject did not match state.py's pattern)"
       },
@@ -1117,7 +1081,7 @@
         "pattern": "locked\\?: boolean",
         "note": "Presence only: the whole spec counts as built when its last stage (S5 lock) lands; S1-S4 have their own entries. Not proof of behaviour, audit or merge."
       },
-      "note": "Plan audited clean 2026-12-22 (3 plan rounds). Q1 = A and both assumptions confirmed by Kenneth 2026-12-22. Tickets cut 2026-12-22 on Kenneth's go in this session's chat: #1030-#1035, chained blocked-by, sub-issues of #1027. Build not started; each stage S1-S4 + LOCK takes its own claim and branch from main.",
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds); Q1 = A and both assumptions confirmed by Kenneth. Tickets #1030-#1035 under #1027; each stage takes its own claim and branch. S1 built (PR #1046).",
       "tickets": {
         "T1 D8 (S1)": 1030,
         "T2 Hide (S1)": 1031,
@@ -1147,12 +1111,12 @@
       "audit_clean": true,
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
-      "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: Standards 0 hard violations (smells logged: hide rule spread over call sites, two tool lists, repeated symbol filters); Spec: daily/weekly points on intraday views with Tradier extended-hours bars landed on the previous evening, Clear all dialog could reappear, Clear all with 0 drawings un-hid, hide left a text draft open, real-library timeToCoordinate not pinned, stale docstring. All fixed once in 8beb7b984 before the audit.",
+      "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: 0 hard standards violations; 6 spec findings (extended-hours date points, Clear all dialog edge cases, hide vs text draft, library pin, docstring), all fixed in 8beb7b984 before the audit.",
       "code_stage": {
         "rounds": 3,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "code round 1 fresh gate-auditor, diff origin/main...f568f8459 (frontend, backend), whole stage: 2 gate findings. F1 a 1D/1W drawing edited on an intraday view onto the 19:00 ET winter extended-hours candle stores 00:00 UTC, which anchorTime then reads as a date point and draws at the next morning candle. F2 no test catches removing the delta-0 keep-times short-circuit (a 1D drawing nudged in price on 15min would get its times rewritten). Sabotage: 7 breaks, 6 caught, the delta-0 one uncaught (F2). Both fixed in 428d24cd0 (storedTimeFor: a moment written into a 1D/1W drawing at 00:00 UTC is stored +1 s, a date written into an intraday drawing is stored as NY midnight; duplicates convert both ways; delta-0 tests added). || code round 2 fresh gate-auditor, diff f568f8459..428d24cd0 (fixes only) and their interactions: F1 closed on every edit path (whole drag intraday and 1D/1W, handle drag, duplicate in every direction), stored values traced on 1min/5min/15min with and without extended hours in EST and EDT, 1h, 4h epoch buckets, 1D, 1W, history and future slots; no protected time changes; comments accurate. Sabotage: 5 breaks, all caught. 0 gate findings. Code stage CLEAN. || code round 3 fresh gate-auditor, diff 428d24cd0..8ddce9ba2: one test-only line (eslint-disable for the standalone-build require that failed CI lint in next build) plus state records; no application code, parameters, gates or persistence changed; test still loads the real library, sabotage of the pinned assertion went red; state.py no drift. 0 gate findings."
+        "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (origin/main...f568f8459): 2 gate findings (00:00 UTC edit time read as a date point; delta-0 keep-times untested), sabotage 6/7 caught; fixed in 428d24cd0. Round 2 (f568f8459..428d24cd0): 0 gate findings, sabotage 5/5, CLEAN. Round 3 (428d24cd0..8ddce9ba2, one test-only lint line + state records): 0 gate findings, sabotage red."
       },
       "verify": {
         "kind": "present",
@@ -1160,9 +1124,8 @@
         "pattern": "containing candle",
         "note": "Presence only (S1 snapping rule doc comment); not proof of behaviour, audit or merge."
       },
-      "note": "Started 2026-12-22 by a side session of the D8/D9 coordinator. Cut from board/chart-drawings-d8d9-3544e6ec (holds the audited plan).",
       "pr": 1046,
-      "merge": "SELF-MERGE PENDING, PR #1046, audited head 8ddce9ba2 (code round 3 clean; round 2 clean at 428d24cd0, then one test-only lint line); later commits are docs(state) records only. Not merged yet: main record unchanged until the merge is verified."
+      "merge": "SELF-MERGE PENDING, PR #1046, audited head 8ddce9ba2 (code round 3 clean). Not merged yet."
     },
     {
       "id": "CLOSE-DRAWER-NO-QUOTE",
@@ -1256,11 +1219,11 @@
     },
     {
       "path": "docs/superpowers/plans/2026-09-04-stop-model-handoff-round-12.md",
-      "role": "Handoff #12 \u2014 the reconstruction, the plan, and Piece 4."
+      "role": "Handoff #12 — the reconstruction, the plan, and Piece 4."
     },
     {
       "path": "docs/superpowers/plans/2026-09-04-stop-model-handoff-round-13.md",
-      "role": "LATEST handoff \u2014 live Barrier Race verification, state tracking, stop-cost notation."
+      "role": "LATEST handoff — live Barrier Race verification, state tracking, stop-cost notation."
     },
     {
       "path": "docs/superpowers/STATE_TRACKING.md",
@@ -1343,6 +1306,7 @@
     "archive/2026-12-21-chart-drawings-b.json",
     "archive/2026-12-21-chart-drawings-b-shipped.json",
     "archive/PROJECT_STATE-history-2026-12d.json",
-    "archive/PROJECT_STATE-history-2026-12e.json"
+    "archive/PROJECT_STATE-history-2026-12e.json",
+    "archive/PROJECT_STATE-history-2026-12f.json"
   ]
 }
