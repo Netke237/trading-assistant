@@ -58,7 +58,8 @@ class IncomePut(BaseModel):
     fill toward the ask, rounded down); yield = credit / strike; chance_of_profit_pct =
     1 - |delta| (an approximation); assigned_price = strike - credit (also the breakeven);
     breakeven_distance_pct = (price - assigned_price) / price; collateral = strike x 100 x
-    contracts; buy_back_price = the price at profit_take_pct of the credit kept, rounded down.
+    contracts; buy_back_price = credit x (100 - profit_take_pct) / 100 (the buy-back price that
+    keeps profit_take_pct of the credit), rounded down.
     """
     option_symbol: str | None = None
     strike: float

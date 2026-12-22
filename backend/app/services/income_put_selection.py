@@ -11,10 +11,11 @@ For each candidate that passed Gates 1-5, every put row of its own (post-swap) c
   strike x 100 x `put_selection.contracts`; buy-back = credit x (100 - profit_take_pct) / 100,
   rounded DOWN to the cent.
 - open interest and spread limits are contract_rules.yaml's hard_reject values (read, not copied);
-  spread = (ask - bid) / mid, as contract_validator computes it.
+  spread = (ask - bid) / mid, compared unrounded with the limit as contract_validator does.
 
-Money is rounded to the cent and percents to 2 decimals (ROUND_HALF_UP), and every rule is decided
-on the rounded value, so what the screen shows is what was tested. Boundaries are inclusive.
+Money is rounded to the cent and percents to 2 decimals (ROUND_HALF_UP), and every rule except the
+spread is decided on the rounded value, so what the screen shows is what was tested. Boundaries
+are inclusive.
 
 Picking: live rows first (liveness is the bid's own age, set by income_chain); then the T8 tier
 steers the strike: `atm_put` -> highest qualifying strike, `otm_put` -> lowest. Ranking across
@@ -49,10 +50,6 @@ MODE_LABELS = {
     "aggressive_assignment": "Aggressive assignment",
 }
 
-# First failed rule per row, in the order the rules are checked.
-_FAIL_ORDER = ("no_bid", "crossed", "no_ask", "outside_window", "no_delta", "open_interest",
-               "spread", "yield", "chance_of_profit", "breakeven")
-
 _GAP_NOTE = {"no_chain": "no chain", "no_iv": "no IV", "no_expiry_in_window": "no expiry in window",
              "not_checked": "IV not checked", "below_min": "IV below the minimum"}
 
@@ -80,19 +77,21 @@ def _fmt(v: Any) -> str:
     return f"{float(v):g}"
 
 
-def _fail_text(fail: str, mode_cfg: dict, min_oi: int, max_spread_pct: Decimal) -> str:
+def _fail_labels(mode_cfg: dict) -> dict[str, str]:
+    """Every rule a row can fail, in the order evaluate_put_row checks them, with its text."""
+    min_oi, max_spread_frac = hard_reject_liquidity_limits()
     return {
         "no_bid": "no bid",
         "crossed": "crossed quote",
         "no_ask": "no ask",
-        "outside_window": "outside the day window",
+        "outside_window": "no expiry in window",
         "no_delta": "no delta",
         "open_interest": f"open interest under {min_oi}",
-        "spread": f"spread over {_fmt(max_spread_pct)}%",
+        "spread": f"spread over {_fmt(Decimal(str(max_spread_frac)) * _HUNDRED)}%",
         "yield": f"yield under {_fmt(mode_cfg['min_yield_pct'])}%",
         "chance_of_profit": f"chance of profit under {_fmt(mode_cfg['min_chance_of_profit_pct'])}%",
         "breakeven": f"breakeven under {_fmt(mode_cfg['breakeven_buffer_min_pct'])}% below the price",
-    }[fail]
+    }
 
 
 def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
@@ -100,7 +99,6 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
     ps = cfg["put_selection"]
     mode_cfg = ps["modes"][mode]
     min_oi, max_spread_frac = hard_reject_liquidity_limits()
-    max_spread_pct = Decimal(str(max_spread_frac)) * _HUNDRED
     contracts = int(ps["contracts"])
     fill = Decimal(str(ps["credit_fill_pct_between_bid_and_ask"]))
     keep = Decimal(str(100 - ps["profit_take_pct"]))
@@ -130,9 +128,12 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         if spot_d is not None and spot_d > 0:
             distance = _pct2((spot_d - assigned) / spot_d * _HUNDRED)
 
-    spread = None
+    # Decided on the raw fraction exactly as contract_validator does (spread / mid > limit);
+    # the 2-decimal percent is for display only.
+    spread_frac = spread = None
     if bid is not None and ask is not None and (bid + ask) > 0:
-        spread = _pct2((ask - bid) / ((bid + ask) / 2) * _HUNDRED)
+        spread_frac = (ask - bid) / ((bid + ask) / 2)
+        spread = _pct2(spread_frac * _HUNDRED)
 
     oi = row.get("openInterest")
     dte = row.get("dte")
@@ -152,7 +153,7 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         fail = "no_delta"
     elif not isinstance(oi, int) or oi < min_oi:
         fail = "open_interest"
-    elif spread is None or spread > max_spread_pct:
+    elif spread_frac is None or spread_frac > Decimal(str(max_spread_frac)):
         fail = "spread"
     elif yield_pct < Decimal(str(mode_cfg["min_yield_pct"])):
         fail = "yield"
@@ -208,8 +209,7 @@ def apply_put_selection(
 ) -> tuple[list[IncomeCandidate], list[DroppedStock]]:
     """Gate 6 on every candidate's own symbol. Returns (ranked candidates then unranked, dropped)."""
     mode_cfg = cfg["put_selection"]["modes"][mode]
-    min_oi, max_spread_frac = hard_reject_liquidity_limits()
-    max_spread_pct = Decimal(str(max_spread_frac)) * _HUNDRED
+    labels = _fail_labels(mode_cfg)
     ranked: list[IncomeCandidate] = []
     unranked: list[IncomeCandidate] = []
     dropped: list[DroppedStock] = []
@@ -240,9 +240,8 @@ def apply_put_selection(
         evaluated = [evaluate_put_row(cfg, r, spot=spot, mode=mode) for r in rows]
         passing = [e for e in evaluated if e["fail"] is None]
         if not passing:
-            counts = {f: sum(1 for e in evaluated if e["fail"] == f) for f in _FAIL_ORDER}
-            parts = [f"{n} {_fail_text(f, mode_cfg, min_oi, max_spread_pct)}"
-                     for f, n in counts.items() if n]
+            counts = {f: sum(1 for e in evaluated if e["fail"] == f) for f in labels}
+            parts = [f"{n} {labels[f]}" for f, n in counts.items() if n]
             dropped.append(DroppedStock(
                 symbol=cand.symbol, gate="put_selection",
                 reason=(f"No put meets {MODE_LABELS.get(mode, mode)} ({chain.get('expiry')}, "

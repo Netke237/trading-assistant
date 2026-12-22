@@ -159,6 +159,13 @@ def test_rule_boundaries_are_inclusive(cfg, row, fail):
     assert r["fail"] == fail
 
 
+def test_spread_is_judged_unrounded_like_the_contract_rules(cfg):
+    # 18.40 / 22.49: spread 20.0049% of the mid, shown as 20.00 but over the 0.20 limit.
+    r = _eval(cfg, _row(300, 18.40, 22.49, delta=-0.20), spot=350.0)
+    assert r["spread_pct"] == 20.0
+    assert r["fail"] == "spread"
+
+
 def test_breakeven_buffer_floor_is_inclusive(cfg):
     # strike 95, credit 5.00 -> assigned 90.00: exactly 10.00% below a 100 price.
     r = _eval(cfg, _row(95, 5.00, 5.20, delta=-0.25))

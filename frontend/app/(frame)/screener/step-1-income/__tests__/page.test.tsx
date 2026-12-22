@@ -365,7 +365,7 @@ test('a ranked put shows its card numbers, earnings not yet checked and that not
   expect(text).toContain('Buy back at 2.40 for 50% profit');
   expect(text).toContain('Open interest 500');
   expect(text).toContain('Spread 6.06%');
-  expect(text).toContain('Put IV 61.50%');
+  expect(text).toContain('IV 60.00% (at the money) · Put IV 61.50%');
   expect(text).toContain('Earnings: not yet checked');
   expect(text).toMatch(/nothing is sent anywhere/i);
   expect(text).not.toMatch(/not live/);
