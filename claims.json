@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "board/income-scanner-t10-e6f477a7",
       "claimed_at": "2026-12-22T19:05:09Z",
-      "expires_at": "2026-12-22T22:05:26Z",
+      "expires_at": "2026-12-22T23:11:46Z",
       "note": "#928 Income T10 resume: implement after clean plan audit (prev claim expired)",
       "task": "INCOME-SCANNER-T10"
     }
