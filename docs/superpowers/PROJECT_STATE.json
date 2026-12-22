@@ -1115,10 +1115,16 @@
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "4 (T1, T2)",
       "door": "two-way",
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
+      "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: Standards 0 hard violations (smells logged: hide rule spread over call sites, two tool lists, repeated symbol filters); Spec: daily/weekly points on intraday views with Tradier extended-hours bars landed on the previous evening, Clear all dialog could reappear, Clear all with 0 drawings un-hid, hide left a text draft open, real-library timeToCoordinate not pinned, stale docstring. All fixed once in 8beb7b984 before the audit.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewer": "code round 1 fresh gate-auditor, diff origin/main...f568f8459 (frontend, backend), whole stage: 2 gate findings. F1 a 1D/1W drawing edited on an intraday view onto the 19:00 ET winter extended-hours candle stores 00:00 UTC, which anchorTime then reads as a date point and draws at the next morning candle. F2 no test catches removing the delta-0 keep-times short-circuit (a 1D drawing nudged in price on 15min would get its times rewritten). Sabotage: 7 breaks, 6 caught, the delta-0 one uncaught (F2)."
+      },
       "verify": {
         "kind": "present",
         "path": "frontend/lib/chart/futureTime.ts",
