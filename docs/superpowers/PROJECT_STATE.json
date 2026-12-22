@@ -223,7 +223,17 @@
           "plan": "docs/search-profiles/redesign/P01-936-producer-plan.md",
           "plan_audit": "round 1 (fresh gate-auditor) 0 gate findings at 1d3de875; amendment (step 0: keep the real REC- scan id, a defect in merged #1029 found by the implementer) round 2 (fresh gate-auditor) on 1d3de875..b558453a: 0 gate findings -- plan stage clean",
           "code_audit": "one /pocock-code-review, findings fixed once (261a45ad); code round 1 (fresh gate-auditor) on 49acc2f8..261a45ad: 0 gate findings, sabotage 4/4 red -- code stage clean",
-          "status": "built, PR pending owner merge (one-way)"
+          "status": "merged into integration/trend-validation-875 (PR #1044, 8e3d12a7)"
+        },
+        {
+          "id": "936-restore",
+          "branch": "board/trend-validation-p01-8da2f03b",
+          "plan": "docs/search-profiles/redesign/P01-936-restore-plan.md",
+          "decisions": "Kenneth 2026-12-22 in chat: 'Backend and phone' (desktop screens and browser-stored scan wait for the desktop-block slice)",
+          "plan_audit": "round 1 (fresh gate-auditor) at ae13697d: 0 gate findings -- plan stage clean",
+          "code_audit": "code round 1 (fresh gate-auditor) on origin/integration/trend-validation-875..12388d66: 0 gate findings, sabotage 11/11 red -- code stage clean",
+          "status": "built, PR pending owner merge (one-way)",
+          "implementation": "35760ea4, a40273ce (ticket-implementer, claude-sonnet-5-6); review fixes 12388d66 after one /pocock-code-review (standards + spec); plan amended 56e33f26 (unchecked copies keep the linked comparison), reviewed in code round 1"
         }
       ]
     },

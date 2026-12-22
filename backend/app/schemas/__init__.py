@@ -6,10 +6,10 @@ from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import (
     AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, StringConstraints,
-    PrivateAttr, field_validator, model_validator,
+    field_validator, model_validator,
 )
 
-from app.data.option_identity import ProducerVerdict
+from app.data.option_identity import Reason
 from app.data.strike import canonical_strike
 from app.schemas.scan import (
     ContinuousScanConfig,
@@ -790,11 +790,26 @@ class RegimeGateSnapshot(BaseModel):
     headwindRejectPct:  Optional[float] = None
 
 
+class AlternativeIdentity(BaseModel):
+    """#936: the producer's verdict on one alternative's original rows."""
+    summary: Optional[Reason]
+    legs: list[Optional[Reason]]
+
+
+class ContractIdentity(BaseModel):
+    """#936: what the producer's ORIGINAL rows said, aligned with the card
+    (`option_identity.ProducerVerdict`'s shape). A null reason is a clear slot.
+    No field has a default: a partial block is never read as clear."""
+    primary: Optional[Reason]
+    legs: list[Optional[Reason]]
+    alternatives: list[AlternativeIdentity]
+
+
 class TradeCardData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    # #936: the producer's verdict on the original rows. Never serialized;
-    # only scan_report_lifecycle.persisted_result reads it.
-    _identity_verdict: Optional[ProducerVerdict] = PrivateAttr(default=None)
+    # #936: each contract's status. Only the scan producer writes it; a result
+    # saved before the check has none.
+    contractIdentity: Optional[ContractIdentity] = None
     symbol: str
     company: str
     price: float
@@ -1152,9 +1167,11 @@ class ScanRequestContext(BaseModel):
 
 
 class ScanResult(BaseModel):
-    # #936: True only for _execute_scan_core's result, whose cards must all carry
-    # a producer verdict. Never serialized.
-    _identity_checked: bool = PrivateAttr(default=False)
+    # #936: only _execute_scan_core ever assigns True to a fresh result, whose
+    # cards must all carry a contractIdentity. A saved copy carries the value the
+    # check wrote; no request body accepts it. A result without it reads as
+    # unverified on the phone.
+    identity_checked: bool = False
     report_run_id: Optional[str] = None
     report_generation: Optional[int] = None
     report_persistence: Optional[Literal["saved", "unavailable"]] = None

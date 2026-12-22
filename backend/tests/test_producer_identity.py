@@ -135,7 +135,7 @@ def card_of(result, symbol="UPS"):
 
 
 def alt_refusals(card):
-    return [a.summary for a in card._identity_verdict.alternatives]
+    return [a.summary for a in card.contractIdentity.alternatives]
 
 
 # ── 1. unit checks on the originals ──────────────────────────────────────────
@@ -188,11 +188,11 @@ def test_spread_leg_checks(change, reason):
 
 # ── 2. the producer ──────────────────────────────────────────────────────────
 
-def test_a_coherent_run_is_checked_and_the_desktop_output_is_unchanged(client):
+def test_a_coherent_run_is_checked_and_the_desktop_output_carries_the_status(client):
     result, desktop = produce(client, {"UPS": ups_chain()})
-    assert result._identity_checked is True
+    assert result.identity_checked is True
     card = card_of(result)
-    assert card._identity_verdict.primary is None and card._identity_verdict.legs == ()
+    assert card.contractIdentity.primary is None and card.contractIdentity.legs == []
     assert alt_refusals(card) == [None, None]
 
     shown = desktop["candidates"][0]
@@ -202,20 +202,24 @@ def test_a_coherent_run_is_checked_and_the_desktop_output_is_unchanged(client):
     # The route adds only the report link to what the producer returned.
     link = {k: desktop[k] for k in ("report_run_id", "report_generation", "report_persistence")}
     assert desktop == {**result.model_dump(mode="json"), **link}
-    assert "identity" not in json.dumps(desktop)
+    assert desktop["identity_checked"] is True
+    assert shown["contractIdentity"] == {"primary": None, "legs": [], "alternatives": [
+        {"summary": None, "legs": []}, {"summary": None, "legs": []}]}
 
     async def stored():
         async with _TestSession() as db:
             return (await db.execute(select(ScanSession).where(ScanSession.id == "current"))
                     ).scalar_one().last_result_json
 
-    assert "identity" not in asyncio.run(stored())
+    saved = json.loads(asyncio.run(stored()))
+    assert saved["identity_checked"] is True
+    assert saved["candidates"][0]["contractIdentity"] == shown["contractIdentity"]
 
 
 def test_a_primary_with_the_wrong_right_is_refused_and_the_desktop_card_keeps_today(client):
     result, desktop = produce(client, broken_primary(right="P"))
     card = card_of(result)
-    assert card._identity_verdict.primary == "conflict"
+    assert card.contractIdentity.primary == "conflict"
     assert alt_refusals(card) == [None, None]
     shown = desktop["candidates"][0]
     assert (shown["contract"], shown["contractDetails"]["right"]) == (LABEL, "C")
@@ -223,7 +227,7 @@ def test_a_primary_with_the_wrong_right_is_refused_and_the_desktop_card_keeps_to
 
 def test_a_primary_strike_that_only_rounds_to_a_valid_one_is_malformed(client):
     result, desktop = produce(client, broken_primary(strike=110.0004, id=f"UPS|110|{EXP}|C"))
-    assert card_of(result)._identity_verdict.primary == "malformed"
+    assert card_of(result).contractIdentity.primary == "malformed"
     assert desktop["candidates"][0]["contractDetails"]["strike"] == 110
 
 
@@ -234,7 +238,7 @@ def test_a_primary_strike_that_only_rounds_to_a_valid_one_is_malformed(client):
 def test_a_defective_runner_up_is_refused_at_its_own_position(client, change, reason):
     result, _ = produce(client, broken_runner_up(**change))
     card = card_of(result)
-    assert card._identity_verdict.primary is None
+    assert card.contractIdentity.primary is None
     assert alt_refusals(card) == [None, reason]
 
 
@@ -263,9 +267,9 @@ def test_a_defective_spread_leg_is_refused_without_touching_its_neighbours(clien
     card = card_of(result, "BRK.B")
     assert card.spreadType == "bear_call"
     assert [a.spreadType for a in card.alternatives] == [None, "bear_put"]
-    verdict = card._identity_verdict
-    assert verdict.primary is None and verdict.legs == ("malformed", None)
-    assert [(a.summary, a.legs) for a in verdict.alternatives] == [(None, ()), (None, (None, None))]
+    verdict = card.contractIdentity
+    assert verdict.primary is None and verdict.legs == ["malformed", None]
+    assert [(a.summary, a.legs) for a in verdict.alternatives] == [(None, []), (None, [None, None])]
 
     stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
     assert stored["contract"] == f"BRK.B|22.5|{EXP}|P"
@@ -289,7 +293,7 @@ def test_a_runner_up_without_an_expiry_is_refused_at_its_own_position(client):
     del chain[1]["expiry"]
     result, _ = produce(client, {"UPS": chain})
     card = card_of(result)
-    assert card._identity_verdict.primary is None
+    assert card.contractIdentity.primary is None
     assert alt_refusals(card) == ["missing", None]
     stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
     assert stored["contract"] == LABEL and stored["contractDetails"]["expiry"] == EXP
@@ -491,7 +495,7 @@ async def test_rejected_text_never_leaves_the_producer(client, env, monkeypatch,
 
 def test_a_checked_result_with_a_missing_or_short_verdict_fails_closed(client):
     result, _ = produce(client, {s: ups_chain(s) for s in ("UPS", "MSFT", "AAPL")})
-    card_of(result, "UPS")._identity_verdict = None
+    card_of(result, "UPS").contractIdentity = None
     short = card_of(result, "MSFT")
     short.alternatives.append(short.alternatives[0].model_copy())
     stored = {c["symbol"]: c for c in lifecycle.persisted_result(result, mode="options")["candidates"]}
@@ -519,7 +523,7 @@ def assert_every_identity_unavailable(card):
 @pytest.mark.parametrize("wrong", ["ok", {"primary": None}], ids=["string", "dict"])
 def test_a_verdict_of_the_wrong_type_fails_closed(client, wrong):
     result, _ = produce(client, {"BRK.B": brk_chains()}, direction="Bearish", price=23.0)
-    card_of(result, "BRK.B")._identity_verdict = wrong
+    card_of(result, "BRK.B").contractIdentity = wrong
     stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
     assert stored["legs"] and stored["alternatives"][1]["legs"]
     assert_every_identity_unavailable(stored)
@@ -528,9 +532,9 @@ def test_a_verdict_of_the_wrong_type_fails_closed(client, wrong):
 def test_an_alternative_verdict_of_the_wrong_type_fails_closed(client):
     result, _ = produce(client, {"BRK.B": brk_chains()}, direction="Bearish", price=23.0)
     card = card_of(result, "BRK.B")
-    verdict = card._identity_verdict
-    card._identity_verdict = option_identity.ProducerVerdict(
-        verdict.primary, verdict.legs, ({"summary": None, "legs": ()}, verdict.alternatives[1]))
+    verdict = card.contractIdentity
+    card.contractIdentity = verdict.model_copy(
+        update={"alternatives": [{"summary": None, "legs": []}, verdict.alternatives[1]]})
     stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
     assert_every_identity_unavailable(stored)
 
@@ -538,6 +542,9 @@ def test_an_alternative_verdict_of_the_wrong_type_fails_closed(client):
 def test_an_unchecked_result_is_persisted_as_before(client):
     result, _ = produce(client, broken_primary(right="P"))
     unchecked = ScanResult.model_validate(result.model_dump(mode="json"))
+    unchecked.identity_checked = False
+    for c in unchecked.candidates:
+        c.contractIdentity = None
     stored = lifecycle.persisted_result(unchecked, mode="options")
     card = stored["candidates"][0]
     assert card["contract"] == LABEL and card["contractDetails"]["expiry"] == EXP

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.database as dbmod
+from tests.identity_stamp import stamped
 from app.database import get_db
 from app.models.push_subscription import PushBase, PushSubscription
 from app.models.scan_job import ScanJob, ScanJobBase
@@ -567,7 +568,7 @@ def offline_identity_job(env, monkeypatch):
 
 
 def _identity_result(*, symbol, label, strike, expiry, right, direction, legs=None):
-    return ScanResult(
+    return stamped(ScanResult(
         scan_id="93500000-0000-4000-8000-000000000001",
         timestamp="2026-12-09T15:00:00Z",
         schema_version=SCAN_RESULT_SCHEMA_VERSION,
@@ -585,7 +586,7 @@ def _identity_result(*, symbol, label, strike, expiry, right, direction, legs=No
             "rrRatio": 1.61, "rrModel": "Delta approximation", "finalStatus": "CAUTION",
             "spreadType": "bear_call" if legs else "single", "legs": legs,
         }],
-    )
+    ))
 
 
 async def _run_identity_job(offline_identity_job, monkeypatch, result):

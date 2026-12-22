@@ -63,7 +63,8 @@ def make_card(**over) -> dict:
 
 def make_result(card, **over) -> dict:
     result = {
-        "scan_id": "20261211-abcdef12", "schema_version": 3, "candidates": [card], "rejected": [],
+        "scan_id": "20261211-abcdef12", "schema_version": 3, "identity_checked": True,
+        "candidates": [card], "rejected": [],
         "fields_unavailable": [],
         "event_window": {"reject_days": 21, "caution_days": 45, "veto_days": 21,
                          "hold_caution_days": None, "hold_max_days": 15},
@@ -364,7 +365,13 @@ async def test_manual_card_needs_the_current_scan_id(env, phone, monkeypatch):
 
     class Held:
         def model_dump(self, mode="json"):
-            return {**make_result(make_card()), "timestamp": datetime.now(timezone.utc).isoformat()}
+            # the held result of a checked run: each card carries its own all-clear status
+            card = make_card()
+            card["contractIdentity"] = {
+                "primary": None, "legs": [None] * len(card.get("legs") or []),
+                "alternatives": [{"summary": None, "legs": [None] * len(a.get("legs") or [])}
+                                 for a in card["alternatives"]]}
+            return {**make_result(card), "timestamp": datetime.now(timezone.utc).isoformat()}
 
     monkeypatch.setattr(scan_mod, "_last_result", Held())
     ref = {"origin": "manual", "id": "20261211-abcdef12", "symbol": "AAPL"}

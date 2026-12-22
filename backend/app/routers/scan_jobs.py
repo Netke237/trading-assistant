@@ -113,7 +113,8 @@ def _manual_view(mode: str):
 
 
 def _unverified(result) -> dict:
-    """`identity_unverified: true` on a response whose saved report was replaced (#936)."""
+    """`identity_unverified: true` on a response whose contracts cannot be verified (#936):
+    the saved report was replaced, or the run was saved before the check."""
     return {"identity_unverified": True} if linked_reads.identity_unverified(result) else {}
 
 
@@ -156,7 +157,8 @@ async def get_manual_card(mode: str, scan_id: str, symbol: str) -> dict:
         raise HTTPException(404, "Scan replaced by a newer run")
     if trusted is None:
         raise HTTPException(404, "Result unavailable")
-    return _card_response(mode, "manual", scan_id, summary["finished_at"], trusted, symbol, scan_id=scan_id)
+    return _card_response(mode, "manual", scan_id, summary["finished_at"], trusted, symbol, scan_id=scan_id,
+                          **_unverified(trusted))
 
 
 @router.get("/scheduled/{run_id}/card/{symbol}")

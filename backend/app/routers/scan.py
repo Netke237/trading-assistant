@@ -7,6 +7,7 @@ import os
 import re
 import statistics
 import concurrent.futures
+from dataclasses import asdict
 from datetime import datetime, timezone
 
 _log = logging.getLogger(__name__)
@@ -43,7 +44,7 @@ from app.schemas import (
     AlternativeContract, DteWindow, EventWindow, ScanSessionStatus,
     TrendDetail, PullbackDetail, TriggerDetail, EventDetail, VolDetail,
     DteDetail, DeltaDetail, IvRankDetail, LiquidityDetail, SpreadDetail,
-    SentimentData, FundamentalsOut, SCAN_RESULT_SCHEMA_VERSION,
+    SentimentData, FundamentalsOut, SCAN_RESULT_SCHEMA_VERSION, ContractIdentity,
     RegimeGateSnapshot, ScanRequestContext,
 )
 from app.services.fundamentals_store import get_fundamentals, prefetch_universe as _prefetch_fundamentals
@@ -1644,8 +1645,8 @@ async def _process_symbol(
 
     trade_card.alternatives = alts
     trade_card.alternativesCount = len(alts)
-    trade_card._identity_verdict = ProducerVerdict(
-        check_chain_row(contract, symbol=symbol, right=_right), _primary_legs, tuple(_alt_verdicts))
+    trade_card.contractIdentity = ContractIdentity.model_validate(asdict(ProducerVerdict(
+        check_chain_row(contract, symbol=symbol, right=_right), _primary_legs, tuple(_alt_verdicts))))
 
     log_event("trade_card_created", scan_id, {"symbol": symbol, "score": card.score})
     return trade_card
@@ -2418,7 +2419,7 @@ async def _execute_scan_core(
         request_context=_request_context,
         noLiveQuoteNames=_no_live_quote_names,
     )
-    result._identity_checked = True
+    result.identity_checked = True
     return result
 
 

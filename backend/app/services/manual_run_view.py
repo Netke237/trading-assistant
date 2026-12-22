@@ -1,6 +1,6 @@
 """The phone's view of the PC's last manual scans (MOBILE-SCAN-RESULTS-812 T2).
 
-Pure, no database, no FastAPI. The router hands in the in-memory result of each
+Pure: it reads no database and imports no FastAPI. The router hands in the in-memory result of each
 mode (`scan._last_result`, `stock_scan._last_stock_result`) and says whether it
 is trusted; nothing here reads a module global.
 
@@ -9,12 +9,20 @@ is trusted; nothing here reads a module global.
 * stocks: a `StockScanResult` carries no version, so the ROUTER trusts it only
   while its scan_id equals the id this process completed (`_completed_scan_id`);
   anything else is "result unavailable", never zeros.
+
+A trusted options result is also checked for contract identity (#936), on a
+private copy. Without the producer's `identity_checked` stamp (saved before the
+check) it is shown with `identity_unverified`, never ordered. With it, every slot
+its `contractIdentity` refuses is blanked, and a card without a block of its own
+shape has every contract blanked.
 """
 from __future__ import annotations
 
+import copy
 import re
 from datetime import datetime, timezone
 
+from app.services import linked_reads
 from app.services import phone_trade_card as card_view
 from app.services import scheduled_run_view as run_view
 from app.services.scan_job_results import candidate_status_counts, derive_regime, is_stale
@@ -37,6 +45,48 @@ def _finished(timestamp) -> datetime | None:
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
 
 
+def _list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _fits(identity, card: dict) -> bool:
+    """The stored status block is complete and aligned with the card's contracts."""
+    if not isinstance(identity, dict) or "primary" not in identity:
+        return False
+    legs, alternatives = identity.get("legs"), identity.get("alternatives")
+    alts = _list(card.get("alternatives"))
+    if not (isinstance(legs, list) and len(legs) == len(_list(card.get("legs")))
+            and isinstance(alternatives, list) and len(alternatives) == len(alts)):
+        return False
+    return all(isinstance(v, dict) and "summary" in v and isinstance(v.get("legs"), list)
+               and isinstance(a, dict) and len(v["legs"]) == len(_list(a.get("legs")))
+               for v, a in zip(alternatives, alts))
+
+
+def _blank_refused(card: dict, identity) -> None:
+    if not _fits(identity, card):
+        linked_reads.blank_everything(card)
+        return
+    linked_reads.blank_refused_slots(
+        card, primary=bool(identity["primary"]), spread=any(identity["legs"]),
+        alternatives=[i for i, v in enumerate(identity["alternatives"]) if v["summary"] or any(v["legs"])])
+
+
+def _checked_identities(trusted: dict) -> dict:
+    """A private copy of the held options result as the phone may read it (#936)."""
+    result = copy.deepcopy(trusted)
+    linked_reads.clear_markers(result)
+    checked = result.pop("identity_checked", None) is True
+    for card in result["candidates"]:
+        if isinstance(card, dict):
+            identity = card.pop("contractIdentity", None)
+            if checked:
+                _blank_refused(card, identity)
+    if not checked:
+        linked_reads.mark_unverified(result, linked_reads.CAUSE_UNCHECKED)
+    return result
+
+
 def manual_view(result, mode: str, *, stocks_marker_ok: bool = False,
                 now: datetime | None = None) -> tuple[dict, dict | None] | None:
     """(summary, trusted result as a JSON-mode dict or None) for the held result of `mode`,
@@ -46,6 +96,8 @@ def manual_view(result, mode: str, *, stocks_marker_ok: bool = False,
     dump = result.model_dump(mode="json")
     if mode == "options":
         trusted = run_view.trusted_parsed(dump, "options")
+        if trusted is not None:
+            trusted = _checked_identities(trusted)
     else:
         trusted = dump if stocks_marker_ok and isinstance(dump.get("candidates"), list) else None
     finished = _finished(dump.get("timestamp"))
@@ -62,6 +114,8 @@ def manual_view(result, mode: str, *, stocks_marker_ok: bool = False,
         summary["status_counts"] = candidate_status_counts(trusted, mode)
         summary["regime"] = derive_regime(trusted)
         summary["stale"] = is_stale(finished, now=now)
+        if linked_reads.identity_unverified(trusted):
+            summary["identity_unverified"] = True
     return summary, trusted
 
 

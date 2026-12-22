@@ -8,8 +8,8 @@ report envelope also lives in `scan_reports`, linked by the result's top-level
 `check` is the ONE function every phone reader of those two origins uses (the
 card routes, the job and scheduled lists with their order hints, and
 `phone_order._load_result`), so the card the phone shows and the card the order
-path loads are the same. The manual origin has no stored sibling and is not
-checked.
+path loads are the same. The manual origin has no stored sibling: it is checked
+from the held result's own stamp (`manual_run_view.manual_view`).
 
 Read-only: it compares the ORIGINAL stored bytes of both copies with
 `option_identity.read_linked_option_identity` and works on a private deep copy
@@ -19,7 +19,7 @@ of the trusted result. It never writes a row.
   cross-copy evidence; the copy reads exactly as before.
 * Linked, report row gone (pruned by a newer completed Options scan, or never
   written): contracts are still shown, but the copy carries
-  `IDENTITY_UNVERIFIED: True`; `phone_order.order_hint` blocks and
+  `IDENTITY_UNVERIFIED: True` with cause "replaced"; `phone_order.order_hint` blocks and
   `phone_order.load_card` refuses with `identity_unverified` (Kenneth
   2026-12-21: "Block them").
 * Linked, report present: a whole-result refusal blanks every candidate's
@@ -32,6 +32,11 @@ of the trusted result. It never writes a row.
   `alternatives_reason` of a candidate blanks all its alternatives.
 * The report read fails: fail closed, as a whole-result refusal.
 
+On top of that, the producer's stamp: an Options copy without
+`identity_checked: true` was saved before contracts were checked. It goes through
+the rules above like any other, then is also marked `IDENTITY_UNVERIFIED` with
+cause "unchecked" (which wins over "replaced"). The stamp only adds a block.
+
 "Blanked" means the identity values and every figure computed for that contract
 are removed and `<key>_unavailable: true` is set, which the phone card shows as
 a dash and which makes `phone_order.select_contract` refuse with `no_contract`
@@ -40,6 +45,8 @@ a dash and which makes `phone_order.select_contract` refuse with `no_contract`
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable
+from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -47,8 +54,11 @@ from app.data.option_identity import read_linked_option_identity
 from app.services import scan_job_store, scan_reports
 from app.services import scheduled_run_view as run_view
 
-# A private marker on the checked copy, read by phone_order (order_hint, load_card).
+# Private markers on the checked copy, read by phone_order (order_hint, load_card).
 IDENTITY_UNVERIFIED = "identity_unverified"
+IDENTITY_UNVERIFIED_CAUSE = "identity_unverified_cause"
+CAUSE_REPLACED = "replaced"             # the saved report was replaced by a newer scan
+CAUSE_UNCHECKED = "unchecked"           # saved before contracts were checked
 
 # The identity values and contract-derived figures removed from a disputed slot.
 # Every option-contract number `phone_trade_card.options_card_view` or
@@ -74,6 +84,17 @@ def identity_unverified(result) -> bool:
     return isinstance(result, dict) and result.get(IDENTITY_UNVERIFIED) is True
 
 
+def clear_markers(result: dict) -> None:
+    """Drop both private markers, so a stored copy can never pre-set them."""
+    result.pop(IDENTITY_UNVERIFIED, None)
+    result.pop(IDENTITY_UNVERIFIED_CAUSE, None)
+
+
+def mark_unverified(result: dict, cause: Literal["replaced", "unchecked"]) -> None:
+    result[IDENTITY_UNVERIFIED] = True
+    result[IDENTITY_UNVERIFIED_CAUSE] = cause
+
+
 def _blank(record, keys) -> None:
     if not isinstance(record, dict):
         return
@@ -87,12 +108,12 @@ def _rows(record, key) -> list:
     return rows if isinstance(rows, list) else []
 
 
-def _blank_legs(record) -> None:
+def blank_legs(record) -> None:
     for leg in _rows(record, "legs"):
         _blank(leg, LEG_FIELDS)
 
 
-def _blank_primary(card: dict) -> None:
+def blank_primary(card: dict) -> None:
     _blank(card, PRIMARY_FIGURES + CONTRACT_BLOCKS)
     _blank(card.get("contractDetails"), DETAIL_FIELDS)
     _blank(card.get("entry"), ENTRY_FIGURES)
@@ -102,17 +123,30 @@ def _blank_primary(card: dict) -> None:
         _blank(target, TARGET_FIGURES)
 
 
-def _blank_alternative(alt) -> None:
+def blank_alternative(alt) -> None:
     if isinstance(alt, dict):
         _blank(alt, ALTERNATIVE_FIELDS + CONTRACT_BLOCKS)
-        _blank_legs(alt)
+        blank_legs(alt)
 
 
-def _blank_everything(card: dict) -> None:
-    _blank_primary(card)
-    _blank_legs(card)
+def blank_everything(card: dict) -> None:
+    blank_primary(card)
+    blank_legs(card)
     for alt in _rows(card, "alternatives"):
-        _blank_alternative(alt)
+        blank_alternative(alt)
+
+
+def blank_refused_slots(card: dict, *, primary: bool, spread: bool, alternatives: Iterable[int]) -> None:
+    """Blank a card's refused slots, each at its own position (no compaction).
+    A refused spread takes the primary and every leg; `spreadType` stays."""
+    if primary or spread:
+        blank_primary(card)
+    if spread:
+        blank_legs(card)
+    rows = _rows(card, "alternatives")
+    for index in alternatives:
+        if index < len(rows):
+            blank_alternative(rows[index])
 
 
 def _disputed(verdict) -> bool:
@@ -126,31 +160,48 @@ def _apply(result: dict, verdict) -> None:
     if verdict.reason is not None:
         for card in cards:
             if isinstance(card, dict):
-                _blank_everything(card)
+                blank_everything(card)
         return
     for row in verdict.candidates:
         card = cards[row.index] if row.index < len(cards) else None
         if not isinstance(card, dict):
             continue
-        structure = _disputed(row.spread)
-        if structure or _disputed(row.selected):
-            _blank_primary(card)
-        if structure:
-            _blank_legs(card)                   # every leg of this copy; spreadType stays
-        alts = _rows(card, "alternatives")
         if row.alternatives_reason is not None:
-            for alt in alts:
-                _blank_alternative(alt)
-            continue
-        for slot in row.alternatives:
-            if (_disputed(slot) or _disputed(slot.spread)) and slot.index < len(alts):
-                _blank_alternative(alts[slot.index])   # at its own position
+            refused = range(len(_rows(card, "alternatives")))
+        else:
+            refused = [slot.index for slot in row.alternatives
+                       if _disputed(slot) or _disputed(slot.spread)]
+        blank_refused_slots(card, primary=_disputed(row.selected), spread=_disputed(row.spread),
+                            alternatives=refused)
 
 
 def _whole_refusal(result: dict) -> dict:
     for card in _rows(result, "candidates"):
         if isinstance(card, dict):
-            _blank_everything(card)
+            blank_everything(card)
+    return result
+
+
+async def _compare_with_report(db: AsyncSession, source, result: dict) -> dict:
+    """`result` (a private Options copy) blanked or marked per its saved report."""
+    run_id = result.get("report_run_id")
+    if run_id is None or result.get("report_persistence") != "saved":
+        return result                                   # unlinked: no cross-copy evidence
+    if not isinstance(run_id, str) or not run_id:
+        return _whole_refusal(result)
+    try:
+        envelope = await scan_reports.get_envelope_json(db, run_id)
+    except scan_reports.ScanReportStorageError:
+        return _whole_refusal(result)                   # the check failed: fail closed
+    if envelope is None:
+        mark_unverified(result, CAUSE_REPLACED)         # report replaced: shown, never ordered
+        return result
+    if not isinstance(source, (str, bytes)):
+        return _whole_refusal(result)
+    generation = result.get("report_generation")
+    verdict = read_linked_option_identity(source, envelope, run_id=run_id,
+                                          generation=generation if type(generation) is int else 0)
+    _apply(result, verdict)
     return result
 
 
@@ -163,27 +214,12 @@ async def check(db: AsyncSession, source, trusted: dict | None, mode: str) -> di
     if trusted is None:
         return None
     result = copy.deepcopy(trusted)
-    result.pop(IDENTITY_UNVERIFIED, None)
+    clear_markers(result)
     if mode != "options":
         return result
-    run_id = result.get("report_run_id")
-    if run_id is None or result.get("report_persistence") != "saved":
-        return result                                   # unlinked: no cross-copy evidence
-    if not isinstance(run_id, str) or not run_id:
-        return _whole_refusal(result)
-    try:
-        envelope = await scan_reports.get_envelope_json(db, run_id)
-    except scan_reports.ScanReportStorageError:
-        return _whole_refusal(result)                   # the check failed: fail closed
-    if envelope is None:
-        result[IDENTITY_UNVERIFIED] = True              # report replaced: shown, never ordered
-        return result
-    if not isinstance(source, (str, bytes)):
-        return _whole_refusal(result)
-    generation = result.get("report_generation")
-    verdict = read_linked_option_identity(source, envelope, run_id=run_id,
-                                          generation=generation if type(generation) is int else 0)
-    _apply(result, verdict)
+    result = await _compare_with_report(db, source, result)
+    if result.get("identity_checked") is not True:
+        mark_unverified(result, CAUSE_UNCHECKED)        # saved before the check
     return result
 
 
