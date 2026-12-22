@@ -1123,7 +1123,7 @@
       "door": "one-way (gate inputs, cache, sic column)",
       "plan": "docs/superpowers/plans/2026-12-22-fundamentals-reader-coverage-plan.md",
       "plan_audit_clean": false,
-      "audit_rounds": 3,
+      "audit_rounds": 4,
       "audit_clean": false,
       "completion_pct": 20,
       "verify": {
@@ -1131,10 +1131,16 @@
         "path": "backend/app/services/fundamentals_store.py",
         "pattern": "READER_VERSION"
       },
-      "plan_stage": {
-        "rounds": 3,
-        "closed_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
-      }
+      "plan_stages": [
+        {
+          "rounds": 3,
+          "closed_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
+        },
+        {
+          "rounds": 1,
+          "opened_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
+        }
+      ]
     }
   ],
   "already_shipped": [
