@@ -9,7 +9,9 @@ const MS_PER_DAY = 86_400_000;
 
 function signed(value: number): string {
   if (!Number.isFinite(value)) return MISSING;
-  return `${value < 0 ? '-' : '+'}${Math.abs(value).toFixed(2)}`;
+  const digits = Math.abs(value).toFixed(2);
+  // A value that rounds to zero reads `+0.00`, never `-0.00`.
+  return `${value < 0 && digits !== '0.00' ? '-' : '+'}${digits}`;
 }
 
 /** `+21.74 (+6.68%)`. The percent is missing when the start price is not a positive number. */

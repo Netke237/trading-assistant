@@ -13,6 +13,10 @@ describe('measurePriceLine (line 1)', () => {
     expect(measurePriceLine(325.5, 347.24)).toBe('+21.74 (+6.68%)');
   });
 
+  it('shows a change that rounds to zero as +0.00, never -0.00', () => {
+    expect(measurePriceLine(100, 99.999)).toBe('+0.00 (+0.00%)');
+  });
+
   it('shows a fall with an ASCII minus', () => {
     expect(measurePriceLine(347.24, 325.5)).toBe('-21.74 (-6.26%)');
   });
