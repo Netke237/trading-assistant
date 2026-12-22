@@ -42,6 +42,27 @@ _w60 = [100 + 0.3 * i + 5 * _math.sin(2 * _math.pi * i / 60) for i in range(649)
 BUY_SHARES = _daily_closes(_w60 + [_w60[-1] * 0.94])   # -6%, weekly RSI in the 40 tier
 
 
+def _put(sym, strike, bid, ask, *, delta, oi=500, mid_iv=0.62, bid_age_s=20.0):
+    """One live Income put row (T9): the scan clock's quote inputs, fresh bid and ask."""
+    from app.services import income_chain
+    now_s = 1_797_871_920.0
+    raw = {
+        "symbol": f"{sym}270122P{int(round(strike * 1000)):08d}", "root_symbol": sym, "contract_size": 100,
+        "expiration_date": "2027-01-22", "option_type": "put", "strike": strike, "bid": bid, "ask": ask,
+        "bid_date": int((now_s - bid_age_s) * 1000), "ask_date": int((now_s - 10) * 1000),
+        "open_interest": oi, "greeks": {"mid_iv": mid_iv, "delta": delta},
+    }
+    return income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
+                                            quote_inputs=(now_s, True, 0.0, 1800.0))
+
+
+def _qualifying_put(sym, spot=100.0):
+    """T9: a put that meets every Monthly churn rule at `spot` (strike 85% of it, yield 5.29%,
+    chance of profit 75%, breakeven 19.5% below), so a stock that passed Gates 1-5 stays a candidate.
+    Far from the money, so it never becomes the ATM row that supplies the IV."""
+    return _put(sym, round(spot * 0.85, 2), round(spot * 0.045, 2), round(spot * 0.048, 2), delta=-0.25)
+
+
 @pytest.fixture()
 def client(monkeypatch):
     from app.services import income_market_safety, income_trend
@@ -162,7 +183,7 @@ def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monke
                     },
                     symbol="TQQQ", expiry="2027-01-22", dte=32,
                     quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0),
-                )],
+                ), _qualifying_put("TQQQ", spot=80.0)],
             }
         raise RuntimeError("transient Tradier failure")
 
@@ -232,7 +253,7 @@ def test_scan_trend_gate_uses_the_partner_candles_and_fills_paused_and_waiting(c
         }
         row = income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
                                                 quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
-        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row, _qualifying_put(sym)]}
 
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
@@ -286,7 +307,7 @@ def test_scan_swaps_a_below_min_stock_for_its_leveraged_partner(client, monkeypa
         }
         row = income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
                                                 quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
-        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row, _qualifying_put(sym)]}
 
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
@@ -333,7 +354,7 @@ def test_scan_drops_a_below_min_stock_with_no_partner_at_the_universe_gate(clien
         }
         row = income_chain.build_income_put_row(raw, symbol="NVDA", expiry="2027-01-22", dte=32,
                                                 quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
-        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row, _qualifying_put(sym)]}
 
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
@@ -473,7 +494,7 @@ def test_scan_entry_and_rsi_gates_use_the_partner_candles_once_per_symbol(client
         }
         row = income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
                                                 quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
-        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row, _qualifying_put(sym)]}
 
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
@@ -499,8 +520,12 @@ def test_scan_entry_and_rsi_gates_use_the_partner_candles_once_per_symbol(client
     assert waiting["TSLA"].startswith("Wait for a red day: last session +0.10%")
     rsi_drops = {d["symbol"]: d["reason"] for d in body["dropped"] if d["gate"] == "rsi_tier"}
     assert rsi_drops["QQQ"].endswith("buy the shares; different instrument, not an income setup")
-    weekly = [c["weekly_rsi"] for c in body["candidates"]]
-    assert weekly == sorted(weekly)  # lowest weekly RSI first
+    # T9 (#927): stocks with a ranked put come first (here all at the same yield), then the
+    # unranked ones; inside each group the lowest weekly RSI still comes first.
+    ranked = [c["weekly_rsi"] for c in body["candidates"] if c["put_rank"] is not None]
+    unranked = [c["weekly_rsi"] for c in body["candidates"] if c["put_rank"] is None]
+    assert ranked and ranked == sorted(ranked) and unranked == sorted(unranked)
+    assert [c["put_rank"] is None for c in body["candidates"]] == [False] * len(ranked) + [True] * len(unranked)
     listed = ([c["symbol"] for c in body["candidates"]] + list(waiting)
               + [p["symbol"] for p in body["paused"]] + [d["symbol"] for d in body["dropped"]])
     assert len(listed) == len(set(listed))
@@ -518,3 +543,70 @@ def test_other_modes_do_not_run_entry_timing_or_rsi(client, monkeypatch):
     body = client.post("/api/income/scan", json={"mode": "low_risk_weekly", "beginner_only": True}).json()
     assert all(c["rsi_tier"] is None and c["entry_triggers"] == [] for c in body["candidates"])
     assert any("entry timing and RSI tier" in w and "low_risk_weekly" in w for w in body["config_warnings"])
+
+
+def test_scan_picks_and_ranks_the_put_to_sell_with_one_chain_fetch_per_symbol(client, monkeypatch):
+    """T9 (#927): TSLA (ATM tier) gets its highest qualifying strike, NVDL (swapped from NVDA,
+    OTM tier) its lowest; ranked by yield; QQQ, whose only put fails the rules, drops at
+    put_selection; a stock with no chain stays listed, not ranked; every chain is read once and
+    the same rows give the IV and the put. Numbers only: no order field anywhere."""
+    from app.services import income_chain, income_trend, income_universe
+    _stub_safe_market(monkeypatch)
+    caps = {"NVDA": 3_000_000_000_000, "TSLA": 900_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+    good = lambda sym: [_put(sym, 85, 4.50, 4.80, delta=-0.25), _put(sym, 88, 4.60, 4.90, delta=-0.28),  # noqa: E731
+                        _put(sym, 90, 4.80, 5.10, delta=-0.30), _put(sym, 80, 0, 0.30, delta=-0.15)]
+    chains = {
+        "NVDA": [_put("NVDA", 100, 4.60, 5.40, delta=-0.45, mid_iv=0.45)],
+        "NVDL": [_put("NVDL", 100, 4.60, 5.40, delta=-0.45)] + good("NVDL"),
+        "TSLA": [_put("TSLA", 100, 4.60, 5.40, delta=-0.45, mid_iv=0.60)] + good("TSLA"),
+        "QQQ": [_put("QQQ", 100, 4.60, 5.40, delta=-0.45, mid_iv=0.55)],
+    }
+    chain_calls: list[str] = []
+    spot_calls: list[str] = []
+
+    def _chain(sym, dte_min, dte_max, **_kw):
+        chain_calls.append(sym)
+        if sym not in chains:
+            return {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"}
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": chains[sym]}
+
+    def _spot(sym):
+        spot_calls.append(sym)
+        return 100.0
+
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", _spot)
+    series = {"NVDL": ENTRY_OTM, "NVDA": RSI_WAIT}
+    monkeypatch.setattr(income_trend, "fetch_daily_candles", lambda _cfg, sym, **_kw: series.get(sym, ENTRY_ATM))
+
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+
+    assert len(chain_calls) == len(set(chain_calls))  # one chain fetch per symbol per scan
+    assert len(spot_calls) == len(set(spot_calls))
+    cands = body["candidates"]
+    by_sym = {c["symbol"]: c for c in cands}
+    tsla, nvdl = by_sym["TSLA"], by_sym["NVDL"]
+    assert tsla["rsi_tier"] == "atm_put" and nvdl["rsi_tier"] == "otm_put"
+    assert tsla["put"]["strike"] == 90 and nvdl["put"]["strike"] == 85
+    p = tsla["put"]
+    assert (p["credit"], p["yield_pct"], p["chance_of_profit_pct"]) == (4.80, 5.33, 70.0)
+    assert (p["assigned_price"], p["breakeven_distance_pct"], p["collateral"], p["buy_back_price"]) \
+        == (85.20, 14.80, 9000.0, 2.40)
+    assert (p["open_interest"], p["spread_pct"], p["quote_live"], p["labels"]) == (500, 6.06, True, [])
+    assert tsla["atm_iv_display"] == "60.00%"  # the IV still comes from the strike-100 row
+    assert nvdl["mapped_from"] == "NVDA"
+    assert [c["symbol"] for c in cands[:2]] == ["TSLA", "NVDL"]
+    assert (tsla["put_rank"], nvdl["put_rank"]) == (1, 2)
+    unranked = cands[2:]
+    assert unranked and all(c["put"] is None and c["put_rank"] is None for c in unranked)
+    assert by_sym["IWM"]["put_note"] == "not ranked: no chain"
+    assert all(c["earnings_status"] == "not_checked" for c in cands)
+    put_drops = {d["symbol"]: d["reason"] for d in body["dropped"] if d["gate"] == "put_selection"}
+    assert put_drops["QQQ"].startswith("No put meets Monthly churn (2027-01-22, 32 days): 1 checked; ")
+    assert "QQQ" not in by_sym
+    assert not any("order" in key for c in cands for key in list(c) + list(c["put"] or {}))
+    listed = ([c["symbol"] for c in cands] + [w["symbol"] for w in body["waiting"]]
+              + [p_["symbol"] for p_ in body["paused"]] + [d["symbol"] for d in body["dropped"]])
+    assert len(listed) == len(set(listed))

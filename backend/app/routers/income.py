@@ -1,7 +1,7 @@
 """Income / Wheel scanner endpoints (INCOME-SCANNER-T1/T3/T7/T8, #915): scan and display only.
 
 T3 evaluates Gate 1 (market safety) before returning candidates; T7 adds Gate 3 (trend);
-T8 adds Gates 4 and 5 (entry timing, weekly RSI tier).
+T8 adds Gates 4 and 5 (entry timing, weekly RSI tier); T9 adds Gate 6 (the put to sell).
 This router never imports an order, broker, exposure, daily-risk or auto-trade module
 (tests/test_income_never_reaches_orders.py).
 """
@@ -16,8 +16,8 @@ from app.schemas.income import (
     IncomeIvThresholds, IncomeScanRequest, IncomeScanResult, PausedStock, WaitingStock,
 )
 from app.services import (
-    income_chain, income_config, income_entry, income_market_safety, income_swap, income_trend,
-    income_universe,
+    income_chain, income_config, income_entry, income_market_safety, income_put_selection, income_swap,
+    income_trend, income_universe,
 )
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,27 @@ def _memo_candles():
             cache[symbol] = income_trend.fetch_daily_candles(cfg, symbol, now=now)
         return cache[symbol]
     return candles
+
+
+def _memo_chain():
+    """One put-chain and one spot-price fetch per symbol per scan, shared by Gate 2 (IV), the
+    T6 swap and Gate 6 (put), so the IV and the put come from the same rows and the same price.
+    Looks up income_chain.fetch_income_put_chain / fetch_spot_price at call time; a raised
+    fetch is not cached."""
+    chains: dict[tuple, dict] = {}
+    spots: dict[str, float | None] = {}
+
+    def chain(symbol: str, dte_min: int, dte_max: int, **kw) -> dict:
+        key = (symbol, dte_min, dte_max)
+        if key not in chains:
+            chains[key] = income_chain.fetch_income_put_chain(symbol, dte_min, dte_max, **kw)
+        return chains[key]
+
+    def spot(symbol: str) -> float | None:
+        if symbol not in spots:
+            spots[symbol] = income_chain.fetch_spot_price(symbol)
+        return spots[symbol]
+    return chain, spot
 
 
 @router.post("/scan", response_model=IncomeScanResult)
@@ -70,9 +91,12 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
     if safety.verdict == "safe":
         candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
         if body.mode == "monthly_churn":
-            candidates = income_chain.enrich_candidates_with_iv(cfg, candidates, mode=body.mode)
+            chain, spot = _memo_chain()
+            candidates = income_chain.enrich_candidates_with_iv(
+                cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
             candidates, swap_dropped = income_swap.apply_leveraged_swap(
-                cfg, candidates, mode=body.mode, beginner_only=body.beginner_only)
+                cfg, candidates, mode=body.mode, beginner_only=body.beginner_only,
+                chain_fn=chain, spot_fn=spot)
             dropped = dropped + swap_dropped
             # Gates 3-5 run on the post-swap symbol, so a partner's own candles decide.
             now = income_market_safety._now_et()
@@ -81,12 +105,15 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
                 cfg, candidates, now=now, candles_fn=candles)
             candidates, entry_waiting, entry_dropped = income_entry.apply_entry_gate(
                 cfg, candidates, now=now, candles_fn=candles)
+            # Gate 6: the put to sell, from the same memoised chain rows (display only).
+            candidates, put_dropped = income_put_selection.apply_put_selection(
+                cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
             waiting = waiting + entry_waiting
-            dropped = dropped + trend_dropped + entry_dropped
+            dropped = dropped + trend_dropped + entry_dropped + put_dropped
         else:
             warnings.append(
-                f"Chain fetch, IV gate, trend gate, entry timing and RSI tier currently run for "
-                f"monthly_churn only; "
+                f"Chain fetch, IV gate, trend gate, entry timing and RSI tier, and put selection "
+                f"currently run for monthly_churn only; "
                 f"{body.mode} lands in T10 (#928)."
             )
     else:
