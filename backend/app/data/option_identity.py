@@ -68,6 +68,20 @@ class Result:
     reason: Reason | None = None
 
 
+@dataclass(frozen=True)
+class AltVerdict:
+    summary: Reason | None = None
+    legs: tuple[Reason | None, ...] = ()
+
+
+@dataclass(frozen=True)
+class ProducerVerdict:
+    """What the producer's ORIGINAL rows said, aligned with the built card."""
+    primary: Reason | None = None
+    legs: tuple[Reason | None, ...] = ()
+    alternatives: tuple[AltVerdict, ...] = ()
+
+
 class _Unavailable(Exception):
     """Stop at the nearest independently reportable slot."""
 
@@ -123,6 +137,31 @@ def _identity(record, symbol):
     except ValueError:
         raise _Unavailable("malformed") from None
     return Identity(symbol, strike, expiry, right)
+
+
+def check_chain_row(row, *, symbol, right) -> Reason | None:
+    """A producer's original chain row, before any coercion or default."""
+    try:
+        identity = _identity(row, symbol)
+        if identity.right != right or ("symbol" in row and row["symbol"] != symbol):
+            raise _Unavailable("conflict")
+        if "id" in row:
+            if type(row["id"]) is not str:
+                raise _Unavailable("malformed")
+            if row["id"] != f"{symbol}|{format_strike(identity.strike)}|{identity.expiry}|{right}":
+                raise _Unavailable("conflict")
+    except _Unavailable as error:
+        return error.reason
+    return None
+
+
+def check_spread_leg(leg, *, right) -> Reason | None:
+    """A producer's original `SpreadLeg`, before `OptionLeg` coerces it."""
+    record = {key: getattr(leg, key) for key in ("strike", "expiry", "right", "action", "qty")}
+    checked = _leg(0, record, None)
+    if checked.reason:
+        return checked.reason
+    return None if checked.identity.right == right else "conflict"
 
 
 def _selected(record, symbol):

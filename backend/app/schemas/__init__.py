@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import (
     AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, StringConstraints,
-    field_validator, model_validator,
+    PrivateAttr, field_validator, model_validator,
 )
 
 from app.data.strike import canonical_strike
@@ -791,6 +791,9 @@ class RegimeGateSnapshot(BaseModel):
 
 class TradeCardData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    # #936: option_identity.ProducerVerdict on the original rows. Never serialized;
+    # only scan_report_lifecycle.persisted_result reads it.
+    _identity_verdict: Any = PrivateAttr(default=None)
     symbol: str
     company: str
     price: float
@@ -1148,6 +1151,9 @@ class ScanRequestContext(BaseModel):
 
 
 class ScanResult(BaseModel):
+    # #936: True only for _execute_scan_core's result, whose cards must all carry
+    # a producer verdict. Never serialized.
+    _identity_checked: bool = PrivateAttr(default=False)
     report_run_id: Optional[str] = None
     report_generation: Optional[int] = None
     report_persistence: Optional[Literal["saved", "unavailable"]] = None

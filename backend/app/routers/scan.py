@@ -70,6 +70,7 @@ from app.models.black_scholes import bs_delta  # kept for other callers in this 
 from app.data.etfs import is_etf
 from app.data.augment import _augment, opt_float, opt_int
 from app.data.strike import canonical_strike, format_strike
+from app.data.option_identity import AltVerdict, ProducerVerdict, check_chain_row, check_spread_leg
 from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache
@@ -1476,6 +1477,16 @@ async def _process_symbol(
         max_debit_pct=max_debit_pct,
     )
 
+    # #936: judge the ORIGINAL rows and SpreadLegs, never the coerced card values.
+    _right = "C" if direction == "Bullish" else "P"
+
+    def _leg_verdicts(spread):
+        leg_right = "C" if spread.spread_type == "bear_call" else "P"
+        return tuple(check_spread_leg(leg, right=leg_right) for leg in spread.legs)
+
+    _primary_legs = () if _primary_sp is None else _leg_verdicts(_primary_sp)
+    _alt_verdicts: list[AltVerdict] = []
+
     if _primary_sp is not None:
         from app.schemas import OptionLeg as _OptionLeg
         trade_card.spreadType = _primary_sp.spread_type
@@ -1532,6 +1543,7 @@ async def _process_symbol(
             premium_stop_pct=_rr["premium_stop_pct"],
             risk_fraction=alt_stop_fraction,
         )
+        _alt_verdicts.append(AltVerdict(check_chain_row(alt_c, symbol=symbol, right=_right)))
         alts.append(AlternativeContract(
             symbol=symbol,
             strike=canonical_strike(alt_strike),
@@ -1575,6 +1587,9 @@ async def _process_symbol(
             if _alt_sp.spread_type == "bear_call"
             else f"bear put spread — debit spread; better when {_iv_word} is low"
         )
+        # Its summary fields are the first leg's, so that leg's verdict is theirs.
+        _alt_legs = _leg_verdicts(_alt_sp)
+        _alt_verdicts.append(AltVerdict(_alt_legs[0], _alt_legs))
         alts.append(AlternativeContract(
             symbol=symbol,
             strike=canonical_strike(_alt_sp.legs[0].strike),
@@ -1624,6 +1639,8 @@ async def _process_symbol(
 
     trade_card.alternatives = alts
     trade_card.alternativesCount = len(alts)
+    trade_card._identity_verdict = ProducerVerdict(
+        check_chain_row(contract, symbol=symbol, right=_right), _primary_legs, tuple(_alt_verdicts))
 
     log_event("trade_card_created", scan_id, {"symbol": symbol, "score": card.score})
     return trade_card
@@ -2396,6 +2413,7 @@ async def _execute_scan_core(
         request_context=_request_context,
         noLiveQuoteNames=_no_live_quote_names,
     )
+    result._identity_checked = True
     return result
 
 
