@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-21 CHART-DRAWINGS-FUTURE + -B archived as shipped (PR #1014 at 460e4c574); 2026-12-21 NOTIFY-BANNER-UX: code audit clean (code round 2); merged origin/main ba652832",
+  "updated": "2026-12-22 SERVER-ENTRY-NO-QUOTE: code audit clean (round 2), PR #1051",
   "updated_by": "gemini (NOTIFY-BANNER-UX)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-future-b-e109d047",
@@ -1112,6 +1112,28 @@
         "path": "frontend/components/organisms/ClosePositionDrawer/index.tsx",
         "pattern": "disabled=\\{exitPrice == null\\}",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      }
+    },
+    {
+      "id": "SERVER-ENTRY-NO-QUOTE",
+      "name": "Just-booked row read as live quote (#1043)",
+      "branch": "fix/server-entry-no-quote-1043",
+      "tracking_issue": 1043,
+      "pr": 1051,
+      "status": "built",
+      "size": "XS",
+      "complexity": 2,
+      "door": "one-way (money)",
+      "plan": "issue #1043 (no plan stage)",
+      "plan_audit_clean": null,
+      "review": "1 /pocock-code-review. Detail: PR #1051.",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "completion_pct": 90,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/portfolioStore.ts",
+        "pattern": "pnlPct: 0,\\s*\\n\\s*quoteUnavailable: true,"
       }
     },
     {
