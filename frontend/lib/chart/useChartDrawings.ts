@@ -62,7 +62,12 @@ export interface UseChartDrawingsResult {
   textDraftInitial: string | undefined;
   saveTextDraft: (text: string) => void;
   cancelTextDraft: () => void;
+  /** Asks for confirmation; nothing is removed until `confirmClearDrawings`. */
   clearDrawings: () => void;
+  /** Set while the Clear all confirmation is open. */
+  clearConfirm: { count: number; symbol: string } | null;
+  confirmClearDrawings: () => void;
+  cancelClearDrawings: () => void;
   filteredDrawings: Drawing[];
   selectedId: string | null;
   selectedDrawing: Drawing | null;
@@ -135,6 +140,7 @@ export function useChartDrawings({
 
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [clearSymbol, setClearSymbol] = useState<string | null>(null);
 
   const previewRef = useRef<PreviewPrimitive | null>(null);
   const pendingPtsRef = useRef<DrawingPoint[]>([]);
@@ -249,10 +255,11 @@ export function useChartDrawings({
     };
   }, [mainSeries]);
 
-  // Sync drawings from backend when symbol/interval change
+  // Sync drawings from backend when the symbol changes (they are shared across intervals).
   useEffect(() => {
-    useDrawingStore.getState().syncFromBackend(symbol, interval);
-  }, [symbol, interval]);
+    useDrawingStore.getState().syncFromBackend(symbol);
+    setClearSymbol(null);
+  }, [symbol]);
 
   // Clear selection when leaving cursor mode or switching symbol/interval.
   useEffect(() => {
@@ -512,7 +519,7 @@ export function useChartDrawings({
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const candidates = useDrawingStore.getState().drawings.filter(
-        (d) => d.symbol === symbol && d.interval === interval,
+        (d) => d.symbol === symbol,
       );
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
@@ -553,7 +560,7 @@ export function useChartDrawings({
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const textDrawings = useDrawingStore.getState().drawings.filter(
-        (d) => d.symbol === symbol && d.interval === interval && d.kind === 'text',
+        (d) => d.symbol === symbol && d.kind === 'text',
       );
       const hitText = textDrawings.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
       if (hitText) {
@@ -615,7 +622,7 @@ export function useChartDrawings({
         const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
         const textDrawings = useDrawingStore.getState().drawings.filter(
-          d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
+          d => d.symbol === symbol && d.kind === 'text',
         );
         const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
         if (hitText) {
@@ -627,7 +634,7 @@ export function useChartDrawings({
       if (drawingTool === 'eraser') {
         const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
+        const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol);
         const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
         if (hit) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
@@ -741,8 +748,8 @@ export function useChartDrawings({
   }, [drawingTool, symbol, interval, chartApi, mainSeries]);
 
   const filteredDrawings = useMemo(
-    () => drawings.filter((d) => d.symbol === symbol && d.interval === interval),
-    [drawings, symbol, interval],
+    () => drawings.filter((d) => d.symbol === symbol),
+    [drawings, symbol],
   );
 
   const selectedDrawing = useMemo(
@@ -843,17 +850,35 @@ export function useChartDrawings({
     setTextDraft(null);
   }, []);
 
+  // Counted at render so the dialog stays right if a sync or a key changes the set.
+  const clearConfirm = useMemo(() => {
+    if (clearSymbol == null) return null;
+    const count = drawings.filter((d) => d.symbol === clearSymbol).length;
+    return count > 0 ? { count, symbol: clearSymbol } : null;
+  }, [drawings, clearSymbol]);
+
   const clearDrawings = useCallback(() => {
+    const hasAny = useDrawingStore.getState().drawings.some((d) => d.symbol === symbol);
+    setClearSymbol(hasAny ? symbol : null);
+  }, [symbol]);
+
+  const confirmClearDrawings = useCallback(() => {
+    if (clearSymbol == null) return;
     const scopeDrawings = useDrawingStore
       .getState()
-      .drawings.filter((d) => d.symbol === symbol && d.interval === interval)
+      .drawings.filter((d) => d.symbol === clearSymbol)
       .map(cloneDrawing);
     if (scopeDrawings.length > 0) {
       recordHistory({ kind: 'clear', drawings: scopeDrawings });
     }
-    clearForSymbol(symbol, interval);
+    clearForSymbol(clearSymbol);
     setSelectedId(null);
-  }, [clearForSymbol, symbol, interval, recordHistory]);
+    setClearSymbol(null);
+  }, [clearForSymbol, clearSymbol, recordHistory]);
+
+  const cancelClearDrawings = useCallback(() => {
+    setClearSymbol(null);
+  }, []);
 
   return {
     drawingTool,
@@ -865,6 +890,9 @@ export function useChartDrawings({
     saveTextDraft,
     cancelTextDraft,
     clearDrawings,
+    clearConfirm,
+    confirmClearDrawings,
+    cancelClearDrawings,
     filteredDrawings,
     selectedId,
     selectedDrawing,

@@ -7,6 +7,9 @@ export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | '
 /**
  * Shifts all drawing points by a single clamped logical bar delta so multi-point
  * shapes keep their bar width when dragged against the left edge or future reach cap.
+ * A clamped delta of 0 returns the stored times untouched. Otherwise a point inside
+ * its candle keeps its offset into the candle (unless that would map to another
+ * candle); a point outside trading hours takes the target candle's time.
  * Prices are returned unchanged (caller applies any price delta).
  * Returns `null` if any point cannot resolve its starting logical index.
  */
@@ -35,10 +38,20 @@ export function shiftDrawingPointsByLogicalDelta(
 
   const clampedDelta = Math.max(-minLogical, Math.min(deltaLogical, maxAllowed - maxLogical));
 
+  if (clampedDelta === 0) return points.map((p) => ({ time: p.time, price: p.price }));
+
+  const byKey = interval === '1D' || interval === '1W';
   const nextPoints: DrawingPoint[] = [];
   for (let i = 0; i < points.length; i += 1) {
-    const nextTime = logicalToTime(starts[i] + clampedDelta, candleTimes, interval);
-    if (nextTime == null || !Number.isFinite(nextTime)) return null;
+    const baseTime = logicalToTime(starts[i], candleTimes, interval);
+    const targetLogical = starts[i] + clampedDelta;
+    let nextTime = logicalToTime(targetLogical, candleTimes, interval);
+    if (baseTime == null || nextTime == null || !Number.isFinite(nextTime)) return null;
+    // Intraday: a point earlier than its candle was mapped by the next-candle rule.
+    if (byKey || points[i].time >= baseTime) {
+      const shifted = nextTime + (points[i].time - baseTime);
+      if (timeToLogical(shifted, candleTimes, interval) === targetLogical) nextTime = shifted;
+    }
     nextPoints.push({ time: nextTime, price: points[i].price });
   }
 
@@ -134,7 +147,8 @@ function timesEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boo
 
 /**
  * Builds a duplicate of `drawing` with a new `id` and `createdAt`, preserving
- * `symbol`, `interval`, `kind`, `color`, `width`, and optional `text`.
+ * `symbol`, `kind`, `color`, `width`, and optional `text`. `interval` ("drawn on")
+ * is the interval it was duplicated on.
  * Shifts +1 logical slot when within the reach cap, else -1; `hline` (and any
  * fallback where neither time shift moves) keeps timestamps and shifts price slightly.
  */
@@ -165,7 +179,7 @@ export function buildDuplicateDrawing(
   return {
     id: newId,
     symbol: drawing.symbol,
-    interval: drawing.interval,
+    interval,
     kind: drawing.kind,
     points: nextPoints,
     color: drawing.color,

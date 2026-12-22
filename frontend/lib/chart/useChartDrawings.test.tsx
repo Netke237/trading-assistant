@@ -1,10 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useChartDrawings } from './useChartDrawings';
-import { buildFutureSlots, utcWallToUnix } from './futureTime';
+import { buildFutureSlots, nyWallToUnix, utcWallToUnix } from './futureTime';
 import { useDrawingStore } from '@/lib/drawingStore';
 import type { Interval } from '@/lib/chartStore';
 import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
+import type { Drawing } from '@/types/overlays';
 
 interface MockChartEnv {
   el: HTMLDivElement;
@@ -1385,6 +1386,7 @@ describe('useChartDrawings (D7 Delete key, Undo/Redo, cross-symbol path cleanup,
 
     // Clear all -> undo restores it -> redo (Ctrl+Y) clears again
     act(() => { result.current.clearDrawings(); });
+    act(() => { result.current.confirmClearDrawings(); });
     expect(useDrawingStore.getState().drawings).toHaveLength(0);
     act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
     expect(useDrawingStore.getState().drawings).toHaveLength(1);
@@ -1527,5 +1529,117 @@ describe('useChartDrawings (D7 Delete key, Undo/Redo, cross-symbol path cleanup,
 
     act(() => { dispatchKey(window, 'z', { ctrlKey: true, shiftKey: true }); });
     expect(useDrawingStore.getState().drawings[0].points).toEqual(movedPoints);
+  });
+});
+
+describe('useChartDrawings (D8 drawings shared across intervals)', () => {
+  // Thu 2026-12-17 and Fri 2026-12-18 1h candles, 09:30 .. 15:30 ET (Friday's open is index 7)
+  const hourly = [17, 18].flatMap((d) => [9, 10, 11, 12, 13, 14, 15].map((h) => nyWallToUnix(2026, 12, d, h, 30)));
+  const day = utcWallToUnix(2026, 12, 18, 0, 0);
+  const make = (id: string, over: Partial<Drawing> = {}): Drawing => ({
+    id, symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: day, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', ...over,
+  });
+  const ids = () => useDrawingStore.getState().drawings.map((d) => d.id).sort();
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(hourly);
+    const hook = renderHook(
+      ({ interval }: { interval: Interval }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol: 'AAPL',
+          interval,
+          candleTimes: hourly,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { interval: '1h' as Interval } },
+    );
+    return { env, ...hook };
+  }
+
+  it('shows a 1D drawing on 1h, and no other stock', () => {
+    useDrawingStore.setState({ drawings: [make('day'), make('msft', { symbol: 'MSFT' })] });
+    const { result } = setup();
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['day']);
+  });
+
+  it('loads once per stock, not again on an interval change', async () => {
+    const { rerender } = setup();
+    rerender({ interval: '15min' });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+  });
+
+  it('the eraser on 1h removes a 1D drawing', () => {
+    useDrawingStore.setState({ drawings: [make('day')] });
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(ids()).toEqual([]);
+  });
+
+  it('a 1D drawing can be selected on 1h', () => {
+    useDrawingStore.setState({ drawings: [make('day')] });
+    const { env, result } = setup();
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    expect(result.current.selectedDrawing?.id).toBe('day');
+  });
+
+  it('double-click and the text tool open a 1D note on 1h', () => {
+    useDrawingStore.setState({ drawings: [make('note', { kind: 'text', text: 'hi' })] });
+    const { env, result } = setup();
+    // the daily point sits on the first 1h candle of its day (index 7, x = 70)
+    act(() => {
+      env.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 72, clientY: 200 }));
+    });
+    expect(result.current.textDraft?.editId).toBe('note');
+    act(() => { result.current.cancelTextDraft(); });
+    act(() => { result.current.setDrawingTool('text'); });
+    act(() => { env.click({ point: { x: 72, y: 200 } as never }); });
+    expect(result.current.textDraft?.editId).toBe('note');
+  });
+
+  it('Clear all asks first; Cancel keeps everything, Confirm removes all intervals and Undo restores them', () => {
+    useDrawingStore.setState({
+      drawings: [make('a'), make('b', { interval: '1h' }), make('c', { interval: '15min' }), make('m', { symbol: 'MSFT' })],
+    });
+    const { result } = setup();
+
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm).toEqual({ count: 3, symbol: 'AAPL' });
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+    act(() => { result.current.cancelClearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+
+    act(() => { result.current.clearDrawings(); });
+    act(() => { result.current.confirmClearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['m']);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+  });
+
+  it('Clear all with no drawings on the stock opens no dialog', () => {
+    useDrawingStore.setState({ drawings: [make('m', { symbol: 'MSFT' })] });
+    const { result } = setup();
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['m']);
   });
 });

@@ -3,7 +3,7 @@ import {
   shiftDrawingPointsByLogicalDelta,
   updateDrawingHandlePoint,
 } from './drawingGeometry';
-import { buildFutureSlots, utcWallToUnix } from './futureTime';
+import { buildFutureSlots, nyWallToUnix, utcWallToUnix } from './futureTime';
 import type { Drawing } from '@/types/overlays';
 
 describe('drawingGeometry', () => {
@@ -247,5 +247,64 @@ describe('drawingGeometry', () => {
       expect(dup.points[0].price).toBeGreaterThan(100);
       expect(dup.points[1].price).toBeGreaterThan(120);
     });
+  });
+});
+
+describe('drawingGeometry across intervals (D8)', () => {
+  // Week of Mon 2026-12-14 .. Fri 2026-12-18
+  const daily = [14, 15, 16, 17, 18].map((d) => utcWallToUnix(2026, 12, d, 0, 0));
+  const ny = (day: number, h: number, m: number) => nyWallToUnix(2026, 12, day, h, m, 0);
+  const hourly = [14, 15].flatMap((d) => [9, 10, 11, 12, 13, 14, 15].map((h) => ny(d, h, 30)));
+  const drawn1h = [
+    { time: ny(14, 10, 30), price: 100 },
+    { time: ny(16, 14, 30), price: 120 },
+  ];
+
+  it('a price-only nudge on 1D keeps both stored 1h times exactly', () => {
+    expect(shiftDrawingPointsByLogicalDelta(drawn1h, 0, daily, '1D')).toEqual(drawn1h);
+  });
+
+  it('one candle right on 1D keeps the offset into the day: Tue 10:30 to Thu 14:30', () => {
+    expect(shiftDrawingPointsByLogicalDelta(drawn1h, 1, daily, '1D')).toEqual([
+      { time: ny(15, 10, 30), price: 100 },
+      { time: ny(17, 14, 30), price: 120 },
+    ]);
+  });
+
+  it('a 15min point at 10:15 dragged one candle right on 1h lands at 11:15', () => {
+    expect(shiftDrawingPointsByLogicalDelta([{ time: ny(14, 10, 15), price: 100 }], 1, hourly, '1h')).toEqual([
+      { time: ny(14, 11, 15), price: 100 },
+    ]);
+  });
+
+  it('a daily point dragged one candle right on 1h lands on the second 1h candle of that day', () => {
+    const point = [{ time: utcWallToUnix(2026, 12, 15, 0, 0), price: 100 }];
+    expect(shiftDrawingPointsByLogicalDelta(point, 1, hourly, '1h')).toEqual([
+      { time: ny(15, 10, 30), price: 100 },
+    ]);
+  });
+
+  it('falls back to the target candle time when the kept offset would map to another candle', () => {
+    // a short candle: 10:30 is followed by 11:00
+    const irregular = [ny(14, 9, 30), ny(14, 10, 30), ny(14, 11, 0), ny(14, 12, 0)];
+    expect(shiftDrawingPointsByLogicalDelta([{ time: ny(14, 10, 15), price: 100 }], 1, irregular, '1h')).toEqual([
+      { time: ny(14, 10, 30), price: 100 },
+    ]);
+  });
+
+  const trend: Drawing = {
+    id: 't1', symbol: 'SPY', interval: '1h', kind: 'trendline', points: drawn1h,
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
+  };
+
+  it('a resize on 1D changes only the dragged point', () => {
+    expect(updateDrawingHandlePoint(trend, 'p1', daily[4], 130, 0)).toEqual([
+      drawn1h[0],
+      { time: daily[4], price: 130 },
+    ]);
+  });
+
+  it('duplicate records the viewed interval as drawn on', () => {
+    expect(buildDuplicateDrawing(trend, daily, '1D', 'dup').interval).toBe('1D');
   });
 });

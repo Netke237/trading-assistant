@@ -317,17 +317,6 @@ function binarySearchExact(arr: readonly number[], target: number): number {
   return -1;
 }
 
-function binarySearchInsertion(arr: readonly number[], target: number): number {
-  let lo = 0;
-  let hi = arr.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (arr[mid] < target) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 function binarySearchByKey(
   arr: readonly number[],
   targetKey: string,
@@ -367,7 +356,14 @@ export function logicalToTime(
 
 /**
  * Maps a unix timestamp to its chart logical bar index (historical or future).
- * Returns `null` for empty data, unresolvable gaps, or timestamps beyond the reach cap.
+ *
+ * 1D matches by UTC date key, 1W by UTC ISO week key. Intraday intervals apply one
+ * rule over the historical candles followed by the future slots: an exact time is
+ * that candle; otherwise the containing candle (latest `c <= time` with
+ * `time - c < step`); otherwise (overnight, weekend, holiday) the next candle.
+ *
+ * Returns `null` for empty data, times before the first candle, times beyond the
+ * reach cap, and 1D/1W keys with no candle or slot.
  */
 export function timeToLogical(
   time: number,
@@ -405,43 +401,27 @@ export function timeToLogical(
     return futureIdx >= 0 ? candleTimes.length + futureIdx : null;
   }
 
-  const lastBarTime = candleTimes[candleTimes.length - 1];
-  if (time <= lastBarTime) return null;
-
-  const futureSlots = buildFutureSlots(lastBarTime, interval);
-  if (futureSlots.length === 0) return null;
-  if (time > futureSlots[futureSlots.length - 1]) return null;
-
-  const insertIdx = binarySearchInsertion(futureSlots, time);
-  if (insertIdx < futureSlots.length && futureSlots[insertIdx] === time) {
-    return candleTimes.length + insertIdx;
-  }
-
-  // Nearest-slot match within < stepSeconds keeps slightly skewed live bars pinned
-  // without crossing overnight/weekend session gaps.
   const step = INTRADAY_STEP_SECONDS[interval];
   if (!step) return null;
 
-  let bestIdx = -1;
-  let bestDiff = Infinity;
+  const futureSlots = buildFutureSlots(candleTimes[candleTimes.length - 1], interval);
+  const total = candleTimes.length + futureSlots.length;
+  const gridTime = (i: number): number =>
+    i < candleTimes.length ? candleTimes[i] : futureSlots[i - candleTimes.length];
 
-  if (insertIdx - 1 >= 0) {
-    const diffPrev = Math.abs(time - futureSlots[insertIdx - 1]);
-    bestIdx = insertIdx - 1;
-    bestDiff = diffPrev;
-  }
-  if (insertIdx < futureSlots.length) {
-    const diffNext = Math.abs(futureSlots[insertIdx] - time);
-    if (diffNext < bestDiff) {
-      bestIdx = insertIdx;
-      bestDiff = diffNext;
-    }
+  // First grid index with a time >= `time`.
+  let next = 0;
+  let hi = total;
+  while (next < hi) {
+    const mid = (next + hi) >> 1;
+    if (gridTime(mid) < time) next = mid + 1;
+    else hi = mid;
   }
 
-  if (bestIdx >= 0 && bestDiff < step) {
-    return candleTimes.length + bestIdx;
-  }
-  return null;
+  if (next < total && gridTime(next) === time) return next;
+  if (next === 0) return null; // before the first candle
+  if (time - gridTime(next - 1) < step) return next - 1; // containing candle
+  return next < total ? next : null; // next candle, or beyond the reach cap
 }
 
 export interface ChartTimeScaleLike {
@@ -459,8 +439,8 @@ export interface ChartTimeMapper {
 }
 
 /**
- * Builds coordinate/time conversion helpers that prefer lightweight-charts native
- * lookups and fall back to logical-index mapping for empty future space.
+ * Builds coordinate/time conversion helpers that use lightweight-charts native
+ * lookups for exact candle times and logical-index mapping for everything else.
  */
 export function buildChartTimeMapper(
   timeScale: ChartTimeScaleLike,
@@ -470,8 +450,12 @@ export function buildChartTimeMapper(
   return {
     toX(time: number): number | null {
       if (!Number.isFinite(time)) return null;
-      const direct = timeScale.timeToCoordinate(time as Time);
-      if (direct != null && Number.isFinite(direct)) return direct;
+      // Off-grid times must follow `timeToLogical`: the library may also know time
+      // points from other series.
+      if (binarySearchExact(candleTimes, time) >= 0) {
+        const direct = timeScale.timeToCoordinate(time as Time);
+        if (direct != null && Number.isFinite(direct)) return direct;
+      }
       const logical = timeToLogical(time, candleTimes, interval);
       if (logical == null) return null;
       const coord = timeScale.logicalToCoordinate(logical as Logical);
