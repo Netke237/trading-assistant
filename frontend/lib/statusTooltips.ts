@@ -413,7 +413,10 @@ export function safetyFlagTooltip(flag: string): string {
 export function fundamentalScoreTooltip(kind: 'overall' | 'growth' | 'quality' | 'risk', score: number | null): string {
   if (score == null) {
     const name = { overall: 'Overall fundamental health', growth: 'Growth sub-score', quality: 'Quality sub-score', risk: 'Risk sub-score' }[kind];
-    return `${name}, 0–100 — withheld: not enough filing data.`;
+    const reason = kind === 'overall'
+      ? 'a growth, quality or risk group has no usable filing data, or equity is negative'
+      : 'not enough filing data';
+    return `${name}, 0–100 — withheld: ${reason}.`;
   }
   const band = score >= FUNDAMENTAL_BAND.passAt ? 'strong' : score >= FUNDAMENTAL_BAND.cautionAt ? 'middling' : 'weak';
   switch (kind) {
@@ -538,6 +541,13 @@ export function ruleContributionTooltip(name: string, status: Status, detail: Re
         : 'Regime gate — demotes status when the broader market regime doesn’t support this direction.';
     }
     case 'fundamentals':
+      if (d.score_withheld === true) {
+        const why = 'Fundamentals gate — score withheld because the filing data is incomplete or equity is negative';
+        // A safety flag still rejects a withheld score, so only a CAUTION row is "capped".
+        return status === 'REJECT'
+          ? `${why}. A balance-sheet safety flag rejects the setup.`
+          : `${why}, so the status is capped at CAUTION.`;
+      }
       return 'Fundamentals gate — demotes status for weak (or, when Bearish, unexpectedly strong) company financials.';
     default:
       return GENERIC_STATUS_TOOLTIP[status];

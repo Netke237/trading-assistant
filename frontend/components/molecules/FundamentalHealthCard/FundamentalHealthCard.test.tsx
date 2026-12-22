@@ -104,7 +104,7 @@ test('a withheld snapshot shows missing values, never a number or a tone for the
   expect(screen.getByText('40')).toHaveClass('toneCaution');
   expect(container).not.toHaveTextContent(/null|NaN/);
   const tooltips = screen.getAllByRole('tooltip').map(t => t.textContent);
-  expect(tooltips[0]).toBe('Overall fundamental health, 0–100 — withheld: not enough filing data.');
+  expect(tooltips[0]).toBe('Overall fundamental health, 0–100 — withheld: a growth, quality or risk group has no usable filing data, or equity is negative.');
   expect(tooltips[1]).toBe('Growth sub-score, 0–100 — withheld: not enough filing data.');
   expect(tooltips[2]).toContain('(middling)');
   expect(tooltips[3]).toBe('Risk sub-score, 0–100 — withheld: not enough filing data.');

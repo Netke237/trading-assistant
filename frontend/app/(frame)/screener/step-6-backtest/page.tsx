@@ -19,7 +19,7 @@ import { stockPositionCardKey } from '@/lib/stockScan';
 import { splitStockRejected } from '@/lib/stockShortlist';
 import { computeStockDeltas } from '@/lib/stockDelta';
 import { stockScanGateTooltip, fundamentalScoreTooltip, winRateTooltip } from '@/lib/statusTooltips';
-import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
+import { healthTone } from '@/components/molecules/FundamentalHealthCard';
 import { stockEarningsGate, EARNINGS_HOLD_TEXT, EARNINGS_VETO_MESSAGE, type EarningsWindow } from '@/lib/earningsGate';
 import type { PositionCardData } from '@/types/stockDomain';
 import styles from './page.module.css';
@@ -53,9 +53,11 @@ function QuickSummary({ card, minTrades, minWinRate, scanTimestamp, earningsWind
   const thresholds = typeof minTrades === 'number' && typeof minWinRate === 'number'
     ? `Scan thresholds: ≥ ${minTrades} trades · ≥ ${(minWinRate * 100).toFixed(0)}% win rate · expectancy ≥ 0`
     : 'Threshold provenance unavailable for this scan';
-  const fundamentals = card.fundamentals != null && Number.isFinite(card.fundamentals.score)
-    ? `Fundamentals ${card.fundamentals.score}`
-    : 'Fundamentals unavailable';
+  const fundamentals = card.fundamentals != null && card.fundamentals.score === null
+    ? 'Fundamentals: not enough data'
+    : card.fundamentals != null && Number.isFinite(card.fundamentals.score)
+      ? `Fundamentals ${card.fundamentals.score}`
+      : 'Fundamentals unavailable';
   return (
     <section aria-label={`Quick summary ${card.symbol}`}>
       <Text size={12}>Why this score</Text>
@@ -282,7 +284,7 @@ export default function Step6BacktestPage() {
                     <Data size={12} tone="reject">{Math.abs(bt.max_drawdown_pct).toFixed(1)}%</Data>
                     {c.fundamentals ? (
                       <Tooltip text={fundamentalScoreTooltip('overall', c.fundamentals.score)}>
-                        <Data size={12} tone={c.fundamentals.score == null ? 'dim' : toneForScore(c.fundamentals.score, FUNDAMENTAL_BAND)}>
+                        <Data size={12} tone={healthTone(c.fundamentals.score)}>
                           {c.fundamentals.score ?? '—'}
                         </Data>
                       </Tooltip>

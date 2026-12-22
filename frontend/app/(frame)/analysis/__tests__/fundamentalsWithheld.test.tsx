@@ -27,5 +27,6 @@ test('a withheld fundamentals rule shows no raw number and an empty meter', () =
   const article = screen.getByText('fundamentals').closest('article')!;
   expect(article).not.toHaveTextContent(/null|\/100|NaN/);
   expect(screen.getByText('RAW').parentElement).toHaveTextContent(/^RAW—$/);
-  expect((article.querySelector('[aria-hidden] > div') as HTMLElement).style.width).toBe('0%');
+  expect(article.querySelector('[aria-hidden]')).toBeInTheDocument();
+  expect(article.querySelector('[aria-hidden] > div')).toBeNull();
 });

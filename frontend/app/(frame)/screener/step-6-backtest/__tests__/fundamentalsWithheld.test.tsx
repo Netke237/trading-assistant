@@ -27,6 +27,6 @@ test('the health cell of a withheld score shows a dash with the withheld explana
     selectedSymbol: null, stockBasket: [], stockScanAt: null,
   });
   render(<Page />);
-  const tooltip = screen.getByText('Overall fundamental health, 0–100 — withheld: not enough filing data.');
+  const tooltip = screen.getByText('Overall fundamental health, 0–100 — withheld: a growth, quality or risk group has no usable filing data, or equity is negative.');
   expect(tooltip.parentElement).toHaveTextContent(/^—Overall/);
 });

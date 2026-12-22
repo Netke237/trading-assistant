@@ -656,10 +656,12 @@ export default function AnalysisPage() {
                         </Text>
                       </header>
                       <div className={styles.meter} aria-hidden>
-                        <div
-                          className={`${styles.meterFill} ${styles[`meterFill_${sig}`]}`}
-                          style={{ width: `${r.score ?? 0}%` }}
-                        />
+                        {r.score != null && (
+                          <div
+                            className={`${styles.meterFill} ${styles[`meterFill_${sig}`]}`}
+                            style={{ width: `${r.score}%` }}
+                          />
+                        )}
                       </div>
                       <div className={styles.compMeta}>
                         <div className={styles.compMetaCell}>

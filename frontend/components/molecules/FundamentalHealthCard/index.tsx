@@ -7,7 +7,7 @@ import { toneForScore, FUNDAMENTAL_BAND } from '@/lib/status';
 import type { FundamentalsOut } from '@/types/domain';
 import styles from './FundamentalHealthCard.module.css';
 
-function healthTone(score: number | null): DataTone {
+export function healthTone(score: number | null): DataTone {
   if (score == null) return 'dim';
   // Fundamentals health intentionally uses the stricter 65/40 band —
   // see FUNDAMENTAL_BAND's docstring in lib/status.ts.
