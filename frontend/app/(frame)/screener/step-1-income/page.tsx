@@ -11,7 +11,8 @@ import { useState, useCallback } from 'react';
 import { Title, Text, Data } from '@/components/primitives';
 import {
   INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
-  type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeScanResult,
+  type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeRsiTier,
+  type IncomeScanResult,
 } from '@/lib/incomeScan';
 import styles from './page.module.css';
 
@@ -130,10 +131,14 @@ export default function IncomeScanPage() {
             ];
             const fundText = fundParts.join(' · ');
             const ivText = formatCandidateIv(c, result.iv_thresholds);
+            const entryText = formatEntry(c);
+            const rsiText = formatRsi(c);
             const parts = [
               `Cap: ${capText}`,
               `Fundamentals: ${fundText}`,
               `IV: ${ivText}`,
+              ...(entryText ? [`Entry: ${entryText}`] : []),
+              ...(rsiText ? [`RSI: ${rsiText}`] : []),
               ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
             ];
             return (
@@ -165,6 +170,38 @@ export default function IncomeScanPage() {
       )}
     </div>
   );
+}
+
+const RSI_TIER_LABEL: Record<IncomeRsiTier, string> = {
+  wait: 'wait',
+  otm_put: 'OTM put',
+  atm_put: 'ATM put',
+  buy_shares: 'buy shares',
+  long_call: 'long-dated call',
+  below_tiers: 'below every tier',
+};
+
+function finite(v: number | null | undefined): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** Gate 4 (T8): which entry rule hit, with its number; null when the gate did not run. */
+function formatEntry(c: IncomeCandidate): string | null {
+  const parts: string[] = [];
+  for (const t of c.entry_triggers ?? []) {
+    if (t === 'day_drop' && finite(c.day_change_pct)) parts.push(`last session ${c.day_change_pct.toFixed(2)}%`);
+    if (t === 'pullback' && finite(c.pullback_pct)) parts.push(`${c.pullback_pct.toFixed(2)}% below the recent high`);
+  }
+  return parts.length > 0 ? parts.join(' and ') : null;
+}
+
+/** Gate 5 (T8): weekly RSI with its tier, daily RSI shown too; a missing value is a dash, never 0. */
+function formatRsi(c: IncomeCandidate): string | null {
+  if (!c.rsi_tier && !finite(c.weekly_rsi)) return null;
+  const weekly = finite(c.weekly_rsi) ? c.weekly_rsi.toFixed(2) : '—';
+  const tier = c.rsi_tier ? ` (${RSI_TIER_LABEL[c.rsi_tier]})` : '';
+  const daily = finite(c.daily_rsi) ? c.daily_rsi.toFixed(2) : '—';
+  return `weekly ${weekly}${tier} · daily ${daily}`;
 }
 
 function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds | null): string {
