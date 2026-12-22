@@ -1,0 +1,6 @@
+[22/12/2026 16:16:07,86] waiting for the Docker engine...
+[22/12/2026 16:16:08,56] engine up after ~0s; starting db...
+ Container tradingassistant-db Running 
+ Container tradingassistant-db Waiting 
+ Container tradingassistant-db Healthy 
+[22/12/2026 16:16:09,89] db is healthy.

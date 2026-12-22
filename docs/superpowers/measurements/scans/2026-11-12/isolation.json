@@ -1,0 +1,403 @@
+{
+  "confidence_cache": {
+    "origin": "carried-over",
+    "sha256": "42348b2c2a72beb75f7420cccf4f1abdea3667795f386f42641ea1e9c94de7f6",
+    "tag_hittable_newest_expires_at": null,
+    "tag_hittable_oldest_expires_at": null,
+    "tag_hittable_rows": 0,
+    "total_rows": 0
+  },
+  "copy": {
+    "alembic_version": [
+      "b7d4e2a9c816"
+    ],
+    "count_differences": [
+      "ohlcv_daily"
+    ],
+    "database": "bamendjou_meas",
+    "ohlcv_daily": {
+      "copy": {
+        "count": 2156040,
+        "max": "2026-11-11",
+        "min": "2009-11-16"
+      },
+      "live": {
+        "count": 2156052,
+        "max": "2026-11-11",
+        "min": "2009-11-16"
+      }
+    },
+    "row_counts": {
+      "alembic_version": {
+        "copy": 1,
+        "live": 1
+      },
+      "alert_history": {
+        "copy": 141,
+        "live": 141
+      },
+      "alert_rules": {
+        "copy": 1,
+        "live": 1
+      },
+      "audit_events": {
+        "copy": 8,
+        "live": 8
+      },
+      "backtest_artifacts": {
+        "copy": 3,
+        "live": 3
+      },
+      "broker_attempts": {
+        "copy": 0,
+        "live": 0
+      },
+      "closed_positions": {
+        "copy": 8,
+        "live": 8
+      },
+      "daily_risk_attempts": {
+        "copy": 0,
+        "live": 0
+      },
+      "daily_risk_budgets": {
+        "copy": 1,
+        "live": 1
+      },
+      "daily_risk_losses": {
+        "copy": 5,
+        "live": 5
+      },
+      "drawings": {
+        "copy": 2,
+        "live": 2
+      },
+      "equity_snapshots": {
+        "copy": 55,
+        "live": 55
+      },
+      "exposure_guards": {
+        "copy": 1,
+        "live": 1
+      },
+      "exposure_holds": {
+        "copy": 0,
+        "live": 0
+      },
+      "fundamentals": {
+        "copy": 540,
+        "live": 540
+      },
+      "journal_entries": {
+        "copy": 0,
+        "live": 0
+      },
+      "ohlcv_daily": {
+        "copy": 2156040,
+        "live": 2156051
+      },
+      "ohlcv_history_state": {
+        "copy": 531,
+        "live": 531
+      },
+      "portfolio_positions": {
+        "copy": 3,
+        "live": 3
+      },
+      "position_alert_history": {
+        "copy": 1613,
+        "live": 1613
+      },
+      "provider_request_log": {
+        "copy": 817,
+        "live": 817
+      },
+      "scan_report_heads": {
+        "copy": 3,
+        "live": 3
+      },
+      "scan_reports": {
+        "copy": 4,
+        "live": 4
+      },
+      "scan_sessions": {
+        "copy": 2,
+        "live": 2
+      },
+      "scheduled_scan_runs": {
+        "copy": 0,
+        "live": 0
+      },
+      "symbol_notes": {
+        "copy": 4,
+        "live": 4
+      },
+      "watched_contracts": {
+        "copy": 0,
+        "live": 0
+      },
+      "watchlist_symbols": {
+        "copy": 11,
+        "live": 11
+      }
+    },
+    "tables": [
+      "alembic_version",
+      "alert_history",
+      "alert_rules",
+      "audit_events",
+      "backtest_artifacts",
+      "broker_attempts",
+      "closed_positions",
+      "daily_risk_attempts",
+      "daily_risk_budgets",
+      "daily_risk_losses",
+      "drawings",
+      "equity_snapshots",
+      "exposure_guards",
+      "exposure_holds",
+      "fundamentals",
+      "journal_entries",
+      "ohlcv_daily",
+      "ohlcv_history_state",
+      "portfolio_positions",
+      "position_alert_history",
+      "provider_request_log",
+      "scan_report_heads",
+      "scan_reports",
+      "scan_sessions",
+      "scheduled_scan_runs",
+      "symbol_notes",
+      "watched_contracts",
+      "watchlist_symbols"
+    ]
+  },
+  "docker": "running healthy",
+  "et_date": "2026-11-12",
+  "exit_code": 1,
+  "failures": [
+    "G3 at the end failed: g3_live_backend_pid_unchanged (live :8000 health pid 4160, before the run 3476)"
+  ],
+  "guards": {
+    "g1": [
+      {
+        "detail": "meas and live databases differ",
+        "ok": true,
+        "rule": "same_dbname"
+      },
+      {
+        "detail": "meas database is 'bamendjou_meas', expected 'bamendjou_meas'",
+        "ok": true,
+        "rule": "meas_dbname"
+      },
+      {
+        "detail": "meas user is 'meas_runner', expected 'meas_runner'",
+        "ok": true,
+        "rule": "meas_user"
+      },
+      {
+        "detail": "meas user differs from the live user",
+        "ok": true,
+        "rule": "meas_user_is_live_user"
+      },
+      {
+        "detail": "meas port 8100, base port 8100; live port is 8000",
+        "ok": true,
+        "rule": "meas_port"
+      },
+      {
+        "detail": "meas checkout is outside the repo root",
+        "ok": true,
+        "rule": "checkout_outside_repo"
+      },
+      {
+        "detail": "no .env above the meas checkout",
+        "ok": true,
+        "rule": "no_dotenv_above_checkout"
+      },
+      {
+        "detail": "no TCP listener on [5000, 7499]",
+        "ok": true,
+        "rule": "ibkr_ports_not_listening"
+      },
+      {
+        "detail": "no TCP connect to IBKR ports succeeded",
+        "ok": true,
+        "rule": "ibkr_ports_not_connectable"
+      }
+    ],
+    "g2": [
+      {
+        "detail": "role meas_runner is not a superuser",
+        "ok": true,
+        "rule": "g2_meas_role_not_superuser"
+      },
+      {
+        "detail": "meas_runner is refused by the live database (permission)",
+        "ok": true,
+        "rule": "g2_live_db_refused"
+      }
+    ],
+    "g3_end": [
+      {
+        "detail": "health pid 17568 is the launched pid 2408 or a descendant of it",
+        "ok": true,
+        "rule": "g3_health_pid_descendant"
+      },
+      {
+        "detail": "health pid 17568, at start 17568",
+        "ok": true,
+        "rule": "g3_health_pid_stable"
+      },
+      {
+        "detail": "127.0.0.1:8100 listeners [('127.0.0.1', 17568)], health pid 17568",
+        "ok": true,
+        "rule": "g3_listener_owner"
+      },
+      {
+        "detail": "meas_runner connections by database: {'bamendjou_meas': 5}",
+        "ok": true,
+        "rule": "g3_meas_connections_on_copy"
+      },
+      {
+        "detail": "live :8000 health pid 4160, before the run 3476",
+        "ok": false,
+        "rule": "g3_live_backend_pid_unchanged"
+      },
+      {
+        "detail": "no TCP listener on [5000, 7499]",
+        "ok": true,
+        "rule": "ibkr_ports_not_listening"
+      },
+      {
+        "detail": "no TCP connect to IBKR ports succeeded",
+        "ok": true,
+        "rule": "ibkr_ports_not_connectable"
+      }
+    ],
+    "g3_start": [
+      {
+        "detail": "health pid 17568 is the launched pid 2408 or a descendant of it",
+        "ok": true,
+        "rule": "g3_health_pid_descendant"
+      },
+      {
+        "detail": "health pid 17568, at start 17568",
+        "ok": true,
+        "rule": "g3_health_pid_stable"
+      },
+      {
+        "detail": "127.0.0.1:8100 listeners [('127.0.0.1', 17568)], health pid 17568",
+        "ok": true,
+        "rule": "g3_listener_owner"
+      },
+      {
+        "detail": "meas_runner connections by database: {'bamendjou_meas': 7}",
+        "ok": true,
+        "rule": "g3_meas_connections_on_copy"
+      },
+      {
+        "detail": "live :8000 health pid 3476, before the run 3476",
+        "ok": true,
+        "rule": "g3_live_backend_pid_unchanged"
+      },
+      {
+        "detail": "no TCP listener on [5000, 7499]",
+        "ok": true,
+        "rule": "ibkr_ports_not_listening"
+      },
+      {
+        "detail": "no TCP connect to IBKR ports succeeded",
+        "ok": true,
+        "rule": "ibkr_ports_not_connectable"
+      }
+    ],
+    "port": [
+      {
+        "detail": "port 8100 is free",
+        "ok": true,
+        "rule": "meas_port_free"
+      }
+    ],
+    "stop": [
+      {
+        "detail": "forced tree kill of launched pid 2408: exit 0",
+        "ok": true,
+        "rule": "stop_taskkill"
+      },
+      {
+        "detail": "nothing listens on 8100",
+        "ok": true,
+        "rule": "stop_port_free"
+      },
+      {
+        "detail": "pid(s) [2408, 17568] gone",
+        "ok": true,
+        "rule": "stop_pids_gone"
+      }
+    ]
+  },
+  "live_backend_pid": {
+    "after": 4160,
+    "before": 3476
+  },
+  "live_db": {
+    "dbname": "TradingAssistantDB",
+    "host": "localhost",
+    "port": 5433,
+    "user": "bamendjou"
+  },
+  "local_credentials": "copied",
+  "meas_backend": {
+    "health_pid": 17568,
+    "launched_pid": 2408
+  },
+  "meas_db": "bamendjou_meas",
+  "meas_user": "meas_runner",
+  "paths": {
+    "backend_log": "logs/meas-20261112T173502Z-backend.log",
+    "evidence_dir": "docs/superpowers/measurements/scans/2026-11-12",
+    "meas_checkout": "meas-freeze-1",
+    "runner_log": "logs/meas-20261112T173502Z-runner.log"
+  },
+  "ports": {
+    "ibkr": [
+      5000,
+      7499
+    ],
+    "live": 8000,
+    "meas": 8100
+  },
+  "python": {
+    "pip_freeze_sha256": "b55b8bd31e81c4ec5f0aa7a986683a8322fd6b1bab2266ef3725b2a085bdbcdd",
+    "version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]"
+  },
+  "runner": {
+    "argv": [
+      "<repo venv python>",
+      "<meas>/docs/superpowers/measurements/run_measurement_day.py",
+      "core",
+      "--base",
+      "http://127.0.0.1:8100",
+      "--repo",
+      "<meas>"
+    ],
+    "exit_code": 0
+  },
+  "schema": 1,
+  "settings_sha256": {
+    "live": "c1b51e8e5ff2ebd23ef3518e0d91f311eb85359fad7288e085f0a6aa7066ccdb",
+    "sanitized": "d1f14ba49bb917c4a2e9b4d98b4c52487e21cdc520fba266311b7d29fc77bf50"
+  },
+  "tag": "meas-freeze-1",
+  "tag_commit": "61a03e49975a9384f72597a9148848d979769548",
+  "timestamps": {
+    "backend_healthy_utc": "2026-11-12T17:36:04.405173+00:00",
+    "end_utc": "2026-11-12T19:24:27.389678+00:00",
+    "launched_utc": "2026-11-12T17:35:51.634293+00:00",
+    "runner_end_utc": "2026-11-12T19:24:14.944742+00:00",
+    "runner_start_utc": "2026-11-12T18:00:30.022610+00:00",
+    "start_utc": "2026-11-12T17:35:02.984492+00:00",
+    "stopped_utc": "2026-11-12T19:24:26.988233+00:00"
+  }
+}

@@ -1,0 +1,5531 @@
+{
+  "request": {
+    "universe": [
+      "SP500"
+    ],
+    "direction": "Bullish",
+    "horizon": "Swing",
+    "overrides": {
+      "ma_type": "EMA",
+      "fast_ema": 50,
+      "slow_ema": 200,
+      "trend_method": "additive",
+      "additive_ma_period": 20,
+      "additive_ma_type": "SMA",
+      "additive_slope_lookback": 10,
+      "additive_adx_period": 14,
+      "additive_adx_pass": 25,
+      "additive_adx_caution": 20,
+      "additive_price_max": 40,
+      "additive_slope_max": 30,
+      "additive_adx_max": 30,
+      "rs_period": 20,
+      "rs_pass_threshold": 2.0,
+      "rs_caution_threshold": -1.0,
+      "rs_benchmark": "NDX",
+      "shortlist_max_candidates": 50
+    },
+    "min_price": null,
+    "max_price": null,
+    "min_cap_usd": null,
+    "max_cap_usd": null,
+    "hold_min_days": 5,
+    "hold_max_days": 15,
+    "horizon_preset": "Swing",
+    "confidence_caution_below": 50,
+    "confidence_reject_below": 35,
+    "confidence_atr_mult_target": 3.0,
+    "confidence_atr_mult_stop": 1.5,
+    "fundamentals_enabled": true,
+    "fundamentals_caution_below": 45.0,
+    "fundamentals_reject_below": 30.0,
+    "fundamentals_de_reject": 3.0,
+    "fundamentals_caution_above": null,
+    "fundamentals_reject_above": null,
+    "spread_width": 5.0,
+    "short_leg_delta": 0.3,
+    "iv_rank_threshold": 50.0,
+    "iv_abs_threshold": 50.0,
+    "min_credit": 0.5,
+    "max_debit_pct": 40.0
+  },
+  "result": {
+    "scan_id": "REC-20261112-85EFB506",
+    "timestamp": "2026-11-12T18:53:12.340621+00:00",
+    "schema_version": 2,
+    "candidates": [
+      {
+        "symbol": "AMD",
+        "company": "Advanced Micro Devices Inc",
+        "price": 579.9,
+        "direction": "Bullish",
+        "status": "CAUTION",
+        "stockScore": 57,
+        "stockConfidence": "CAUTION",
+        "stockBreakdown": {
+          "trend": 55,
+          "pullback": 96,
+          "trigger": 10,
+          "event": 90,
+          "volatility": 55,
+          "trendDetail": {
+            "method": "additive",
+            "adx_val": 22.1,
+            "price_pts": 40,
+            "slope_pts": 0,
+            "stock_roc": null,
+            "bench_roc": null
+          },
+          "pullbackDetail": {
+            "retracement_pct": 54.9,
+            "reason": "golden_zone",
+            "fvg_hit": true,
+            "fvg_gap": [
+              533.43,
+              561.26
+            ]
+          },
+          "triggerDetail": {
+            "candle": "none",
+            "macd_pass": false,
+            "rsi_pass": false,
+            "stoch_pass": false,
+            "momentum_count": 0,
+            "volume_bonus": false
+          },
+          "eventDetail": {
+            "event": "earnings",
+            "days_to_event": 82
+          },
+          "volDetail": {
+            "iv_rank": 47.3,
+            "iv_basis": "rank",
+            "reason": null
+          },
+          "sentiment": null
+        },
+        "contract": "AMD|605|2026-12-04|C",
+        "contractScore": 52,
+        "contractConfidence": "CAUTION",
+        "contractBreakdown": {
+          "dteFit": 50,
+          "delta": 67,
+          "ivAttractiveness": 14,
+          "liquidity": 56,
+          "spread": 58,
+          "dteDetail": {
+            "dte": 22,
+            "preferred_min": 16,
+            "preferred_max": 40
+          },
+          "deltaDetail": {
+            "delta": 0.4358,
+            "preferred_min": 0.3,
+            "preferred_max": 0.7
+          },
+          "ivDetail": {
+            "iv_rank": 47.3,
+            "iv_basis": "rank",
+            "preferred_max": 55.0
+          },
+          "liquidityDetail": {
+            "volume": 744,
+            "open_interest": 221,
+            "preferred_volume_min": 200,
+            "preferred_oi_min": 1000
+          },
+          "spreadDetail": {
+            "spread_pct": 0.03339517625231906,
+            "preferred_max_pct": 0.08
+          }
+        },
+        "contractDetails": {
+          "strike": 605,
+          "expiry": "2026-12-04",
+          "right": "C",
+          "mid": 26.95,
+          "delta": 0.4358,
+          "theta": -0.848,
+          "ivRank": 47,
+          "iv": 66.2,
+          "ivPercentile": 73,
+          "dte": 22
+        },
+        "entry": {
+          "limit": 26.95,
+          "maxFill": 27.76,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 494.98,
+          "premiumStop": 16.17,
+          "timeStopDays": 8,
+          "target": 626.29,
+          "targets": [
+            {
+              "targetPrice": 626.29,
+              "stockPrice": 626.29,
+              "estimatedOptionPrice": 44.67,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 1.1
+            },
+            {
+              "targetPrice": 649.49,
+              "stockPrice": 649.49,
+              "estimatedOptionPrice": 60.57,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 2.08
+            },
+            {
+              "targetPrice": 672.68,
+              "stockPrice": 672.68,
+              "estimatedOptionPrice": 78.54,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 3.19
+            }
+          ],
+          "finalStop": {
+            "price": 494.98,
+            "source": "final_stop",
+            "stopSource": "atr_widened",
+            "structuralSource": "swing_low",
+            "structuralPrice": 502.65,
+            "atrFloorPrice": 494.98,
+            "distanceDollar": 7.67,
+            "atr": 42.4596,
+            "computedAt": "2026-11-12T18:47:34.820311+00:00"
+          }
+        },
+        "nextEventDays": 82,
+        "nextEventLabel": "Earnings",
+        "rrRatio": 1.1,
+        "rrModel": "BS repriced (IV-derived)",
+        "finalStatus": "CAUTION",
+        "alternatives": [],
+        "alternativesCount": 0,
+        "confidence": 36,
+        "confidenceText": "Weak history — only 36% reliable on AMD (70 occurrences). Verdict capped down.",
+        "sentiment": null,
+        "fundamentals": {
+          "score": 95,
+          "quality_label": "Strong",
+          "risk_label": "Low",
+          "growth_score": 100,
+          "quality_score": 86,
+          "risk_score": 100,
+          "safety_flags": [],
+          "detail": {
+            "growth_score": 100,
+            "quality_score": 86,
+            "risk_score": 100,
+            "revenue_growth_yoy": 0.343377947807312,
+            "eps_growth_yoy": 1.649999976158142,
+            "gross_margin": 0.4951644100580271,
+            "operating_margin": 0.10664280146655504,
+            "debt_to_equity": 0.051143668947126145,
+            "current_ratio": 2.850026441036489,
+            "share_growth_yoy": -0.000610873568803072
+          }
+        },
+        "spreadType": null,
+        "legs": null,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "stopCostPct": 84.0,
+        "stopCostStatus": "CAUTION",
+        "regimeGate": {
+          "headwindCautionPct": -15.0,
+          "headwindRejectPct": -40.0
+        }
+      },
+      {
+        "symbol": "O",
+        "company": "O",
+        "price": 59.5,
+        "direction": "Bullish",
+        "status": "CAUTION",
+        "stockScore": 56,
+        "stockConfidence": "CAUTION",
+        "stockBreakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "volatility": 10,
+          "trendDetail": {
+            "method": "additive",
+            "adx_val": 27.7,
+            "price_pts": 40,
+            "slope_pts": 30,
+            "stock_roc": null,
+            "bench_roc": null
+          },
+          "pullbackDetail": {
+            "retracement_pct": 4.5,
+            "reason": "no_pullback_yet",
+            "fvg_hit": false,
+            "fvg_gap": null
+          },
+          "triggerDetail": {
+            "candle": "none",
+            "macd_pass": false,
+            "rsi_pass": false,
+            "stoch_pass": false,
+            "momentum_count": 0,
+            "volume_bonus": false
+          },
+          "eventDetail": {
+            "event": "none",
+            "days_to_event": null
+          },
+          "volDetail": {
+            "iv_rank": 57.0,
+            "iv_basis": "rank",
+            "reason": "iv_too_high"
+          },
+          "sentiment": null
+        },
+        "contract": "O|60|2026-12-18|C",
+        "contractScore": 47,
+        "contractConfidence": "CAUTION",
+        "contractBreakdown": {
+          "dteFit": 33,
+          "delta": 73,
+          "ivAttractiveness": 19,
+          "liquidity": 59,
+          "spread": 38,
+          "dteDetail": {
+            "dte": 36,
+            "preferred_min": 16,
+            "preferred_max": 40
+          },
+          "deltaDetail": {
+            "delta": 0.4463,
+            "preferred_min": 0.3,
+            "preferred_max": 0.7
+          },
+          "ivDetail": {
+            "iv_rank": 57.0,
+            "iv_basis": "rank",
+            "preferred_max": 55.0
+          },
+          "liquidityDetail": {
+            "volume": 61,
+            "open_interest": 4606,
+            "preferred_volume_min": 200,
+            "preferred_oi_min": 1000
+          },
+          "spreadDetail": {
+            "spread_pct": 0.0492610837438424,
+            "preferred_max_pct": 0.08
+          }
+        },
+        "contractDetails": {
+          "strike": 60,
+          "expiry": "2026-12-18",
+          "right": "C",
+          "mid": 1.02,
+          "delta": 0.4463,
+          "theta": -0.0186,
+          "ivRank": 57,
+          "iv": 16.9,
+          "ivPercentile": 50,
+          "dte": 36
+        },
+        "entry": {
+          "limit": 1.02,
+          "maxFill": 1.05,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 57.59,
+          "premiumStop": 0.61,
+          "timeStopDays": 14,
+          "target": 64.26,
+          "targets": [
+            {
+              "targetPrice": 64.26,
+              "stockPrice": 64.26,
+              "estimatedOptionPrice": 4.54,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 5.76
+            },
+            {
+              "targetPrice": 66.64,
+              "stockPrice": 66.64,
+              "estimatedOptionPrice": 6.88,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 9.58
+            },
+            {
+              "targetPrice": 69.02,
+              "stockPrice": 69.02,
+              "estimatedOptionPrice": 9.26,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 13.46
+            }
+          ],
+          "finalStop": {
+            "price": 57.59,
+            "source": "final_stop",
+            "stopSource": "atr_widened",
+            "structuralSource": "swing_low",
+            "structuralPrice": 59.48,
+            "atrFloorPrice": 57.59,
+            "distanceDollar": 1.89,
+            "atr": 0.9558,
+            "computedAt": "2026-11-12T18:51:42.541820+00:00"
+          }
+        },
+        "nextEventDays": null,
+        "nextEventLabel": null,
+        "rrRatio": 5.76,
+        "rrModel": "BS repriced (IV-derived)",
+        "finalStatus": "CAUTION",
+        "alternatives": [],
+        "alternativesCount": 0,
+        "confidence": 43,
+        "confidenceText": "Weak history — only 43% reliable on O (67 occurrences). Verdict capped down.",
+        "sentiment": {
+          "horizon": "Swing",
+          "timeframe": "daily",
+          "state": "Bull",
+          "p_stay": 0.2,
+          "stability": "Fragile",
+          "regime_age_days": 15,
+          "avg_regime_duration": 1.2,
+          "conviction_pct": -40,
+          "conviction_label": "Weak conviction",
+          "interpretation": "Weak conviction (-40%). The regime opposes this trade. Current state 'Bull' is fragile.",
+          "hmm_state": "Bear",
+          "alignment": "Diverging",
+          "insufficient_data": false
+        },
+        "fundamentals": {
+          "score": 52,
+          "quality_label": "Neutral",
+          "risk_label": "Low",
+          "growth_score": 56,
+          "quality_score": 50,
+          "risk_score": 50,
+          "safety_flags": [],
+          "detail": {
+            "growth_score": 56,
+            "quality_score": 50,
+            "risk_score": 50,
+            "revenue_growth_yoy": 0.09218041598796844,
+            "eps_growth_yoy": null,
+            "gross_margin": null,
+            "operating_margin": null,
+            "debt_to_equity": 0.10078933899815905,
+            "current_ratio": null,
+            "share_growth_yoy": 2.3158528804779053
+          }
+        },
+        "spreadType": null,
+        "legs": null,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "stopCostPct": 66.0,
+        "stopCostStatus": "PASS",
+        "regimeGate": {
+          "headwindCautionPct": -15.0,
+          "headwindRejectPct": -40.0
+        }
+      }
+    ],
+    "rejected": [
+      {
+        "symbol": "MMM",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 30,
+          "regime": 0,
+          "fundamentals": 45
+        }
+      },
+      {
+        "symbol": "AOS",
+        "reason": "contracts rejected: volume_too_low(12), open_interest_too_low(12), too_many_soft_failures(12), delta_too_high_deep_itm(6), spread_too_wide(6), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ABT",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 25,
+          "fundamentals": 50
+        }
+      },
+      {
+        "symbol": "ABBV",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 47
+        }
+      },
+      {
+        "symbol": "ACN",
+        "reason": "Score gate: score 57 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 22,
+          "regime": 0,
+          "fundamentals": 61
+        }
+      },
+      {
+        "symbol": "ADBE",
+        "reason": "Pre-screen: score 27 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 85
+        }
+      },
+      {
+        "symbol": "AES",
+        "reason": "Pre-screen: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 23
+        }
+      },
+      {
+        "symbol": "AFL",
+        "reason": "contracts rejected: open_interest_too_low(51), stock_score_below_threshold(51), volume_too_low(50), too_many_soft_failures(50), spread_too_wide(30), delta_too_high_deep_itm(29), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "A",
+        "reason": "Score gate: score 40 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 2,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "APD",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 28
+        }
+      },
+      {
+        "symbol": "ABNB",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 15,
+          "regime": 0,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "AKAM",
+        "reason": "Pre-screen: score 30 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "ALB",
+        "reason": "contracts rejected: volume_too_low(45), open_interest_too_low(45), stock_score_below_threshold(45), too_many_soft_failures(45), spread_too_wide(33), delta_too_low_far_otm(16), delta_too_high_deep_itm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ARE",
+        "reason": "contracts rejected: stock_score_below_threshold(13), too_many_soft_failures(13), volume_too_low(10), spread_too_wide(10), open_interest_too_low(8), delta_too_high_deep_itm(5), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ALGN",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 23,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "ALLE",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 21,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "LNT",
+        "reason": "contracts rejected: volume_too_low(16), open_interest_too_low(16), too_many_soft_failures(16), spread_too_wide(10), delta_too_high_deep_itm(8), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ALL",
+        "reason": "contracts rejected: too_many_soft_failures(38), volume_too_low(35), open_interest_too_low(31), delta_too_high_deep_itm(26), spread_too_wide(8), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "GOOGL",
+        "reason": "Pre-screen: score 29 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 90
+        }
+      },
+      {
+        "symbol": "GOOG",
+        "reason": "Pre-screen: score 27 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 90
+        }
+      },
+      {
+        "symbol": "MO",
+        "reason": "Pre-screen: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 55
+        }
+      },
+      {
+        "symbol": "AMZN",
+        "reason": "Score gate: score 57 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 14,
+          "regime": 0,
+          "fundamentals": 62
+        }
+      },
+      {
+        "symbol": "AMCR",
+        "reason": "contracts rejected: volume_too_low(24), open_interest_too_low(24), stock_score_below_threshold(24), too_many_soft_failures(24), spread_too_wide(22), delta_too_high_deep_itm(11), delta_too_low_far_otm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AEE",
+        "reason": "contracts rejected: too_many_soft_failures(22), volume_too_low(21), open_interest_too_low(21), spread_too_wide(14), delta_too_high_deep_itm(10), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AAL",
+        "reason": "Pre-screen: score 51 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 33
+        }
+      },
+      {
+        "symbol": "AEP",
+        "reason": "contracts rejected: volume_too_low(26), too_many_soft_failures(26), open_interest_too_low(22), delta_too_high_deep_itm(13), spread_too_wide(11), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AXP",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "AIG",
+        "reason": "Score gate: score 53 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 55,
+          "vol": 55,
+          "confidence": 3,
+          "regime": 0,
+          "fundamentals": 60
+        }
+      },
+      {
+        "symbol": "AMT",
+        "reason": "contracts rejected: volume_too_low(28), too_many_soft_failures(26), open_interest_too_low(22), delta_too_high_deep_itm(18), spread_too_wide(7), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AWK",
+        "reason": "contracts rejected: stock_score_below_threshold(23), volume_too_low(22), too_many_soft_failures(22), open_interest_too_low(16), delta_too_high_deep_itm(13), spread_too_wide(7), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AMP",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 63
+        }
+      },
+      {
+        "symbol": "AME",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 80,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 63
+        }
+      },
+      {
+        "symbol": "AMGN",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "APH",
+        "reason": "contracts rejected: too_many_soft_failures(28), volume_too_low(26), open_interest_too_low(18), delta_too_high_deep_itm(15), delta_too_low_far_otm(9), spread_too_wide(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ADI",
+        "reason": "Pre-screen: score 33 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 100
+        }
+      },
+      {
+        "symbol": "ANSS",
+        "reason": "Pre-screen: score 31 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 50,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0
+        }
+      },
+      {
+        "symbol": "AON",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 16,
+          "fundamentals": 62
+        }
+      },
+      {
+        "symbol": "APA",
+        "reason": "contracts rejected: volume_too_low(35), open_interest_too_low(35), too_many_soft_failures(35), spread_too_wide(14), delta_too_high_deep_itm(13), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "APO",
+        "reason": "Score gate: score 52 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 60
+        }
+      },
+      {
+        "symbol": "AAPL",
+        "reason": "Score gate: score 42 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 6,
+          "regime": 0,
+          "fundamentals": 75
+        }
+      },
+      {
+        "symbol": "AMAT",
+        "reason": "Pre-screen: score 31 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "APTV",
+        "reason": "Pre-screen: score 28 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 36
+        }
+      },
+      {
+        "symbol": "ACGL",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "ADM",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 30
+        }
+      },
+      {
+        "symbol": "ANET",
+        "reason": "Score gate: score 49 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 65,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 6,
+          "fundamentals": 100
+        }
+      },
+      {
+        "symbol": "AJG",
+        "reason": "Score gate: score 57 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "AIZ",
+        "reason": "contracts rejected: too_many_soft_failures(28), volume_too_low(27), open_interest_too_low(27), delta_too_high_deep_itm(23), spread_too_wide(4), delta_too_low_far_otm(1)",
+        "breakdown": null
+      },
+      {
+        "symbol": "T",
+        "reason": "Score gate: score 47 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "ATO",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), stock_score_below_threshold(23), too_many_soft_failures(23), spread_too_wide(13), delta_too_high_deep_itm(12), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ADSK",
+        "reason": "Score gate: score 45 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 20,
+          "fundamentals": 73
+        }
+      },
+      {
+        "symbol": "ADP",
+        "reason": "contracts rejected: volume_too_low(46), open_interest_too_low(46), too_many_soft_failures(46), delta_too_high_deep_itm(28), spread_too_wide(14), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AZO",
+        "reason": "Pre-screen: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 58
+        }
+      },
+      {
+        "symbol": "AVB",
+        "reason": "Pre-screen: score 23 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50
+        }
+      },
+      {
+        "symbol": "AVY",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 30,
+          "regime": 0,
+          "fundamentals": 40
+        }
+      },
+      {
+        "symbol": "AXON",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "BKR",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "BALL",
+        "reason": "contracts rejected: stock_score_below_threshold(26), too_many_soft_failures(26), volume_too_low(24), open_interest_too_low(20), delta_too_high_deep_itm(15), spread_too_wide(11), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BAC",
+        "reason": "Score gate: score 45 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 90,
+          "confidence": 24,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "BAX",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 24,
+          "regime": 0,
+          "fundamentals": 36
+        }
+      },
+      {
+        "symbol": "BDX",
+        "reason": "contracts rejected: too_many_soft_failures(53), volume_too_low(50), open_interest_too_low(48), delta_too_low_far_otm(27), delta_too_high_deep_itm(21), spread_too_wide(19)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BRK.B",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "BBY",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 28,
+          "regime": 0,
+          "fundamentals": 45
+        }
+      },
+      {
+        "symbol": "TECH",
+        "reason": "Score gate: score 54 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 5,
+          "vol": 90,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 82
+        }
+      },
+      {
+        "symbol": "BIIB",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 15,
+          "regime": 0,
+          "fundamentals": 65
+        }
+      },
+      {
+        "symbol": "BLK",
+        "reason": "contracts rejected: volume_too_low(80), open_interest_too_low(80), too_many_soft_failures(79), delta_too_high_deep_itm(56), spread_too_wide(17), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BX",
+        "reason": "contracts rejected: volume_too_low(58), too_many_soft_failures(58), open_interest_too_low(57), spread_too_wide(26), delta_too_high_deep_itm(22), delta_too_low_far_otm(17)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BA",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 8
+        }
+      },
+      {
+        "symbol": "BCB",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "BKNG",
+        "reason": "Pre-screen: score 64 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 96,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "BWA",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "BSX",
+        "reason": "contracts rejected: too_many_soft_failures(27), volume_too_low(26), open_interest_too_low(25), spread_too_wide(18), delta_too_high_deep_itm(10), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BMY",
+        "reason": "contracts rejected: volume_too_low(33), stock_score_below_threshold(33), open_interest_too_low(32), too_many_soft_failures(31), spread_too_wide(16), delta_too_high_deep_itm(15), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "AVGO",
+        "reason": "Score gate: score 50 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 32,
+          "fundamentals": 92
+        }
+      },
+      {
+        "symbol": "BR",
+        "reason": "contracts rejected: too_many_soft_failures(30), volume_too_low(26), open_interest_too_low(26), delta_too_high_deep_itm(20), spread_too_wide(6), delta_too_low_far_otm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BF.B",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "BLDR",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 13,
+          "fundamentals": 44
+        }
+      },
+      {
+        "symbol": "BG",
+        "reason": "Pre-screen: score 19 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "CDNS",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 11,
+          "fundamentals": 74
+        }
+      },
+      {
+        "symbol": "CZR",
+        "reason": "Pre-screen: score 53 rejected",
+        "breakdown": {
+          "trend": 55,
+          "pullback": 65,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 39
+        }
+      },
+      {
+        "symbol": "CPT",
+        "reason": "contracts rejected: iv_rank_too_high(19), stock_score_below_threshold(19), too_many_soft_failures(19), volume_too_low(18), open_interest_too_low(18), spread_too_wide(12), delta_too_high_deep_itm(8), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CPB",
+        "reason": "contracts rejected: volume_too_low(17), open_interest_too_low(17), iv_rank_too_high(17), too_many_soft_failures(17), spread_too_wide(14), delta_too_high_deep_itm(7), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "COF",
+        "reason": "Pre-screen: score 19 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 50
+        }
+      },
+      {
+        "symbol": "CAH",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "KMX",
+        "reason": "contracts rejected: stock_score_below_threshold(22), too_many_soft_failures(22), volume_too_low(21), open_interest_too_low(21), spread_too_wide(9), delta_too_high_deep_itm(7), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CCL",
+        "reason": "contracts rejected: volume_too_low(21), too_many_soft_failures(21), open_interest_too_low(19), spread_too_wide(16), delta_too_high_deep_itm(12), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CARR",
+        "reason": "contracts rejected: volume_too_low(32), open_interest_too_low(32), stock_score_below_threshold(32), too_many_soft_failures(32), spread_too_wide(27), delta_too_low_far_otm(14), delta_too_high_deep_itm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CTLT",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "CAT",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 42
+        }
+      },
+      {
+        "symbol": "CBOE",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 16,
+          "regime": 0,
+          "fundamentals": 89
+        }
+      },
+      {
+        "symbol": "CBRE",
+        "reason": "Score gate: score 63 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 73,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 14,
+          "regime": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "CDW",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 31
+        }
+      },
+      {
+        "symbol": "CE",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 40
+        }
+      },
+      {
+        "symbol": "COR",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 28
+        }
+      },
+      {
+        "symbol": "CNC",
+        "reason": "contracts rejected: volume_too_low(40), open_interest_too_low(40), too_many_soft_failures(40), spread_too_wide(25), delta_too_high_deep_itm(15), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CNP",
+        "reason": "contracts rejected: stock_score_below_threshold(25), volume_too_low(24), spread_too_wide(24), too_many_soft_failures(24), open_interest_too_low(22), delta_too_high_deep_itm(11), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CF",
+        "reason": "contracts rejected: volume_too_low(52), open_interest_too_low(52), stock_score_below_threshold(52), too_many_soft_failures(52), spread_too_wide(24), delta_too_high_deep_itm(22), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CHRW",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 55
+        }
+      },
+      {
+        "symbol": "CRL",
+        "reason": "Pre-screen: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 24
+        }
+      },
+      {
+        "symbol": "SCHW",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "CHTR",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 40
+        }
+      },
+      {
+        "symbol": "CVX",
+        "reason": "Pre-screen: score 28 rejected",
+        "breakdown": {
+          "trend": 60,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 32
+        }
+      },
+      {
+        "symbol": "CMG",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 58
+        }
+      },
+      {
+        "symbol": "CB",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 27,
+          "regime": 0,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "CHD",
+        "reason": "contracts rejected: volume_too_low(19), open_interest_too_low(19), stock_score_below_threshold(19), too_many_soft_failures(19), delta_too_high_deep_itm(10), spread_too_wide(8), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CI",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 55,
+          "vol": 90,
+          "confidence": 14,
+          "regime": 0,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "CINF",
+        "reason": "contracts rejected: too_many_soft_failures(25), volume_too_low(24), open_interest_too_low(22), delta_too_high_deep_itm(16), spread_too_wide(8), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CTAS",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 25,
+          "regime": 0,
+          "fundamentals": 83
+        }
+      },
+      {
+        "symbol": "CSCO",
+        "reason": "Pre-screen: score 15 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 86
+        }
+      },
+      {
+        "symbol": "C",
+        "reason": "contracts rejected: stock_score_below_threshold(49), volume_too_low(46), too_many_soft_failures(46), open_interest_too_low(43), spread_too_wide(18), delta_too_low_far_otm(17), delta_too_high_deep_itm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CFG",
+        "reason": "contracts rejected: too_many_soft_failures(21), volume_too_low(20), open_interest_too_low(20), delta_too_high_deep_itm(10), spread_too_wide(9), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CLX",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "CME",
+        "reason": "contracts rejected: volume_too_low(46), open_interest_too_low(46), too_many_soft_failures(46), delta_too_high_deep_itm(28), spread_too_wide(13), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CMS",
+        "reason": "contracts rejected: volume_too_low(17), too_many_soft_failures(16), open_interest_too_low(15), spread_too_wide(9), delta_too_low_far_otm(9), delta_too_high_deep_itm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KO",
+        "reason": "contracts rejected: stock_score_below_threshold(41), volume_too_low(40), too_many_soft_failures(39), open_interest_too_low(37), delta_too_high_deep_itm(24), spread_too_wide(11), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CTSH",
+        "reason": "Score gate: score 37 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 27,
+          "regime": 0,
+          "fundamentals": 65
+        }
+      },
+      {
+        "symbol": "CL",
+        "reason": "Pre-screen: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "CMCSA",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "CAG",
+        "reason": "Pre-screen: score 54 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 22
+        }
+      },
+      {
+        "symbol": "COP",
+        "reason": "contracts rejected: volume_too_low(59), open_interest_too_low(59), stock_score_below_threshold(59), too_many_soft_failures(57), spread_too_wide(24), delta_too_high_deep_itm(23), delta_too_low_far_otm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ED",
+        "reason": "contracts rejected: stock_score_below_threshold(20), too_many_soft_failures(20), volume_too_low(18), open_interest_too_low(18), delta_too_high_deep_itm(10), spread_too_wide(8), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "STZ",
+        "reason": "contracts rejected: volume_too_low(62), open_interest_too_low(62), too_many_soft_failures(62), delta_too_high_deep_itm(36), spread_too_wide(19), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CEG",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "COO",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 70
+        }
+      },
+      {
+        "symbol": "CPRT",
+        "reason": "Score gate: score 43 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 29,
+          "fundamentals": 55
+        }
+      },
+      {
+        "symbol": "GLW",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "CPAY",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "CTVA",
+        "reason": "Pre-screen: score 10 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 63
+        }
+      },
+      {
+        "symbol": "CSGP",
+        "reason": "contracts rejected: stock_score_below_threshold(45), too_many_soft_failures(45), volume_too_low(40), open_interest_too_low(40), spread_too_wide(29), delta_too_low_far_otm(25), delta_too_high_deep_itm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "COST",
+        "reason": "contracts rejected: stock_score_below_threshold(117), too_many_soft_failures(117), volume_too_low(116), open_interest_too_low(114), delta_too_high_deep_itm(79), spread_too_wide(17), delta_too_low_far_otm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CTRA",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "CRWD",
+        "reason": "Pre-screen: score 10 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "CCI",
+        "reason": "Pre-screen: score 56 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "CSX",
+        "reason": "contracts rejected: stock_score_below_threshold(30), too_many_soft_failures(30), volume_too_low(29), open_interest_too_low(28), spread_too_wide(25), delta_too_high_deep_itm(14), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CMI",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "CVS",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 65,
+          "trigger": 45,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 18
+        }
+      },
+      {
+        "symbol": "DHR",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 16,
+          "regime": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "DRI",
+        "reason": "contracts rejected: stock_score_below_threshold(35), too_many_soft_failures(35), volume_too_low(33), open_interest_too_low(32), delta_too_high_deep_itm(23), spread_too_wide(8), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DVA",
+        "reason": "Pre-screen: score 49 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 96,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "DAY",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "DECK",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 15,
+          "regime": 0,
+          "fundamentals": 84
+        }
+      },
+      {
+        "symbol": "DE",
+        "reason": "contracts rejected: volume_too_low(52), open_interest_too_low(52), iv_rank_too_high(52), stock_score_below_threshold(52), too_many_soft_failures(52), delta_too_high_deep_itm(27), spread_too_wide(18), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DELL",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "DAL",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 34,
+          "regime": 0,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "DVN",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "DXCM",
+        "reason": "Pre-screen: score 23 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 99
+        }
+      },
+      {
+        "symbol": "FANG",
+        "reason": "Pre-screen: score 19 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "DLR",
+        "reason": "contracts rejected: volume_too_low(33), open_interest_too_low(33), iv_rank_too_high(33), stock_score_below_threshold(33), too_many_soft_failures(33), spread_too_wide(15), delta_too_high_deep_itm(14), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DFS",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "DG",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 32,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "DLTR",
+        "reason": "contracts rejected: volume_too_low(66), open_interest_too_low(66), stock_score_below_threshold(66), too_many_soft_failures(66), delta_too_high_deep_itm(28), spread_too_wide(22), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "D",
+        "reason": "contracts rejected: too_many_soft_failures(21), volume_too_low(19), open_interest_too_low(16), delta_too_high_deep_itm(14), spread_too_wide(9), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DPZ",
+        "reason": "Pre-screen: score 49 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 73
+        }
+      },
+      {
+        "symbol": "DOV",
+        "reason": "contracts rejected: volume_too_low(31), stock_score_below_threshold(31), too_many_soft_failures(31), open_interest_too_low(30), delta_too_high_deep_itm(16), spread_too_wide(12), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DOW",
+        "reason": "contracts rejected: volume_too_low(27), stock_score_below_threshold(27), open_interest_too_low(26), too_many_soft_failures(26), spread_too_wide(22), delta_too_high_deep_itm(13), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DHI",
+        "reason": "Pre-screen: score 48 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 29
+        }
+      },
+      {
+        "symbol": "DTE",
+        "reason": "contracts rejected: too_many_soft_failures(23), volume_too_low(22), open_interest_too_low(21), spread_too_wide(13), delta_too_high_deep_itm(12), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DUK",
+        "reason": "contracts rejected: stock_score_below_threshold(26), too_many_soft_failures(23), volume_too_low(21), open_interest_too_low(18), delta_too_high_deep_itm(13), spread_too_wide(11), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "DD",
+        "reason": "contracts rejected: stock_score_below_threshold(45), too_many_soft_failures(45), volume_too_low(42), open_interest_too_low(41), delta_too_low_far_otm(25), spread_too_wide(24), delta_too_high_deep_itm(15)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EMN",
+        "reason": "contracts rejected: too_many_soft_failures(19), volume_too_low(17), open_interest_too_low(14), spread_too_wide(11), delta_too_low_far_otm(10), delta_too_high_deep_itm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ETN",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "EBAY",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 90,
+          "confidence": 23,
+          "regime": 0,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "ECL",
+        "reason": "contracts rejected: too_many_soft_failures(33), volume_too_low(31), open_interest_too_low(28), delta_too_high_deep_itm(19), spread_too_wide(11), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EIX",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 24,
+          "regime": 0,
+          "fundamentals": 65
+        }
+      },
+      {
+        "symbol": "EW",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 8,
+          "regime": 0,
+          "fundamentals": 78
+        }
+      },
+      {
+        "symbol": "EA",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "ELV",
+        "reason": "contracts rejected: volume_too_low(53), too_many_soft_failures(53), open_interest_too_low(52), delta_too_high_deep_itm(31), spread_too_wide(16), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LLY",
+        "reason": "contracts rejected: stock_score_below_threshold(174), too_many_soft_failures(174), volume_too_low(173), open_interest_too_low(173), delta_too_high_deep_itm(111), spread_too_wide(39), delta_too_low_far_otm(28)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EMR",
+        "reason": "contracts rejected: volume_too_low(32), stock_score_below_threshold(32), too_many_soft_failures(32), open_interest_too_low(31), spread_too_wide(17), delta_too_high_deep_itm(14), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ENPH",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 86
+        }
+      },
+      {
+        "symbol": "ETR",
+        "reason": "contracts rejected: stock_score_below_threshold(23), too_many_soft_failures(22), volume_too_low(21), open_interest_too_low(21), spread_too_wide(16), delta_too_low_far_otm(11), delta_too_high_deep_itm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EOG",
+        "reason": "contracts rejected: volume_too_low(52), open_interest_too_low(52), stock_score_below_threshold(52), too_many_soft_failures(52), delta_too_high_deep_itm(25), spread_too_wide(24), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EPAM",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 33,
+          "regime": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "EQT",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 10,
+          "fundamentals": 36
+        }
+      },
+      {
+        "symbol": "EFX",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 19,
+          "fundamentals": 63
+        }
+      },
+      {
+        "symbol": "EQIX",
+        "reason": "contracts rejected: volume_too_low(102), stock_score_below_threshold(102), open_interest_too_low(101), too_many_soft_failures(101), delta_too_high_deep_itm(47), spread_too_wide(37), delta_too_low_far_otm(35)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EQR",
+        "reason": "Pre-screen: score 23 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50
+        }
+      },
+      {
+        "symbol": "ESS",
+        "reason": "contracts rejected: volume_too_low(28), open_interest_too_low(28), stock_score_below_threshold(28), too_many_soft_failures(28), delta_too_high_deep_itm(13), spread_too_wide(13), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EL",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 25,
+          "regime": 0,
+          "fundamentals": 65
+        }
+      },
+      {
+        "symbol": "ETSY",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 60,
+          "pullback": 63,
+          "trigger": 45,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "EG",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 90,
+          "confidence": 30,
+          "regime": 0,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "EVRG",
+        "reason": "contracts rejected: stock_score_below_threshold(29), too_many_soft_failures(29), volume_too_low(28), open_interest_too_low(27), delta_too_high_deep_itm(17), spread_too_wide(15), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ES",
+        "reason": "contracts rejected: volume_too_low(14), too_many_soft_failures(14), open_interest_too_low(13), delta_too_high_deep_itm(7), spread_too_wide(6), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EXC",
+        "reason": "contracts rejected: too_many_soft_failures(24), volume_too_low(20), open_interest_too_low(18), delta_too_high_deep_itm(13), spread_too_wide(13), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "EXPE",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "EXPD",
+        "reason": "Score gate: score 40 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 21,
+          "fundamentals": 44
+        }
+      },
+      {
+        "symbol": "EXR",
+        "reason": "contracts rejected: too_many_soft_failures(23), volume_too_low(20), open_interest_too_low(20), delta_too_high_deep_itm(12), spread_too_wide(10), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "XOM",
+        "reason": "Pre-screen: score 31 rejected",
+        "breakdown": {
+          "trend": 60,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50
+        }
+      },
+      {
+        "symbol": "FFIV",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 84
+        }
+      },
+      {
+        "symbol": "FDS",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 70
+        }
+      },
+      {
+        "symbol": "FICO",
+        "reason": "Pre-screen: score 36 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 73
+        }
+      },
+      {
+        "symbol": "FAST",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 85
+        }
+      },
+      {
+        "symbol": "FRT",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 27,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "FDX",
+        "reason": "contracts rejected: too_many_soft_failures(42), volume_too_low(41), open_interest_too_low(40), spread_too_wide(20), delta_too_high_deep_itm(18), delta_too_low_far_otm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FIS",
+        "reason": "contracts rejected: volume_too_low(30), open_interest_too_low(30), stock_score_below_threshold(30), too_many_soft_failures(30), spread_too_wide(29), delta_too_low_far_otm(15), delta_too_high_deep_itm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FITB",
+        "reason": "contracts rejected: too_many_soft_failures(49), volume_too_low(48), open_interest_too_low(47), delta_too_low_far_otm(30), delta_too_high_deep_itm(18), spread_too_wide(17)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FSLR",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 100
+        }
+      },
+      {
+        "symbol": "FE",
+        "reason": "contracts rejected: too_many_soft_failures(23), spread_too_wide(22), volume_too_low(19), open_interest_too_low(17), delta_too_high_deep_itm(12), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FI",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "FMC",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 6,
+          "regime": 0,
+          "fundamentals": 30
+        }
+      },
+      {
+        "symbol": "F",
+        "reason": "contracts rejected: too_many_soft_failures(15), volume_too_low(14), open_interest_too_low(13), spread_too_wide(10), delta_too_low_far_otm(10), delta_too_high_deep_itm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FTNT",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 79
+        }
+      },
+      {
+        "symbol": "FTV",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "FOXA",
+        "reason": "contracts rejected: delta_too_low_far_otm(32), too_many_soft_failures(32), open_interest_too_low(31), volume_too_low(30), spread_too_wide(20)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FOX",
+        "reason": "contracts rejected: volume_too_low(11), open_interest_too_low(11), stock_score_below_threshold(11), too_many_soft_failures(11), spread_too_wide(9), delta_too_high_deep_itm(5), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "BEN",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), too_many_soft_failures(23), spread_too_wide(15), delta_too_high_deep_itm(14), delta_too_low_far_otm(2)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FCX",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 65
+        }
+      },
+      {
+        "symbol": "GRMN",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 12,
+          "regime": 0,
+          "fundamentals": 94
+        }
+      },
+      {
+        "symbol": "IT",
+        "reason": "Pre-screen: score 50 rejected",
+        "breakdown": {
+          "trend": 60,
+          "pullback": 10,
+          "trigger": 45,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "GEHC",
+        "reason": "contracts rejected: volume_too_low(49), open_interest_too_low(49), too_many_soft_failures(49), spread_too_wide(32), delta_too_high_deep_itm(26), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "GEN",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 80
+        }
+      },
+      {
+        "symbol": "GNRC",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 55,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 90,
+          "vol": 55,
+          "confidence": 28,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "GD",
+        "reason": "contracts rejected: volume_too_low(57), open_interest_too_low(57), too_many_soft_failures(57), delta_too_high_deep_itm(29), spread_too_wide(27), delta_too_low_far_otm(20)",
+        "breakdown": null
+      },
+      {
+        "symbol": "GE",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 26,
+          "regime": 0,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "GIS",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 96,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 17
+        }
+      },
+      {
+        "symbol": "GM",
+        "reason": "Pre-screen: score 59 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 19
+        }
+      },
+      {
+        "symbol": "GPC",
+        "reason": "Pre-screen: score 20 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 44
+        }
+      },
+      {
+        "symbol": "GILD",
+        "reason": "contracts rejected: volume_too_low(50), open_interest_too_low(50), too_many_soft_failures(49), delta_too_high_deep_itm(31), spread_too_wide(13), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "GS",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "HAL",
+        "reason": "Score gate: score 43 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 28,
+          "fundamentals": 70
+        }
+      },
+      {
+        "symbol": "HIG",
+        "reason": "Score gate: score 34 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "HAS",
+        "reason": "contracts rejected: stock_score_below_threshold(34), too_many_soft_failures(34), volume_too_low(32), open_interest_too_low(28), delta_too_high_deep_itm(24), spread_too_wide(7), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HCA",
+        "reason": "Pre-screen: score 57 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "DOC",
+        "reason": "contracts rejected: stock_score_below_threshold(12), too_many_soft_failures(11), volume_too_low(9), spread_too_wide(8), open_interest_too_low(7), delta_too_high_deep_itm(7), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HSIC",
+        "reason": "contracts rejected: volume_too_low(17), open_interest_too_low(17), too_many_soft_failures(17), spread_too_wide(11), delta_too_high_deep_itm(8), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HSY",
+        "reason": "contracts rejected: volume_too_low(33), open_interest_too_low(33), stock_score_below_threshold(33), too_many_soft_failures(33), spread_too_wide(17), delta_too_high_deep_itm(16), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HES",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "HPE",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 45
+        }
+      },
+      {
+        "symbol": "HLT",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 55
+        }
+      },
+      {
+        "symbol": "HOLX",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "HD",
+        "reason": "contracts rejected: volume_too_low(44), iv_rank_too_high(44), stock_score_below_threshold(44), too_many_soft_failures(44), open_interest_too_low(43), delta_too_high_deep_itm(22), spread_too_wide(15), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HON",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 3,
+          "regime": 0,
+          "fundamentals": 40
+        }
+      },
+      {
+        "symbol": "HRL",
+        "reason": "contracts rejected: iv_rank_too_high(22), stock_score_below_threshold(22), too_many_soft_failures(22), open_interest_too_low(21), volume_too_low(19), spread_too_wide(19), delta_too_high_deep_itm(10), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HST",
+        "reason": "contracts rejected: too_many_soft_failures(19), spread_too_wide(18), volume_too_low(17), open_interest_too_low(17), delta_too_high_deep_itm(10), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HWM",
+        "reason": "Score gate: score 52 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 14,
+          "regime": 0,
+          "fundamentals": 86
+        }
+      },
+      {
+        "symbol": "HPQ",
+        "reason": "Pre-screen: score 13 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 31
+        }
+      },
+      {
+        "symbol": "HUM",
+        "reason": "contracts rejected: volume_too_low(74), open_interest_too_low(74), stock_score_below_threshold(74), too_many_soft_failures(74), delta_too_high_deep_itm(38), spread_too_wide(29), delta_too_low_far_otm(20)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HBAN",
+        "reason": "contracts rejected: too_many_soft_failures(25), volume_too_low(21), open_interest_too_low(19), spread_too_wide(17), delta_too_low_far_otm(14), delta_too_high_deep_itm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "HII",
+        "reason": "contracts rejected: volume_too_low(45), stock_score_below_threshold(45), too_many_soft_failures(45), open_interest_too_low(44), spread_too_wide(23), delta_too_low_far_otm(22), delta_too_high_deep_itm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "IBM",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 9,
+          "regime": 0,
+          "fundamentals": 61
+        }
+      },
+      {
+        "symbol": "IEX",
+        "reason": "contracts rejected: volume_too_low(26), open_interest_too_low(26), stock_score_below_threshold(26), too_many_soft_failures(26), delta_too_high_deep_itm(13), spread_too_wide(13), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "IDXX",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 90,
+          "vol": 90,
+          "confidence": 17,
+          "fundamentals": 87
+        }
+      },
+      {
+        "symbol": "ITW",
+        "reason": "contracts rejected: stock_score_below_threshold(30), too_many_soft_failures(29), volume_too_low(28), open_interest_too_low(26), delta_too_high_deep_itm(15), spread_too_wide(13), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ILMN",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 82
+        }
+      },
+      {
+        "symbol": "INCY",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 25,
+          "regime": 0,
+          "fundamentals": 91
+        }
+      },
+      {
+        "symbol": "IR",
+        "reason": "Score gate: score 45 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 26,
+          "regime": 0,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "PODD",
+        "reason": "contracts rejected: too_many_soft_failures(55), volume_too_low(53), open_interest_too_low(53), spread_too_wide(39), delta_too_low_far_otm(35), delta_too_high_deep_itm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "INTC",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "ICE",
+        "reason": "contracts rejected: volume_too_low(35), open_interest_too_low(35), too_many_soft_failures(35), delta_too_high_deep_itm(18), spread_too_wide(15), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "IFF",
+        "reason": "Score gate: score 40 rejected",
+        "breakdown": {
+          "trend": 60,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 90,
+          "confidence": 27,
+          "fundamentals": 38
+        }
+      },
+      {
+        "symbol": "IP",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "IPG",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50
+        }
+      },
+      {
+        "symbol": "INTU",
+        "reason": "Score gate: score 45 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 0,
+          "fundamentals": 85
+        }
+      },
+      {
+        "symbol": "ISRG",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 10,
+          "regime": 0,
+          "fundamentals": 94
+        }
+      },
+      {
+        "symbol": "IVZ",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 39
+        }
+      },
+      {
+        "symbol": "INVH",
+        "reason": "contracts rejected: too_many_soft_failures(11), volume_too_low(10), open_interest_too_low(10), spread_too_wide(10), delta_too_low_far_otm(5), delta_too_high_deep_itm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "IQV",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 22,
+          "regime": 0,
+          "fundamentals": 47
+        }
+      },
+      {
+        "symbol": "IRM",
+        "reason": "Pre-screen: score 35 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 96,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "JBHT",
+        "reason": "Score gate: score 38 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 30,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "JBL",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 19
+        }
+      },
+      {
+        "symbol": "JKHY",
+        "reason": "contracts rejected: volume_too_low(28), open_interest_too_low(28), too_many_soft_failures(28), delta_too_high_deep_itm(16), spread_too_wide(9), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "J",
+        "reason": "Score gate: score 43 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 41
+        }
+      },
+      {
+        "symbol": "JNJ",
+        "reason": "contracts rejected: stock_score_below_threshold(43), too_many_soft_failures(43), open_interest_too_low(42), volume_too_low(40), delta_too_high_deep_itm(26), delta_too_low_far_otm(11), spread_too_wide(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "JCI",
+        "reason": "Score gate: score 35 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 90,
+          "vol": 10,
+          "confidence": 9,
+          "fundamentals": 58
+        }
+      },
+      {
+        "symbol": "JPM",
+        "reason": "contracts rejected: too_many_soft_failures(51), volume_too_low(48), open_interest_too_low(47), delta_too_high_deep_itm(29), spread_too_wide(16), delta_too_low_far_otm(15)",
+        "breakdown": null
+      },
+      {
+        "symbol": "JNPR",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "KVUE",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "KDP",
+        "reason": "contracts rejected: too_many_soft_failures(25), volume_too_low(22), spread_too_wide(22), open_interest_too_low(16), delta_too_high_deep_itm(14), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KEY",
+        "reason": "contracts rejected: too_many_soft_failures(21), volume_too_low(17), open_interest_too_low(15), delta_too_high_deep_itm(11), spread_too_wide(11), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KEYS",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 74
+        }
+      },
+      {
+        "symbol": "KMB",
+        "reason": "Pre-screen: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "KIM",
+        "reason": "contracts rejected: spread_too_wide(11), too_many_soft_failures(10), volume_too_low(8), open_interest_too_low(7), delta_too_high_deep_itm(5), delta_too_low_far_otm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KMI",
+        "reason": "contracts rejected: stock_score_below_threshold(25), too_many_soft_failures(25), volume_too_low(24), open_interest_too_low(22), spread_too_wide(12), delta_too_high_deep_itm(11), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KLAC",
+        "reason": "Pre-screen: score 31 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "KHC",
+        "reason": "contracts rejected: volume_too_low(17), stock_score_below_threshold(17), too_many_soft_failures(17), open_interest_too_low(16), spread_too_wide(12), delta_too_high_deep_itm(7), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "KR",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 21
+        }
+      },
+      {
+        "symbol": "LHX",
+        "reason": "contracts rejected: volume_too_low(39), open_interest_too_low(39), too_many_soft_failures(39), delta_too_high_deep_itm(18), spread_too_wide(16), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LH",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 25,
+          "regime": 0,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "LRCX",
+        "reason": "Pre-screen: score 19 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 100
+        }
+      },
+      {
+        "symbol": "LW",
+        "reason": "Pre-screen: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 28
+        }
+      },
+      {
+        "symbol": "LVS",
+        "reason": "contracts rejected: volume_too_low(25), open_interest_too_low(25), too_many_soft_failures(24), spread_too_wide(21), delta_too_high_deep_itm(10), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LDOS",
+        "reason": "Score gate: score 38 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 23,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "LEN",
+        "reason": "Score gate: score 54 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 10,
+          "fundamentals": 41
+        }
+      },
+      {
+        "symbol": "LNC",
+        "reason": "contracts rejected: volume_too_low(16), too_many_soft_failures(16), open_interest_too_low(12), delta_too_high_deep_itm(9), spread_too_wide(7), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LIN",
+        "reason": "contracts rejected: too_many_soft_failures(79), volume_too_low(78), open_interest_too_low(74), delta_too_high_deep_itm(43), spread_too_wide(28), delta_too_low_far_otm(24)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LYV",
+        "reason": "Pre-screen: score 55 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "LKQ",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 55,
+          "pullback": 96,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 9,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "LMT",
+        "reason": "Pre-screen: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "L",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), stock_score_below_threshold(23), too_many_soft_failures(23), spread_too_wide(14), delta_too_high_deep_itm(11), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LOW",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "LULU",
+        "reason": "contracts rejected: stock_score_below_threshold(56), too_many_soft_failures(56), volume_too_low(55), open_interest_too_low(54), spread_too_wide(33), delta_too_high_deep_itm(19), delta_too_low_far_otm(15)",
+        "breakdown": null
+      },
+      {
+        "symbol": "LYB",
+        "reason": "Pre-screen: score 49 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 22
+        }
+      },
+      {
+        "symbol": "MTB",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "MRO",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "MPC",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "MKTX",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), too_many_soft_failures(23), spread_too_wide(16), delta_too_high_deep_itm(11), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MAR",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "MMC",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "MLM",
+        "reason": "contracts rejected: iv_rank_too_high(35), too_many_soft_failures(35), volume_too_low(34), open_interest_too_low(34), spread_too_wide(17), delta_too_high_deep_itm(14), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MAS",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 62
+        }
+      },
+      {
+        "symbol": "MA",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "MTCH",
+        "reason": "Pre-screen: score 50 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 88,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "MKC",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 55
+        }
+      },
+      {
+        "symbol": "MCD",
+        "reason": "Pre-screen: score 49 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "MCK",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "MDT",
+        "reason": "Score gate: score 45 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 10,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 61
+        }
+      },
+      {
+        "symbol": "MRK",
+        "reason": "Score gate: score 57 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 28,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "META",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 74
+        }
+      },
+      {
+        "symbol": "MET",
+        "reason": "contracts rejected: too_many_soft_failures(31), volume_too_low(28), open_interest_too_low(23), delta_too_high_deep_itm(23), spread_too_wide(7), delta_too_low_far_otm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MTD",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "MGM",
+        "reason": "Score gate: score 72 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 88,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 30
+        }
+      },
+      {
+        "symbol": "MCHP",
+        "reason": "Pre-screen: score 17 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 78
+        }
+      },
+      {
+        "symbol": "MU",
+        "reason": "Pre-screen: score 33 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 95
+        }
+      },
+      {
+        "symbol": "MSFT",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 28,
+          "regime": 0,
+          "fundamentals": 92
+        }
+      },
+      {
+        "symbol": "MAA",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 13,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "MRNA",
+        "reason": "contracts rejected: too_many_soft_failures(56), open_interest_too_low(54), volume_too_low(53), spread_too_wide(24), delta_too_high_deep_itm(21), delta_too_low_far_otm(16)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MHK",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 20,
+          "regime": 0,
+          "fundamentals": 38
+        }
+      },
+      {
+        "symbol": "MOH",
+        "reason": "contracts rejected: too_many_soft_failures(41), volume_too_low(40), open_interest_too_low(39), delta_too_high_deep_itm(22), spread_too_wide(15), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TAP",
+        "reason": "contracts rejected: too_many_soft_failures(14), volume_too_low(13), open_interest_too_low(11), delta_too_high_deep_itm(7), spread_too_wide(5), delta_too_low_far_otm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MDLZ",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 34,
+          "regime": 0,
+          "fundamentals": 41
+        }
+      },
+      {
+        "symbol": "MPWR",
+        "reason": "Score gate: score 42 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "MNST",
+        "reason": "contracts rejected: stock_score_below_threshold(34), too_many_soft_failures(30), volume_too_low(23), open_interest_too_low(19), delta_too_high_deep_itm(19), spread_too_wide(10), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MCO",
+        "reason": "Score gate: score 50 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 5,
+          "vol": 55,
+          "confidence": 31,
+          "regime": 0,
+          "fundamentals": 73
+        }
+      },
+      {
+        "symbol": "MS",
+        "reason": "contracts rejected: stock_score_below_threshold(35), too_many_soft_failures(35), volume_too_low(34), open_interest_too_low(34), spread_too_wide(16), delta_too_low_far_otm(16), delta_too_high_deep_itm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "MOS",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 31,
+          "fundamentals": 58
+        }
+      },
+      {
+        "symbol": "MSI",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "MSCI",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "NDAQ",
+        "reason": "contracts rejected: volume_too_low(50), open_interest_too_low(50), too_many_soft_failures(50), delta_too_high_deep_itm(27), spread_too_wide(19), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NTAP",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "NFLX",
+        "reason": "Pre-screen: score 41 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 45,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 74
+        }
+      },
+      {
+        "symbol": "NWL",
+        "reason": "Pre-screen: score 38 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 22
+        }
+      },
+      {
+        "symbol": "NEM",
+        "reason": "contracts rejected: volume_too_low(52), open_interest_too_low(52), stock_score_below_threshold(52), too_many_soft_failures(51), spread_too_wide(25), delta_too_low_far_otm(17), delta_too_high_deep_itm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NWSA",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "NWS",
+        "reason": "Pre-screen: score 28 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "NEE",
+        "reason": "Pre-screen: score 49 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 28
+        }
+      },
+      {
+        "symbol": "NKE",
+        "reason": "contracts rejected: volume_too_low(28), too_many_soft_failures(26), open_interest_too_low(21), spread_too_wide(19), delta_too_high_deep_itm(11), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NI",
+        "reason": "contracts rejected: volume_too_low(9), open_interest_too_low(9), too_many_soft_failures(9), spread_too_wide(7), delta_too_high_deep_itm(5), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NDSN",
+        "reason": "contracts rejected: stock_score_below_threshold(30), too_many_soft_failures(30), volume_too_low(28), open_interest_too_low(28), delta_too_high_deep_itm(16), spread_too_wide(11), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NSC",
+        "reason": "contracts rejected: stock_score_below_threshold(37), too_many_soft_failures(37), volume_too_low(36), open_interest_too_low(34), delta_too_high_deep_itm(23), spread_too_wide(10), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NTRS",
+        "reason": "contracts rejected: too_many_soft_failures(33), volume_too_low(27), open_interest_too_low(27), delta_too_high_deep_itm(20), spread_too_wide(11), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NOC",
+        "reason": "contracts rejected: too_many_soft_failures(105), volume_too_low(103), open_interest_too_low(103), spread_too_wide(53), delta_too_low_far_otm(44), delta_too_high_deep_itm(42)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NCLH",
+        "reason": "contracts rejected: too_many_soft_failures(28), volume_too_low(26), spread_too_wide(25), open_interest_too_low(24), delta_too_low_far_otm(16), delta_too_high_deep_itm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NRG",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 55,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 3,
+          "regime": 0,
+          "fundamentals": 48
+        }
+      },
+      {
+        "symbol": "NUE",
+        "reason": "contracts rejected: stock_score_below_threshold(47), too_many_soft_failures(47), volume_too_low(41), open_interest_too_low(36), delta_too_high_deep_itm(29), delta_too_low_far_otm(12), spread_too_wide(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NVDA",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 90
+        }
+      },
+      {
+        "symbol": "NVR",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "NXPI",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 32,
+          "regime": 0,
+          "fundamentals": 60
+        }
+      },
+      {
+        "symbol": "ORLY",
+        "reason": "Pre-screen: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 74
+        }
+      },
+      {
+        "symbol": "OXY",
+        "reason": "Pre-screen: score 29 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 24
+        }
+      },
+      {
+        "symbol": "ODFL",
+        "reason": "Pre-screen: score 17 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "OMC",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 23,
+          "regime": 0,
+          "fundamentals": 34
+        }
+      },
+      {
+        "symbol": "ON",
+        "reason": "contracts rejected: stock_score_below_threshold(49), volume_too_low(46), open_interest_too_low(46), too_many_soft_failures(44), spread_too_wide(22), delta_too_low_far_otm(15), delta_too_high_deep_itm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "OKE",
+        "reason": "Pre-screen: score 28 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 44
+        }
+      },
+      {
+        "symbol": "ORCL",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 82
+        }
+      },
+      {
+        "symbol": "OTIS",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 39
+        }
+      },
+      {
+        "symbol": "PCAR",
+        "reason": "Score gate: score 47 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 55,
+          "confidence": 33,
+          "fundamentals": 37
+        }
+      },
+      {
+        "symbol": "PKG",
+        "reason": "Score gate: score 68 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 33,
+          "regime": 0,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "PANW",
+        "reason": "Pre-screen: score 15 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "PH",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 55,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "PAYX",
+        "reason": "Score gate: score 52 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 28,
+          "regime": 0,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "PAYC",
+        "reason": "contracts rejected: stock_score_below_threshold(48), too_many_soft_failures(48), volume_too_low(47), open_interest_too_low(47), delta_too_high_deep_itm(30), spread_too_wide(14), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PYPL",
+        "reason": "Score gate: score 54 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 90,
+          "confidence": 17,
+          "regime": 0,
+          "fundamentals": 84
+        }
+      },
+      {
+        "symbol": "PNR",
+        "reason": "contracts rejected: volume_too_low(21), open_interest_too_low(21), too_many_soft_failures(21), delta_too_high_deep_itm(13), spread_too_wide(6), delta_too_low_far_otm(2)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PEP",
+        "reason": "contracts rejected: too_many_soft_failures(58), volume_too_low(57), open_interest_too_low(55), delta_too_high_deep_itm(33), spread_too_wide(17), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PFE",
+        "reason": "contracts rejected: stock_score_below_threshold(24), volume_too_low(23), too_many_soft_failures(23), open_interest_too_low(19), spread_too_wide(17), delta_too_high_deep_itm(11), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PCG",
+        "reason": "Pre-screen: score 45 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 28
+        }
+      },
+      {
+        "symbol": "PM",
+        "reason": "Pre-screen: score 52 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 96,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 80
+        }
+      },
+      {
+        "symbol": "PSX",
+        "reason": "Pre-screen: score 15 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 58
+        }
+      },
+      {
+        "symbol": "PNW",
+        "reason": "contracts rejected: too_many_soft_failures(23), volume_too_low(21), open_interest_too_low(21), spread_too_wide(15), delta_too_high_deep_itm(11), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PXD",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "PNC",
+        "reason": "contracts rejected: volume_too_low(40), open_interest_too_low(40), too_many_soft_failures(40), spread_too_wide(19), delta_too_high_deep_itm(18), delta_too_low_far_otm(17)",
+        "breakdown": null
+      },
+      {
+        "symbol": "POOL",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 30,
+          "fundamentals": 48
+        }
+      },
+      {
+        "symbol": "PPG",
+        "reason": "contracts rejected: too_many_soft_failures(30), volume_too_low(29), open_interest_too_low(28), spread_too_wide(16), delta_too_low_far_otm(14), delta_too_high_deep_itm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PPL",
+        "reason": "contracts rejected: too_many_soft_failures(17), volume_too_low(16), open_interest_too_low(16), spread_too_wide(12), delta_too_high_deep_itm(6), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PFG",
+        "reason": "contracts rejected: volume_too_low(22), open_interest_too_low(22), stock_score_below_threshold(22), too_many_soft_failures(22), spread_too_wide(11), delta_too_high_deep_itm(10), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PG",
+        "reason": "contracts rejected: too_many_soft_failures(47), volume_too_low(45), open_interest_too_low(44), delta_too_high_deep_itm(31), spread_too_wide(14), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PGR",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 21,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "PRU",
+        "reason": "contracts rejected: too_many_soft_failures(30), volume_too_low(28), open_interest_too_low(24), delta_too_high_deep_itm(17), spread_too_wide(13), delta_too_low_far_otm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PLD",
+        "reason": "contracts rejected: stock_score_below_threshold(28), too_many_soft_failures(26), volume_too_low(23), open_interest_too_low(22), spread_too_wide(13), delta_too_low_far_otm(13), delta_too_high_deep_itm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PTC",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "confidence": 10,
+          "fundamentals": 91
+        }
+      },
+      {
+        "symbol": "PEG",
+        "reason": "contracts rejected: volume_too_low(25), too_many_soft_failures(25), open_interest_too_low(23), spread_too_wide(21), delta_too_low_far_otm(11), delta_too_high_deep_itm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PTVE",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "PSA",
+        "reason": "contracts rejected: too_many_soft_failures(29), volume_too_low(28), open_interest_too_low(27), delta_too_high_deep_itm(15), spread_too_wide(12), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PHM",
+        "reason": "Score gate: score 62 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 42
+        }
+      },
+      {
+        "symbol": "QRVO",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "PWR",
+        "reason": "contracts rejected: stock_score_below_threshold(99), too_many_soft_failures(99), volume_too_low(92), open_interest_too_low(92), delta_too_high_deep_itm(48), spread_too_wide(36), delta_too_low_far_otm(33)",
+        "breakdown": null
+      },
+      {
+        "symbol": "QCOM",
+        "reason": "Pre-screen: score 30 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 62
+        }
+      },
+      {
+        "symbol": "DGX",
+        "reason": "contracts rejected: stock_score_below_threshold(27), too_many_soft_failures(27), volume_too_low(25), open_interest_too_low(25), delta_too_high_deep_itm(15), spread_too_wide(9), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "RL",
+        "reason": "contracts rejected: volume_too_low(29), open_interest_too_low(29), too_many_soft_failures(29), delta_too_high_deep_itm(13), spread_too_wide(12), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "RJF",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 73,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 23,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "RTX",
+        "reason": "contracts rejected: stock_score_below_threshold(33), volume_too_low(32), too_many_soft_failures(32), open_interest_too_low(31), delta_too_high_deep_itm(16), spread_too_wide(13), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "REG",
+        "reason": "contracts rejected: volume_too_low(14), open_interest_too_low(14), stock_score_below_threshold(14), too_many_soft_failures(14), spread_too_wide(10), delta_too_high_deep_itm(6), delta_too_low_far_otm(5)",
+        "breakdown": null
+      },
+      {
+        "symbol": "REGN",
+        "reason": "Score gate: score 50 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 5,
+          "vol": 55,
+          "confidence": 24,
+          "regime": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "RF",
+        "reason": "contracts rejected: stock_score_below_threshold(25), too_many_soft_failures(25), volume_too_low(19), open_interest_too_low(18), spread_too_wide(12), delta_too_high_deep_itm(11), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "RSG",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 34,
+          "regime": 0,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "RMD",
+        "reason": "Score gate: score 43 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 73,
+          "trigger": 20,
+          "event": 5,
+          "vol": 90,
+          "confidence": 34,
+          "fundamentals": 88
+        }
+      },
+      {
+        "symbol": "RVTY",
+        "reason": "Score gate: score 54 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 63
+        }
+      },
+      {
+        "symbol": "ROK",
+        "reason": "Pre-screen: score 10 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "ROL",
+        "reason": "contracts rejected: volume_too_low(13), open_interest_too_low(13), too_many_soft_failures(13), spread_too_wide(12), delta_too_high_deep_itm(8), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ROP",
+        "reason": "contracts rejected: volume_too_low(36), open_interest_too_low(36), too_many_soft_failures(36), delta_too_high_deep_itm(21), spread_too_wide(11), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "ROST",
+        "reason": "contracts rejected: volume_too_low(41), open_interest_too_low(41), iv_rank_too_high(41), stock_score_below_threshold(41), too_many_soft_failures(41), spread_too_wide(20), delta_too_high_deep_itm(18), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "RCL",
+        "reason": "contracts rejected: volume_too_low(52), open_interest_too_low(52), too_many_soft_failures(52), delta_too_high_deep_itm(29), spread_too_wide(17), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SPGI",
+        "reason": "contracts rejected: volume_too_low(53), open_interest_too_low(53), stock_score_below_threshold(53), too_many_soft_failures(53), delta_too_high_deep_itm(26), spread_too_wide(23), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "CRM",
+        "reason": "Pre-screen: score 16 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 84
+        }
+      },
+      {
+        "symbol": "SBAC",
+        "reason": "Pre-screen: score 46 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 90
+        }
+      },
+      {
+        "symbol": "SLB",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "STX",
+        "reason": "Pre-screen: score 33 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 70
+        }
+      },
+      {
+        "symbol": "SRE",
+        "reason": "contracts rejected: volume_too_low(16), stock_score_below_threshold(16), too_many_soft_failures(16), open_interest_too_low(15), spread_too_wide(8), delta_too_low_far_otm(8), delta_too_high_deep_itm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "NOW",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 87
+        }
+      },
+      {
+        "symbol": "SHW",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 12,
+          "regime": 0,
+          "fundamentals": 47
+        }
+      },
+      {
+        "symbol": "SPG",
+        "reason": "Pre-screen: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "SWKS",
+        "reason": "contracts rejected: too_many_soft_failures(46), volume_too_low(41), open_interest_too_low(40), delta_too_high_deep_itm(20), spread_too_wide(19), delta_too_low_far_otm(15)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SJM",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), iv_rank_too_high(23), stock_score_below_threshold(23), too_many_soft_failures(23), delta_too_high_deep_itm(11), spread_too_wide(8), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SNA",
+        "reason": "contracts rejected: volume_too_low(29), open_interest_too_low(29), stock_score_below_threshold(29), too_many_soft_failures(29), spread_too_wide(16), delta_too_low_far_otm(13), delta_too_high_deep_itm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SOLV",
+        "reason": "Score gate: score 49 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 22,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "SO",
+        "reason": "Score gate: score 48 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 30,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "LUV",
+        "reason": "contracts rejected: volume_too_low(28), open_interest_too_low(28), too_many_soft_failures(28), spread_too_wide(24), delta_too_high_deep_itm(11), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SWK",
+        "reason": "contracts rejected: volume_too_low(29), open_interest_too_low(29), stock_score_below_threshold(29), too_many_soft_failures(28), delta_too_high_deep_itm(13), spread_too_wide(13), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SBUX",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 41
+        }
+      },
+      {
+        "symbol": "STT",
+        "reason": "contracts rejected: too_many_soft_failures(35), volume_too_low(31), open_interest_too_low(31), delta_too_high_deep_itm(20), spread_too_wide(10), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "STLD",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 88,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 32,
+          "fundamentals": 44
+        }
+      },
+      {
+        "symbol": "STE",
+        "reason": "contracts rejected: stock_score_below_threshold(28), too_many_soft_failures(28), volume_too_low(27), open_interest_too_low(27), delta_too_high_deep_itm(18), spread_too_wide(9), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SYK",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 4,
+          "fundamentals": 80
+        }
+      },
+      {
+        "symbol": "SMCI",
+        "reason": "Score gate: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 90,
+          "vol": 10,
+          "confidence": 35,
+          "regime": 0,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "SYF",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 45,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 16,
+          "fundamentals": 59
+        }
+      },
+      {
+        "symbol": "SNPS",
+        "reason": "Score gate: score 36 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 55,
+          "vol": 10,
+          "confidence": 22,
+          "regime": 0,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "SYY",
+        "reason": "Pre-screen: score 32 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 32
+        }
+      },
+      {
+        "symbol": "TMUS",
+        "reason": "contracts rejected: volume_too_low(33), stock_score_below_threshold(33), too_many_soft_failures(33), open_interest_too_low(31), delta_too_high_deep_itm(16), spread_too_wide(14), delta_too_low_far_otm(12)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TROW",
+        "reason": "contracts rejected: too_many_soft_failures(25), volume_too_low(24), open_interest_too_low(21), delta_too_high_deep_itm(11), spread_too_wide(11), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TTWO",
+        "reason": "Score gate: score 47 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 34,
+          "regime": 0,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "TPR",
+        "reason": "Pre-screen: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 86
+        }
+      },
+      {
+        "symbol": "TRGP",
+        "reason": "contracts rejected: stock_score_below_threshold(48), too_many_soft_failures(48), volume_too_low(43), open_interest_too_low(42), delta_too_high_deep_itm(31), spread_too_wide(12), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TGT",
+        "reason": "Pre-screen: score 41 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 26
+        }
+      },
+      {
+        "symbol": "TEL",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 67
+        }
+      },
+      {
+        "symbol": "TDY",
+        "reason": "contracts rejected: volume_too_low(53), open_interest_too_low(53), too_many_soft_failures(53), spread_too_wide(27), delta_too_high_deep_itm(24), delta_too_low_far_otm(18)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TFX",
+        "reason": "contracts rejected: volume_too_low(23), open_interest_too_low(23), stock_score_below_threshold(23), too_many_soft_failures(23), delta_too_high_deep_itm(14), spread_too_wide(9), delta_too_low_far_otm(3)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TER",
+        "reason": "Pre-screen: score 22 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 98
+        }
+      },
+      {
+        "symbol": "TSLA",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 21,
+          "regime": 0,
+          "fundamentals": 33
+        }
+      },
+      {
+        "symbol": "TXN",
+        "reason": "contracts rejected: stock_score_below_threshold(47), too_many_soft_failures(47), volume_too_low(46), open_interest_too_low(46), delta_too_high_deep_itm(24), spread_too_wide(13), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TXT",
+        "reason": "contracts rejected: too_many_soft_failures(24), volume_too_low(21), open_interest_too_low(19), spread_too_wide(18), delta_too_low_far_otm(10), delta_too_high_deep_itm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "TMO",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 14,
+          "regime": 0,
+          "fundamentals": 60
+        }
+      },
+      {
+        "symbol": "TJX",
+        "reason": "Pre-screen: score 30 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "TSCO",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 55,
+          "confidence": 9,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "TT",
+        "reason": "Pre-screen: score 27 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 75
+        }
+      },
+      {
+        "symbol": "TDG",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 94
+        }
+      },
+      {
+        "symbol": "TRV",
+        "reason": "Score gate: score 58 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 53,
+          "trigger": 20,
+          "event": 55,
+          "vol": 90,
+          "confidence": 24,
+          "regime": 0,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "TRMB",
+        "reason": "Score gate: score 39 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 90,
+          "vol": 55,
+          "confidence": 12,
+          "regime": 0,
+          "fundamentals": 56
+        }
+      },
+      {
+        "symbol": "TFC",
+        "reason": "Score gate: score 51 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 33,
+          "regime": 0,
+          "fundamentals": 66
+        }
+      },
+      {
+        "symbol": "TYL",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 28,
+          "fundamentals": 81
+        }
+      },
+      {
+        "symbol": "TSN",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 24
+        }
+      },
+      {
+        "symbol": "USB",
+        "reason": "contracts rejected: volume_too_low(33), too_many_soft_failures(33), open_interest_too_low(32), spread_too_wide(19), delta_too_high_deep_itm(15), delta_too_low_far_otm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "UBER",
+        "reason": "contracts rejected: too_many_soft_failures(31), open_interest_too_low(27), volume_too_low(24), spread_too_wide(15), delta_too_low_far_otm(13), delta_too_high_deep_itm(11)",
+        "breakdown": null
+      },
+      {
+        "symbol": "UDR",
+        "reason": "Score gate: score 46 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 20,
+          "event": 5,
+          "vol": 10,
+          "confidence": 18,
+          "regime": 0,
+          "fundamentals": 77
+        }
+      },
+      {
+        "symbol": "ULTA",
+        "reason": "contracts rejected: volume_too_low(51), open_interest_too_low(51), stock_score_below_threshold(51), too_many_soft_failures(51), delta_too_high_deep_itm(25), spread_too_wide(15), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "UNP",
+        "reason": "contracts rejected: volume_too_low(48), open_interest_too_low(48), too_many_soft_failures(48), delta_too_high_deep_itm(26), spread_too_wide(19), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "UAL",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 26,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "UPS",
+        "reason": "contracts rejected: stock_score_below_threshold(55), too_many_soft_failures(55), volume_too_low(53), open_interest_too_low(51), delta_too_high_deep_itm(31), spread_too_wide(22), delta_too_low_far_otm(14)",
+        "breakdown": null
+      },
+      {
+        "symbol": "URI",
+        "reason": "Score gate: score 53 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 29,
+          "regime": 0,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "UNH",
+        "reason": "contracts rejected: stock_score_below_threshold(64), volume_too_low(61), too_many_soft_failures(59), open_interest_too_low(58), delta_too_high_deep_itm(32), delta_too_low_far_otm(20), spread_too_wide(17)",
+        "breakdown": null
+      },
+      {
+        "symbol": "UHS",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 71
+        }
+      },
+      {
+        "symbol": "VLO",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "VTR",
+        "reason": "Score gate: score 52 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 16,
+          "regime": 0,
+          "fundamentals": 64
+        }
+      },
+      {
+        "symbol": "VRSN",
+        "reason": "Pre-screen: score 38 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 62
+        }
+      },
+      {
+        "symbol": "VRSK",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 20,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "VZ",
+        "reason": "Score gate: score 56 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 16,
+          "regime": 0,
+          "fundamentals": 43
+        }
+      },
+      {
+        "symbol": "VRTX",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 20,
+          "regime": 0,
+          "fundamentals": 79
+        }
+      },
+      {
+        "symbol": "VTRS",
+        "reason": "Pre-screen: score 47 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 27
+        }
+      },
+      {
+        "symbol": "VLTO",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 27,
+          "fundamentals": 80
+        }
+      },
+      {
+        "symbol": "V",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 24,
+          "regime": 0,
+          "fundamentals": 61
+        }
+      },
+      {
+        "symbol": "VST",
+        "reason": "Pre-screen: score 18 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 49
+        }
+      },
+      {
+        "symbol": "VFC",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 33,
+          "regime": 0,
+          "fundamentals": 51
+        }
+      },
+      {
+        "symbol": "VICI",
+        "reason": "contracts rejected: too_many_soft_failures(12), volume_too_low(11), open_interest_too_low(8), spread_too_wide(7), delta_too_low_far_otm(7), delta_too_high_deep_itm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "VWO",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 33
+        }
+      },
+      {
+        "symbol": "WAB",
+        "reason": "Score gate: score 42 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 33,
+          "regime": 0,
+          "fundamentals": 75
+        }
+      },
+      {
+        "symbol": "WMT",
+        "reason": "contracts rejected: iv_rank_too_high(60), stock_score_below_threshold(60), too_many_soft_failures(60), volume_too_low(53), open_interest_too_low(53), delta_too_high_deep_itm(28), delta_too_low_far_otm(11), spread_too_wide(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "WBD",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "WM",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 23,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "WAT",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 20,
+          "regime": 0,
+          "fundamentals": 68
+        }
+      },
+      {
+        "symbol": "WEC",
+        "reason": "contracts rejected: stock_score_below_threshold(20), too_many_soft_failures(20), volume_too_low(19), open_interest_too_low(19), spread_too_wide(12), delta_too_high_deep_itm(11), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "WFC",
+        "reason": "Score gate: score 59 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 10,
+          "regime": 0,
+          "fundamentals": 57
+        }
+      },
+      {
+        "symbol": "WELL",
+        "reason": "Score gate: score 52 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 55,
+          "confidence": 12,
+          "regime": 0,
+          "fundamentals": 50
+        }
+      },
+      {
+        "symbol": "WST",
+        "reason": "contracts rejected: volume_too_low(49), open_interest_too_low(49), too_many_soft_failures(49), delta_too_high_deep_itm(34), spread_too_wide(11), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "WDC",
+        "reason": "Pre-screen: score 29 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 83
+        }
+      },
+      {
+        "symbol": "WY",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 65,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 9,
+          "fundamentals": 35
+        }
+      },
+      {
+        "symbol": "WHR",
+        "reason": "Pre-screen: score 71 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 88,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "fundamentals": 27
+        }
+      },
+      {
+        "symbol": "WMB",
+        "reason": "Pre-screen: score 31 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 55,
+          "vol": 50,
+          "fundamentals": 76
+        }
+      },
+      {
+        "symbol": "WTW",
+        "reason": "contracts rejected: volume_too_low(29), open_interest_too_low(29), too_many_soft_failures(29), delta_too_high_deep_itm(15), spread_too_wide(12), delta_too_low_far_otm(9)",
+        "breakdown": null
+      },
+      {
+        "symbol": "GWW",
+        "reason": "contracts rejected: too_many_soft_failures(84), volume_too_low(81), open_interest_too_low(81), delta_too_high_deep_itm(52), spread_too_wide(21), delta_too_low_far_otm(18)",
+        "breakdown": null
+      },
+      {
+        "symbol": "WYNN",
+        "reason": "Pre-screen: score 52 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 55,
+          "trigger": 20,
+          "event": 5,
+          "vol": 50,
+          "fundamentals": 60
+        }
+      },
+      {
+        "symbol": "XEL",
+        "reason": "contracts rejected: too_many_soft_failures(21), volume_too_low(17), open_interest_too_low(17), delta_too_high_deep_itm(10), spread_too_wide(10), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "XYL",
+        "reason": "Pre-screen: score 23 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 72
+        }
+      },
+      {
+        "symbol": "YUM",
+        "reason": "Pre-screen: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 69
+        }
+      },
+      {
+        "symbol": "ZBRA",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 61
+        }
+      },
+      {
+        "symbol": "ZBH",
+        "reason": "Score gate: score 64 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 15,
+          "regime": 0,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "ZTS",
+        "reason": "Score gate: score 66 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 90,
+          "vol": 90,
+          "confidence": 12,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "ZM",
+        "reason": "Score gate: score 31 rejected",
+        "breakdown": {
+          "trend": 40,
+          "pullback": 63,
+          "trigger": 20,
+          "event": 5,
+          "vol": 10,
+          "confidence": 25,
+          "regime": 0,
+          "fundamentals": 82
+        }
+      },
+      {
+        "symbol": "WEX",
+        "reason": "Score gate: score 57 rejected",
+        "breakdown": {
+          "trend": 30,
+          "pullback": 88,
+          "trigger": 45,
+          "event": 90,
+          "vol": 55,
+          "confidence": 26,
+          "regime": 0,
+          "fundamentals": 52
+        }
+      },
+      {
+        "symbol": "GPN",
+        "reason": "Score gate: score 55 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 55,
+          "vol": 55,
+          "confidence": 20,
+          "regime": 0,
+          "fundamentals": 53
+        }
+      },
+      {
+        "symbol": "WU",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 53,
+          "trigger": 20,
+          "event": 90,
+          "vol": 10,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 46
+        }
+      },
+      {
+        "symbol": "VIAV",
+        "reason": "contracts rejected: stock_score_below_threshold(45), too_many_soft_failures(45), volume_too_low(37), open_interest_too_low(34), spread_too_wide(20), delta_too_low_far_otm(17), delta_too_high_deep_itm(13)",
+        "breakdown": null
+      },
+      {
+        "symbol": "SAIC",
+        "reason": "contracts rejected: volume_too_low(31), open_interest_too_low(31), iv_rank_too_high(31), stock_score_below_threshold(31), too_many_soft_failures(31), delta_too_high_deep_itm(16), spread_too_wide(12), delta_too_low_far_otm(6)",
+        "breakdown": null
+      },
+      {
+        "symbol": "L3H",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "LEA",
+        "reason": "Pre-screen: score 26 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 20,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 27
+        }
+      },
+      {
+        "symbol": "MGA",
+        "reason": "Pre-screen: score 19 rejected",
+        "breakdown": {
+          "trend": 0,
+          "pullback": 10,
+          "trigger": 45,
+          "event": 5,
+          "vol": 50
+        }
+      },
+      {
+        "symbol": "AXL",
+        "reason": "no option chain",
+        "breakdown": null
+      },
+      {
+        "symbol": "ALV",
+        "reason": "Score gate: score 44 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 55,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 26,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "GT",
+        "reason": "Pre-screen: score 34 rejected",
+        "breakdown": {
+          "trend": 15,
+          "pullback": 10,
+          "trigger": 35,
+          "event": 90,
+          "vol": 50,
+          "regime": 0,
+          "fundamentals": 34
+        }
+      },
+      {
+        "symbol": "VC",
+        "reason": "Score gate: score 40 rejected",
+        "breakdown": {
+          "trend": 70,
+          "pullback": 10,
+          "trigger": 10,
+          "event": 90,
+          "vol": 10,
+          "confidence": 20,
+          "regime": 0,
+          "fundamentals": 54
+        }
+      },
+      {
+        "symbol": "SWN",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "OVV",
+        "reason": "contracts rejected: volume_too_low(13), open_interest_too_low(13), stock_score_below_threshold(13), too_many_soft_failures(13), spread_too_wide(7), delta_too_low_far_otm(6), delta_too_high_deep_itm(4)",
+        "breakdown": null
+      },
+      {
+        "symbol": "H",
+        "reason": "contracts rejected: volume_too_low(31), open_interest_too_low(31), stock_score_below_threshold(31), too_many_soft_failures(31), delta_too_high_deep_itm(15), spread_too_wide(14), delta_too_low_far_otm(10)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PKI",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "ICLR",
+        "reason": "contracts rejected: too_many_soft_failures(43), volume_too_low(41), open_interest_too_low(41), delta_too_high_deep_itm(27), spread_too_wide(10), delta_too_low_far_otm(7)",
+        "breakdown": null
+      },
+      {
+        "symbol": "PRGO",
+        "reason": "Score gate: score 47 rejected",
+        "breakdown": {
+          "trend": 85,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 5,
+          "vol": 90,
+          "confidence": 19,
+          "regime": 0,
+          "fundamentals": 36
+        }
+      },
+      {
+        "symbol": "RS",
+        "reason": "contracts rejected: volume_too_low(47), open_interest_too_low(47), stock_score_below_threshold(47), too_many_soft_failures(47), delta_too_high_deep_itm(32), spread_too_wide(11), delta_too_low_far_otm(8)",
+        "breakdown": null
+      },
+      {
+        "symbol": "FBHS",
+        "reason": "no market data",
+        "breakdown": null
+      },
+      {
+        "symbol": "AZN",
+        "reason": "Score gate: score 60 rejected",
+        "breakdown": {
+          "trend": 100,
+          "pullback": 45,
+          "trigger": 10,
+          "event": 90,
+          "vol": 50,
+          "confidence": 14,
+          "regime": 0
+        }
+      }
+    ],
+    "state": "COMPLETED",
+    "previous_run_id": "REC-20261112-A472C12F",
+    "deltas": [],
+    "shortlist_truncated": false,
+    "original_count": 2,
+    "pipeline": {
+      "scanned": 518,
+      "failed_data": 12,
+      "failed_pre_screen": 152,
+      "no_chain": 13,
+      "failed_score": 154,
+      "failed_contracts": 185,
+      "other_rejected": 0,
+      "failed_direction": 0,
+      "failed_shortlist": 0,
+      "failed_direction_unmeasured": 0,
+      "direction_min_trend": 30.0,
+      "candidates": 2
+    },
+    "direction_banner": "No strong bullish setups detected. All candidates are CAUTION-grade — consider reducing size or waiting for a clearer signal.",
+    "dte_window": {
+      "min_dte": 10,
+      "max_dte": 30,
+      "multiplier": 2.0
+    },
+    "event_window": {
+      "reject_days": 21,
+      "caution_days": 45
+    },
+    "contract_rules": {}
+  }
+}

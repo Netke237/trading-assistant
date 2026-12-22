@@ -1,0 +1,518 @@
+symbol,sector,liquidity
+MMM,Industrials,618.2
+AOS,Industrials,84.66
+ABT,Healthcare,731.9
+ABBV,Healthcare,1749.1
+ACN,Unknown,1194.71
+ADBE,Technology,1181.93
+AMD,Technology,15415.07
+AES,Unknown,1120.43
+AFL,Financials,260.79
+A,Unknown,341.19
+APD,Materials,302.4
+ABNB,Unknown,838.92
+AKAM,Unknown,611.08
+ALB,Unknown,176.9
+ARE,Real Estate,116.85
+ALGN,Unknown,137.6
+ALLE,Unknown,155.83
+LNT,Unknown,183.46
+ALL,Financials,436.36
+GOOGL,Communication Services,10397.89
+GOOG,Communication Services,6693.56
+MO,Consumer Staples,586.89
+AMZN,Consumer Discretionary,10968.79
+AMCR,Unknown,151.23
+AEE,Unknown,258.34
+AAL,Unknown,757.98
+AEP,Utilities,433.92
+AXP,Financials,874.06
+AIG,Financials,266.08
+AMT,Real Estate,498.26
+AWK,Unknown,326.52
+AMP,Unknown,258.84
+AME,Unknown,332.12
+AMGN,Healthcare,1324.2
+APH,Unknown,1169.08
+ADI,Technology,1957.1
+ANSS,Technology,24.3
+AON,Financials,369.47
+APA,Energy,238.18
+APO,Unknown,441.06
+AAPL,Technology,14719.61
+AMAT,Technology,2513.32
+APTV,Unknown,141.1
+ACGL,Unknown,202.11
+ADM,Unknown,243.31
+ANET,Unknown,1447.05
+AJG,Unknown,415.41
+AIZ,Unknown,120.24
+T,Communication Services,1058.64
+ATO,Unknown,227.41
+ADSK,Unknown,456.03
+ADP,Unknown,668.93
+AZO,Consumer Discretionary,674.77
+AVB,Real Estate,0.0
+AVY,Unknown,99.37
+AXON,Unknown,531.44
+BKR,Energy,361.93
+BALL,Unknown,122.58
+BAC,Financials,2072.71
+BAX,Healthcare,135.38
+BDX,Healthcare,387.19
+BRK.B,Financials,2647.26
+BBY,Unknown,355.05
+TECH,Unknown,482.52
+BIIB,Unknown,428.64
+BLK,Financials,801.84
+BX,Unknown,490.31
+BA,Industrials,1229.39
+BCB,Unknown,0.0
+BKNG,Consumer Discretionary,987.53
+BWA,Unknown,131.25
+BSX,Healthcare,648.29
+BMY,Healthcare,878.72
+AVGO,Technology,10874.13
+BR,Unknown,254.94
+BF.B,Unknown,75.44
+BLDR,Unknown,104.41
+BG,Unknown,133.76
+CDNS,Technology,684.73
+CZR,Unknown,88.74
+CPT,Unknown,117.97
+CPB,Consumer Staples,162.57
+COF,Unknown,863.5
+CAH,Unknown,517.89
+KMX,Consumer Discretionary,115.76
+CCL,Unknown,451.26
+CARR,Unknown,405.61
+CTLT,Unknown,0.0
+CAT,Industrials,1905.59
+CBOE,Unknown,360.79
+CBRE,Unknown,280.96
+CDW,Unknown,226.51
+CE,Unknown,80.0
+COR,Unknown,478.3
+CNC,Unknown,330.96
+CNP,Unknown,286.69
+CF,Unknown,225.57
+CHRW,Unknown,302.99
+CRL,Unknown,303.21
+SCHW,Financials,999.93
+CHTR,Unknown,515.46
+CVX,Energy,1714.92
+CMG,Consumer Discretionary,590.93
+CB,Financials,696.12
+CHD,Consumer Staples,247.27
+CI,Healthcare,636.01
+CINF,Unknown,97.5
+CTAS,Unknown,489.63
+CSCO,Unknown,2753.68
+C,Financials,1363.16
+CFG,Financials,276.22
+CLX,Consumer Staples,230.71
+CME,Unknown,642.97
+CMS,Utilities,243.38
+KO,Consumer Staples,1934.46
+CTSH,Unknown,325.67
+CL,Consumer Staples,539.52
+CMCSA,Communication Services,777.51
+CAG,Consumer Staples,196.57
+COP,Energy,898.84
+ED,Unknown,356.99
+STZ,Unknown,263.51
+CEG,Unknown,955.87
+COO,Unknown,222.48
+CPRT,Unknown,412.9
+GLW,Unknown,883.81
+CPAY,Unknown,247.29
+CTVA,Unknown,187.46
+CSGP,Unknown,152.18
+COST,Consumer Staples,2713.48
+CTRA,Unknown,0.0
+CRWD,Technology,3140.69
+CCI,Real Estate,257.93
+CSX,Unknown,543.05
+CMI,Unknown,653.31
+CVS,Healthcare,933.14
+DHR,Healthcare,734.7
+DRI,Unknown,249.82
+DVA,Unknown,110.24
+DAY,Unknown,0.0
+DECK,Unknown,364.88
+DE,Industrials,846.27
+DELL,Unknown,3230.76
+DAL,Unknown,435.98
+DVN,Energy,560.11
+DXCM,Healthcare,405.66
+FANG,Energy,382.59
+DLR,Real Estate,429.42
+DFS,Unknown,0.0
+DG,Consumer Discretionary,383.23
+DLTR,Consumer Discretionary,370.54
+D,Unknown,354.8
+DPZ,Unknown,214.48
+DOV,Unknown,197.33
+DOW,Materials,236.46
+DHI,Consumer Discretionary,345.96
+DTE,Utilities,160.17
+DUK,Utilities,590.76
+DD,Materials,201.85
+EMN,Unknown,86.21
+ETN,Industrials,976.78
+EBAY,Unknown,577.89
+ECL,Materials,424.62
+EIX,Unknown,214.41
+EW,Healthcare,408.32
+EA,Communication Services,0.0
+ELV,Healthcare,663.13
+LLY,Healthcare,4177.25
+EMR,Industrials,500.59
+ENPH,Unknown,99.31
+ETR,Utilities,409.31
+EOG,Energy,560.24
+EPAM,Unknown,159.58
+EQT,Unknown,416.15
+EFX,Unknown,213.4
+EQIX,Real Estate,698.82
+EQR,Real Estate,0.0
+ESS,Unknown,140.79
+EL,Unknown,393.7
+ETSY,Unknown,228.6
+EG,Unknown,182.3
+EVRG,Unknown,183.5
+ES,Utilities,203.52
+EXC,Utilities,355.54
+EXPE,Unknown,333.62
+EXPD,Unknown,266.29
+EXR,Unknown,179.08
+XOM,Energy,2256.22
+FFIV,Unknown,469.36
+FDS,Unknown,146.06
+FICO,Unknown,377.74
+FAST,Unknown,364.0
+FRT,Unknown,88.09
+FDX,Unknown,391.75
+FIS,Unknown,251.87
+FITB,Financials,352.88
+FSLR,Unknown,383.82
+FE,Utilities,233.24
+FI,Unknown,0.0
+FMC,Unknown,24.14
+F,Unknown,659.82
+FTNT,Technology,964.33
+FTV,Unknown,161.45
+FOXA,Unknown,382.75
+FOX,Unknown,63.99
+BEN,Unknown,117.02
+FCX,Materials,845.22
+GRMN,Unknown,188.09
+IT,Unknown,161.6
+GEHC,Unknown,249.12
+GEN,Unknown,292.09
+GNRC,Unknown,219.96
+GD,Industrials,372.33
+GE,Industrials,1429.35
+GIS,Consumer Staples,314.9
+GM,Unknown,549.87
+GPC,Unknown,151.54
+GILD,Unknown,1223.99
+GS,Financials,2036.66
+HAL,Energy,328.97
+HIG,Unknown,223.87
+HAS,Unknown,294.63
+HCA,Unknown,619.26
+DOC,Unknown,129.66
+HSIC,Unknown,134.16
+HSY,Unknown,386.22
+HES,Energy,0.0
+HPE,Unknown,953.0
+HLT,Consumer Discretionary,631.22
+HOLX,Healthcare,0.0
+HD,Consumer Discretionary,1711.28
+HON,Industrials,617.96
+HRL,Consumer Staples,151.56
+HST,Unknown,186.5
+HWM,Unknown,651.44
+HPQ,Unknown,442.08
+HUM,Healthcare,691.68
+HBAN,Financials,406.58
+HII,Unknown,108.23
+IBM,Unknown,1679.38
+IEX,Unknown,161.1
+IDXX,Healthcare,348.08
+ITW,Industrials,334.5
+ILMN,Unknown,316.16
+INCY,Unknown,192.52
+IR,Unknown,320.24
+PODD,Healthcare,213.76
+INTC,Technology,6040.37
+ICE,Unknown,587.64
+IFF,Materials,178.53
+IP,Unknown,264.45
+IPG,Unknown,0.0
+INTU,Technology,1127.46
+ISRG,Healthcare,904.97
+IVZ,Unknown,160.45
+INVH,Unknown,177.9
+IQV,Unknown,361.16
+IRM,Unknown,181.25
+JBHT,Unknown,217.65
+JBL,Unknown,331.96
+JKHY,Unknown,165.45
+J,Unknown,134.52
+JNJ,Healthcare,2250.04
+JCI,Industrials,610.38
+JPM,Financials,2584.25
+JNPR,Unknown,0.0
+KVUE,Unknown,0.0
+KDP,Unknown,561.93
+KEY,Financials,326.95
+KEYS,Unknown,494.47
+KMB,Consumer Staples,642.15
+KIM,Unknown,182.94
+KMI,Unknown,431.11
+KLAC,Technology,1743.39
+KHC,Consumer Staples,420.54
+KR,Unknown,460.03
+LHX,Unknown,320.2
+LH,Unknown,251.72
+LRCX,Technology,2518.38
+LW,Unknown,80.28
+LVS,Unknown,257.23
+LDOS,Unknown,152.7
+LEN,Consumer Discretionary,334.58
+LNC,Unknown,87.32
+LIN,Materials,1121.5
+LYV,Unknown,530.93
+LKQ,Unknown,60.64
+LMT,Industrials,678.41
+L,Unknown,123.66
+LOW,Consumer Discretionary,732.94
+LULU,Unknown,396.56
+LYB,Unknown,312.17
+MTB,Financials,201.53
+MRO,Unknown,0.0
+MPC,Energy,1033.15
+MKTX,Unknown,116.36
+MAR,Consumer Discretionary,635.06
+MMC,Financials,0.0
+MLM,Materials,493.24
+MAS,Unknown,172.45
+MA,Financials,1890.28
+MTCH,Unknown,138.87
+MKC,Consumer Staples,252.06
+MCD,Consumer Discretionary,1231.91
+MCK,Unknown,741.63
+MDT,Healthcare,894.7
+MRK,Healthcare,1644.61
+META,Communication Services,9614.85
+MET,Financials,390.71
+MTD,Unknown,256.0
+MGM,Unknown,122.68
+MCHP,Unknown,920.59
+MU,Technology,27770.89
+MSFT,Technology,13057.81
+MAA,Unknown,177.35
+MRNA,Unknown,1998.0
+MHK,Unknown,134.16
+MOH,Unknown,154.77
+TAP,Unknown,116.22
+MDLZ,Consumer Staples,628.96
+MPWR,Unknown,1108.25
+MNST,Unknown,492.82
+MCO,Unknown,376.72
+MS,Financials,1157.02
+MOS,Unknown,161.69
+MSI,Unknown,616.99
+MSCI,Unknown,338.25
+NDAQ,Unknown,381.98
+NTAP,Unknown,357.0
+NFLX,Communication Services,2376.23
+NWL,Unknown,46.36
+NEM,Materials,786.87
+NWSA,Unknown,93.11
+NWS,Unknown,33.93
+NEE,Utilities,899.18
+NKE,Consumer Discretionary,898.96
+NI,Utilities,238.59
+NDSN,Unknown,120.17
+NSC,Unknown,346.53
+NTRS,Unknown,171.96
+NOC,Industrials,436.63
+NCLH,Unknown,272.27
+NRG,Unknown,361.03
+NUE,Materials,367.9
+NVDA,Technology,47229.55
+NVR,Unknown,223.93
+NXPI,Unknown,1310.15
+ORLY,Consumer Discretionary,580.01
+OXY,Energy,478.0
+ODFL,Unknown,335.94
+OMC,Unknown,250.07
+ON,Unknown,623.15
+OKE,Unknown,276.62
+ORCL,Technology,3955.88
+OTIS,Unknown,253.79
+PCAR,Unknown,398.42
+PKG,Unknown,179.68
+PANW,Technology,3876.53
+PH,Industrials,570.99
+PAYX,Unknown,258.35
+PAYC,Unknown,249.85
+PYPL,Unknown,554.5
+PNR,Unknown,147.51
+PEP,Consumer Staples,1253.1
+PFE,Healthcare,981.55
+PCG,Unknown,405.9
+PM,Consumer Staples,1237.79
+PSX,Energy,893.63
+PNW,Unknown,180.89
+PXD,Energy,0.0
+PNC,Financials,401.39
+POOL,Unknown,118.34
+PPG,Materials,181.87
+PPL,Unknown,306.99
+PFG,Unknown,178.27
+PG,Consumer Staples,1550.84
+PGR,Financials,594.31
+PRU,Financials,209.8
+PLD,Real Estate,481.07
+PTC,Unknown,278.68
+PEG,Utilities,213.91
+PTVE,Unknown,0.0
+PSA,Real Estate,243.12
+PHM,Consumer Discretionary,235.25
+QRVO,Unknown,0.0
+PWR,Unknown,927.29
+QCOM,Technology,1910.36
+DGX,Unknown,275.66
+RL,Unknown,256.53
+RJF,Unknown,189.26
+RTX,Industrials,825.99
+O,Real Estate,373.73
+REG,Unknown,199.27
+REGN,Unknown,853.13
+RF,Financials,331.46
+RSG,Unknown,329.98
+RMD,Unknown,255.93
+RVTY,Unknown,152.99
+ROK,Industrials,405.12
+ROL,Unknown,174.52
+ROP,Unknown,345.52
+ROST,Consumer Discretionary,674.67
+RCL,Unknown,613.48
+SPGI,Unknown,683.23
+CRM,Technology,1797.04
+SBAC,Unknown,156.92
+SLB,Energy,489.6
+STX,Unknown,2084.6
+SRE,Utilities,407.5
+NOW,Technology,1642.77
+SHW,Materials,629.58
+SPG,Real Estate,311.87
+SWKS,Unknown,288.44
+SJM,Consumer Staples,202.76
+SNA,Unknown,150.5
+SOLV,Unknown,83.53
+SO,Utilities,589.0
+LUV,Unknown,221.19
+SWK,Industrials,206.96
+SBUX,Consumer Discretionary,855.5
+STT,Unknown,254.29
+STLD,Unknown,224.98
+STE,Unknown,182.48
+SYK,Healthcare,807.2
+SMCI,Unknown,839.29
+SYF,Unknown,239.13
+SNPS,Technology,891.07
+SYY,Unknown,274.87
+TMUS,Communication Services,828.57
+TROW,Unknown,208.72
+TTWO,Communication Services,1101.7
+TPR,Unknown,300.09
+TRGP,Unknown,420.04
+TGT,Consumer Discretionary,793.09
+TEL,Unknown,404.45
+TDY,Unknown,180.61
+TFX,Healthcare,119.66
+TER,Unknown,757.28
+TSLA,Consumer Discretionary,13426.23
+TXN,Technology,2195.79
+TXT,Unknown,208.01
+TMO,Healthcare,1290.59
+TJX,Consumer Discretionary,1160.85
+TSCO,Unknown,389.82
+TT,Unknown,569.61
+TDG,Unknown,419.83
+TRV,Financials,586.24
+TRMB,Unknown,155.15
+TFC,Unknown,370.34
+TYL,Unknown,254.06
+TSN,Unknown,257.8
+USB,Financials,425.8
+UBER,Unknown,1408.19
+UDR,Unknown,133.84
+ULTA,Unknown,418.1
+UNP,Unknown,891.64
+UAL,Unknown,452.18
+UPS,Industrials,592.5
+URI,Unknown,661.97
+UNH,Healthcare,2875.15
+UHS,Unknown,118.84
+VLO,Energy,901.04
+VTR,Unknown,300.11
+VRSN,Unknown,329.07
+VRSK,Unknown,362.38
+VZ,Communication Services,981.4
+VRTX,Unknown,740.75
+VTRS,Unknown,184.69
+VLTO,Unknown,249.8
+V,Financials,2848.38
+VST,Unknown,588.55
+VFC,Unknown,173.39
+VICI,Unknown,213.83
+VWO,Unknown,800.79
+WAB,Unknown,280.53
+WMT,Consumer Staples,3032.64
+WBD,Communication Services,0.0
+WM,Unknown,462.23
+WAT,Unknown,433.44
+WEC,Utilities,290.14
+WFC,Financials,997.63
+WELL,Real Estate,758.88
+WST,Unknown,306.66
+WDC,Unknown,2011.06
+WY,Unknown,214.93
+WHR,Unknown,106.83
+WMB,Unknown,558.66
+WTW,Unknown,214.18
+GWW,Unknown,416.75
+WYNN,Unknown,134.24
+XEL,Utilities,730.14
+XYL,Industrials,236.35
+YUM,Unknown,301.68
+ZBRA,Unknown,133.61
+ZBH,Healthcare,227.16
+ZTS,Unknown,369.07
+ZM,Unknown,359.96
+WEX,Unknown,82.05
+GPN,Unknown,241.02
+WU,Unknown,75.44
+VIAV,Unknown,140.12
+SAIC,Unknown,93.15
+LEA,Unknown,62.67
+MGA,Unknown,86.33
+AXL,Unknown,0.0
+ALV,Unknown,77.26
+GT,Unknown,40.78
+VC,Unknown,53.63
+SWN,Unknown,0.0
+OVV,Unknown,192.69
+H,Unknown,125.64
+PKI,Unknown,0.0
+ICLR,Unknown,160.87
+PRGO,Unknown,28.94
+RS,Unknown,137.3
+FBHS,Unknown,0.0
+AZN,Unknown,357.66

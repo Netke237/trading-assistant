@@ -1,0 +1,441 @@
+{
+  "protocol": "docs/superpowers/measurements/PROTOCOL.md",
+  "base_url": "http://127.0.0.1:8100",
+  "git_head": "61a03e49975a9384f72597a9148848d979769548",
+  "freeze": {
+    "tag": "meas-freeze-1",
+    "commit": "61a03e49975a9384f72597a9148848d979769548"
+  },
+  "started_at": {
+    "utc": "2026-11-12T18:00:46.650137+00:00",
+    "et": "2026-11-12 13:00:46 ET"
+  },
+  "config_start": {
+    "sha256": {
+      "contract_rules.yaml": "27f5dac43eeda4e161efade7752cf605127ef89568007ed33e77c74500da8278",
+      "risk_rules.yaml": "3036590da346f0752124a21ae60e32ee1a480092d59e1c1366aa8147b1f9ef8d",
+      "scoring_rules.yaml": "6cb7f0bd81fb8ebbb00caa23f99e0dfc8d5b2ab4da16624b6cb125d088e6b14c",
+      "settings.example.yaml": "f374a5284e7a787198580711f304902ac11ae5fe1b806163eb3666da66b71eee",
+      "settings.yaml": "d1f14ba49bb917c4a2e9b4d98b4c52487e21cdc520fba266311b7d29fc77bf50",
+      "strategy_params.yaml": "6e60d95a8c19294828754154b2c478740877cdb89f51369cd3e950b64ff2a764",
+      "strategy_watches.yaml": "aeb394f1f283b7ee63b60bd1f346494687386cb2badff1d3baf76825315dafee"
+    }
+  },
+  "strategy_params_sha256": "6e60d95a8c19294828754154b2c478740877cdb89f51369cd3e950b64ff2a764",
+  "universe_sha256_core_start": "6d7eae00fc236f25a8a97e30cbd72fbdc62a9a4152750d91ec7d28847ebb60e3",
+  "config_health_core_start": {
+    "at": {
+      "utc": "2026-11-12T18:00:31.219407+00:00",
+      "et": "2026-11-12 13:00:31 ET"
+    },
+    "ok": true,
+    "pid": 17568,
+    "stale": []
+  },
+  "scan_schedule": {
+    "entries": 0,
+    "enabled": []
+  },
+  "regime_urls": {
+    "position": "/api/regime?horizon=position&lookback=20&threshold=0.02&smoothing=0"
+  },
+  "scans": [
+    {
+      "id": "O1",
+      "endpoint": "/api/scan",
+      "base": "options-position-bearish",
+      "change": null,
+      "request_file": "O1-options-position-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:00:50.443676+00:00",
+        "et": "2026-11-12 13:00:50 ET"
+      },
+      "start_utc_s": 1794506450.443676,
+      "flags": [],
+      "result_file": "O1-options-position-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:06:23.536049+00:00",
+        "et": "2026-11-12 13:06:23 ET"
+      },
+      "end_utc_s": 1794506783.536049,
+      "scan_id": "REC-20261112-2C02D574",
+      "candidates": 6,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {
+        "rank": 6
+      },
+      "envelope_file": "O1-options-position-bearish.envelope.json"
+    },
+    {
+      "id": "C1",
+      "endpoint": "/api/scan",
+      "base": "options-position-bearish",
+      "change": {
+        "confidence_reject_below": 30
+      },
+      "request_file": "C1-options-position-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:06:23.600617+00:00",
+        "et": "2026-11-12 13:06:23 ET"
+      },
+      "start_utc_s": 1794506783.600617,
+      "flags": [],
+      "result_file": "C1-options-position-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:11:37.682537+00:00",
+        "et": "2026-11-12 13:11:37 ET"
+      },
+      "end_utc_s": 1794507097.682537,
+      "scan_id": "REC-20261112-09714E15",
+      "candidates": 5,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {
+        "rank": 5
+      },
+      "pair_excluded": []
+    },
+    {
+      "id": "C5",
+      "endpoint": "/api/scan",
+      "base": "options-position-bearish",
+      "change": {
+        "overrides": {
+          "min_stock_score": 35
+        }
+      },
+      "request_file": "C5-options-position-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:11:37.694662+00:00",
+        "et": "2026-11-12 13:11:37 ET"
+      },
+      "start_utc_s": 1794507097.694662,
+      "flags": [],
+      "result_file": "C5-options-position-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:16:52.481699+00:00",
+        "et": "2026-11-12 13:16:52 ET"
+      },
+      "end_utc_s": 1794507412.481699,
+      "scan_id": "REC-20261112-027C47CE",
+      "candidates": 6,
+      "truncated": false,
+      "contract_rules": {
+        "min_stock_score": 35.0
+      },
+      "iv_basis_counts": {
+        "rank": 6
+      },
+      "pair_excluded": []
+    },
+    {
+      "id": "C6",
+      "endpoint": "/api/scan",
+      "base": "options-position-bearish",
+      "change": {
+        "overrides": {
+          "min_volume": 0,
+          "min_open_interest": 0,
+          "preferred_volume_min": 0,
+          "preferred_oi_min": 0
+        }
+      },
+      "request_file": "C6-options-position-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:16:52.490813+00:00",
+        "et": "2026-11-12 13:16:52 ET"
+      },
+      "start_utc_s": 1794507412.490813,
+      "flags": [],
+      "result_file": "C6-options-position-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:22:33.550192+00:00",
+        "et": "2026-11-12 13:22:33 ET"
+      },
+      "end_utc_s": 1794507753.550192,
+      "scan_id": "REC-20261112-C7316FB7",
+      "candidates": 17,
+      "truncated": false,
+      "contract_rules": {
+        "min_volume": 0.0,
+        "min_open_interest": 0.0,
+        "preferred_volume_min": 0.0,
+        "preferred_oi_min": 0.0
+      },
+      "iv_basis_counts": {
+        "rank": 17
+      },
+      "no_liquidity_detail": 0,
+      "pair_excluded": []
+    },
+    {
+      "id": "O2",
+      "endpoint": "/api/scan",
+      "base": "options-position-bullish",
+      "change": null,
+      "request_file": "O2-options-position-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:22:33.573162+00:00",
+        "et": "2026-11-12 13:22:33 ET"
+      },
+      "start_utc_s": 1794507753.573162,
+      "flags": [],
+      "result_file": "O2-options-position-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:29:08.795533+00:00",
+        "et": "2026-11-12 13:29:08 ET"
+      },
+      "end_utc_s": 1794508148.795533,
+      "scan_id": "REC-20261112-51D0F7A4",
+      "candidates": 10,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {
+        "rank": 10
+      },
+      "envelope_file": "O2-options-position-bullish.envelope.json"
+    },
+    {
+      "id": "C1b",
+      "endpoint": "/api/scan",
+      "base": "options-position-bullish",
+      "change": {
+        "confidence_reject_below": 30
+      },
+      "request_file": "C1b-options-position-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:29:08.820728+00:00",
+        "et": "2026-11-12 13:29:08 ET"
+      },
+      "start_utc_s": 1794508148.820728,
+      "flags": [],
+      "result_file": "C1b-options-position-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:35:53.948899+00:00",
+        "et": "2026-11-12 13:35:53 ET"
+      },
+      "end_utc_s": 1794508553.948899,
+      "scan_id": "REC-20261112-8275E37A",
+      "candidates": 13,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {
+        "rank": 13
+      },
+      "pair_excluded": []
+    },
+    {
+      "id": "C5b",
+      "endpoint": "/api/scan",
+      "base": "options-position-bullish",
+      "change": {
+        "overrides": {
+          "min_stock_score": 35
+        }
+      },
+      "request_file": "C5b-options-position-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:35:53.960575+00:00",
+        "et": "2026-11-12 13:35:53 ET"
+      },
+      "start_utc_s": 1794508553.960575,
+      "flags": [],
+      "result_file": "C5b-options-position-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:42:28.061879+00:00",
+        "et": "2026-11-12 13:42:28 ET"
+      },
+      "end_utc_s": 1794508948.061879,
+      "scan_id": "REC-20261112-DF338ABF",
+      "candidates": 28,
+      "truncated": false,
+      "contract_rules": {
+        "min_stock_score": 35.0
+      },
+      "iv_basis_counts": {
+        "rank": 28
+      },
+      "pair_excluded": []
+    },
+    {
+      "id": "O3",
+      "endpoint": "/api/scan",
+      "base": "options-swing-bearish",
+      "change": null,
+      "request_file": "O3-options-swing-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:42:28.079788+00:00",
+        "et": "2026-11-12 13:42:28 ET"
+      },
+      "start_utc_s": 1794508948.079788,
+      "flags": [],
+      "result_file": "O3-options-swing-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:46:12.168267+00:00",
+        "et": "2026-11-12 13:46:12 ET"
+      },
+      "end_utc_s": 1794509172.168267,
+      "scan_id": "REC-20261112-A472C12F",
+      "candidates": 0,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {},
+      "envelope_file": "O3-options-swing-bearish.envelope.json"
+    },
+    {
+      "id": "O4",
+      "endpoint": "/api/scan",
+      "base": "options-swing-bullish",
+      "change": null,
+      "request_file": "O4-options-swing-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:46:12.207694+00:00",
+        "et": "2026-11-12 13:46:12 ET"
+      },
+      "start_utc_s": 1794509172.207694,
+      "flags": [],
+      "result_file": "O4-options-swing-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:53:12.451936+00:00",
+        "et": "2026-11-12 13:53:12 ET"
+      },
+      "end_utc_s": 1794509592.451936,
+      "scan_id": "REC-20261112-85EFB506",
+      "candidates": 2,
+      "truncated": false,
+      "contract_rules": {},
+      "iv_basis_counts": {
+        "rank": 2
+      },
+      "envelope_file": "O4-options-swing-bullish.envelope.json"
+    },
+    {
+      "id": "S1",
+      "endpoint": "/api/stock-scan",
+      "base": "stocks-swing-bearish",
+      "change": null,
+      "request_file": "S1-stocks-swing-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:53:12.483988+00:00",
+        "et": "2026-11-12 13:53:12 ET"
+      },
+      "start_utc_s": 1794509592.483988,
+      "flags": [],
+      "result_file": "S1-stocks-swing-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T18:58:43.335436+00:00",
+        "et": "2026-11-12 13:58:43 ET"
+      },
+      "end_utc_s": 1794509923.335436,
+      "scan_id": "REC-20261112-2C1B5630",
+      "candidates": 1,
+      "truncated": false
+    },
+    {
+      "id": "S2",
+      "endpoint": "/api/stock-scan",
+      "base": "stocks-swing-bullish",
+      "change": null,
+      "request_file": "S2-stocks-swing-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T18:58:43.343480+00:00",
+        "et": "2026-11-12 13:58:43 ET"
+      },
+      "start_utc_s": 1794509923.34348,
+      "flags": [],
+      "result_file": "S2-stocks-swing-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T19:08:49.654079+00:00",
+        "et": "2026-11-12 14:08:49 ET"
+      },
+      "end_utc_s": 1794510529.654079,
+      "scan_id": "REC-20261112-C4FA0FAF",
+      "candidates": 20,
+      "truncated": false
+    },
+    {
+      "id": "S3",
+      "endpoint": "/api/stock-scan",
+      "base": "stocks-position-bearish",
+      "change": null,
+      "request_file": "S3-stocks-position-bearish.request.json",
+      "start": {
+        "utc": "2026-11-12T19:08:49.670511+00:00",
+        "et": "2026-11-12 14:08:49 ET"
+      },
+      "start_utc_s": 1794510529.670511,
+      "flags": [],
+      "result_file": "S3-stocks-position-bearish.result.json",
+      "end": {
+        "utc": "2026-11-12T19:14:21.983054+00:00",
+        "et": "2026-11-12 14:14:21 ET"
+      },
+      "end_utc_s": 1794510861.983054,
+      "scan_id": "REC-20261112-7535F73D",
+      "candidates": 3,
+      "truncated": false
+    },
+    {
+      "id": "S4",
+      "endpoint": "/api/stock-scan",
+      "base": "stocks-position-bullish",
+      "change": null,
+      "request_file": "S4-stocks-position-bullish.request.json",
+      "start": {
+        "utc": "2026-11-12T19:14:22.010851+00:00",
+        "et": "2026-11-12 14:14:22 ET"
+      },
+      "start_utc_s": 1794510862.011377,
+      "flags": [],
+      "result_file": "S4-stocks-position-bullish.result.json",
+      "end": {
+        "utc": "2026-11-12T19:23:58.704532+00:00",
+        "et": "2026-11-12 14:23:58 ET"
+      },
+      "end_utc_s": 1794511438.704532,
+      "scan_id": "REC-20261112-7C4D9C46",
+      "candidates": 34,
+      "truncated": false
+    }
+  ],
+  "flags": [],
+  "status": "core_complete",
+  "core_status": "core_complete",
+  "config_copied": [
+    "contract_rules.yaml",
+    "risk_rules.yaml",
+    "scoring_rules.yaml",
+    "settings.example.yaml",
+    "strategy_params.yaml",
+    "strategy_watches.yaml"
+  ],
+  "config_core_end": {
+    "sha256": {
+      "contract_rules.yaml": "27f5dac43eeda4e161efade7752cf605127ef89568007ed33e77c74500da8278",
+      "risk_rules.yaml": "3036590da346f0752124a21ae60e32ee1a480092d59e1c1366aa8147b1f9ef8d",
+      "scoring_rules.yaml": "6cb7f0bd81fb8ebbb00caa23f99e0dfc8d5b2ab4da16624b6cb125d088e6b14c",
+      "settings.example.yaml": "f374a5284e7a787198580711f304902ac11ae5fe1b806163eb3666da66b71eee",
+      "settings.yaml": "d1f14ba49bb917c4a2e9b4d98b4c52487e21cdc520fba266311b7d29fc77bf50",
+      "strategy_params.yaml": "6e60d95a8c19294828754154b2c478740877cdb89f51369cd3e950b64ff2a764",
+      "strategy_watches.yaml": "aeb394f1f283b7ee63b60bd1f346494687386cb2badff1d3baf76825315dafee"
+    }
+  },
+  "config_changed": {
+    "core_end": []
+  },
+  "universe_sha256_core_end": "6d7eae00fc236f25a8a97e30cbd72fbdc62a9a4152750d91ec7d28847ebb60e3",
+  "config_health_core_end": {
+    "at": {
+      "utc": "2026-11-12T19:23:58.763023+00:00",
+      "et": "2026-11-12 14:23:58 ET"
+    },
+    "ok": true,
+    "pid": 17568,
+    "stale": []
+  },
+  "core_end_at": {
+    "utc": "2026-11-12T19:24:14.878263+00:00",
+    "et": "2026-11-12 14:24:14 ET"
+  }
+}

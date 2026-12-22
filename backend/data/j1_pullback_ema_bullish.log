@@ -1,0 +1,1043 @@
+2026-11-16 08:00:37,932 INFO sqlalchemy.engine.Engine select pg_catalog.version()
+2026-11-16 08:00:37,932 INFO sqlalchemy.engine.Engine [raw sql] ()
+2026-11-16 08:00:37,980 INFO sqlalchemy.engine.Engine select current_schema()
+2026-11-16 08:00:37,980 INFO sqlalchemy.engine.Engine [raw sql] ()
+2026-11-16 08:00:37,996 INFO sqlalchemy.engine.Engine show standard_conforming_strings
+2026-11-16 08:00:37,996 INFO sqlalchemy.engine.Engine [raw sql] ()
+2026-11-16 08:00:38,005 INFO sqlalchemy.engine.Engine BEGIN (implicit)
+2026-11-16 08:00:38,012 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:38,014 INFO sqlalchemy.engine.Engine [generated in 0.00141s] ('A', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:38,704 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:38,704 INFO sqlalchemy.engine.Engine [cached since 0.6918s ago] ('AAL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:40,656 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:40,656 INFO sqlalchemy.engine.Engine [cached since 2.649s ago] ('AAPL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:43,392 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:43,392 INFO sqlalchemy.engine.Engine [cached since 5.38s ago] ('ABBV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:43,647 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:43,647 INFO sqlalchemy.engine.Engine [cached since 5.637s ago] ('ABNB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:43,831 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:43,831 INFO sqlalchemy.engine.Engine [cached since 5.821s ago] ('ABT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:44,241 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:44,241 INFO sqlalchemy.engine.Engine [cached since 6.23s ago] ('ACGL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:48,841 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:48,841 INFO sqlalchemy.engine.Engine [cached since 10.83s ago] ('ACN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:49,209 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:49,209 INFO sqlalchemy.engine.Engine [cached since 11.2s ago] ('ADBE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:49,545 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:49,545 INFO sqlalchemy.engine.Engine [cached since 11.53s ago] ('ADI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:49,730 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:49,733 INFO sqlalchemy.engine.Engine [cached since 11.72s ago] ('ADM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:50,609 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:50,609 INFO sqlalchemy.engine.Engine [cached since 12.6s ago] ('ADP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:51,599 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:51,599 INFO sqlalchemy.engine.Engine [cached since 13.59s ago] ('ADSK', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:51,898 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:51,898 INFO sqlalchemy.engine.Engine [cached since 13.89s ago] ('AEE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:52,090 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:52,090 INFO sqlalchemy.engine.Engine [cached since 14.08s ago] ('AEP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:52,407 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:52,407 INFO sqlalchemy.engine.Engine [cached since 14.39s ago] ('AES', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:52,579 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:52,579 INFO sqlalchemy.engine.Engine [cached since 14.57s ago] ('AFL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:52,891 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:52,891 INFO sqlalchemy.engine.Engine [cached since 14.88s ago] ('AIG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:53,106 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:53,106 INFO sqlalchemy.engine.Engine [cached since 15.09s ago] ('AIZ', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:53,489 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:53,490 INFO sqlalchemy.engine.Engine [cached since 15.48s ago] ('AJG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:54,073 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:54,074 INFO sqlalchemy.engine.Engine [cached since 16.06s ago] ('AKAM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:55,039 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:55,040 INFO sqlalchemy.engine.Engine [cached since 17.03s ago] ('ALB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:55,343 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:55,343 INFO sqlalchemy.engine.Engine [cached since 17.33s ago] ('ALGN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:56,249 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:56,249 INFO sqlalchemy.engine.Engine [cached since 18.24s ago] ('ALL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:56,449 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:56,449 INFO sqlalchemy.engine.Engine [cached since 18.44s ago] ('ALLE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:56,732 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:56,732 INFO sqlalchemy.engine.Engine [cached since 18.72s ago] ('ALV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:56,936 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:56,936 INFO sqlalchemy.engine.Engine [cached since 18.92s ago] ('AMAT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:57,580 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:57,580 INFO sqlalchemy.engine.Engine [cached since 19.57s ago] ('AMCR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:57,786 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:57,786 INFO sqlalchemy.engine.Engine [cached since 19.77s ago] ('AMD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:58,111 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:58,112 INFO sqlalchemy.engine.Engine [cached since 20.1s ago] ('AME', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:58,301 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:58,302 INFO sqlalchemy.engine.Engine [cached since 20.29s ago] ('AMGN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:58,532 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:58,532 INFO sqlalchemy.engine.Engine [cached since 20.52s ago] ('AMP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:00:59,169 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:00:59,169 INFO sqlalchemy.engine.Engine [cached since 21.16s ago] ('AMT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:00,487 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:00,487 INFO sqlalchemy.engine.Engine [cached since 22.48s ago] ('AMZN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:00,687 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:00,687 INFO sqlalchemy.engine.Engine [cached since 22.67s ago] ('ANET', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:00,806 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:00,806 INFO sqlalchemy.engine.Engine [cached since 22.8s ago] ('AON', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:01,093 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:01,095 INFO sqlalchemy.engine.Engine [cached since 23.08s ago] ('AOS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:01,302 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:01,302 INFO sqlalchemy.engine.Engine [cached since 23.29s ago] ('APA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:01,534 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:01,534 INFO sqlalchemy.engine.Engine [cached since 23.52s ago] ('APD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:01,827 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:01,827 INFO sqlalchemy.engine.Engine [cached since 23.82s ago] ('APH', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:01,994 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:01,994 INFO sqlalchemy.engine.Engine [cached since 23.98s ago] ('APO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:02,263 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:02,264 INFO sqlalchemy.engine.Engine [cached since 24.25s ago] ('APTV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:02,420 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:02,420 INFO sqlalchemy.engine.Engine [cached since 24.41s ago] ('ARE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:02,672 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:02,672 INFO sqlalchemy.engine.Engine [cached since 24.66s ago] ('ASML', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:02,967 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:02,968 INFO sqlalchemy.engine.Engine [cached since 24.96s ago] ('ATO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:03,231 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:03,231 INFO sqlalchemy.engine.Engine [cached since 25.22s ago] ('AVGO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:03,435 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:03,435 INFO sqlalchemy.engine.Engine [cached since 25.42s ago] ('AVY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:03,974 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:03,974 INFO sqlalchemy.engine.Engine [cached since 25.96s ago] ('AWK', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:04,775 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:04,775 INFO sqlalchemy.engine.Engine [cached since 26.76s ago] ('AXON', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:05,328 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:05,328 INFO sqlalchemy.engine.Engine [cached since 27.32s ago] ('AXP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:07,673 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:07,673 INFO sqlalchemy.engine.Engine [cached since 29.66s ago] ('AZN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:08,053 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:08,053 INFO sqlalchemy.engine.Engine [cached since 30.04s ago] ('AZO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:08,268 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:08,268 INFO sqlalchemy.engine.Engine [cached since 30.26s ago] ('BA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:08,519 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:08,519 INFO sqlalchemy.engine.Engine [cached since 30.51s ago] ('BAC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:08,701 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:08,701 INFO sqlalchemy.engine.Engine [cached since 30.69s ago] ('BALL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:08,938 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:08,938 INFO sqlalchemy.engine.Engine [cached since 30.93s ago] ('BAX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:09,088 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:09,088 INFO sqlalchemy.engine.Engine [cached since 31.08s ago] ('BBY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:09,384 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:09,384 INFO sqlalchemy.engine.Engine [cached since 31.37s ago] ('BDX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:09,526 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:09,526 INFO sqlalchemy.engine.Engine [cached since 31.51s ago] ('BEN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:09,756 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:09,756 INFO sqlalchemy.engine.Engine [cached since 31.75s ago] ('BF.B', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:09,897 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:09,897 INFO sqlalchemy.engine.Engine [cached since 31.88s ago] ('BG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:10,782 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:10,782 INFO sqlalchemy.engine.Engine [cached since 32.77s ago] ('BIIB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:10,990 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:10,990 INFO sqlalchemy.engine.Engine [cached since 32.98s ago] ('BKNG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:11,385 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:11,385 INFO sqlalchemy.engine.Engine [cached since 33.37s ago] ('BKR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:11,618 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:11,618 INFO sqlalchemy.engine.Engine [cached since 33.61s ago] ('BLDR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:11,864 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:11,864 INFO sqlalchemy.engine.Engine [cached since 33.85s ago] ('BLK', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:12,114 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:12,114 INFO sqlalchemy.engine.Engine [cached since 34.1s ago] ('BMY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:12,521 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:12,522 INFO sqlalchemy.engine.Engine [cached since 34.51s ago] ('BR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:12,670 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:12,672 INFO sqlalchemy.engine.Engine [cached since 34.66s ago] ('BRK.B', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:13,040 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:13,041 INFO sqlalchemy.engine.Engine [cached since 35.03s ago] ('BSX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:13,904 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:13,904 INFO sqlalchemy.engine.Engine [cached since 35.89s ago] ('BWA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:14,884 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:14,884 INFO sqlalchemy.engine.Engine [cached since 36.87s ago] ('BX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:15,049 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:15,049 INFO sqlalchemy.engine.Engine [cached since 37.04s ago] ('C', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:15,305 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:15,305 INFO sqlalchemy.engine.Engine [cached since 37.3s ago] ('CAG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:15,525 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:15,525 INFO sqlalchemy.engine.Engine [cached since 37.52s ago] ('CAH', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:15,818 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:15,818 INFO sqlalchemy.engine.Engine [cached since 37.81s ago] ('CARR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:15,906 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:15,907 INFO sqlalchemy.engine.Engine [cached since 37.89s ago] ('CAT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:16,034 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:16,034 INFO sqlalchemy.engine.Engine [cached since 38.03s ago] ('CB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:16,304 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:16,304 INFO sqlalchemy.engine.Engine [cached since 38.3s ago] ('CBOE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:16,491 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:16,491 INFO sqlalchemy.engine.Engine [cached since 38.48s ago] ('CBRE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:16,750 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:16,750 INFO sqlalchemy.engine.Engine [cached since 38.74s ago] ('CCI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:16,912 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:16,912 INFO sqlalchemy.engine.Engine [cached since 38.9s ago] ('CCL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:17,354 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:17,354 INFO sqlalchemy.engine.Engine [cached since 39.34s ago] ('CDNS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:17,595 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:17,595 INFO sqlalchemy.engine.Engine [cached since 39.59s ago] ('CDW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:18,007 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:18,007 INFO sqlalchemy.engine.Engine [cached since 40s ago] ('CE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:18,181 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:18,181 INFO sqlalchemy.engine.Engine [cached since 40.17s ago] ('CEG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:18,251 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:18,251 INFO sqlalchemy.engine.Engine [cached since 40.24s ago] ('CF', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:18,505 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:18,505 INFO sqlalchemy.engine.Engine [cached since 40.49s ago] ('CFG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:18,607 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:18,607 INFO sqlalchemy.engine.Engine [cached since 40.6s ago] ('CHD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:19,077 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:19,077 INFO sqlalchemy.engine.Engine [cached since 41.08s ago] ('CHRW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:19,542 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:19,542 INFO sqlalchemy.engine.Engine [cached since 41.53s ago] ('CHTR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:19,965 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:19,965 INFO sqlalchemy.engine.Engine [cached since 41.95s ago] ('CI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:20,611 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:20,611 INFO sqlalchemy.engine.Engine [cached since 42.6s ago] ('CINF', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:20,847 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:20,847 INFO sqlalchemy.engine.Engine [cached since 42.84s ago] ('CL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:20,988 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:20,988 INFO sqlalchemy.engine.Engine [cached since 42.98s ago] ('CLX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:21,214 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:21,214 INFO sqlalchemy.engine.Engine [cached since 43.2s ago] ('CMCSA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:21,360 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:21,360 INFO sqlalchemy.engine.Engine [cached since 43.35s ago] ('CME', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:21,835 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:21,835 INFO sqlalchemy.engine.Engine [cached since 43.82s ago] ('CMG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:22,413 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:22,413 INFO sqlalchemy.engine.Engine [cached since 44.4s ago] ('CMI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:23,277 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:23,277 INFO sqlalchemy.engine.Engine [cached since 45.27s ago] ('CMS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:23,586 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:23,587 INFO sqlalchemy.engine.Engine [cached since 45.57s ago] ('CNC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:23,818 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:23,818 INFO sqlalchemy.engine.Engine [cached since 45.81s ago] ('CNP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:24,309 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:24,309 INFO sqlalchemy.engine.Engine [cached since 46.3s ago] ('COF', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:24,475 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:24,475 INFO sqlalchemy.engine.Engine [cached since 46.46s ago] ('COO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:24,821 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:24,821 INFO sqlalchemy.engine.Engine [cached since 46.81s ago] ('COP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:24,973 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:24,973 INFO sqlalchemy.engine.Engine [cached since 46.97s ago] ('COR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:25,213 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:25,215 INFO sqlalchemy.engine.Engine [cached since 47.2s ago] ('COST', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:25,375 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:25,375 INFO sqlalchemy.engine.Engine [cached since 47.36s ago] ('CPAY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:25,793 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:25,794 INFO sqlalchemy.engine.Engine [cached since 47.78s ago] ('CPB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:26,002 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:26,002 INFO sqlalchemy.engine.Engine [cached since 47.99s ago] ('CPRT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:26,581 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:26,581 INFO sqlalchemy.engine.Engine [cached since 48.57s ago] ('CPT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:27,217 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:27,217 INFO sqlalchemy.engine.Engine [cached since 49.2s ago] ('CRL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:27,721 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:27,721 INFO sqlalchemy.engine.Engine [cached since 49.71s ago] ('CRM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:27,880 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:27,880 INFO sqlalchemy.engine.Engine [cached since 49.87s ago] ('CRWD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:27,937 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:27,937 INFO sqlalchemy.engine.Engine [cached since 49.94s ago] ('CSCO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:28,479 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:28,479 INFO sqlalchemy.engine.Engine [cached since 50.47s ago] ('CSGP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:28,800 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:28,801 INFO sqlalchemy.engine.Engine [cached since 50.79s ago] ('CSX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:29,081 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:29,081 INFO sqlalchemy.engine.Engine [cached since 51.08s ago] ('CTAS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:29,298 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:29,298 INFO sqlalchemy.engine.Engine [cached since 51.29s ago] ('CTSH', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:29,603 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:29,603 INFO sqlalchemy.engine.Engine [cached since 51.6s ago] ('CTVA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:29,676 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:29,676 INFO sqlalchemy.engine.Engine [cached since 51.66s ago] ('CVS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:30,559 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:30,559 INFO sqlalchemy.engine.Engine [cached since 52.55s ago] ('CVX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:30,929 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:30,930 INFO sqlalchemy.engine.Engine [cached since 52.92s ago] ('CZR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:31,052 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:31,052 INFO sqlalchemy.engine.Engine [cached since 53.04s ago] ('D', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:31,335 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:31,335 INFO sqlalchemy.engine.Engine [cached since 53.32s ago] ('DAL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:32,807 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:32,807 INFO sqlalchemy.engine.Engine [cached since 54.79s ago] ('DD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:36,297 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:36,297 INFO sqlalchemy.engine.Engine [cached since 58.29s ago] ('DDOG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:36,384 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:36,384 INFO sqlalchemy.engine.Engine [cached since 58.37s ago] ('DE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:36,706 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:36,706 INFO sqlalchemy.engine.Engine [cached since 58.69s ago] ('DECK', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:36,888 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:36,888 INFO sqlalchemy.engine.Engine [cached since 58.88s ago] ('DELL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:37,086 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:37,086 INFO sqlalchemy.engine.Engine [cached since 59.07s ago] ('DG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:37,524 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:37,525 INFO sqlalchemy.engine.Engine [cached since 59.51s ago] ('DGX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:37,965 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:37,967 INFO sqlalchemy.engine.Engine [cached since 59.95s ago] ('DHI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:38,272 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:38,278 INFO sqlalchemy.engine.Engine [cached since 60.27s ago] ('DHR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:38,478 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:38,480 INFO sqlalchemy.engine.Engine [cached since 60.47s ago] ('DLR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:39,011 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:39,013 INFO sqlalchemy.engine.Engine [cached since 61s ago] ('DLTR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:39,213 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:39,213 INFO sqlalchemy.engine.Engine [cached since 61.2s ago] ('DOC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:39,491 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:39,491 INFO sqlalchemy.engine.Engine [cached since 61.48s ago] ('DOV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:39,652 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:39,652 INFO sqlalchemy.engine.Engine [cached since 61.64s ago] ('DOW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:40,335 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:40,335 INFO sqlalchemy.engine.Engine [cached since 62.32s ago] ('DPZ', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:40,509 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:40,509 INFO sqlalchemy.engine.Engine [cached since 62.5s ago] ('DRI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:40,771 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:40,771 INFO sqlalchemy.engine.Engine [cached since 62.76s ago] ('DTE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:40,908 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:40,908 INFO sqlalchemy.engine.Engine [cached since 62.9s ago] ('DUK', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:41,190 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:41,190 INFO sqlalchemy.engine.Engine [cached since 63.19s ago] ('DVA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:41,344 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:41,344 INFO sqlalchemy.engine.Engine [cached since 63.34s ago] ('DVN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:41,720 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:41,720 INFO sqlalchemy.engine.Engine [cached since 63.71s ago] ('DXCM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:41,969 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:41,970 INFO sqlalchemy.engine.Engine [cached since 63.96s ago] ('EBAY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:42,635 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:42,635 INFO sqlalchemy.engine.Engine [cached since 64.62s ago] ('ECL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:43,393 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:43,393 INFO sqlalchemy.engine.Engine [cached since 65.38s ago] ('ED', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:44,378 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:44,378 INFO sqlalchemy.engine.Engine [cached since 66.37s ago] ('EFX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:44,531 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:44,531 INFO sqlalchemy.engine.Engine [cached since 66.52s ago] ('EG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:44,823 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:44,823 INFO sqlalchemy.engine.Engine [cached since 66.81s ago] ('EIX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:45,041 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:45,041 INFO sqlalchemy.engine.Engine [cached since 67.03s ago] ('EL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:45,294 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:45,294 INFO sqlalchemy.engine.Engine [cached since 67.28s ago] ('ELV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:45,457 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:45,457 INFO sqlalchemy.engine.Engine [cached since 67.44s ago] ('EMN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:45,814 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:45,815 INFO sqlalchemy.engine.Engine [cached since 67.8s ago] ('EMR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:45,985 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:45,985 INFO sqlalchemy.engine.Engine [cached since 67.99s ago] ('ENPH', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:46,315 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:46,321 INFO sqlalchemy.engine.Engine [cached since 68.31s ago] ('EOG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:46,502 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:46,502 INFO sqlalchemy.engine.Engine [cached since 68.49s ago] ('EPAM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:47,791 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:47,791 INFO sqlalchemy.engine.Engine [cached since 69.78s ago] ('EQIX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:48,314 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:48,314 INFO sqlalchemy.engine.Engine [cached since 70.3s ago] ('EQT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:48,640 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:48,640 INFO sqlalchemy.engine.Engine [cached since 70.63s ago] ('ES', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:48,834 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:48,834 INFO sqlalchemy.engine.Engine [cached since 70.82s ago] ('ESS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:49,113 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:49,114 INFO sqlalchemy.engine.Engine [cached since 71.1s ago] ('ETN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:49,568 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:49,568 INFO sqlalchemy.engine.Engine [cached since 71.56s ago] ('ETR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:49,979 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:49,979 INFO sqlalchemy.engine.Engine [cached since 71.97s ago] ('ETSY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:50,158 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:50,159 INFO sqlalchemy.engine.Engine [cached since 72.15s ago] ('EVRG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:50,371 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:50,371 INFO sqlalchemy.engine.Engine [cached since 72.36s ago] ('EW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:50,609 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:50,609 INFO sqlalchemy.engine.Engine [cached since 72.6s ago] ('EXC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:50,757 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:50,757 INFO sqlalchemy.engine.Engine [cached since 72.75s ago] ('EXPD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:51,011 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:51,012 INFO sqlalchemy.engine.Engine [cached since 73s ago] ('EXPE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:51,523 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:51,523 INFO sqlalchemy.engine.Engine [cached since 73.52s ago] ('EXR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:51,721 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:51,721 INFO sqlalchemy.engine.Engine [cached since 73.72s ago] ('F', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:52,190 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:52,191 INFO sqlalchemy.engine.Engine [cached since 74.18s ago] ('FANG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:52,643 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:52,643 INFO sqlalchemy.engine.Engine [cached since 74.63s ago] ('FAST', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:53,260 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:53,260 INFO sqlalchemy.engine.Engine [cached since 75.25s ago] ('FCX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:53,583 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:53,583 INFO sqlalchemy.engine.Engine [cached since 75.57s ago] ('FDS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:53,892 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:53,892 INFO sqlalchemy.engine.Engine [cached since 75.88s ago] ('FDX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:54,032 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:54,032 INFO sqlalchemy.engine.Engine [cached since 76.02s ago] ('FE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:54,386 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:54,386 INFO sqlalchemy.engine.Engine [cached since 76.37s ago] ('FFIV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:54,566 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:54,566 INFO sqlalchemy.engine.Engine [cached since 76.55s ago] ('FI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:54,969 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:54,969 INFO sqlalchemy.engine.Engine [cached since 76.96s ago] ('FICO', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:55,156 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:55,156 INFO sqlalchemy.engine.Engine [cached since 77.15s ago] ('FIS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:55,406 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:55,407 INFO sqlalchemy.engine.Engine [cached since 77.39s ago] ('FITB', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:55,568 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:55,568 INFO sqlalchemy.engine.Engine [cached since 77.56s ago] ('FMC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:56,215 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:56,215 INFO sqlalchemy.engine.Engine [cached since 78.2s ago] ('FOX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:56,316 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:56,317 INFO sqlalchemy.engine.Engine [cached since 78.3s ago] ('FOXA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:56,408 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:56,409 INFO sqlalchemy.engine.Engine [cached since 78.4s ago] ('FRT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:57,371 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:57,371 INFO sqlalchemy.engine.Engine [cached since 79.36s ago] ('FSLR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:57,758 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:57,758 INFO sqlalchemy.engine.Engine [cached since 79.75s ago] ('FTNT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:58,032 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:58,032 INFO sqlalchemy.engine.Engine [cached since 80.02s ago] ('FTV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:58,121 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:58,121 INFO sqlalchemy.engine.Engine [cached since 80.11s ago] ('GD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:58,507 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:58,507 INFO sqlalchemy.engine.Engine [cached since 80.5s ago] ('GE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:58,838 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:58,838 INFO sqlalchemy.engine.Engine [cached since 80.83s ago] ('GEHC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:58,888 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:58,888 INFO sqlalchemy.engine.Engine [cached since 80.88s ago] ('GEN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:59,033 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:59,033 INFO sqlalchemy.engine.Engine [cached since 81.02s ago] ('GFS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:59,192 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:59,192 INFO sqlalchemy.engine.Engine [cached since 81.18s ago] ('GILD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:59,468 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:59,468 INFO sqlalchemy.engine.Engine [cached since 81.46s ago] ('GIS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:59,740 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:59,740 INFO sqlalchemy.engine.Engine [cached since 81.73s ago] ('GLW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:01:59,964 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:01:59,964 INFO sqlalchemy.engine.Engine [cached since 81.95s ago] ('GM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:00,892 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:00,892 INFO sqlalchemy.engine.Engine [cached since 82.88s ago] ('GNRC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:01,354 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:01,354 INFO sqlalchemy.engine.Engine [cached since 83.34s ago] ('GOOG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:03,595 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:03,595 INFO sqlalchemy.engine.Engine [cached since 85.58s ago] ('GOOGL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:04,215 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:04,216 INFO sqlalchemy.engine.Engine [cached since 86.2s ago] ('GPC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:04,503 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:04,504 INFO sqlalchemy.engine.Engine [cached since 86.49s ago] ('GPN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:04,656 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:04,656 INFO sqlalchemy.engine.Engine [cached since 86.64s ago] ('GRMN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:04,922 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:04,922 INFO sqlalchemy.engine.Engine [cached since 86.91s ago] ('GS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:05,107 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:05,107 INFO sqlalchemy.engine.Engine [cached since 87.1s ago] ('GT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:12,503 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:12,503 INFO sqlalchemy.engine.Engine [cached since 94.49s ago] ('GWW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:12,837 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:12,837 INFO sqlalchemy.engine.Engine [cached since 94.82s ago] ('H', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:13,931 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:13,931 INFO sqlalchemy.engine.Engine [cached since 95.92s ago] ('HAL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:14,149 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:14,149 INFO sqlalchemy.engine.Engine [cached since 96.14s ago] ('HAS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:14,520 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:14,520 INFO sqlalchemy.engine.Engine [cached since 96.51s ago] ('HBAN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:14,729 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:14,729 INFO sqlalchemy.engine.Engine [cached since 96.72s ago] ('HCA', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:15,055 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:15,056 INFO sqlalchemy.engine.Engine [cached since 97.04s ago] ('HD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:15,335 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:15,335 INFO sqlalchemy.engine.Engine [cached since 97.32s ago] ('HIG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:16,160 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:16,160 INFO sqlalchemy.engine.Engine [cached since 98.15s ago] ('HII', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:16,629 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:16,634 INFO sqlalchemy.engine.Engine [cached since 98.62s ago] ('HLT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:16,916 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:16,916 INFO sqlalchemy.engine.Engine [cached since 98.9s ago] ('HON', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:17,878 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:17,878 INFO sqlalchemy.engine.Engine [cached since 99.87s ago] ('HPE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:17,990 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:17,990 INFO sqlalchemy.engine.Engine [cached since 99.98s ago] ('HPQ', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:18,295 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:18,295 INFO sqlalchemy.engine.Engine [cached since 100.3s ago] ('HRL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:18,468 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:18,468 INFO sqlalchemy.engine.Engine [cached since 100.5s ago] ('HSIC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:18,774 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:18,774 INFO sqlalchemy.engine.Engine [cached since 100.8s ago] ('HST', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:18,921 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:18,921 INFO sqlalchemy.engine.Engine [cached since 100.9s ago] ('HSY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:19,159 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:19,159 INFO sqlalchemy.engine.Engine [cached since 101.1s ago] ('HUM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:19,347 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:19,348 INFO sqlalchemy.engine.Engine [cached since 101.3s ago] ('HWM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:19,606 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:19,606 INFO sqlalchemy.engine.Engine [cached since 101.6s ago] ('IBM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:19,754 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:19,754 INFO sqlalchemy.engine.Engine [cached since 101.7s ago] ('ICE', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:20,094 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:20,094 INFO sqlalchemy.engine.Engine [cached since 102.1s ago] ('ICLR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:20,257 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:20,258 INFO sqlalchemy.engine.Engine [cached since 102.2s ago] ('IDXX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:20,502 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:20,502 INFO sqlalchemy.engine.Engine [cached since 102.5s ago] ('IEX', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:20,649 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:20,649 INFO sqlalchemy.engine.Engine [cached since 102.6s ago] ('IFF', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:20,894 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:20,894 INFO sqlalchemy.engine.Engine [cached since 102.9s ago] ('ILMN', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:21,028 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:21,028 INFO sqlalchemy.engine.Engine [cached since 103s ago] ('INCY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:21,266 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:21,266 INFO sqlalchemy.engine.Engine [cached since 103.3s ago] ('INTC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:21,424 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:21,424 INFO sqlalchemy.engine.Engine [cached since 103.4s ago] ('INTU', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:21,761 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:21,763 INFO sqlalchemy.engine.Engine [cached since 103.8s ago] ('INVH', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:21,913 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:21,913 INFO sqlalchemy.engine.Engine [cached since 103.9s ago] ('IP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:22,489 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:22,490 INFO sqlalchemy.engine.Engine [cached since 104.5s ago] ('IQV', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:22,629 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:22,629 INFO sqlalchemy.engine.Engine [cached since 104.6s ago] ('IR', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:22,712 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:22,712 INFO sqlalchemy.engine.Engine [cached since 104.7s ago] ('IRM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:22,957 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:22,957 INFO sqlalchemy.engine.Engine [cached since 104.9s ago] ('ISRG', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:23,197 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:23,197 INFO sqlalchemy.engine.Engine [cached since 105.2s ago] ('IT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:23,526 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:23,526 INFO sqlalchemy.engine.Engine [cached since 105.5s ago] ('ITW', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:23,683 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:23,683 INFO sqlalchemy.engine.Engine [cached since 105.7s ago] ('IVZ', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:23,966 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:23,966 INFO sqlalchemy.engine.Engine [cached since 106s ago] ('J', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:24,111 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:24,111 INFO sqlalchemy.engine.Engine [cached since 106.1s ago] ('JBHT', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:24,419 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:24,419 INFO sqlalchemy.engine.Engine [cached since 106.4s ago] ('JBL', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:24,593 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:24,593 INFO sqlalchemy.engine.Engine [cached since 106.6s ago] ('JCI', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:24,874 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:24,874 INFO sqlalchemy.engine.Engine [cached since 106.9s ago] ('JD', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:25,026 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:25,027 INFO sqlalchemy.engine.Engine [cached since 107s ago] ('JKHY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:25,349 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:25,350 INFO sqlalchemy.engine.Engine [cached since 107.3s ago] ('JNJ', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:25,646 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:25,646 INFO sqlalchemy.engine.Engine [cached since 107.6s ago] ('JPM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:33,041 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:33,042 INFO sqlalchemy.engine.Engine [cached since 115s ago] ('KDP', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:33,255 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:33,255 INFO sqlalchemy.engine.Engine [cached since 115.2s ago] ('KEY', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:33,715 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:33,715 INFO sqlalchemy.engine.Engine [cached since 115.7s ago] ('KEYS', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:34,277 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:34,278 INFO sqlalchemy.engine.Engine [cached since 116.3s ago] ('KHC', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))
+2026-11-16 08:02:34,930 INFO sqlalchemy.engine.Engine SELECT ohlcv_daily.symbol, ohlcv_daily.date, ohlcv_daily.open, ohlcv_daily.high, ohlcv_daily.low, ohlcv_daily.close, ohlcv_daily.volume, ohlcv_daily.adj_factor, ohlcv_daily.split_factor, ohlcv_daily.div_cash, ohlcv_daily.source, ohlcv_daily.fetched_at 
+FROM ohlcv_daily 
+WHERE ohlcv_daily.symbol = $1::VARCHAR AND ohlcv_daily.date >= $2::DATE AND ohlcv_daily.date <= $3::DATE ORDER BY ohlcv_daily.date
+2026-11-16 08:02:34,932 INFO sqlalchemy.engine.Engine [cached since 116.9s ago] ('KIM', datetime.date(2000, 1, 1), datetime.date(2026, 11, 16))

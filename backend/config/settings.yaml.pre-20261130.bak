@@ -1,0 +1,58 @@
+_settingsMigrations:
+- structural_stop_breached_enabled_types_backfill
+alert_delivery:
+  checkIntervalSeconds: 60
+  dedupWindowMinutes: 15
+  enabledTypes:
+  - TP_HIT
+  - STOP_REACHED
+  - STRUCTURAL_STOP_BREACHED
+  - PREMIUM_STOP
+  - TIME_STOP
+  - EVENT_RISK
+  - REGIME_CHANGE
+  - SCAN_COMPLETE
+  - SCAN_FAILED
+  - TIME_STOP_APPROACHING
+  - EARNINGS_APPROACHING
+  - EXPIRATION_APPROACHING
+  masterEnabled: true
+  positionAlertRetentionDays: 30
+  positionSustainMinutes: 0
+  reminderIntervalHours: 4
+  retentionDays: 30
+ibkr:
+  base_url: https://localhost:5000/v1/api
+  enabled: true
+notifications:
+  gmail:
+    enabled: true
+    smtp_host: smtp.gmail.com
+    smtp_password: yqju vfdc brsn nvbc
+    smtp_port: 465
+    smtp_user: bamendjou237@gmail.com
+    to: bamendjou237@gmail.com
+  telegram:
+    bot_token: 8971314092:AAEWktFrbI1Sf5w_ai8alkx9_pd3AYV7Szo
+    chat_id: '1521006537'
+    enabled: true
+scan:
+  cadence_minutes: 60
+  schedule:
+    cadence_minutes: 60
+    days_of_week:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    enabled_options: false
+    enabled_stocks: false
+    timezone_name: America/New_York
+    window_end_hour: 17
+    window_start_hour: 9
+scheduling:
+  history_years: 17
+  timezone: Europe/Berlin
