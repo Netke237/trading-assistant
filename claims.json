@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p01-84d9b3d7",
       "claimed_at": "2026-12-22T01:23:27Z",
-      "expires_at": "2026-12-22T04:23:27Z",
+      "expires_at": "2026-12-22T04:28:07Z",
       "note": "#936 linked-reads slice (claude)",
       "task": "TREND-VALIDATION-P01"
     }
