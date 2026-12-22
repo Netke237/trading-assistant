@@ -138,4 +138,4 @@ Frontend (`PutCard` / `page.test.tsx`):
 
 ## Audit record
 
-_(filled by the coordinator after each round)_
+- **Plan round 1** (fresh independent gate-auditor on Opus 5.5, plan at 962dc072c): **0 gate findings, clean.** Below-gate notes (not fixed, per `audit_rule`): the sources filter on the server's local date while Gate 7 compares on the ET date, so near midnight a report dated today can show `unknown` (never `clear`); a mapping value written in another case would fall back to the fund's own symbol (`unknown`, never `clear`).
