@@ -1130,17 +1130,20 @@
         1032
       ],
       "branch": "board/chart-drawings-d8d9-s2-adc8d287",
-      "completion_pct": 60,
-      "plan_section": "5 (T3)",
+      "completion_pct": 90,
       "door": "two-way",
-      "audit_rounds": 0,
-      "audit_clean": false,
+      "audit_rounds": 1,
+      "audit_clean": true,
       "plan_audit_clean": true,
-      "review": "1 pocock review: no hard findings; fix 02386e54",
       "verify": {
         "kind": "present",
         "path": "frontend/lib/chart/measure.ts",
         "pattern": "export function measureSpanLine"
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean"
       }
     },
     {
