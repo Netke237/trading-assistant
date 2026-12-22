@@ -1115,13 +1115,13 @@
     },
     {
       "id": "FUNDAMENTALS-READER-COVERAGE",
-      "name": "EDGAR reader: missed tags, stale anchor year, understated revenue, refresh old rows (#1050)",
+      "name": "EDGAR reader coverage and refresh (#1050)",
       "branch": "board/fundamentals-reader-coverage-c0bbe7e7",
       "tracking_issue": 1050,
       "status": "not_started",
       "size": "L",
       "complexity": 3,
-      "door": "one-way (live gate inputs, cache rewrite, nullable sic column); Kenneth merges",
+      "door": "one-way (gate inputs, cache rewrite, sic column)",
       "plan": "docs/superpowers/plans/2026-12-22-fundamentals-reader-coverage-plan.md",
       "plan_audit_clean": false,
       "audit_rounds": 1,
@@ -1130,13 +1130,12 @@
       "verify": {
         "kind": "present",
         "path": "backend/app/services/fundamentals_store.py",
-        "pattern": "READER_VERSION",
-        "note": "Presence only."
+        "pattern": "READER_VERSION"
       },
       "plan_stage": {
         "rounds": 1,
         "clean": false,
-        "reviewer": "round 1 fresh gate-auditor (Opus), plan at d1778730f: 2 gate findings, both debt rule. F1 short-term tag alone became total debt and blocked the combined-tag fallback -> short-term added only on a found long-term part; else combined tag; else missing. F2 lease-inclusive lone part skipped the part-vs-aggregate check -> same shape as the plain family."
+        "reviewer": "r1 d1778730f: 2 debt-rule findings, fixed 4d64ce625 (see #1050)."
       }
     }
   ],
