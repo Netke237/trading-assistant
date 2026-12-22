@@ -20,27 +20,31 @@ describe('drawingStore', () => {
     useDrawingStore.getState().clearForSymbol('AAPL', '1D');
     expect(useDrawingStore.getState().drawings.map((x) => x.id)).toEqual(['b']);
   });
-  it('clearForSymbol calls DELETE API for each matching drawing', () => {
+  it('clearForSymbol calls DELETE API for each matching drawing', async () => {
     (global.fetch as jest.Mock).mockClear();
     useDrawingStore.getState().addDrawing(d('c1'));
     useDrawingStore.getState().addDrawing(d('c2'));
     useDrawingStore.getState().addDrawing({ ...d('c3'), symbol: 'MSFT' });
+    await flushMicrotasks();
     (global.fetch as jest.Mock).mockClear();
     useDrawingStore.getState().clearForSymbol('AAPL', '1D');
     expect(useDrawingStore.getState().drawings.map((x) => x.id)).toEqual(['c3']);
+    await flushMicrotasks();
     expect(global.fetch).toHaveBeenCalledTimes(2);
     expect((global.fetch as jest.Mock).mock.calls[0][0]).toContain('/chart/drawings/c1');
     expect((global.fetch as jest.Mock).mock.calls[0][1]).toMatchObject({ method: 'DELETE' });
     expect((global.fetch as jest.Mock).mock.calls[1][0]).toContain('/chart/drawings/c2');
     expect((global.fetch as jest.Mock).mock.calls[1][1]).toMatchObject({ method: 'DELETE' });
   });
-  it('updateDrawing updates local state and re-POSTs to API', () => {
+  it('updateDrawing updates local state and re-POSTs to API', async () => {
     (global.fetch as jest.Mock).mockClear();
     useDrawingStore.getState().addDrawing(d('u1'));
+    await flushMicrotasks();
     (global.fetch as jest.Mock).mockClear();
     useDrawingStore.getState().updateDrawing('u1', { color: '#ff0000' });
     const updated = useDrawingStore.getState().drawings.find((x) => x.id === 'u1');
     expect(updated?.color).toBe('#ff0000');
+    await flushMicrotasks();
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect((global.fetch as jest.Mock).mock.calls[0][0]).toContain('/chart/drawings');
     expect((global.fetch as jest.Mock).mock.calls[0][1]).toMatchObject({ method: 'POST' });
@@ -55,5 +59,276 @@ describe('drawingStore — migrate (T4)', () => {
 
   it('handles null persisted state without throwing', () => {
     expect(migrateDrawings(null, 0)).toEqual({});
+  });
+});
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushMicrotasks(turns = 6): Promise<void> {
+  for (let i = 0; i < turns; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+describe('drawingStore — D3 normalization, persist:false, mutation queue & sync coordination', () => {
+  it('normalizes created_at from syncFromBackend so subsequent updateDrawing POSTs valid createdAt', async () => {
+    const serverRow = {
+      id: 'norm-1',
+      symbol: 'AAPL',
+      interval: '1D',
+      kind: 'hline',
+      points: [{ time: 1700000000, price: 150 }],
+      color: '#ffffff',
+      width: 1,
+      created_at: '2026-12-01T10:00:00Z',
+    };
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([serverRow]) } as Response),
+    );
+
+    await useDrawingStore.getState().syncFromBackend('AAPL', '1D');
+
+    const loaded = useDrawingStore.getState().drawings.find((x) => x.id === 'norm-1');
+    expect(loaded?.createdAt).toBe('2026-12-01T10:00:00Z');
+    expect((loaded as unknown as Record<string, unknown>)?.created_at).toBeUndefined();
+
+    (global.fetch as jest.Mock).mockClear();
+    useDrawingStore.getState().updateDrawing('norm-1', { color: '#00ff00' });
+    await flushMicrotasks();
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.method).toBe('POST');
+    const body = JSON.parse(init.body as string);
+    expect(body.createdAt).toBe('2026-12-01T10:00:00Z');
+  });
+
+  it('updateDrawing with { persist: false } updates local state without calling fetch', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+    useDrawingStore.getState().addDrawing(d('nopersist-1'));
+    await flushMicrotasks();
+    (global.fetch as jest.Mock).mockClear();
+
+    useDrawingStore.getState().updateDrawing('nopersist-1', { color: '#123456' }, { persist: false });
+    await flushMicrotasks();
+
+    expect(useDrawingStore.getState().drawings.find((x) => x.id === 'nopersist-1')?.color).toBe('#123456');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('serializes removeDrawing followed by addDrawing for the same id until DELETE settles', async () => {
+    const deleteDeferred = createDeferred<Response>();
+    const events: string[] = [];
+
+    global.fetch = jest.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      events.push(method);
+      if (method === 'DELETE') return deleteDeferred.promise;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
+    });
+
+    useDrawingStore.getState().addDrawing(d('ser-1'));
+    await flushMicrotasks();
+    events.length = 0;
+
+    useDrawingStore.getState().removeDrawing('ser-1');
+    useDrawingStore.getState().addDrawing({ ...d('ser-1'), color: '#ff00ff' });
+    await flushMicrotasks();
+
+    // POST must NOT be issued while DELETE is still unresolved.
+    expect(events).toEqual(['DELETE']);
+
+    deleteDeferred.resolve({ ok: true } as Response);
+    await flushMicrotasks();
+
+    expect(events).toEqual(['DELETE', 'POST']);
+  });
+
+  it('does not stall queued mutations for the same id when the first request rejects', async () => {
+    const firstDelete = createDeferred<Response>();
+    const events: string[] = [];
+
+    global.fetch = jest.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      events.push(method);
+      if (method === 'DELETE') return firstDelete.promise;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
+    });
+
+    useDrawingStore.getState().addDrawing(d('err-1'));
+    await flushMicrotasks();
+    events.length = 0;
+
+    useDrawingStore.getState().removeDrawing('err-1');
+    useDrawingStore.getState().addDrawing({ ...d('err-1'), color: '#00ffff' });
+    await flushMicrotasks();
+    expect(events).toEqual(['DELETE']);
+
+    firstDelete.reject(new Error('network down'));
+    await flushMicrotasks();
+
+    expect(events).toEqual(['DELETE', 'POST']);
+  });
+
+  it('syncFromBackend awaits queued mutations before GET and preserves local state for mutations in flight at GET (R2-F2)', async () => {
+    const pendingDelete = createDeferred<Response>();
+    const pendingInFlightDelete = createDeferred<Response>();
+    const pendingUpdate = createDeferred<Response>();
+    const getDeferred = createDeferred<Response>();
+    const calls: string[] = [];
+
+    global.fetch = jest.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const u = String(url);
+      calls.push(`${method}:${u}`);
+      if (method === 'DELETE' && u.includes('sync-del-pre')) return pendingDelete.promise;
+      if (method === 'DELETE' && u.includes('sync-del-during')) return pendingInFlightDelete.promise;
+      if (method === 'POST' && init?.body && String(init.body).includes('sync-edit')) return pendingUpdate.promise;
+      if (method === 'GET') return getDeferred.promise;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+    });
+
+    try {
+      useDrawingStore.setState({
+        drawings: [
+          { ...d('sync-del-pre'), color: '#111111' },
+          { ...d('sync-del-during'), color: '#111111' },
+          { ...d('sync-edit'), color: '#222222' },
+          { ...d('sync-other'), symbol: 'MSFT', color: '#333333' },
+        ],
+      });
+
+      // Queue a DELETE before syncFromBackend starts.
+      useDrawingStore.getState().removeDrawing('sync-del-pre');
+
+      const syncPromise = useDrawingStore.getState().syncFromBackend('AAPL', '1D');
+      await flushMicrotasks();
+
+      // GET must not be called until the already-queued DELETE settles.
+      expect(calls.some((c) => c.startsWith('GET:'))).toBe(false);
+
+      // Resolve the pre-queued DELETE so syncFromBackend proceeds to GET.
+      pendingDelete.resolve({ ok: true } as Response);
+      await flushMicrotasks();
+      expect(calls.some((c) => c.startsWith('GET:'))).toBe(true);
+
+      // Start an edit and a delete AFTER GET started; both stay in flight while GET resolves.
+      useDrawingStore.getState().updateDrawing('sync-edit', { color: '#abcdef' });
+      useDrawingStore.getState().removeDrawing('sync-del-during');
+      await flushMicrotasks();
+
+      getDeferred.resolve({
+        ok: true,
+        json: () => Promise.resolve([
+          // Backend already processed sync-del-pre before GET, but still returns stale sync-del-during and sync-edit.
+          { ...d('sync-del-during'), color: '#111111', created_at: '2026-06-04T00:00:00Z' },
+          { ...d('sync-edit'), color: '#222222', created_at: '2026-06-04T00:00:00Z' },
+        ]),
+      } as Response);
+      await syncPromise;
+
+      const remaining = useDrawingStore.getState().drawings;
+      // Neither deleted drawing is resurrected; edited drawing keeps local color; MSFT drawing preserved.
+      expect(remaining.find((x) => x.id === 'sync-del-pre')).toBeUndefined();
+      expect(remaining.find((x) => x.id === 'sync-del-during')).toBeUndefined();
+      expect(remaining.find((x) => x.id === 'sync-edit')?.color).toBe('#abcdef');
+      expect(remaining.find((x) => x.id === 'sync-other')?.color).toBe('#333333');
+    } finally {
+      pendingDelete.resolve({ ok: true } as Response);
+      pendingInFlightDelete.resolve({ ok: true } as Response);
+      pendingUpdate.resolve({ ok: true } as Response);
+      getDeferred.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+      await flushMicrotasks();
+    }
+  });
+
+  it('syncFromBackend preserves local state for mutations that BOTH started AND settled during GET (R3-F2)', async () => {
+    const getDeferred = createDeferred<Response>();
+
+    global.fetch = jest.fn((_url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') return getDeferred.promise;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
+    });
+
+    useDrawingStore.setState({
+      drawings: [
+        { ...d('r3-edit'), color: '#111111' },
+        { ...d('r3-del'), color: '#222222' },
+        { ...d('r3-clean'), color: '#333333' },
+      ],
+    });
+
+    const syncPromise = useDrawingStore.getState().syncFromBackend('AAPL', '1D');
+    await flushMicrotasks();
+
+    // Both mutations START and FULLY SETTLE while GET is still unresolved.
+    useDrawingStore.getState().updateDrawing('r3-edit', { color: '#ff5500' });
+    useDrawingStore.getState().removeDrawing('r3-del');
+    await flushMicrotasks();
+
+    getDeferred.resolve({
+      ok: true,
+      json: () => Promise.resolve([
+        { ...d('r3-edit'), color: '#111111', created_at: '2026-06-04T00:00:00Z' },
+        { ...d('r3-del'), color: '#222222', created_at: '2026-06-04T00:00:00Z' },
+        { ...d('r3-clean'), color: '#999999', created_at: '2026-06-04T00:00:00Z' },
+      ]),
+    } as Response);
+    await syncPromise;
+
+    const remaining = useDrawingStore.getState().drawings;
+    expect(remaining.find((x) => x.id === 'r3-edit')?.color).toBe('#ff5500');
+    expect(remaining.find((x) => x.id === 'r3-del')).toBeUndefined();
+    expect(remaining.find((x) => x.id === 'r3-clean')?.color).toBe('#999999');
+  });
+
+  it('clearForSymbol routes every cleared id through mutation queue before subsequent addDrawing or syncFromBackend', async () => {
+    const deleteDeferred = createDeferred<Response>();
+    const events: string[] = [];
+
+    global.fetch = jest.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const u = String(url);
+      events.push(`${method}:${u}`);
+      if (method === 'DELETE' && u.includes('clr-1')) return deleteDeferred.promise;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+    });
+
+    useDrawingStore.setState({
+      drawings: [d('clr-1'), d('clr-2')],
+    });
+
+    useDrawingStore.getState().clearForSymbol('AAPL', '1D');
+    useDrawingStore.getState().addDrawing({ ...d('clr-1'), color: '#00ff00' });
+    await flushMicrotasks();
+
+    // POST for clr-1 must wait until DELETE for clr-1 settles.
+    expect(events.some((e) => e.startsWith('POST:'))).toBe(false);
+
+    deleteDeferred.resolve({ ok: true } as Response);
+    await flushMicrotasks();
+
+    expect(events.some((e) => e.startsWith('POST:'))).toBe(true);
+    const idxDel = events.findIndex((e) => e.startsWith('DELETE:') && e.includes('clr-1'));
+    const idxPost = events.findIndex((e) => e.startsWith('POST:'));
+    expect(idxDel).toBeGreaterThanOrEqual(0);
+    expect(idxPost).toBeGreaterThan(idxDel);
   });
 });

@@ -1,0 +1,49 @@
+{
+  "phases": [
+    {
+      "id": "CHART-DRAWINGS-FUTURE-A",
+      "name": "Draw beyond the last candle, Phase A: D10, D1, D2, D3, D4-A (#890)",
+      "status": "shipped",
+      "tracking_issue": 890,
+      "branch": "board/chart-drawings-future-a-c43e22df",
+      "size": "L",
+      "complexity": 4,
+      "priority": "P2",
+      "completion_pct": 100,
+      "plan": "docs/superpowers/plans/2026-12-20-chart-drawings-future-plan.md",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage_ref": "CHART-DRAWINGS-FUTURE plan round 4 clean (0 gate findings, conv 8c0247ed, Kenneth-authorized after round 3 cap)",
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/drawingGeometry.ts",
+        "pattern": "^export function shiftDrawingPointsByLogicalDelta",
+        "note": "Phase A completes once Ticket D3 lands drawingGeometry.ts and D4-A verifies in browser."
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh independent read-only gate-auditor subagent (Gemini Helium High; conv 8fbe6795-2f94-42de-b8b6-dc66c17a82b1)",
+        "reviewed": "origin/main..51916f88d (frontend/ diff across all 16 modified/added files)",
+        "findings": 0,
+        "outstanding": [],
+        "sabotage_check": "Sabotage 1 (created_at normalization dropped) -> drawingStore.test.ts RED (1 failed); Sabotage 3 (reach-cap clamp removed) -> drawingGeometry.test.ts RED (1 failed); Sabotage 4 (mutationSeqById disabled) -> drawingStore.test.ts RED (2 failed: R2-F2, R3-F2). Note: Sabotage 2 (e.button !== 0 removed) stayed green because mid-drag test already hit dragRef.current != null guard (coverage gap logged for Phase B)."
+      },
+      "pr": 1011,
+      "merge_commit": "f96bd7dec84e75326b205d5f5aadc3ae2b8c8907",
+      "note": "Merged via PR #1011 at f96bd7de (all 6/6 exact-head CI checks passed on aebdae16). Code audit round 1 clean (0 gate findings, conv 8fbe6795). Phase B (#1004-#1007) ready to start."
+    }
+  ],
+  "entry_details": {
+    "phases": {
+      "CHART-DRAWINGS-FUTURE": {
+        "note": "Split into CHART-DRAWINGS-FUTURE-A (shipped via PR #1011 at f96bd7de) and CHART-DRAWINGS-FUTURE-B (built, code round 1 clean, conv 73f02897). Plan audit clean after round 4 (#890)."
+      },
+      "CHART-DRAWINGS-FUTURE-B": {
+        "note": "Built D5 (#1004), D6 (#1005), D7 (#1006), D4-B (#1007). Pre-audit /pocock-code-review findings fixed at 1c132ac7d. Code audit round 1 clean (0 gate findings, conv 73f02897)."
+      }
+    }
+  }
+}

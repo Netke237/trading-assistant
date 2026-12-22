@@ -11,12 +11,14 @@ import { useState, useCallback } from 'react';
 import { Title, Text, Data } from '@/components/primitives';
 import {
   INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
-  type IncomeMode, type IncomeScanResult,
+  type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeRsiTier,
+  type IncomeScanResult,
 } from '@/lib/incomeScan';
 import styles from './page.module.css';
 
 export default function IncomeScanPage() {
   const [mode, setMode] = useState<IncomeMode>('monthly_churn');
+  const [beginnerOnly, setBeginnerOnly] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState<IncomeScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,14 +27,14 @@ export default function IncomeScanPage() {
     setScanning(true);
     setError(null);
     try {
-      setResult(await runIncomeScan(mode));
+      setResult(await runIncomeScan(mode, undefined, beginnerOnly));
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : 'Income scan failed');
     } finally {
       setScanning(false);
     }
-  }, [mode]);
+  }, [mode, beginnerOnly]);
 
   const label = result?.label ?? INCOME_UNVALIDATED_LABEL;
   const nothingSent = result?.nothing_sent_text ?? INCOME_NOTHING_SENT_TEXT;
@@ -63,6 +65,14 @@ export default function IncomeScanPage() {
             {INCOME_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </label>
+        <label className={styles.checkboxField}>
+          <input
+            type="checkbox"
+            checked={beginnerOnly}
+            onChange={(e) => setBeginnerOnly(e.target.checked)}
+          />
+          <Text size={12} weight={400}>Beginner list (ETFs only)</Text>
+        </label>
         <button type="button" className={styles.runBtn} onClick={onRun} disabled={scanning}>
           {scanning ? 'Scanning…' : 'Run Income Scan'}
         </button>
@@ -87,20 +97,60 @@ export default function IncomeScanPage() {
         <div key={w} className={`${styles.notice} ${styles.warn}`}><Text size={12} tone="caution">{w}</Text></div>
       ))}
 
+      {result && result.market_safety.verdict === 'safe' && (
+        <div className={`${styles.notice} ${styles.safe}`}>
+          <Text size={12} weight={500} tone="pass">Market safe</Text>
+          <MarketSafetyDetails ms={result.market_safety} />
+        </div>
+      )}
+
       {result && result.market_safety.verdict === 'unsafe' && (
         <div className={`${styles.notice} ${styles.error}`}>
           <Text size={12} weight={500} tone="reject">Market unsafe: scan stopped</Text>
           {result.market_safety.reasons.map((r) => <div key={r}><Text size={12} tone="reject">{r}</Text></div>)}
+          <MarketSafetyDetails ms={result.market_safety} />
         </div>
       )}
 
-      {result && empty && <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>}
+      {result && empty && result.market_safety.verdict !== 'unsafe' && (
+        <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>
+      )}
 
       {result && result.candidates.length > 0 && (
         <Section title="Candidates">
-          {result.candidates.map((c) => (
-            <Row key={c.symbol} symbol={c.symbol} tag="candidate" text={c.mapped_from ? `mapped from ${c.mapped_from}` : ''} />
-          ))}
+          {result.candidates.map((c) => {
+            const capText = typeof c.market_cap_billion === 'number'
+              ? `$${c.market_cap_billion.toFixed(2)}B`
+              : '—';
+            const fundParts = [
+              typeof c.fundamentals_score === 'number' && Number.isFinite(c.fundamentals_score)
+                ? `${c.fundamentals_score}/100`
+                : '—',
+              ...(c.fundamentals_quality ? [c.fundamentals_quality] : []),
+              ...(c.fundamentals_risk ? [`Risk: ${c.fundamentals_risk}`] : []),
+            ];
+            const fundText = fundParts.join(' · ');
+            const ivText = formatCandidateIv(c, result.iv_thresholds);
+            const entryText = formatEntry(c);
+            const rsiText = formatRsi(c);
+            const parts = [
+              `Cap: ${capText}`,
+              `Fundamentals: ${fundText}`,
+              `IV: ${ivText}`,
+              ...(entryText ? [`Entry: ${entryText}`] : []),
+              ...(rsiText ? [`RSI: ${rsiText}`] : []),
+              ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
+            ];
+            return (
+              <Row
+                key={c.symbol}
+                symbol={c.symbol}
+                tag={c.qualification ?? 'candidate'}
+                text={parts.join(' · ')}
+                flags={c.fundamentals_flags}
+              />
+            );
+          })}
         </Section>
       )}
       {result && result.waiting.length > 0 && (
@@ -122,6 +172,97 @@ export default function IncomeScanPage() {
   );
 }
 
+const RSI_TIER_LABEL: Record<IncomeRsiTier, string> = {
+  wait: 'wait',
+  otm_put: 'OTM put',
+  atm_put: 'ATM put',
+  buy_shares: 'buy shares',
+  long_call: 'long-dated call',
+  below_tiers: 'below every tier',
+};
+
+function finite(v: number | null | undefined): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** Gate 4 (T8): which entry rule hit, with its number; null when the gate did not run. */
+function formatEntry(c: IncomeCandidate): string | null {
+  const parts: string[] = [];
+  for (const t of c.entry_triggers ?? []) {
+    if (t === 'day_drop' && finite(c.day_change_pct)) parts.push(`last session ${c.day_change_pct.toFixed(2)}%`);
+    if (t === 'pullback' && finite(c.pullback_pct)) parts.push(`${c.pullback_pct.toFixed(2)}% below the recent high`);
+  }
+  return parts.length > 0 ? parts.join(' and ') : null;
+}
+
+/** Gate 5 (T8): weekly RSI with its tier, daily RSI shown too; a missing value is a dash, never 0. */
+function formatRsi(c: IncomeCandidate): string | null {
+  if (!c.rsi_tier && !finite(c.weekly_rsi)) return null;
+  const weekly = finite(c.weekly_rsi) ? c.weekly_rsi.toFixed(2) : '—';
+  const tier = c.rsi_tier ? ` (${RSI_TIER_LABEL[c.rsi_tier]})` : '';
+  const daily = finite(c.daily_rsi) ? c.daily_rsi.toFixed(2) : '—';
+  return `weekly ${weekly}${tier} · daily ${daily}`;
+}
+
+function formatCandidateIv(c: IncomeCandidate, thresholds?: IncomeIvThresholds | null): string {
+  const status = c.iv_status ?? 'not_checked';
+  if (status === 'no_iv') return 'no IV';
+  if (status === 'no_chain') return 'no chain';
+  if (status === 'no_expiry_in_window') return 'no expiry in window';
+  if (status === 'not_checked') return '—';
+
+  const display = c.atm_iv_display
+    ?? (typeof c.atm_iv_pct === 'number' && Number.isFinite(c.atm_iv_pct) ? `${c.atm_iv_pct}%` : null);
+  if (!display) return '—';
+
+  const notes: string[] = [];
+  if (status === 'below_min') {
+    notes.push(thresholds?.min_iv_pct != null ? `below ${String(thresholds.min_iv_pct)}%` : 'below minimum');
+  }
+  if (c.iv_in_sweet_spot === true) notes.push('sweet spot');
+  if (c.iv_flags?.some((f) => f.startsWith('iv_above_'))) {
+    notes.push(
+      thresholds?.iv_flag_above_pct != null
+        ? `quality check >${String(thresholds.iv_flag_above_pct)}%`
+        : 'quality check',
+    );
+  }
+  if (c.quote_live === false || c.iv_flags?.includes('not live')) notes.push('not live');
+  return notes.length > 0 ? `${display} (${notes.join(', ')})` : display;
+}
+
+function MarketSafetyDetails({ ms }: { ms: IncomeScanResult['market_safety'] }) {
+  const clouds = ms.qqq_weekly_clouds
+    ? Object.entries(ms.qqq_weekly_clouds).map(([id, c]) => `${id} ${c.state}`).join(', ')
+    : null;
+  const vixPct = typeof ms.vix_change_pct === 'number'
+    ? `${ms.vix_change_pct >= 0 ? '+' : ''}${ms.vix_change_pct.toFixed(2)}% 1d`
+    : null;
+  return (
+    <div className={styles.safetyMeta}>
+      {typeof ms.qqq_weekly_green_clouds === 'number' && (
+        <div>
+          <Text size={12} tone="secondary">
+            QQQ weekly: {ms.qqq_weekly_green_clouds}/3 green{clouds ? ` (${clouds})` : ''}
+          </Text>
+        </div>
+      )}
+      {typeof ms.vix_latest === 'number' && (
+        <div>
+          <Text size={12} tone="secondary">
+            VIX: {ms.vix_latest.toFixed(2)}{vixPct ? ` (${vixPct})` : ''}
+          </Text>
+        </div>
+      )}
+      {ms.cash_reserve_text && (
+        <div>
+          <Text size={12} tone="secondary">{ms.cash_reserve_text}</Text>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className={styles.section}>
@@ -131,12 +272,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ symbol, tag, text }: { symbol: string; tag: string; text: string }) {
+function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: string; flags?: string[] }) {
   return (
     <div className={styles.row}>
       <Data size={12}>{symbol}</Data>
       <Text size={11} tone="dim">{tag}</Text>
-      <Text size={12} tone="secondary">{text}</Text>
+      <div className={styles.rowContent}>
+        <Text size={12} tone="secondary">{text}</Text>
+        {flags && flags.length > 0 && (
+          <div className={styles.flagList}>
+            {flags.map((flag) => (
+              <span key={flag} className={styles.flagPill}>
+                <Text size={11} tone="caution">{flag.replace(/_/g, ' ')}</Text>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

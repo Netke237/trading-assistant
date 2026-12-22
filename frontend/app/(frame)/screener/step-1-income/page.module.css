@@ -7,6 +7,7 @@
 }
 .controls { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: 4px; }
+.checkboxField { display: flex; gap: 6px; align-items: center; padding-bottom: 8px; cursor: pointer; }
 .select {
   padding: 6px 10px; font-size: 12px; border: 1px solid var(--border-subtle);
   border-radius: 6px; background: var(--bg-surface); color: var(--text-primary);
@@ -25,10 +26,15 @@
   border-color: var(--caution);
   background: color-mix(in srgb, var(--caution) 10%, var(--bg-surface));
 }
+.safe {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 10%, var(--bg-surface));
+}
 .error {
   border-color: var(--reject);
   background: color-mix(in srgb, var(--reject) 10%, var(--bg-surface));
 }
+.safetyMeta { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .section { display: flex; flex-direction: column; gap: 6px; }
 .tableWrap { border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden; }
 .row {
@@ -36,3 +42,9 @@
   padding: 6px 12px; border-bottom: 1px solid var(--border-subtle);
 }
 .row:last-child { border-bottom: none; }
+.rowContent { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.flagList { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.flagPill {
+  padding: 1px 6px; border-radius: 4px; border: 1px solid var(--caution);
+  background: color-mix(in srgb, var(--caution) 12%, var(--bg-surface));
+}

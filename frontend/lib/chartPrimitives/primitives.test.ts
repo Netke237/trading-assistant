@@ -178,3 +178,191 @@ describe('PathPrimitive.update()', () => {
     expect(() => prim.update(d)).not.toThrow();
   });
 });
+
+function makeMockCanvas() {
+  const ctx = {
+    strokeStyle: '',
+    fillStyle: '',
+    lineWidth: 0,
+    font: '',
+    beginPath: jest.fn(),
+    moveTo: jest.fn(),
+    lineTo: jest.fn(),
+    stroke: jest.fn(),
+    fill: jest.fn(),
+    fillRect: jest.fn(),
+    strokeRect: jest.fn(),
+    arc: jest.fn(),
+    closePath: jest.fn(),
+    fillText: jest.fn(),
+    measureText: jest.fn(() => ({ width: 40 })),
+  };
+  const target = {
+    useMediaCoordinateSpace: (fn: (scope: { context: typeof ctx }) => void) => {
+      fn({ context: ctx });
+    },
+  };
+  return { ctx, target };
+}
+
+function makeRenderParam(
+  timeToCoordinate: jest.Mock,
+  priceToCoordinate: jest.Mock,
+  requestUpdate = jest.fn(),
+) {
+  return {
+    chart: { timeScale: () => ({ timeToCoordinate }) },
+    series: { priceToCoordinate },
+    requestUpdate,
+    paneId: '0',
+  } as never;
+}
+
+describe('Positional primitives custom toX', () => {
+  const coordsByTime = new Map<number, number>([
+    [1000, 250],
+    [2000, 350],
+    [3000, 450],
+  ]);
+
+  const cases: Array<{
+    name: string;
+    build: (toX?: (time: number) => number | null) => {
+      attached: (p: never) => void;
+      paneViews: () => readonly { renderer: () => { draw: (t: never) => void } | null }[];
+    };
+    expectedDrawCall: (ctx: ReturnType<typeof makeMockCanvas>['ctx']) => void;
+    expectedFallbackCall: (ctx: ReturnType<typeof makeMockCanvas>['ctx']) => void;
+  }> = [
+    {
+      name: 'TrendLinePrimitive',
+      build: (toX) => new TrendLinePrimitive(trendDrawing(), toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(250, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(350, 110);
+        expect(ctx.stroke).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(50, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(60, 110);
+      },
+    },
+    {
+      name: 'RectanglePrimitive',
+      build: (toX) => new RectanglePrimitive({ ...trendDrawing(), kind: 'rect' }, toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.fillRect).toHaveBeenCalledWith(250, 100, 100, 10);
+        expect(ctx.strokeRect).toHaveBeenCalledWith(250, 100, 100, 10);
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.strokeRect).toHaveBeenCalledWith(50, 100, 10, 10);
+      },
+    },
+    {
+      name: 'ArrowPrimitive',
+      build: (toX) => new ArrowPrimitive(arrowDrawing(), toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(250, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(350, 110);
+        expect(ctx.fill).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(50, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(60, 110);
+      },
+    },
+    {
+      name: 'ArrowUpPrimitive',
+      build: (toX) => new ArrowUpPrimitive(onePointDrawing('arrow_up'), toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(250, expect.any(Number));
+        expect(ctx.fill).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(50, expect.any(Number));
+      },
+    },
+    {
+      name: 'ArrowDownPrimitive',
+      build: (toX) => new ArrowDownPrimitive(onePointDrawing('arrow_down'), toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(250, expect.any(Number));
+        expect(ctx.fill).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(50, expect.any(Number));
+      },
+    },
+    {
+      name: 'CirclePrimitive',
+      build: (toX) => new CirclePrimitive({ ...arrowDrawing(), kind: 'circle' }, toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.arc).toHaveBeenCalledWith(250, 100, Math.hypot(100, 10), 0, 2 * Math.PI);
+        expect(ctx.stroke).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.arc).toHaveBeenCalledWith(50, 100, Math.hypot(10, 10), 0, 2 * Math.PI);
+      },
+    },
+    {
+      name: 'TextPrimitive',
+      build: (toX) => new TextPrimitive({ ...baseDrawing(), kind: 'text', text: 'hello' }, toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.fillText).toHaveBeenCalledWith('hello', 255, 97);
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.fillText).toHaveBeenCalledWith('hello', 55, 97);
+      },
+    },
+    {
+      name: 'PathPrimitive',
+      build: (toX) => new PathPrimitive(pathDrawing(), toX),
+      expectedDrawCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(250, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(350, 110);
+        expect(ctx.lineTo).toHaveBeenCalledWith(450, 105);
+        expect(ctx.stroke).toHaveBeenCalled();
+      },
+      expectedFallbackCall: (ctx) => {
+        expect(ctx.moveTo).toHaveBeenCalledWith(50, 100);
+        expect(ctx.lineTo).toHaveBeenCalledWith(60, 110);
+        expect(ctx.lineTo).toHaveBeenCalledWith(70, 105);
+      },
+    },
+  ];
+
+  describe.each(cases)('$name', ({ build, expectedDrawCall, expectedFallbackCall }) => {
+    it('uses custom toX instead of timeToCoordinate when provided', () => {
+      const timeToCoordinate = jest.fn(() => null);
+      const priceToCoordinate = jest.fn((p: number) => p);
+      const customToX = jest.fn((t: number) => coordsByTime.get(t) ?? null);
+      const prim = build(customToX);
+      prim.attached(makeRenderParam(timeToCoordinate, priceToCoordinate));
+
+      const { ctx, target } = makeMockCanvas();
+      prim.paneViews()[0].renderer()!.draw(target as never);
+
+      expect(customToX).toHaveBeenCalled();
+      expect(timeToCoordinate).not.toHaveBeenCalled();
+      expectedDrawCall(ctx);
+    });
+
+    it('falls back to timeToCoordinate when toX is omitted', () => {
+      const fallbackMap = new Map<number, number>([
+        [1000, 50],
+        [2000, 60],
+        [3000, 70],
+      ]);
+      const timeToCoordinate = jest.fn((t: number) => fallbackMap.get(t) ?? null);
+      const priceToCoordinate = jest.fn((p: number) => p);
+      const prim = build();
+      prim.attached(makeRenderParam(timeToCoordinate, priceToCoordinate));
+
+      const { ctx, target } = makeMockCanvas();
+      prim.paneViews()[0].renderer()!.draw(target as never);
+
+      expect(timeToCoordinate).toHaveBeenCalled();
+      expectedFallbackCall(ctx);
+    });
+  });
+});

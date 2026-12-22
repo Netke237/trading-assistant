@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import tempfile
 import threading
@@ -139,40 +140,121 @@ _CONCEPT_MAP: dict[str, list[str]] = {
         "WeightedAverageNumberOfDilutedSharesOutstanding",
         "CommonStockSharesOutstanding",
     ],
-    # total_debt intentionally omitted — handled by _compute_total_debt() which sums
-    # LongTermDebtNoncurrent + LongTermDebtCurrent before falling back to LongTermDebt.
+    # total_debt intentionally omitted — handled by _total_debt_at_end() (called from
+    # _build_snapshot; _compute_total_debt() delegates to it). Sums LongTermDebtNoncurrent
+    # + LongTermDebtCurrent at exact target_end, compares a single component against a
+    # larger aggregate LongTermDebt at target_end, and falls back to LongTermDebt.
 }
+
+
+def _us_gaap(facts: object) -> dict:
+    if not isinstance(facts, dict):
+        return {}
+    inner = facts.get("facts")
+    if not isinstance(inner, dict):
+        return {}
+    gaap = inner.get("us-gaap")
+    return gaap if isinstance(gaap, dict) else {}
+
+
+def _row_at_end(rows: list[dict], target_end: date) -> dict | None:
+    for r in rows:
+        if _iso(r.get("end")) == target_end:
+            return r
+    return None
+
+
+def _prev_at_end(rows: list[dict], target_end: date) -> Decimal | None:
+    best_row: dict | None = None
+    best_dist: int | None = None
+    for r in rows:
+        end = _iso(r.get("end"))
+        if end is None:
+            continue
+        span = (target_end - end).days
+        if 330 <= span <= 400:
+            dist = abs(span - 365)
+            if best_dist is None or dist < best_dist:
+                best_dist = dist
+                best_row = r
+    return _to_decimal(best_row.get("val")) if best_row is not None else None
 
 
 def _pick_annual_values(units: list[dict]) -> list[dict]:
     """Return FY annual filings sorted by end date, newest first.
 
-    Deduplicates by end date, keeping the entry with the latest filed date
-    (i.e. a 10-K/A amendment wins over the original 10-K for the same period).
+    Keeps only 10-K/10-K/A FY rows with a valid ISO end date and finite numeric
+    value. Rows that include a start date must span 330-400 days (drops Q4 and
+    other stub durations even when labeled 10-K/FY); instant rows omitting
+    start are kept. Deduplicates by normalized ISO end date, keeping the row
+    with the latest valid ISO filed date.
     """
-    annual = [
-        u for u in units
-        if u.get("form") in ("10-K", "10-K/A") and u.get("fp") == "FY"
-    ]
     seen: dict[str, dict] = {}
-    for u in annual:
-        end = u.get("end", "")
-        if end not in seen or u.get("filed", "") > seen[end].get("filed", ""):
-            seen[end] = u
-    return sorted(seen.values(), key=lambda x: x.get("end", ""), reverse=True)
+    seen_filed: dict[str, date] = {}
+    seen_end: dict[str, date] = {}
+    for u in units:
+        if not isinstance(u, dict):
+            continue
+        if u.get("form") not in ("10-K", "10-K/A") or u.get("fp") != "FY":
+            continue
+        end = _iso(u.get("end"))
+        if end is None or _to_decimal(u.get("val")) is None:
+            continue
+        raw_start = u.get("start")
+        if raw_start is not None and raw_start != "":
+            start = _iso(raw_start)
+            if start is None or not (330 <= (end - start).days <= 400):
+                continue
+        end_key = end.isoformat()
+        filed = _iso(u.get("filed")) or date.min
+        if end_key not in seen or filed > seen_filed[end_key]:
+            seen[end_key] = u
+            seen_filed[end_key] = filed
+            seen_end[end_key] = end
+    return [
+        seen[k]
+        for k in sorted(seen.keys(), key=lambda k: seen_end[k], reverse=True)
+    ]
 
 
-def _extract_concept(facts: dict, field: str) -> list[dict]:
-    """Try each concept name in _CONCEPT_MAP[field]; return annual values list."""
-    gaap = facts.get("facts", {}).get("us-gaap", {})
+def _extract_concept(facts: dict, field: str, target_end: date | None = None) -> list[dict]:
+    """Select one winning concept's annual FY rows from _CONCEPT_MAP[field].
+
+    When `target_end` is given, returns the highest-priority concept that has a
+    valid FY row at exact `end == target_end` (preventing a secondary instant
+    tag with a stray post-FY date from hijacking a primary concept).
+    When `target_end` is None, returns the single concept with the newest valid
+    FY `end` date, breaking ties by _CONCEPT_MAP priority order.
+    """
+    gaap = _us_gaap(facts)
+    best_rows: list[dict] = []
+    best_end: date | None = None
     for concept in _CONCEPT_MAP.get(field, []):
-        entry = gaap.get(concept, {})
-        units = entry.get("units", {})
+        entry = gaap.get(concept)
+        if not isinstance(entry, dict):
+            continue
+        units = entry.get("units")
+        if not isinstance(units, dict):
+            continue
+        rows: list[dict] = []
         for unit_key in ("USD", "shares", "USD/shares"):
-            vals = units.get(unit_key, [])
-            if vals:
-                return _pick_annual_values(vals)
-    return []
+            vals = units.get(unit_key)
+            if isinstance(vals, list):
+                picked = _pick_annual_values(vals)
+                if picked:
+                    rows = picked
+                    break
+        if not rows:
+            continue
+        if target_end is not None:
+            if _row_at_end(rows, target_end) is not None:
+                return rows
+            continue
+        cand_end = _iso(rows[0].get("end"))
+        if cand_end is not None and (best_end is None or cand_end > best_end):
+            best_end = cand_end
+            best_rows = rows
+    return best_rows
 
 
 # ---------------------------------------------------------------------------
@@ -272,29 +354,50 @@ def parse_quarterly_fundamentals(facts: dict) -> dict[str, ConceptSeries]:
 # Arithmetic helpers  (defined before _compute_total_debt which calls _to_decimal)
 # ---------------------------------------------------------------------------
 
-def _to_decimal(val: float | int | None) -> Decimal | None:
-    if val is None:
+def _to_decimal(val: float | int | str | None) -> Decimal | None:
+    if val is None or isinstance(val, bool):
         return None
     try:
-        return Decimal(str(val))
+        d = Decimal(str(val))
     except Exception:
         return None
+    return d if d.is_finite() else None
 
 
 def _safe_div(num: Decimal | None, den: Decimal | None) -> float | None:
-    if num is None or den is None or den == 0:
+    if (
+        num is None
+        or den is None
+        or not num.is_finite()
+        or not den.is_finite()
+        or den == 0
+    ):
         return None
     try:
-        return float(num / den)
+        res = num / den
+        if not res.is_finite():
+            return None
+        f = float(res)
+        return f if math.isfinite(f) else None
     except Exception:
         return None
 
 
 def _yoy_growth(current: Decimal | None, previous: Decimal | None) -> float | None:
-    if current is None or previous is None or previous == 0:
+    if (
+        current is None
+        or previous is None
+        or not current.is_finite()
+        or not previous.is_finite()
+        or previous == 0
+    ):
         return None
     try:
-        return float((current - previous) / abs(previous))
+        res = (current - previous) / abs(previous)
+        if not res.is_finite():
+            return None
+        f = float(res)
+        return f if math.isfinite(f) else None
     except Exception:
         return None
 
@@ -487,46 +590,64 @@ def prefetch_valuation_inputs(symbol: str) -> None:
 # Total-debt aggregator  (sums current + non-current components when present)
 # ---------------------------------------------------------------------------
 
-def _compute_total_debt(facts: dict) -> Decimal | None:
-    """Return total long-term debt from EDGAR facts.
+def _debt_annual_rows(gaap: dict, concept: str) -> list[dict]:
+    entry = gaap.get(concept)
+    if not isinstance(entry, dict):
+        return []
+    units = entry.get("units")
+    if not isinstance(units, dict):
+        return []
+    vals = units.get("USD")
+    if not isinstance(vals, list):
+        return []
+    return _pick_annual_values(vals)
 
-    Sums LongTermDebtNoncurrent + LongTermDebtCurrent when both are available
-    AND both are from the same fiscal period (within 90 days of each other).
-    If the two components are from mismatched fiscal periods — e.g. a company
-    recently started splitting the line item — only the more recent value is
-    used to avoid cross-period arithmetic.  Falls back to the aggregate
-    LongTermDebt concept when neither component is found.
+
+def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
+    """Return total long-term debt matched strictly at `target_end`.
+
+    - Both LongTermDebtNoncurrent and LongTermDebtCurrent present: return sum.
+    - One component present: compare with aggregate LongTermDebt at `target_end`;
+      return aggregate if larger, else the single component.
+    - Neither component present: return aggregate LongTermDebt at `target_end`
+      (or None).
     """
-    gaap = facts.get("facts", {}).get("us-gaap", {})
+    gaap = _us_gaap(facts)
 
-    def _latest_usd_with_end(concept: str) -> tuple[Decimal | None, date | None]:
-        vals = gaap.get(concept, {}).get("units", {}).get("USD", [])
-        rows = _pick_annual_values(vals) if vals else []
-        if not rows:
-            return None, None
-        end_str = rows[0].get("end")
-        end_date = date.fromisoformat(end_str) if end_str else None
-        return _to_decimal(rows[0].get("val")), end_date
+    def _val_at(concept: str) -> Decimal | None:
+        row = _row_at_end(_debt_annual_rows(gaap, concept), target_end)
+        return _to_decimal(row.get("val")) if row is not None else None
 
-    noncurrent, nc_end = _latest_usd_with_end("LongTermDebtNoncurrent")
-    current_lt, cl_end = _latest_usd_with_end("LongTermDebtCurrent")
+    noncurrent = _val_at("LongTermDebtNoncurrent")
+    current_lt = _val_at("LongTermDebtCurrent")
+    aggregate = _val_at("LongTermDebt")
 
+    if noncurrent is not None and current_lt is not None:
+        return noncurrent + current_lt
     if noncurrent is not None or current_lt is not None:
-        if noncurrent is not None and current_lt is not None:
-            # Only sum when both are from the same fiscal year
-            if nc_end and cl_end and abs((nc_end - cl_end).days) <= 90:
-                return noncurrent + current_lt
-            # Mismatched periods — use the more recent value only
-            if nc_end and cl_end:
-                return noncurrent if nc_end >= cl_end else current_lt
-            # One date is missing — sum what we have
-            return noncurrent + current_lt
-        return noncurrent if noncurrent is not None else current_lt
+        single = noncurrent if noncurrent is not None else current_lt
+        if aggregate is not None and aggregate > single:
+            return aggregate
+        return single
+    return aggregate
 
-    # Aggregate fallback
-    vals = gaap.get("LongTermDebt", {}).get("units", {}).get("USD", [])
-    rows = _pick_annual_values(vals) if vals else []
-    return _to_decimal(rows[0].get("val")) if rows else None
+
+def _compute_total_debt(facts: dict, target_end: date | None = None) -> Decimal | None:
+    """Return total long-term debt at `target_end` (or newest valid FY end date)."""
+    if target_end is not None:
+        return _total_debt_at_end(facts, target_end)
+    gaap = _us_gaap(facts)
+    newest_end: date | None = None
+    for concept in ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt"):
+        rows = _debt_annual_rows(gaap, concept)
+        if not rows:
+            continue
+        cand_end = _iso(rows[0].get("end"))
+        if cand_end is not None and (newest_end is None or cand_end > newest_end):
+            newest_end = cand_end
+    if newest_end is None:
+        return None
+    return _total_debt_at_end(facts, newest_end)
 
 
 # ---------------------------------------------------------------------------
@@ -534,63 +655,41 @@ def _compute_total_debt(facts: dict) -> Decimal | None:
 # ---------------------------------------------------------------------------
 
 def _build_snapshot(symbol: str, cik: str, facts: dict) -> FundamentalsSnapshot | None:
-    """Extract the latest FY snapshot + prior-year values, compute derived metrics."""
-
-    def get_latest(
-        field: str,
-    ) -> tuple[Decimal | None, date | None, date | None, dict | None]:
-        rows = _extract_concept(facts, field)
-        if not rows:
-            return None, None, None, None
-        r = rows[0]
-        end_str = r.get("end")
-        filed_str = r.get("filed")
-        val = _to_decimal(r.get("val"))
-        end = date.fromisoformat(end_str) if end_str else None
-        filed = date.fromisoformat(filed_str) if filed_str else None
-        return val, end, filed, r
-
-    def get_prev(field: str, current_end: date | None) -> Decimal | None:
-        if current_end is None:
-            return None
-        rows = _extract_concept(facts, field)
-        for r in rows[1:]:
-            end_str = r.get("end")
-            if end_str:
-                try:
-                    end = date.fromisoformat(end_str)
-                    # prior year: within 2 years before current
-                    if 300 <= (current_end - end).days <= 730:
-                        return _to_decimal(r.get("val"))
-                except Exception:
-                    pass
+    """Extract the latest FY snapshot + prior-year values, aligned on period_end."""
+    anchor_row: dict | None = None
+    for anchor_field in ("revenue", "net_income", "stockholders_eq", "current_assets"):
+        rows = _extract_concept(facts, anchor_field)
+        if rows:
+            anchor_row = rows[0]
+            break
+    if anchor_row is None:
         return None
-
-    rev, period_end, filed_date, _ = get_latest("revenue")
-    if period_end is None:
-        # Try any field to get a period end date
-        for f in ("net_income", "stockholders_eq", "current_assets"):
-            _, period_end, filed_date, _ = get_latest(f)
-            if period_end:
-                break
+    period_end = _iso(anchor_row.get("end"))
     if period_end is None:
         return None
+    filed_date = _iso(anchor_row.get("filed"))
 
-    net_income, _, _, _ = get_latest("net_income")
-    eps, _, _, _ = get_latest("eps_diluted")
-    gross_profit, _, _, _ = get_latest("gross_profit")
-    op_income, _, _, _ = get_latest("operating_income")
-    ocf, _, _, _ = get_latest("op_cash_flow")
-    capex, _, _, _ = get_latest("capex")
-    total_debt = _compute_total_debt(facts)
-    eq, _, _, _ = get_latest("stockholders_eq")
-    ca, _, _, _ = get_latest("current_assets")
-    cl, _, _, _ = get_latest("current_liab")
-    shares, _, _, _ = get_latest("shares_diluted")
+    def get_at_end(field: str) -> tuple[Decimal | None, list[dict]]:
+        rows = _extract_concept(facts, field, target_end=period_end)
+        row = _row_at_end(rows, period_end)
+        return (_to_decimal(row.get("val")) if row is not None else None), rows
 
-    prev_rev = get_prev("revenue", period_end)
-    prev_eps = get_prev("eps_diluted", period_end)
-    prev_shares = get_prev("shares_diluted", period_end)
+    rev, rev_rows = get_at_end("revenue")
+    net_income, _ = get_at_end("net_income")
+    eps, eps_rows = get_at_end("eps_diluted")
+    gross_profit, _ = get_at_end("gross_profit")
+    op_income, _ = get_at_end("operating_income")
+    ocf, _ = get_at_end("op_cash_flow")
+    capex, _ = get_at_end("capex")
+    total_debt = _total_debt_at_end(facts, period_end)
+    eq, _ = get_at_end("stockholders_eq")
+    ca, _ = get_at_end("current_assets")
+    cl, _ = get_at_end("current_liab")
+    shares, shares_rows = get_at_end("shares_diluted")
+
+    prev_rev = _prev_at_end(rev_rows, period_end)
+    prev_eps = _prev_at_end(eps_rows, period_end)
+    prev_shares = _prev_at_end(shares_rows, period_end)
 
     # Derived
     fcf = (ocf - capex) if (ocf is not None and capex is not None) else ocf

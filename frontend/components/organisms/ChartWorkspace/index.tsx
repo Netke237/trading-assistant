@@ -8,7 +8,6 @@ import { computeAlertIndicatorPoints } from '@/lib/alertIndicators';
 import { calcEMA, calcSMA, calcRSI, calcMACD, calcBB, calcATR, calcVWAP, type Candle, type Point } from '@/lib/indicators';
 import { calcAnchoredVWAP, calcKeyLevels, calcCrossSignals, calcSignalMarkers, calcVolumeProfile, resample } from '@/lib/chart/overlays';
 import { VolumeProfilePrimitive } from '@/lib/chartPrimitives/VolumeProfilePrimitive';
-import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import MtfDashboard from '@/components/organisms/MtfDashboard';
 import { buildMtfRow } from '@/lib/chart/mtf';
 import type { MtfRow } from '@/types/overlays';
@@ -20,22 +19,28 @@ import AlertRuleBuilder from '@/components/organisms/AlertRuleBuilder';
 import AlertToast from '@/components/organisms/AlertToast';
 import ChartClickPopover from '@/components/molecules/ChartClickPopover';
 import TextInputPopover from '@/components/molecules/TextInputPopover';
+import DrawingEditBar from '@/components/molecules/DrawingEditBar';
 import type { SeriesConfig } from '@/components/organisms/ChartPane';
 import ChartPane from '@/components/organisms/ChartPane';
 import { mainSeriesId } from '@/lib/chart/mainSeriesId';
 import ChartTopBar from '@/components/organisms/ChartTopBar';
-import DrawingToolbar, { type DrawingTool } from '@/components/organisms/DrawingToolbar';
+import DrawingToolbar from '@/components/organisms/DrawingToolbar';
 import IndicatorPanel from '@/components/organisms/IndicatorPanel';
 import StructurePanel from '@/components/organisms/StructurePanel';
 import { ChartOverlays } from '@/components/organisms/ChartOverlays';
+import { ChartLevels } from '@/components/organisms/ChartLevels';
+import LevelsPanel from '@/components/organisms/LevelsPanel';
+import LevelsButton from '@/components/atoms/LevelsButton';
+import { useLevelsStore } from '@/lib/levelsStore';
+import { useDailyLevels } from '@/lib/useDailyLevels';
+import { useLevelTargets } from '@/lib/levelTargets';
+import { buildTargetLines } from '@/lib/chartTargets';
 import DrawingOverlays from '@/components/organisms/DrawingOverlays';
 import ChartRightPanel, { type DataValues } from '@/components/organisms/ChartRightPanel';
-import { useDrawingStore } from '@/lib/drawingStore';
-import { hitTestDrawing, type Handle } from '@/lib/chart/hitTest';
+import { useChartDrawings } from '@/lib/chart/useChartDrawings';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { buildPaperStockPosition } from '@/lib/paperTrade';
-import type { DrawingPoint, Drawing } from '@/types/overlays';
-import type { IChartApi, ISeriesApi, MouseEventParams } from 'lightweight-charts';
+import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { HistogramSeries, createSeriesMarkers, type Time, type ISeriesMarkersPluginApi } from 'lightweight-charts';
 import styles from './ChartWorkspace.module.css';
 
@@ -143,16 +148,23 @@ const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 export default function ChartWorkspace() {
   const params = useSearchParams();
   const { symbol, interval, chartType, activeIndicators, setSymbol, setInterval } = useChartStore();
+  const paneLayoutsByCount = useChartStore((s) => s.paneLayoutsByCount);
+  const setPaneRatios = useChartStore((s) => s.setPaneRatios);
+  const subPaneCount = activeIndicators.filter((i) => i.pane === 'sub').length;
+  const paneCount = 1 + subPaneCount;
+  const paneRatios = useMemo(() => paneLayoutsByCount[paneCount], [paneLayoutsByCount, paneCount]);
+  const handlePaneRatiosChange = useCallback(
+    (ratios: number[]) => { setPaneRatios(ratios.length, ratios); },
+    [setPaneRatios],
+  );
   const [candles, setCandles] = useState<Candle[]>([]);
-  const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
-  const [drawingColor, setDrawingColor] = useState('#dddddd');
-  const drawingColorRef = useRef('#dddddd');
-  useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
+  // CHART-LEVELS-ATR D13: the symbol the current `candles` belong to (set with them).
+  const [candlesSymbol, setCandlesSymbol] = useState<string | null>(null);
   const [showIndicators, setShowIndicators] = useState(false);
   const [showStructure, setShowStructure] = useState(false);
+  const [showLevels, setShowLevels] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [clickPopover, setClickPopover] = useState<{ kind: 'alert' | 'buy'; price: number; time: number } | null>(null);
-  const [textDraft, setTextDraft] = useState<{ time: number; price: number; editId?: string } | null>(null);
   const [prefillPrice, setPrefillPrice] = useState<number | null>(null);
   const [buyQty, setBuyQty] = useState(1);
   const [crosshair, setCrosshair] = useState<DataValues>({ time: null, indicators: {} });
@@ -179,31 +191,38 @@ export default function ChartWorkspace() {
     [],
   );
   const vpPrimRef = useRef<VolumeProfilePrimitive | null>(null);
-  const previewRef = useRef<PreviewPrimitive | null>(null);
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
-  const pendingPtsRef = useRef<DrawingPoint[]>([]);
 
-  interface DragState {
-    id: string;
-    handle: Handle;
-    startDrawing: Drawing;
-    startX: number;
-    startY: number;
-    lastUpdateMs?: number;
-  }
-  const dragRef = useRef<DragState | null>(null);
-  // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
-  // Used to suppress the text-edit popover when the user drags a drawing instead of clicking it.
-  const wasDragRef = useRef(false);
+  const candleTimes = useMemo(
+    () => candles.map((c) => (typeof c.time === 'number' ? c.time : Number(c.time))).filter(Number.isFinite),
+    [candles],
+  );
 
-  const drawings = useDrawingStore((s) => s.drawings);
-  const addDrawing = useDrawingStore((s) => s.addDrawing);
-  const removeDrawing = useDrawingStore((s) => s.removeDrawing);
-  const updateDrawing = useDrawingStore((s) => s.updateDrawing);
-  const clearForSymbol = useDrawingStore((s) => s.clearForSymbol);
-
-  const updateDrawingRef = useRef(updateDrawing);
-  useEffect(() => { updateDrawingRef.current = updateDrawing; }, [updateDrawing]);
+  const {
+    drawingTool,
+    setDrawingTool,
+    drawingColor,
+    setDrawingColor,
+    textDraft,
+    textDraftInitial,
+    saveTextDraft,
+    cancelTextDraft,
+    clearDrawings,
+    filteredDrawings,
+    selectedDrawing,
+    updateSelectedDrawing,
+    editSelectedText,
+    duplicateSelectedDrawing,
+    deleteSelectedDrawing,
+    toX: drawingToX,
+  } = useChartDrawings({
+    chartApi,
+    mainSeries,
+    symbol,
+    interval,
+    candleTimes,
+    onToolPopover: setClickPopover,
+  });
 
   const structureVisible = useStructureStore((s) => s.structureVisible);
   const structureVisibility = useStructureStore((s) => s.visibility);
@@ -215,6 +234,23 @@ export default function ChartWorkspace() {
     interval;
 
   const structureSignals = useStructureStore((s) => s.signals[`${symbol}:${backendInterval}`] ?? NO_SIGNALS);
+  // CHART-LEVELS-ATR: daily zones + ATR lines; useLevelTargets clears multiples on a symbol change.
+  const livePrice = candles.length > 0 ? candles[candles.length - 1].close : null;
+  const levels = useDailyLevels(symbol, livePrice, candlesSymbol);
+  const { targets: levelTargets, entryAnchor } = useLevelTargets(symbol, levels, livePrice);
+  const hiddenLevelLines = useMemo(
+    () => buildTargetLines(levels, livePrice, levelTargets).hiddenCount,
+    [levels, livePrice, levelTargets],
+  );
+  const levelsTitle = useMemo(() => {
+    const lineNote = hiddenLevelLines > 0
+      ? ` · ${hiddenLevelLines} ${hiddenLevelLines === 1 ? 'line' : 'lines'} hidden`
+      : '';
+    if (levels.status !== 'ok') return `levels unavailable (${levels.reason})${lineNote}`;
+    return `${levels.hiddenCount} ${levels.hiddenCount === 1 ? 'zone' : 'zones'} hidden${lineNote}`;
+  }, [levels, hiddenLevelLines]);
+  const levelsHydrated = useLevelsStore((s) => s.hydrated);
+  const levelsVisible = useLevelsStore((s) => s.levelsVisible);
 
   // Deep-link: read ?symbol= and ?interval= query params once on mount
   useEffect(() => {
@@ -225,28 +261,10 @@ export default function ChartWorkspace() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally run only once on mount
 
-  // Keyed on mainSeries identity — re-attaches correctly when chart type switches
-  // (Candlestick → Line/Bar creates a new series object and fires onSeriesReady again).
-  useEffect(() => {
-    if (!mainSeries) return;
-    const prim = new PreviewPrimitive();
-    mainSeries.attachPrimitive(prim);
-    previewRef.current = prim;
-    return () => {
-      try { mainSeries.detachPrimitive(prim); } catch { /* ignore */ }
-      previewRef.current = null;
-    };
-  }, [mainSeries]);
-
   // Sync alert rules from backend on mount
   useEffect(() => {
     useChartAlertStore.getState().syncRules();
   }, []);
-
-  // Sync drawings from backend when symbol/interval change
-  useEffect(() => {
-    useDrawingStore.getState().syncFromBackend(symbol, interval);
-  }, [symbol, interval]);
 
   // On intraday charts the model toggle is irrelevant — always use intraday HMM.
   // Using effectiveRegimeModel in the dep array prevents a pointless re-fetch+flash
@@ -336,6 +354,7 @@ export default function ChartWorkspace() {
     const unsubscribe = client.onMessage((msg: WSMessage) => {
       if (msg.type === 'history') {
         setCandles(msg.candles);
+        setCandlesSymbol(symbol);
         setWsError(null);
       }
       if (msg.type === 'error') {
@@ -494,258 +513,6 @@ export default function ChartWorkspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candles, activeIndicators, mainSeries]);
 
-  // Drag-to-move drawings (cursor tool only)
-  useEffect(() => {
-    if (drawingTool !== 'cursor') return;
-    const chart = chartApi;
-    const series = mainSeries;
-    if (!chart || !series) return;
-    const el = chart.chartElement();
-
-    const calcUpdatedPoints = (drag: DragState, x: number, y: number): DrawingPoint[] | null => {
-      const newTime = chart.timeScale().coordinateToTime(x);
-      const newPrice = series.coordinateToPrice(y);
-      if (newTime == null || newPrice == null) return null;
-      const startPrice0 = series.coordinateToPrice(drag.startY);
-      if (startPrice0 == null) return null;
-      const dp = newPrice - startPrice0;
-      const { handle, startDrawing } = drag;
-      // coordinateToTime returns Time (string on daily charts, number on intraday).
-      // Number(string_date) = NaN which corrupts stored points. Cast directly instead.
-      const asDrawingTime = (t: Time) => t as unknown as number;
-      if (handle === 'p0') return [{ time: asDrawingTime(newTime), price: newPrice }, ...startDrawing.points.slice(1)];
-      if (handle === 'p1') return [startDrawing.points[0], { time: asDrawingTime(newTime), price: newPrice }];
-      if (handle === 'whole' && startDrawing.kind === 'hline') return startDrawing.points.map((p) => ({ time: p.time, price: p.price + dp }));
-      // For whole-body move of 2-point drawings: apply pixel offset to each point's x, then snap to
-      // the nearest bar. Raw timestamp arithmetic (p.time + dt) produces timestamps that don't
-      // correspond to any bar when dragging across data gaps, making timeToCoordinate return null.
-      const dx = x - drag.startX;
-      return startDrawing.points.map((p) => {
-        const origX = chart.timeScale().timeToCoordinate(p.time as unknown as Time);
-        const snapTime = origX != null ? chart.timeScale().coordinateToTime(origX + dx) : null;
-        return { time: snapTime != null ? asDrawingTime(snapTime) : p.time, price: p.price + dp };
-      });
-    };
-
-    const toX = (t: number): number | null => {
-      const coord = chart.timeScale().timeToCoordinate(t as unknown as Time);
-      return coord ?? null;
-    };
-    const toY = (p: number): number | null => {
-      const coord = series.priceToCoordinate(p);
-      return coord ?? null;
-    };
-
-    const onPointerDown = (e: PointerEvent) => {
-      wasDragRef.current = false;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const candidates = useDrawingStore.getState().drawings.filter(
-        (d) => d.symbol === symbol && d.interval === interval,
-      );
-      const hit = candidates.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
-      if (!hit) return;
-      const result = hitTestDrawing(hit, x, y, toX, toY, 8);
-      dragRef.current = {
-        id: hit.id,
-        handle: result.handle,
-        startDrawing: { ...hit, points: hit.points.map((p) => ({ ...p })) },
-        startX: x,
-        startY: y,
-      };
-      chart.applyOptions({ handleScroll: false, handleScale: false });
-      e.stopPropagation();
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      if (Math.hypot(x - drag.startX, y - drag.startY) > 4) {
-        wasDragRef.current = true;
-      }
-      const updatedPoints = calcUpdatedPoints(drag, x, y);
-      if (!updatedPoints) return;
-      const now = Date.now();
-      if (now - (drag.lastUpdateMs ?? 0) >= 50) {
-        drag.lastUpdateMs = now;
-        updateDrawingRef.current(drag.id, { points: updatedPoints });
-      }
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      const drag = dragRef.current;
-      if (!drag) return;
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const updatedPoints = calcUpdatedPoints(drag, x, y);
-      if (updatedPoints) {
-        updateDrawingRef.current(drag.id, { points: updatedPoints });
-      }
-      dragRef.current = null;
-      chart.applyOptions({ handleScroll: true, handleScale: true });
-    };
-
-    const onPointerCancel = () => {
-      if (!dragRef.current) return;
-      dragRef.current = null;
-      chart.applyOptions({ handleScroll: true, handleScale: true });
-    };
-
-    el.addEventListener('pointerdown', onPointerDown);
-    el.addEventListener('pointermove', onPointerMove);
-    el.addEventListener('pointerup', onPointerUp);
-    el.addEventListener('pointercancel', onPointerCancel);
-
-    return () => {
-      el.removeEventListener('pointerdown', onPointerDown);
-      el.removeEventListener('pointermove', onPointerMove);
-      el.removeEventListener('pointerup', onPointerUp);
-      el.removeEventListener('pointercancel', onPointerCancel);
-      try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed on unmount */ }
-      dragRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawingTool, symbol, interval, chartApi, mainSeries]);
-
-  // Click-to-draw for trendline / hline / rect tools
-  useEffect(() => {
-    const chart = chartApi;
-    const series = mainSeries;
-    if (!chart || !series) return;
-    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path') {
-      pendingPtsRef.current = [];
-      // Clear any leftover preview when switching away from a drawing tool
-      previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-      return;
-    }
-
-    // Clear preview whenever the tool changes (covers switching between trendline/rect/hline)
-    previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-    pendingPtsRef.current = [];
-
-    const onClick = (param: MouseEventParams<Time>) => {
-      if (!param.point) return;
-      const price = series.coordinateToPrice(param.point.y);
-      if (price == null) return;
-      const time = Number(param.time ?? 0);
-      if (drawingTool === 'cursor' || drawingTool === 'text') {
-        // Check if clicking (not dragging) on an existing text drawing — open popover in edit mode
-        if (!wasDragRef.current) {
-          const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
-          const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-          const textDrawings = useDrawingStore.getState().drawings.filter(
-            d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
-          );
-          const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
-          if (hitText) {
-            setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
-            return;
-          }
-        }
-        // For cursor tool: do nothing further (drag handles moves)
-        if (drawingTool === 'cursor') return;
-        // For text tool: fall through to create a new annotation
-      }
-      if (drawingTool === 'eraser') {
-        const toX = (t: number): number | null => chartApi?.timeScale().timeToCoordinate(t as unknown as Time) ?? null;
-        const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
-        const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
-        if (hit) removeDrawing(hit.id);
-        return;
-      }
-      if (drawingTool === 'alert') { setClickPopover({ kind: 'alert', price, time }); return; }
-      if (drawingTool === 'buy') { setClickPopover({ kind: 'buy', price, time }); return; }
-      if (drawingTool === 'text') { setTextDraft({ time, price }); return; }
-      if (drawingTool === 'arrow_up') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
-        return;
-      }
-      if (drawingTool === 'arrow_down') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'arrow_down', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
-        return;
-      }
-      if (drawingTool === 'hline') {
-        addDrawing({ id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
-        return;
-      }
-      // 2-point tools: ignore clicks in chart whitespace (no time → off-screen endpoint at epoch 0)
-      if ((drawingTool === 'trendline' || drawingTool === 'rect' || drawingTool === 'arrow' || drawingTool === 'circle' || drawingTool === 'path') && param.time == null) return;
-      pendingPtsRef.current.push({ time, price });
-      if (pendingPtsRef.current.length === 1) {
-        // First point recorded — show origin marker
-        previewRef.current?.setState({
-          kind: (drawingTool === 'arrow' || drawingTool === 'trendline' || drawingTool === 'circle')
-            ? drawingTool as 'trendline' | 'arrow' | 'circle'
-            : drawingTool === 'path'
-            ? 'trendline'
-            : 'rect',
-          origin: { x: param.point.x, y: param.point.y },
-          cursor: null,
-        });
-      } else if (pendingPtsRef.current.length === 2) {
-        if (drawingTool === 'path') {
-          previewRef.current?.setState({
-            kind: 'trendline',
-            origin: { x: param.point.x, y: param.point.y },
-            cursor: null,
-          });
-        } else {
-          previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle';
-          addDrawing({ id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() });
-          pendingPtsRef.current = [];
-        }
-      } else if (pendingPtsRef.current.length > 2 && drawingTool === 'path') {
-        previewRef.current?.setState({
-          kind: 'trendline',
-          origin: { x: param.point.x, y: param.point.y },
-          cursor: null,
-        });
-      }
-    };
-    chart.subscribeClick(onClick);
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && drawingTool === 'path') {
-        pendingPtsRef.current = [];
-        previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-
-    // Crosshair subscription — active only while a first point is pending
-    const onCrosshair = (param: MouseEventParams<Time>) => {
-      if (pendingPtsRef.current.length !== 1) return;
-      previewRef.current?.setState({
-        ...previewRef.current.state,
-        cursor: param.point ? { x: param.point.x, y: param.point.y } : null,
-      });
-    };
-    chart.subscribeCrosshairMove(onCrosshair);
-
-    return () => {
-      chart.unsubscribeClick(onClick);
-      chart.unsubscribeCrosshairMove(onCrosshair);
-      window.removeEventListener('keydown', onKeyDown);
-      if (drawingTool === 'path' && pendingPtsRef.current.length >= 2) {
-        addDrawing({
-          id: rid(), symbol, interval, kind: 'path',
-          points: [...pendingPtsRef.current],
-          color: drawingColorRef.current,
-          width: 1,
-          createdAt: new Date().toISOString(),
-        });
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawingTool, symbol, interval, chartApi, mainSeries]);
-
   return (
     <div className={styles.workspace}>
       <ChartTopBar
@@ -758,10 +525,18 @@ export default function ChartWorkspace() {
         onSetRegimeModel={setRegimeModel}
         connState={connState}
         wsError={wsError}
+        levelsButton={
+          <LevelsButton
+            onClick={() => setShowLevels(v => !v)}
+            disabled={!levelsHydrated}
+            active={levelsVisible}
+            title={levelsTitle}
+          />
+        }
       />
       {showIndicators && <IndicatorPanel onClose={() => setShowIndicators(false)} />}
       <div className={styles.body}>
-        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={() => { clearForSymbol(symbol, interval); }} color={drawingColor} onColorChange={setDrawingColor} />
+        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={clearDrawings} color={drawingColor} onColorChange={setDrawingColor} />
         <div className={styles.charts}>
           <div className={styles.mainPane}>
             <ChartPane
@@ -770,6 +545,8 @@ export default function ChartWorkspace() {
               chartApiRef={chartApiRef}
               mainSeriesRef={mainSeriesRef}
               onSeriesReady={handleSeriesReady}
+              paneRatios={paneRatios}
+              onPaneRatiosChange={handlePaneRatiosChange}
             />
             <ChartOverlays
               chart={chartApi}
@@ -778,13 +555,29 @@ export default function ChartWorkspace() {
               visibility={structureVisibility}
               visible={structureVisible}
             />
+            <ChartLevels chart={chartApi} mainSeries={mainSeries} levels={levels} livePrice={livePrice} targets={levelTargets} visible={levelsVisible} />
             <DrawingOverlays
               chart={chartApi}
               mainSeries={mainSeries}
-              drawings={drawings.filter((d) => d.symbol === symbol && d.interval === interval)}
+              drawings={filteredDrawings}
+              selectedDrawing={selectedDrawing}
+              toX={drawingToX}
             />
+            {selectedDrawing && (
+              <DrawingEditBar
+                drawing={selectedDrawing}
+                onColorChange={(color) => updateSelectedDrawing({ color })}
+                onWidthChange={(width) => updateSelectedDrawing({ width })}
+                onEditText={editSelectedText}
+                onDuplicate={duplicateSelectedDrawing}
+                onDelete={deleteSelectedDrawing}
+              />
+            )}
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}
             {showStructure && <StructurePanel onClose={() => setShowStructure(false)} />}
+            {showLevels && (
+              <LevelsPanel symbol={symbol} levels={levels} livePrice={livePrice} targets={levelTargets} entryAnchor={entryAnchor} onClose={() => setShowLevels(false)} />
+            )}
           </div>
         </div>
         <ChartRightPanel crosshairData={crosshair} symbol={symbol} structureSignals={structureSignals} indicatorLabels={indicatorLabels} />
@@ -855,16 +648,9 @@ export default function ChartWorkspace() {
       )}
       {textDraft && (
         <TextInputPopover
-          initial={textDraft.editId ? drawings.find(d => d.id === textDraft.editId)?.text : undefined}
-          onSave={(text) => {
-            if (textDraft.editId) {
-              updateDrawing(textDraft.editId, { text });
-            } else {
-              addDrawing({ id: rid(), symbol, interval, kind: 'text', points: [{ time: textDraft.time, price: textDraft.price }], color: drawingColorRef.current, width: 1, text, createdAt: new Date().toISOString() });
-            }
-            setTextDraft(null);
-          }}
-          onCancel={() => setTextDraft(null)}
+          initial={textDraftInitial}
+          onSave={saveTextDraft}
+          onCancel={cancelTextDraft}
         />
       )}
       <AlertToast />

@@ -1,0 +1,117 @@
+{
+  "phases": [
+    {
+      "id": "CHART-LEVELS-ATR",
+      "name": "Chart page: support/resistance zones and ATR target lines (#827)",
+      "status": "shipped",
+      "tracking_issue": 827,
+      "branch": "board/chart-levels-atr-4385583c",
+      "size": "XL",
+      "complexity": 4,
+      "completion_pct": 100,
+      "plan": "docs/superpowers/plans/2026-12-09-chart-levels-atr-targets-plan.md",
+      "door": "two-way (display-only /chart overlay, new client-side localStorage key, read-only X-Candles-Adjusted header)",
+      "audit_rounds": 6,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (draft 1, 7 gate findings, fixed); round 2 fresh gate-auditor (draft 3, 5 gate findings, fixed); round 3 fresh gate-auditor (draft 4, 0 gate findings; six non-gate notes folded in as hardening)",
+        "reviewed": "round 3: plan draft 4, untracked file reviewed 2026-12-09"
+      },
+      "code_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 4 (code round 1) fresh independent auditor (Gemini Helium High, 4ef99503), git diff origin/main..2530facb: 1 gate finding (R1-1: X-Candles-Adjusted read from separate unlocked dict after await; fixed test-first in fc4583bc with _candles_cache_lock and atomic fetch_candles_with_source returning ([], None) on empty fetch). round 5 (code round 2) fresh independent auditor (Gemini Helium High, 11d2e410), git diff 2530facb..fc4583bc: 0 gate findings. round 6 (code round 3) fresh independent auditor (Gemini Helium High, 56d09ada), git diff 9445d87c..f23ad7d4 (test-fixture updates for fetch_candles_with_source after backend CI caught conftest.py:583 and test_tradier_governor_sites.py:655): 0 gate findings. Sabotage checks: 4/4 went red and restored.",
+        "reviewed": "git diff origin/main..2530facb, git diff 2530facb..fc4583bc, then git diff 9445d87c..f23ad7d4"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/components/organisms/ChartWorkspace/index.tsx",
+        "pattern": "<ChartLevels",
+        "note": "Presence only; not proof of behaviour, audit or merge. Merged via PR #997 at 32b11c5e."
+      },
+      "owner": "agent",
+      "summary": "Tickets T0-T6 = #828-#834 under tracking issue #827. Display only: no order path, no backend data change beyond an extra response header (T0).",
+      "merge_commit": "32b11c5ec4c02c90751c7c73abf824aa4520e0cf",
+      "merge_note": "PR #997 MERGED at 32b11c5ec4c02c90751c7c73abf824aa4520e0cf on 2026-12-20 (supersedes draft #917). All 6/6 CI checks passed on head 7a661338ffb0f8ae584ba0bbfe4865ddd917718a; plan 3 rounds clean, code 3 rounds clean (0 gate findings on round 3); 4/4 sabotage checks red and restored."
+    },
+    {
+      "id": "TREND-VALIDATION-DOCS",
+      "name": "Publish ADR 0002 and screening design documentation only (PR #863)",
+      "status": "shipped",
+      "branch": "codex/screening-workflow",
+      "size": "S",
+      "complexity": 3,
+      "priority": "P2",
+      "completion_pct": 100,
+      "plan": "docs/search-profiles/redesign/README.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh independent docs_merge_plan",
+        "reviewed": "3f8ad042540f9b10197653967eb3b70d5998e65a + b9faa607a90233b5725ba6cf6601d6df5339f20d",
+        "findings": 0,
+        "fixes": [],
+        "outstanding": [],
+        "closure_evidence": "Rechecked single-file conflict plan for preserving split state, unchanged design and separate unstarted implementation."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "docs/search-profiles/redesign/decisions.md",
+        "pattern": "^# Interview decision register",
+        "note": "Documentation presence only. Implementation remains tracked by #875."
+      },
+      "merge_status": "PR #863 MERGED at 321e49e1d81f7599be7ac5f6eb0f614ab8cac9d5 on 2026-12-16. All six checks passed on ffc0c72a127e3573ec0e3b2e938cb4de4a7c2a59. Merge tree identical. Rechecked 15 chart identities, preview scores and Step 4 views after merge. Documentation only."
+    }
+  ],
+  "entry_details": {
+    "phases": {
+      "STATE-ARCHIVE-STAGE-DETAILS": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 3 (code round 1) fresh gate-auditor (Opus 5.5), origin/main..c4efe346: 0 gate findings; merged load_state() of origin/main vs c4efe346 identical (only updated_by differs); sabotage 4/4 red.",
+          "reviewed": "git diff origin/main..c4efe346"
+        }
+      },
+      "ALERT-TEXT-HELD-PR": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main..42fda106: 0 gate findings; sabotage check: old two-way text restored -> test_held_back_two_way_pr_points_to_the_pr_comment red, one-way text altered -> test_one_way_pr_text_is_unchanged red, file restored. Round 3 (code round 2) fresh gate-auditor (Opus 5.5) on the main merges 7dff3c4a + 9b94d00b (PR #981 state archive in, PROJECT_STATE conflict resolved): 0 gate findings; net diff vs af43d7ee identical to round 1 outside the state file; main's 34 entries and load_state() unchanged.",
+          "reviewed": "git diff origin/main..42fda106, then merges 7dff3c4a..9b94d00b"
+        }
+      },
+      "PHONE-ORDER-CHECK-NO-ALTS": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), whole change origin/main...b631407d: 0 gate findings; sabotage: removing `or []` at phone_order.py:213 -> both test_an_alternative_index_on_a_card_without_an_alternatives_list_is_refused cases red; at :566 -> both test_a_card_without_an_alternatives_list_gets_its_real_reason cases red; restored, 152 passed.",
+          "reviewed": "git diff origin/main...b631407d"
+        }
+      },
+      "DESKTOP-STALE-RUN-WARNING": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 4 (code round 1): fresh general-purpose auditor (Claude Opus 5.5) with the gate-auditor brief, git diff origin/main...93e9e0f5 (origin/main 2aee05b3 already merged, no conflicts) against the plan and backend scan_reports / scan_report_lifecycle / scan_job_runner / scan_job_store / routers/scan_jobs.py: 0 gate findings. Sabotage: 8 of 9 breaks went red (inverted comparison, unreachable->none, dropped category match, dropped run-id equality, dropped mode match on phone evidence and runOrigin, > to >=, pathname dep); the 9th (running attempt as replaced evidence) is behaviour-neutral since ended_at is null. Below-gate residuals logged, not fixed: jobs-read failure + concurrent manual run can silence the notice in one narrow window (plan-accepted); 'View newer run' opens the latest attempt; microsecond ISO parse untested on Safari. Typecheck clean; full Jest 483 suites / 8451 tests green."
+        }
+      },
+      "CHART-DRAWINGS-FUTURE-A": {
+        "note": "SELF-MERGE PENDING, PR #1011, audited head 51916f88d. Code audit round 1 clean (0 gate findings, conv 8fbe6795). Waiting for exact-head CI green and mergeable status."
+      }
+    }
+  }
+}

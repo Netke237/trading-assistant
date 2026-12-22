@@ -77,6 +77,9 @@ entry_timing:
   day_drop_max_pct: 10
   pullback_min_pct: 10
   pullback_max_pct: 20
+  # "Recent high" = the highest daily high of the last N completed sessions (latest included).
+  # PROPOSED: the note does not state the window; 63 sessions is about three months.
+  pullback_lookback_sessions: 63
 
 # Gate 5: RSI tier router on weekly RSI (0-100). Tier lower bounds, highest first.
 rsi_tiers:
@@ -85,6 +88,7 @@ rsi_tiers:
   atm_put: 50                        # sell an at-the-money put
   buy_shares: 40                     # different instrument, not an income setup
   long_call: 30                      # different instrument, not an income setup
+  period: 14                         # Wilder RSI length (bars), weekly and daily. Not stated in the note.
 
 # Gate 6: put selection.
 put_selection:

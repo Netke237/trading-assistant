@@ -42,7 +42,7 @@ test('Run scan posts the chosen mode to the Income endpoint and shows the empty 
   await waitFor(() => expect(screen.getByText(/no candidates/i)).toBeInTheDocument());
   const [url, init] = fetchMock.mock.calls[0];
   expect(String(url)).toMatch(/\/api\/income\/scan$/);
-  expect(JSON.parse(init.body)).toEqual({ mode: 'low_risk_weekly' });
+  expect(JSON.parse(init.body)).toEqual({ mode: 'low_risk_weekly', beginner_only: false });
   expect(init.method).toBe('POST');
 });
 
@@ -70,10 +70,83 @@ test('a dropped stock is listed with the gate that dropped it', async () => {
 });
 
 test('an unsafe market is shown with its reasons and nothing is listed as a candidate', async () => {
-  mockFetch({ ...EMPTY, market_safety: { verdict: 'unsafe', reasons: ['QQQ weekly trend is red'], cash_reserve_text: null } });
+  mockFetch({
+    ...EMPTY,
+    market_safety: {
+      verdict: 'unsafe',
+      reasons: ['QQQ weekly trend is red'],
+      cash_reserve_text: 'Recommended cash reserve (text only, not enforced): under 20% healthy, about 40% risky.',
+      qqq_weekly_green_clouds: 0,
+      vix_latest: 22.4,
+      vix_change_pct: 25.0,
+    },
+  });
   render(<Page />);
   fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
   await waitFor(() => expect(screen.getByText('QQQ weekly trend is red')).toBeInTheDocument());
+  expect(screen.getByText(/market unsafe: scan stopped/i)).toBeInTheDocument();
+  expect(screen.getByText(/under 20% healthy, about 40% risky/i)).toBeInTheDocument();
+});
+
+test('a safe market shows QQQ weekly summary, VIX change, and cash-reserve text', async () => {
+  mockFetch({
+    ...EMPTY,
+    market_safety: {
+      verdict: 'safe',
+      reasons: [],
+      cash_reserve_text: 'Recommended cash reserve (text only, not enforced): under 20% healthy, about 40% risky.',
+      qqq_weekly_green_clouds: 3,
+      qqq_weekly_clouds: {
+        cloud2: { fast: 5, slow: 12, state: 'green', verified: true },
+        cloud3: { fast: 34, slow: 50, state: 'green', verified: false },
+        cloud4: { fast: 72, slow: 89, state: 'green', verified: false },
+      },
+      vix_latest: 15.5,
+      vix_change_pct: 3.33,
+    },
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText(/market safe/i)).toBeInTheDocument());
+  expect(screen.getByText(/3\/3 green/i)).toBeInTheDocument();
+  expect(screen.getByText(/15\.50/)).toBeInTheDocument();
+  expect(screen.getByText(/\+3\.33%/)).toBeInTheDocument();
+  expect(screen.getByText(/under 20% healthy, about 40% risky/i)).toBeInTheDocument();
+});
+
+test('beginner list checkbox sends beginner_only true and candidate rows render missing values as dashes', async () => {
+  const fetchMock = mockFetch({
+    ...EMPTY,
+    beginner_only: true,
+    candidates: [
+      {
+        symbol: 'NVDA',
+        mapped_from: null,
+        qualification: 'market_cap',
+        market_cap_billion: 3000,
+        fundamentals_score: null,
+      },
+      {
+        symbol: 'TQQQ',
+        mapped_from: null,
+        qualification: 'leveraged_etf',
+        market_cap_billion: null,
+        fundamentals_score: null,
+      },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByLabelText('Beginner list (ETFs only)'));
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
+  const [, init] = fetchMock.mock.calls[0];
+  expect(JSON.parse(init.body)).toEqual({ mode: 'monthly_churn', beginner_only: true });
+  expect(screen.getByText('market_cap')).toBeInTheDocument();
+  expect(screen.getByText(/Cap: \$3000\.00B · Fundamentals: —/)).toBeInTheDocument();
+  expect(screen.getByText('leveraged_etf')).toBeInTheDocument();
+  expect(screen.getByText(/Cap: — · Fundamentals: —/)).toBeInTheDocument();
+  expect(screen.queryByText(/0\/100/)).toBeNull();
+  expect(screen.queryByText(/\$0B/)).toBeNull();
 });
 
 test('a failed scan shows an error, not an empty result', async () => {
@@ -82,4 +155,176 @@ test('a failed scan shows an error, not an empty result', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/503/));
   expect(screen.queryByText(/no candidates/i)).toBeNull();
+});
+
+test('renders IV statuses, boundary-safe display, config thresholds, and never shows 0% for missing IV', async () => {
+  mockFetch({
+    ...EMPTY,
+    iv_thresholds: {
+      min_iv_pct: 50,
+      iv_sweet_spot_low_pct: 40,
+      iv_sweet_spot_high_pct: 70,
+      iv_flag_above_pct: 70,
+    },
+    candidates: [
+      { symbol: 'NVDA', mapped_from: null, qualification: 'market_cap', market_cap_billion: 3000, fundamentals_score: null, iv_status: 'below_min', atm_iv_pct: 49.99, atm_iv_display: '49.99%', iv_in_sweet_spot: true, quote_live: true },
+      { symbol: 'NVDL', mapped_from: null, qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%', iv_in_sweet_spot: true, quote_live: false, iv_flags: ['not live'] },
+      { symbol: 'TSLL', mapped_from: null, qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 75, atm_iv_display: '75.00%', iv_in_sweet_spot: false, quote_live: true, iv_flags: ['iv_above_70'] },
+      { symbol: 'AAPL', mapped_from: null, qualification: 'market_cap', market_cap_billion: 3200, fundamentals_score: null, iv_status: 'no_iv', atm_iv_pct: null },
+      { symbol: 'QQQ', mapped_from: null, qualification: 'beginner_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'no_chain', atm_iv_pct: null },
+      { symbol: 'IWM', mapped_from: null, qualification: 'beginner_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'no_expiry_in_window', atm_iv_pct: null },
+      { symbol: 'SMH', mapped_from: null, qualification: 'beginner_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'not_checked', atm_iv_pct: null },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
+  expect(screen.getByText(/IV: 49\.99% \(below 50%, sweet spot\)/)).toBeInTheDocument();
+  expect(screen.queryByText(/IV: 50\.0%/)).toBeNull();
+  expect(screen.getByText(/IV: 62\.00% \(sweet spot, not live\)/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: 75\.00% \(quality check >70%\)/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: no IV/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: no chain/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: no expiry in window/)).toBeInTheDocument();
+  expect(screen.getByText(/SMH/).closest('div')).toHaveTextContent(/IV: —/);
+  expect(screen.queryByText(/IV: 0%/)).toBeNull();
+});
+
+test('uses custom iv_thresholds from backend without hardcoding 50% or 70%', async () => {
+  mockFetch({
+    ...EMPTY,
+    iv_thresholds: {
+      min_iv_pct: 45,
+      iv_sweet_spot_low_pct: 40,
+      iv_sweet_spot_high_pct: 65,
+      iv_flag_above_pct: 65,
+    },
+    candidates: [
+      { symbol: 'NVDA', mapped_from: null, qualification: 'market_cap', market_cap_billion: 3000, fundamentals_score: null, iv_status: 'below_min', atm_iv_pct: 42, atm_iv_display: '42.00%', iv_in_sweet_spot: true, quote_live: true },
+      { symbol: 'NVDL', mapped_from: null, qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 68, atm_iv_display: '68.00%', iv_in_sweet_spot: false, quote_live: true, iv_flags: ['iv_above_65'] },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
+  expect(screen.getByText(/IV: 42\.00% \(below 45%, sweet spot\)/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: 68\.00% \(quality check >65%\)/)).toBeInTheDocument();
+  expect(screen.queryByText(/50%/)).toBeNull();
+  expect(screen.queryByText(/70%/)).toBeNull();
+});
+
+test('candidate with complete fundamentals renders score, quality, and risk', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      {
+        symbol: 'NVDA',
+        mapped_from: null,
+        qualification: 'market_cap',
+        market_cap_billion: 3000,
+        fundamentals_score: 82,
+        fundamentals_quality: 'Strong',
+        fundamentals_risk: 'Low',
+        fundamentals_flags: [],
+      },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
+  expect(screen.getByText(/Fundamentals: 82\/100 · Strong · Risk: Low/)).toBeInTheDocument();
+});
+
+test('candidate with withheld score renders dash, quality, and caution flag pills', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      {
+        symbol: 'BA',
+        mapped_from: null,
+        qualification: 'market_cap',
+        market_cap_billion: 210,
+        fundamentals_score: null,
+        fundamentals_quality: 'Strong',
+        fundamentals_risk: null,
+        fundamentals_flags: ['negative_equity', 'incomplete_fundamentals'],
+      },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('BA')).toBeInTheDocument());
+  expect(screen.getByText(/Fundamentals: — · Strong/)).toBeInTheDocument();
+  expect(screen.getByText('negative equity')).toBeInTheDocument();
+  expect(screen.getByText('incomplete fundamentals')).toBeInTheDocument();
+  expect(screen.queryByText(/0\/100/)).toBeNull();
+});
+
+test('a swapped candidate shows the partner numbers and "mapped from" the original, never the original numbers', async () => {
+  mockFetch({
+    ...EMPTY,
+    iv_thresholds: {
+      min_iv_pct: 50,
+      iv_sweet_spot_low_pct: 40,
+      iv_sweet_spot_high_pct: 70,
+      iv_flag_above_pct: 70,
+    },
+    candidates: [
+      { symbol: 'NVDL', mapped_from: 'NVDA', qualification: 'leveraged_etf', market_cap_billion: null, fundamentals_score: null, iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%', iv_in_sweet_spot: true, quote_live: true },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText(/mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText(/IV: 62\.00% \(sweet spot\)/)).toBeInTheDocument();
+  expect(screen.queryByText('NVDA')).toBeNull();
+});
+
+test('trend gate (T7): a paused partner and a held-off stock show their full reasons', async () => {
+  mockFetch({
+    ...EMPTY,
+    paused: [{ symbol: 'NVDL', reason: 'Weekly trend red: 0 of 3 Ripster clouds green (need at least 2); mapped from NVDA' }],
+    waiting: [{ symbol: 'QQQ', reason: 'Daily trend red: 1 of 3 Ripster clouds green (need at least 2); hold off today' }],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  expect(screen.getByText(/Weekly trend red: 0 of 3 Ripster clouds green \(need at least 2\); mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText('Waiting')).toBeInTheDocument();
+  expect(screen.getByText(/Daily trend red: 1 of 3 .*; hold off today/)).toBeInTheDocument();
+  expect(screen.queryByText('Candidates')).toBeNull();
+});
+
+test('entry timing and RSI tier (T8): a candidate shows its entry and weekly/daily RSI with the tier', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [
+      { symbol: 'TSLA', mapped_from: null, qualification: 'market_cap', iv_status: 'pass', atm_iv_pct: 60, atm_iv_display: '60.00%',
+        day_change_pct: -6, pullback_pct: 12.5, recent_high: 300, entry_triggers: ['day_drop', 'pullback'],
+        weekly_rsi: 53.52, daily_rsi: 18.09, rsi_tier: 'atm_put' },
+      { symbol: 'NVDL', mapped_from: 'NVDA', qualification: 'leveraged_etf', iv_status: 'pass', atm_iv_pct: 62, atm_iv_display: '62.00%',
+        day_change_pct: -7, pullback_pct: 7, recent_high: 50, entry_triggers: ['day_drop'],
+        weekly_rsi: 64.1, daily_rsi: null, rsi_tier: 'otm_put' },
+    ],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('TSLA')).toBeInTheDocument());
+  expect(screen.getByText(/Entry: last session -6\.00% and 12\.50% below the recent high/)).toBeInTheDocument();
+  expect(screen.getByText(/RSI: weekly 53\.52 \(ATM put\) · daily 18\.09/)).toBeInTheDocument();
+  expect(screen.getByText(/Entry: last session -7\.00% · RSI: weekly 64\.10 \(OTM put\) · daily —/)).toBeInTheDocument();
+});
+
+test('entry timing and RSI tier (T8): a candidate the gates did not check shows no Entry or RSI text', async () => {
+  mockFetch({
+    ...EMPTY,
+    candidates: [{ symbol: 'QQQ', mapped_from: null, qualification: 'beginner_etf', iv_status: 'not_checked' }],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('QQQ')).toBeInTheDocument());
+  expect(screen.queryByText(/Entry:/)).toBeNull();
+  expect(screen.queryByText(/RSI:/)).toBeNull();
 });

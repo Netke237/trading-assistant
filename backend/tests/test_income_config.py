@@ -78,6 +78,14 @@ def test_labels(doc):
 
 # -- health check ---------------------------------------------------------------
 
+def test_entry_timing_and_rsi_tiers(doc):
+    assert doc["entry_timing"] == {"day_drop_min_pct": 5, "day_drop_max_pct": 10,
+                                   "pullback_min_pct": 10, "pullback_max_pct": 20,
+                                   "pullback_lookback_sessions": 63}
+    assert doc["rsi_tiers"] == {"wait_at_or_above": 70, "otm_put": 60, "atm_put": 50,
+                                "buy_shares": 40, "long_call": 30, "period": 14}
+
+
 def test_shipped_file_has_no_errors():
     report = income_config.health()
     assert report["errors"] == []
@@ -104,12 +112,51 @@ def test_empty_macro_list_is_reported_as_out_of_date():
     (lambda d: d["put_selection"].update(credit_fill_pct_between_bid_and_ask=-1), "credit_fill"),
     (lambda d: d["leveraged_mapping"].update(NVDA=""), "leveraged_mapping"),
     (lambda d: d.pop("ripster"), "ripster"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through="20261220"), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through="2026-W51-7"), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=""), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=False), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=0), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events_valid_through=[]), "macro_events_valid_through"),
+    (lambda d: d["market_safety"].update(macro_events=[{"name": "", "date": "2027-01-27"}]), "macro_events"),
+    (lambda d: d["market_safety"].update(macro_events=[{"name": "FOMC", "date": "20270127"}]), "macro_events"),
+    (lambda d: d["market_safety"].update(macro_events=["FOMC"]), "macro_events"),
+    # T8 (#926): entry-timing and RSI keys.
+    (lambda d: d["entry_timing"].update(pullback_lookback_sessions=0), "pullback_lookback_sessions"),
+    (lambda d: d["entry_timing"].update(pullback_lookback_sessions=1.5), "pullback_lookback_sessions"),
+    (lambda d: d["entry_timing"].update(pullback_lookback_sessions=True), "pullback_lookback_sessions"),
+    (lambda d: d["entry_timing"].update(pullback_lookback_sessions=651), "pullback_lookback_sessions"),
+    (lambda d: d["entry_timing"].pop("pullback_lookback_sessions"), "pullback_lookback_sessions"),
+    (lambda d: d["rsi_tiers"].update(period=1), "rsi_tiers.period"),
+    (lambda d: d["rsi_tiers"].update(period=14.0), "rsi_tiers.period"),
+    (lambda d: d["rsi_tiers"].update(period=False), "rsi_tiers.period"),
+    (lambda d: d["rsi_tiers"].update(period=51), "rsi_tiers.period"),
+    (lambda d: d["entry_timing"].update(day_drop_min_pct=10), "day_drop_min_pct"),
+    (lambda d: d["entry_timing"].update(pullback_min_pct=25), "pullback_min_pct"),
 ])
 def test_bad_values_are_errors(doc, mutate, needle):
     mutate(doc)
     errors = income_config.validate(doc)["errors"]
     assert errors, "a bad file must not validate"
     assert any(needle in e["message"] or needle in e["path"] for e in errors)
+
+
+def test_macro_validation_runs_even_with_unrelated_error(doc):
+    doc["universe"]["min_iv_pct"] = 150
+    doc["market_safety"]["macro_events_valid_through"] = "20261220"
+    errors = income_config.validate(doc)["errors"]
+    assert any("min_iv_pct" in e["path"] for e in errors)
+    assert any("macro_events_valid_through" in e["path"] for e in errors)
+
+
+def test_parse_strict_date_accepts_iso_and_yaml_date_only():
+    import datetime as dt
+    assert income_config.parse_strict_date(None) is None
+    assert income_config.parse_strict_date("2027-01-27") == dt.date(2027, 1, 27)
+    assert income_config.parse_strict_date(dt.date(2027, 1, 27)) == dt.date(2027, 1, 27)
+    for bad in ("", "20261220", "2026-W51-7", False, 0, [], dt.datetime(2027, 1, 27, 0, 0)):
+        with pytest.raises(ValueError):
+            income_config.parse_strict_date(bad)
 
 
 def test_unreadable_doc_is_an_error_not_a_crash():

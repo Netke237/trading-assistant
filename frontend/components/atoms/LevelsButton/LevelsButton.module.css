@@ -1,0 +1,23 @@
+/* Matches ChartTopBar's .btn / .btnActive so it sits beside Structure unchanged. */
+.btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.btn:hover:not(:disabled) { color: var(--text-primary); }
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btnActive {
+  background: color-mix(in srgb, var(--pass) 15%, var(--bg-surface));
+  color: var(--text-pass);
+  border-color: color-mix(in srgb, var(--pass) 40%, transparent);
+}
