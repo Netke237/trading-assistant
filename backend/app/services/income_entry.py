@@ -25,14 +25,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Literal
 
 from app.schemas.income import (
     DroppedStock, IncomeCandidate, IncomeEntryTrigger, IncomeGate, IncomeRsiTier, WaitingStock,
 )
-from app.services import income_config, income_trend
-from app.services.history_gap_detector import is_nyse_trading_day
+from app.services import income_config, income_market_safety, income_trend
 from app.services.indicator_compute import _wilder_rsi_last_two
 
 logger = logging.getLogger(__name__)
@@ -55,15 +54,9 @@ def rsi_tier(cfg: dict, weekly_rsi: float) -> IncomeRsiTier:
     return "below_tiers"
 
 
-def _num(v: float) -> str:
+def _fmt_bound(v: float) -> str:
+    """A config bound as text: 5 -> '5', 7.5 -> '7.5'."""
     return f"{v:g}"
-
-
-def _previous_trading_day(d: date) -> date:
-    prev = d - timedelta(days=1)
-    while not is_nyse_trading_day(prev):
-        prev -= timedelta(days=1)
-    return prev
 
 
 def _rsi(closes: list[float], period: int) -> float | None:
@@ -73,17 +66,16 @@ def _rsi(closes: list[float], period: int) -> float | None:
 
 def _tier_reason(cfg: dict, tier: IncomeRsiTier, weekly: float, daily: float | None) -> str:
     rt = cfg["rsi_tiers"]
-    w = f"Weekly RSI {weekly:.2f}"
+    head = f"Weekly RSI {weekly:.2f}, daily RSI {'—' if daily is None else f'{daily:.2f}'}"
     if tier == "wait":
-        d = "—" if daily is None else f"{daily:.2f}"
-        return f"{w} is {_num(rt['wait_at_or_above'])} or above: wait (daily RSI {d})"
+        return f"{head}: {_fmt_bound(rt['wait_at_or_above'])} or above, wait"
     if tier == "buy_shares":
-        return (f"{w} ({_num(rt['buy_shares'])} to under {_num(rt['atm_put'])}): buy the shares; "
-                f"different instrument, not an income setup")
+        return (f"{head}: {_fmt_bound(rt['buy_shares'])} to under {_fmt_bound(rt['atm_put'])} tier, "
+                f"buy the shares; different instrument, not an income setup")
     if tier == "long_call":
-        return (f"{w} ({_num(rt['long_call'])} to under {_num(rt['buy_shares'])}): long-dated call; "
-                f"different instrument, not an income setup")
-    return f"{w} (under {_num(rt['long_call'])}, below every tier): not an income setup"
+        return (f"{head}: {_fmt_bound(rt['long_call'])} to under {_fmt_bound(rt['buy_shares'])} tier, "
+                f"long-dated call; different instrument, not an income setup")
+    return f"{head}: under {_fmt_bound(rt['long_call'])}, below every tier; not an income setup"
 
 
 def evaluate_entry(cfg: dict, daily_candles: list[dict], *, now: datetime) -> dict:
@@ -111,11 +103,11 @@ def evaluate_entry(cfg: dict, daily_candles: list[dict], *, now: datetime) -> di
         latest = days[-1]["time"] if days else "none"
         return fail("entry_timing", (f"daily bars are stale (latest bar {latest}, "
                                      f"expected session {expected_session.isoformat()})"))
-    expected_prev = _previous_trading_day(expected_session).isoformat()
-    if len(days) < 2 or days[-2]["time"] != expected_prev:
+    if len(days) < 2 or not income_market_safety._are_adjacent_trading_days(
+            date.fromisoformat(days[-2]["time"]), expected_session):
         got = days[-2]["time"] if len(days) >= 2 else "none"
         return fail("entry_timing", (f"previous session bar missing (latest {days[-1]['time']}, "
-                                     f"previous bar {got}, expected {expected_prev})"))
+                                     f"previous bar {got})"))
     last_close, prev_close = float(days[-1]["close"]), float(days[-2]["close"])
     if last_close <= 0 or prev_close <= 0:
         return fail("entry_timing", "daily candles invalid: close must be > 0")
@@ -140,9 +132,9 @@ def evaluate_entry(cfg: dict, daily_candles: list[dict], *, now: datetime) -> di
     if not triggers:
         return fail("entry_timing", (
             f"Wait for a red day: last session {day_change:+.2f}%, {pullback:.2f}% below the "
-            f"{lookback}-session high (entry needs a {_num(et['day_drop_min_pct'])}-"
-            f"{_num(et['day_drop_max_pct'])}% one-day drop or a {_num(et['pullback_min_pct'])}-"
-            f"{_num(et['pullback_max_pct'])}% pullback)"), verdict="wait_red_day")
+            f"{lookback}-session high (entry needs a {_fmt_bound(et['day_drop_min_pct'])}-"
+            f"{_fmt_bound(et['day_drop_max_pct'])}% one-day drop or a {_fmt_bound(et['pullback_min_pct'])}-"
+            f"{_fmt_bound(et['pullback_max_pct'])}% pullback)"), verdict="wait_red_day")
 
     # Gate 5: RSI tier on completed weekly closes; daily RSI shown only.
     period = int(rt["period"])

@@ -1065,12 +1065,12 @@
     {
       "id": "INCOME-SCANNER-T8",
       "name": "Income scanner T8: entry timing (day drop, pullback) and weekly RSI tier router (#926, part of #915)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 926,
       "branch": "board/income-scanner-t8-b2ec4987",
       "size": "M",
       "complexity": 2,
-      "completion_pct": 30,
+      "completion_pct": 60,
       "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t8-plan.md",
       "door": "two-way (scan and display only: no order, broker call, deletion, schema change or message)",
       "audit_rounds": 0,
@@ -1087,7 +1087,8 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor, plan at e18cb36cc checked against income_trend.py, income_indicators.py, income_market_safety.py, income_config.py, income_rules.yaml, schemas/income.py, indicator_compute.py, routers/income.py and the T7 tests: 0 gate findings (fixture values re-measured with Python 3.11.9). Logged, not gate-level: a bar missing inside the pullback window; split adjustment of Tradier history (shared with T7)."
-      }
+      },
+      "review": "one /pocock-code-review of origin/main...4ec0fd34c: Standards 0 hard breaches; Spec 0 blocking. Fixed before the audit: daily RSI added to every RSI-tier reason (spec 'daily shown too'), previous-session check reuses _are_adjacent_trading_days, _num renamed _fmt_bound. Logged, not taken: loop shared with apply_trend_gate, dict-shaped results, three tier branches, wait verdict split, call-asserting tests, two-layer size."
     }
   ],
   "already_shipped": [

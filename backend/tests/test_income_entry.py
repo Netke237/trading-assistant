@@ -184,16 +184,16 @@ def test_rsi_70_or_above_waits(cfg):
     cands, waiting, dropped = _gate(cfg, [_cand("META")], {"META": RSI_WAIT})
     assert cands == [] and dropped == []
     r = waiting[0].reason
-    assert r.startswith("Weekly RSI ") and " is 70 or above: wait (daily RSI " in r
+    assert r.startswith("Weekly RSI ") and ", daily RSI " in r and r.endswith(": 70 or above, wait")
 
 
 def test_40_tier_is_a_different_instrument(cfg):
     cands, waiting, dropped = _gate(cfg, [_cand("AMZN")], {"AMZN": BUY_SHARES})
     assert cands == [] and waiting == []
     assert dropped[0].gate == "rsi_tier"
-    assert dropped[0].reason.startswith("Weekly RSI ")
+    assert dropped[0].reason.startswith("Weekly RSI ") and ", daily RSI " in dropped[0].reason
     assert dropped[0].reason.endswith(
-        "(40 to under 50): buy the shares; different instrument, not an income setup")
+        ": 40 to under 50 tier, buy the shares; different instrument, not an income setup")
 
 
 def test_pullback_entry_with_30_tier_is_a_different_instrument(cfg):
@@ -203,7 +203,7 @@ def test_pullback_entry_with_30_tier_is_a_different_instrument(cfg):
     assert cands == [] and waiting == []
     assert dropped[0].gate == "rsi_tier"
     assert dropped[0].reason.endswith(
-        "(30 to under 40): long-dated call; different instrument, not an income setup")
+        ": 30 to under 40 tier, long-dated call; different instrument, not an income setup")
 
 
 def test_candidates_are_ordered_by_lowest_weekly_rsi(cfg):
