@@ -7,6 +7,7 @@ it('lightweight-charts returns no coordinate for a time that is not exactly a ca
   window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
   // The package ships ES modules only, which this Jest setup cannot load; the standalone
   // build of the same version puts the library on `window`.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
   require('../../node_modules/lightweight-charts/dist/lightweight-charts.standalone.development.js');
   const lib = (window as unknown as { LightweightCharts: typeof import('lightweight-charts') }).LightweightCharts;
   // jsdom has no canvas; the time scale does not need one.
