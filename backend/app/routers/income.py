@@ -1,4 +1,4 @@
-"""Income / Wheel scanner endpoints (INCOME-SCANNER-T1/T3, #915): scan and display only.
+"""Income / Wheel scanner endpoints (INCOME-SCANNER-T1/T3/T7, #915): scan and display only.
 
 T3 evaluates Gate 1 (market safety) before returning candidates; T7 adds Gate 3 (trend).
 This router never imports an order, broker, exposure, daily-risk or auto-trade module

@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import datetime
+from typing import Literal
 
 from app.schemas.income import DroppedStock, IncomeCandidate, PausedStock, WaitingStock
 from app.services import income_config, income_indicators, income_market_safety
@@ -27,6 +28,8 @@ from app.services.scheduling_tz import MARKET_TZ
 logger = logging.getLogger(__name__)
 
 _MIN_DAILY_BARS = 650  # same window as the QQQ weekly check (T3)
+
+TrendVerdict = Literal["pass", "paused", "hold", "no_data"]
 
 
 def fetch_daily_candles(cfg: dict, symbol: str, *, now: datetime) -> list[dict]:
@@ -38,7 +41,7 @@ def fetch_daily_candles(cfg: dict, symbol: str, *, now: datetime) -> list[dict]:
         symbol, calendar_days=calendar_days, end_date=now.astimezone(MARKET_TZ).date())
 
 
-def _verdict(verdict: str, reason: str | None, weekly: int | None = None,
+def _verdict(verdict: TrendVerdict, reason: str | None, weekly: int | None = None,
              daily: int | None = None) -> dict:
     return {"verdict": verdict, "reason": reason, "weekly_green": weekly, "daily_green": daily}
 
@@ -119,10 +122,10 @@ def apply_trend_gate(
     for cand in candidates:
         try:
             candles = fetch(cfg, cand.symbol, now=now)
-            res = evaluate_stock_trend(cfg, candles or [], now=now)
         except Exception as exc:
             logger.warning("income trend gate: candles failed for %s: %s", cand.symbol, exc)
-            res = _verdict("no_data", "daily candles unavailable")
+            candles = []
+        res = evaluate_stock_trend(cfg, candles or [], now=now)
         if res["verdict"] == "pass":
             kept.append(cand.model_copy(update={
                 "weekly_green_clouds": res["weekly_green"], "daily_green_clouds": res["daily_green"]}))

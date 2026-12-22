@@ -121,3 +121,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 ## Plan audit record
 
 - **Round 1** (fresh `gate-auditor`, plan at `b3ca3658d`): **0 gate findings, clean.** Checked: partner-only candles after the swap, weekly procedure identical to the QQQ check with the stock threshold, completed-daily-bar filter and stale check, fetch window (1137 calendar days, about 162 weeks against 89 needed), config validation of both minimums, one-list-per-stock placement, router branch and single scan clock. Ignoring today's forming bar was judged a disclosed design choice, not a gate finding.
+
+## Code review record
+
+- **`/pocock-code-review`** (`origin/main...ba4ebd48d`): no blocking findings on either axis. Fixed before the audit: the fetch-failure catch no longer also wraps the evaluation (an evaluation error is no longer reported as "daily candles unavailable"); the verdict values are a `Literal` type; router docstring heading. Logged, not fixed: the weekly procedure and fetch window duplicate the QQQ check in `income_market_safety` (a shared helper would change T3 code; candidate follow-up); cross-module use of `income_market_safety` private helpers (matches sibling modules). For Kenneth: the daily check ignores today's still-forming bar (stated design choice; spec story 7 could be read the other way), and right after the close a candidate drops as "daily bars are stale" until the provider posts the day's bar.
