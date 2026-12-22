@@ -100,9 +100,14 @@ class PhoneOrderRefused(Exception):
 
 def unverified_wording(result: dict) -> tuple[str, str]:
     """(message, what you can do) of a marked result, worded by its cause."""
-    if result.get(linked_reads.IDENTITY_UNVERIFIED_CAUSE) == "replaced":
+    if result.get(linked_reads.IDENTITY_UNVERIFIED_CAUSE) == linked_reads.CAUSE_REPLACED:
         return IDENTITY_UNVERIFIED_MESSAGE, ORDER_REASON_FIX["identity_unverified"]
     return IDENTITY_UNCHECKED_MESSAGE, IDENTITY_UNCHECKED_FIX
+
+
+def _blocked_text(message: str) -> str:
+    """A refusal message as the list card's "blocked: ..." hint."""
+    return "blocked: " + message[0].lower() + message[1:]
 
 
 def _now(now: datetime | None = None) -> datetime:
@@ -633,8 +638,7 @@ def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
     if stored is None:
         return None
     if linked_reads.identity_unverified(result):       # load_card's identity_unverified refusal
-        message = unverified_wording(result)[0]
-        return _hint("blocked", "identity_unverified", "blocked: " + message[0].lower() + message[1:])
+        return _hint("blocked", "identity_unverified", _blocked_text(unverified_wording(result)[0]))
     loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
     own = None
     try:

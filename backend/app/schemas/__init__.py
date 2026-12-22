@@ -1167,9 +1167,10 @@ class ScanRequestContext(BaseModel):
 
 
 class ScanResult(BaseModel):
-    # #936: True only for _execute_scan_core's result, whose cards must all carry
-    # a contractIdentity. Saved with the result; a result without it reads as
-    # unverified on the phone. No reader and no request sets it.
+    # #936: only _execute_scan_core ever assigns True to a fresh result, whose
+    # cards must all carry a contractIdentity. A saved copy carries the value the
+    # check wrote; no request body accepts it. A result without it reads as
+    # unverified on the phone.
     identity_checked: bool = False
     report_run_id: Optional[str] = None
     report_generation: Optional[int] = None

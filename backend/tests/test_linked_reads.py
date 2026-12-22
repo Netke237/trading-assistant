@@ -23,7 +23,7 @@ from app.database import get_db
 from app.models.scan_job import ScanJobBase
 from app.models.scan_report import ScanReportBase
 from app.models.scheduled_scan_run import ScheduledScanRunBase, ScheduledScanRunModel
-from app.services import auto_trader, phone_order, scan_reports
+from app.services import auto_trader, linked_reads, phone_order, scan_reports
 from app.services import scan_job_store as store
 from app.services.scan_schedule_store import scan_schedule_store
 
@@ -634,3 +634,72 @@ async def test_a_shared_non_conflict_spread_reason_blanks_primary_and_legs_keeps
             assert leg[key] is None, key
     assert got["candidates"][0]["order_hint"] == SPREAD
     assert pick(await load(env, "phone", job_id)) == "spread_card"
+
+
+# ── 8. a copy saved before the check is still compared with its report ────────
+
+UNCHECKED = {"state": "blocked", "code": "identity_unverified",
+             "text": "blocked: this scan was saved before contracts were checked, so its contracts "
+                     "cannot be verified. Run a new scan to trade."}
+
+
+def pre_check(result):
+    del result["identity_checked"]
+
+
+def pre_check_other_expiry(result):
+    pre_check(result)
+    other_expiry(result)
+
+
+async def assert_unchecked(env, origin, rid):
+    got = await detail(env, origin, rid)
+    assert got["identity_unverified"] is True
+    assert [c["order_hint"] for c in got["candidates"]] == [UNCHECKED, UNCHECKED]
+    view = await card(env, origin, rid)
+    assert view["identity_unverified"] is True
+    assert await load(env, origin, rid) == "identity_unverified"
+    return got, view
+
+
+async def test_pre_check_copy_disagreeing_with_report_is_blanked_and_unverified(env):
+    _, job_id, run_id = await linked(env, two_cards, job_edit=pre_check_other_expiry,
+                                     scheduled_edit=pre_check_other_expiry)
+    before = await snapshot(env)
+    for origin, rid in (("phone", job_id), ("schedule", run_id)):
+        got, view = await assert_unchecked(env, origin, rid)
+        assert_primary_blank(view["card"], got["candidates"][0])
+        assert OTHER_EXP not in json.dumps(view) and OTHER_EXP not in json.dumps(got)
+        assert [a["strike"] for a in view["card"]["alternatives"]] == [105, 115, 120]
+    assert await snapshot(env) == before
+
+
+async def test_pre_check_copy_with_a_report_read_error_is_blanked_and_unverified(env):
+    _, job_id, run_id = await linked(env, two_cards, job_edit=pre_check, scheduled_edit=pre_check)
+    async with env.factory() as db:
+        await db.execute(text("DROP TABLE scan_reports"))
+        await db.commit()
+    for origin, rid in (("phone", job_id), ("schedule", run_id)):
+        _, view = await assert_unchecked(env, origin, rid)
+        assert view["card"]["contract"] is None and view["card"]["contractDetails"]["strike"] is None
+        assert all(a["strike"] is None for a in view["card"]["alternatives"])
+
+
+async def test_pre_check_linked_copy_without_source_text_is_blanked_and_unverified(env):
+    link = await report_run(env, lambda link: options_result(link, two_cards()))
+    trusted = options_result(link, two_cards())
+    pre_check(trusted)
+    async with env.factory() as db:
+        got = await linked_reads.check(db, None, trusted, "options")
+    assert got["identity_unverified"] is True and got["identity_unverified_cause"] == "unchecked"
+    assert all("strike" not in c["contractDetails"] for c in got["candidates"])
+
+
+async def test_pre_check_copy_with_its_report_gone_reads_as_unchecked_not_replaced(env):
+    link = {"report_run_id": "gone", "report_generation": 1, "report_persistence": "saved"}
+    result = options_result(link, two_cards())
+    pre_check(result)
+    rows = ("phone", await add_job(env, result)), ("schedule", await add_scheduled(env, result))
+    for origin, rid in rows:
+        got, view = await assert_unchecked(env, origin, rid)
+        assert_primary_intact(view["card"], got["candidates"][0])     # still shown

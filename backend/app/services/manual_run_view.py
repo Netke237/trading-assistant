@@ -67,21 +67,15 @@ def _blank_refused(card: dict, identity) -> None:
     if not _fits(identity, card):
         linked_reads.blank_everything(card)
         return
-    spread_refused = any(identity["legs"])
-    if identity["primary"] or spread_refused:
-        linked_reads.blank_primary(card)
-    if spread_refused:
-        linked_reads.blank_legs(card)                   # every leg; spreadType stays
-    for alt, verdict in zip(_list(card.get("alternatives")), identity["alternatives"]):
-        if verdict["summary"] or any(verdict["legs"]):
-            linked_reads.blank_alternative(alt)         # at its own position
+    linked_reads.blank_refused_slots(
+        card, primary=bool(identity["primary"]), spread=any(identity["legs"]),
+        alternatives=[i for i, v in enumerate(identity["alternatives"]) if v["summary"] or any(v["legs"])])
 
 
 def _checked_identities(trusted: dict) -> dict:
     """A private copy of the held options result as the phone may read it (#936)."""
     result = copy.deepcopy(trusted)
-    result.pop(linked_reads.IDENTITY_UNVERIFIED, None)
-    result.pop(linked_reads.IDENTITY_UNVERIFIED_CAUSE, None)
+    linked_reads.clear_markers(result)
     checked = result.pop("identity_checked", None) is True
     for card in result["candidates"]:
         if isinstance(card, dict):
@@ -89,7 +83,7 @@ def _checked_identities(trusted: dict) -> dict:
             if checked:
                 _blank_refused(card, identity)
     if not checked:
-        linked_reads.mark_unverified(result, "unchecked")
+        linked_reads.mark_unverified(result, linked_reads.CAUSE_UNCHECKED)
     return result
 
 
