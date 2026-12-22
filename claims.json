@@ -31,14 +31,6 @@
       "expires_at": "2026-12-23T02:22:08Z",
       "note": "#929 Income T11 earnings flag and docs",
       "task": "INCOME-SCANNER-T11"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/fundamentals-reader-coverage-c0bbe7e7",
-      "claimed_at": "2026-12-22T23:25:24Z",
-      "expires_at": "2026-12-23T02:28:30Z",
-      "note": "#1050 new plan stage (Kenneth, chat): plan rounds 4-6",
-      "task": "FUNDAMENTALS-READER-COVERAGE"
     }
   ]
 }
