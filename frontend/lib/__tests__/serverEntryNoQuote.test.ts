@@ -9,7 +9,7 @@
  */
 import { act } from '@testing-library/react';
 import {
-  usePortfolioStore, applyPersistedPosition, withServerEntry,
+  usePortfolioStore, applyPersistedPosition, withServerEntry, adoptSavedRow,
 } from '@/lib/portfolioStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { hasQuote } from '@/lib/mobile/positionQuote';
@@ -91,6 +91,18 @@ describe('#1043 -- withServerEntry marks the row as having no quote', () => {
     ) as unknown as typeof fetch;
     await act(async () => { await usePortfolioStore.getState().syncFromBackend(true); });
     expectUnquoted(usePortfolioStore.getState().positions[0]!);
+  });
+
+  it('site 4: adoptSavedRow (reviewed Track-basket create, 409 adopt)', () => {
+    const local = card({ reviewFingerprint: 'fp-1043' } as Partial<PortfolioPosition>);
+    const row = adoptSavedRow(local, {
+      id: local.recId, recId: local.recId, symbol: local.symbol, contract: local.contract,
+      direction: local.direction, entryPrice: 5.78, qty: 2, entryDate: local.entryDate,
+      stop: 60, targets: [], dteTotal: 90, createdAt: '2026-12-19T15:00:00Z',
+      currentPrice: 6.25, pnlDollar: 94, pnlPct: 8.13, quoteUnavailable: false,
+    } as never);
+    expectUnquoted(row);
+    expect(row.currentPrice).toBe(5.78);
   });
 
   it('the next sync with a live mark clears the flag', async () => {
