@@ -1070,7 +1070,7 @@
       "branch": "board/chart-drawings-d8d9-3544e6ec",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 10,
+      "completion_pct": 15,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "door": "mixed: stages S1-S4 two-way; stage S5 CHART-DRAWINGS-LOCK one-way (database schema)",
       "audit_rounds": 3,
@@ -1089,7 +1089,15 @@
         "pattern": "syncFromBackend: \\(symbol: string\\) =>",
         "note": "Presence only (S1 D8 symbol-only sync); not proof of behaviour, audit or merge."
       },
-      "note": "Plan audited clean 2026-12-22 (3 plan rounds). Q1 decided by Kenneth 2026-12-22 in chat: answer A (channel extend switch in the existing text field, Fibonacci switches one browser setting); the plan was audited for A, the B alternatives were removed from the text only. Tickets wait for Kenneth's explicit go (one-way door S5, size XL)."
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds). Q1 = A and both assumptions confirmed by Kenneth 2026-12-22. Tickets cut 2026-12-22 on Kenneth's go in this session's chat: #1030-#1035, chained blocked-by, sub-issues of #1027. Build not started; each stage S1-S4 + LOCK takes its own claim and branch from main.",
+      "tickets": {
+        "T1 D8 (S1)": 1030,
+        "T2 Hide (S1)": 1031,
+        "T3 Measure (S2)": 1032,
+        "T4 Fibonacci (S3)": 1033,
+        "T5 Channel (S4)": 1034,
+        "T6 Lock (S5, one-way)": 1035
+      }
     }
   ],
   "already_shipped": [
