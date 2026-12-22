@@ -1,0 +1,14 @@
+{
+  "entry_details": {
+    "phases": {
+      "CHART-DRAWINGS-D8D9-S1": {
+        "code_stage": {
+          "rounds": 3,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (origin/main...f568f8459): 2 gate findings (00:00 UTC edit time read as a date point; delta-0 keep-times untested), sabotage 6/7 caught; fixed in 428d24cd0. Round 2 (f568f8459..428d24cd0): 0 gate findings, sabotage 5/5, CLEAN. Round 3 (428d24cd0..8ddce9ba2, one test-only lint line + state records): 0 gate findings, sabotage red."
+        }
+      }
+    }
+  }
+}
