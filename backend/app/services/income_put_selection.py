@@ -1,4 +1,4 @@
-"""INCOME-SCANNER-T9 (#927): Gate 6, the put to sell for Monthly churn, with its card numbers.
+"""INCOME-SCANNER-T9/T10 (#927, #928): Gate 6, the put to sell for the mode, with its card numbers.
 
 For each candidate that passed Gates 1-5, every put row of its own (post-swap) chain is priced:
 
@@ -17,9 +17,14 @@ Money is rounded to the cent and percents to 2 decimals (ROUND_HALF_UP), and eve
 spread is decided on the rounded value, so what the screen shows is what was tested. Boundaries
 are inclusive.
 
+Per mode (income_rules.yaml): the yield rules and the ranking use the `yield_basis` yield (the
+whole period, or per week = yield x 7 / dte); `max_yield_pct` and `max_chance_of_profit_pct` are
+ceilings when present; `breakeven_buffer_max_pct` is a ceiling only when
+`breakeven_buffer_is_ceiling`; a put past `dte_max` but within `dte_hard_max` is labelled.
+
 Picking: live rows first (liveness is the bid's own age, set by income_chain); then the T8 tier
 steers the strike: `atm_put` -> highest qualifying strike, `otm_put` -> lowest. Ranking across
-stocks: live before not live, higher yield, lower weekly RSI, then the incoming (T8) order.
+stocks: live before not live, higher basis yield, lower weekly RSI, then the incoming (T8) order.
 A chain with no qualifying put drops at `put_selection`; a data gap from Gate 2 (no chain, no IV,
 no expiry in window) stays listed, not ranked.
 
@@ -37,6 +42,7 @@ from typing import Any
 
 from app.schemas.income import DroppedStock, IncomeCandidate, IncomePut
 from app.scoring.contract_validator import hard_reject_liquidity_limits
+from app.services import income_chain
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +86,8 @@ def _fmt(v: Any) -> str:
 def _fail_labels(mode_cfg: dict) -> dict[str, str]:
     """Every rule a row can fail, in the order evaluate_put_row checks them, with its text."""
     min_oi, max_spread_frac = hard_reject_liquidity_limits()
-    return {
+    per_week = " per week" if mode_cfg["yield_basis"] == "per_week" else ""
+    labels = {
         "no_bid": "no bid",
         "crossed": "crossed quote",
         "no_ask": "no ask",
@@ -88,10 +95,19 @@ def _fail_labels(mode_cfg: dict) -> dict[str, str]:
         "no_delta": "no delta",
         "open_interest": f"open interest under {min_oi}",
         "spread": f"spread over {_fmt(Decimal(str(max_spread_frac)) * _HUNDRED)}%",
-        "yield": f"yield under {_fmt(mode_cfg['min_yield_pct'])}%",
-        "chance_of_profit": f"chance of profit under {_fmt(mode_cfg['min_chance_of_profit_pct'])}%",
-        "breakeven": f"breakeven under {_fmt(mode_cfg['breakeven_buffer_min_pct'])}% below the price",
+        "yield": f"yield under {_fmt(mode_cfg['min_yield_pct'])}%{per_week}",
     }
+    if "max_yield_pct" in mode_cfg:
+        labels["yield_ceiling"] = f"yield over {_fmt(mode_cfg['max_yield_pct'])}%{per_week}"
+    labels["chance_of_profit"] = f"chance of profit under {_fmt(mode_cfg['min_chance_of_profit_pct'])}%"
+    if "max_chance_of_profit_pct" in mode_cfg:
+        labels["chance_of_profit_ceiling"] = (
+            f"chance of profit over {_fmt(mode_cfg['max_chance_of_profit_pct'])}%")
+    labels["breakeven"] = f"breakeven under {_fmt(mode_cfg['breakeven_buffer_min_pct'])}% below the price"
+    if mode_cfg["breakeven_buffer_is_ceiling"]:
+        labels["breakeven_ceiling"] = (
+            f"breakeven over {_fmt(mode_cfg['breakeven_buffer_max_pct'])}% below the price")
+    return labels
 
 
 def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
@@ -140,6 +156,16 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
     quote_live = bool(row.get("quoteLive"))
     iv = _dec(row.get("sellIvPct"))
 
+    # From the unrounded yield, rounded once.
+    yield_per_week = None
+    if credit is not None and isinstance(dte, int) and dte > 0:
+        yield_per_week = _pct2(credit * _HUNDRED * 7 / (strike * dte))
+    basis = yield_per_week if mode_cfg["yield_basis"] == "per_week" else yield_pct
+    max_yield = mode_cfg.get("max_yield_pct")
+    max_cop = mode_cfg.get("max_chance_of_profit_pct")
+    dte_max = mode_cfg["dte_max"]
+    dte_limit = mode_cfg.get("dte_hard_max", dte_max)
+
     fail = None
     if not has_bid:
         fail = "no_bid"
@@ -147,7 +173,7 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         fail = "crossed"
     elif ask is None or ask <= 0:
         fail = "no_ask"
-    elif not isinstance(dte, int) or not (mode_cfg["dte_min"] <= dte <= mode_cfg["dte_max"]):
+    elif not isinstance(dte, int) or not (mode_cfg["dte_min"] <= dte <= dte_limit):
         fail = "outside_window"
     elif cop is None:
         fail = "no_delta"
@@ -155,12 +181,22 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         fail = "open_interest"
     elif spread_frac is None or spread_frac > Decimal(str(max_spread_frac)):
         fail = "spread"
-    elif yield_pct < Decimal(str(mode_cfg["min_yield_pct"])):
+    elif basis is None or basis < Decimal(str(mode_cfg["min_yield_pct"])):
         fail = "yield"
+    elif max_yield is not None and basis > Decimal(str(max_yield)):
+        fail = "yield_ceiling"
     elif cop < Decimal(str(mode_cfg["min_chance_of_profit_pct"])):
         fail = "chance_of_profit"
+    elif max_cop is not None and cop > Decimal(str(max_cop)):
+        fail = "chance_of_profit_ceiling"
     elif distance is None or distance < Decimal(str(mode_cfg["breakeven_buffer_min_pct"])):
         fail = "breakeven"
+    elif mode_cfg["breakeven_buffer_is_ceiling"] and distance > Decimal(str(mode_cfg["breakeven_buffer_max_pct"])):
+        fail = "breakeven_ceiling"
+
+    labels = [] if quote_live else ["not live"]
+    if isinstance(dte, int) and dte_max < dte <= dte_limit:
+        labels.append(f"beyond the {dte_max}-day band (max {dte_limit})")
 
     return {
         "option_symbol": row.get("optionSymbol"),
@@ -172,6 +208,8 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         "credit": _f(credit),
         "credit_fill_pct": float(fill),
         "yield_pct": _f(yield_pct),
+        "yield_per_week_pct": _f(yield_per_week),
+        "yield_basis": mode_cfg["yield_basis"],
         "delta": _f(delta),
         "chance_of_profit_pct": _f(cop),
         "assigned_price": _f(assigned),
@@ -186,7 +224,7 @@ def evaluate_put_row(cfg: dict, row: dict, *, spot: float, mode: str) -> dict:
         "quote_state": row.get("quoteState"),
         "quote_live": quote_live,
         "bid_age_s": row.get("bidAgeS"),
-        "labels": [] if quote_live else ["not live"],
+        "labels": labels,
         "fail": fail,
     }
 
@@ -221,8 +259,8 @@ def apply_put_selection(
             unranked.append(cand.model_copy(update={"put_note": f"not ranked: {note}"}))
             continue
         try:
-            chain = chain_fn(cand.symbol, int(mode_cfg["dte_min"]), int(mode_cfg["dte_max"]),
-                             today_et=today_et)
+            chain = income_chain.fetch_mode_chain(mode_cfg, cand.symbol, chain_fn=chain_fn,
+                                                  today_et=today_et)
             spot = spot_fn(cand.symbol)
         except Exception as exc:
             logger.warning("income put selection: chain or price failed for %s: %s", cand.symbol, exc)
@@ -252,7 +290,8 @@ def apply_put_selection(
         ranked.append(cand.model_copy(update={"put": put}))
 
     inf = float("inf")
-    ranked.sort(key=lambda c: (0 if c.put.quote_live else 1, -c.put.yield_pct,
+    basis = "yield_per_week_pct" if mode_cfg["yield_basis"] == "per_week" else "yield_pct"
+    ranked.sort(key=lambda c: (0 if c.put.quote_live else 1, -getattr(c.put, basis),
                                c.weekly_rsi if c.weekly_rsi is not None else inf))
     ranked = [c.model_copy(update={"put_rank": i}) for i, c in enumerate(ranked, start=1)]
     return ranked + unranked, dropped

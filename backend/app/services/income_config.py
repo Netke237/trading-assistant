@@ -201,6 +201,22 @@ def validate(doc: Any) -> dict:
             if _num(m.get("breakeven_buffer_min_pct")) and _num(m.get("breakeven_buffer_max_pct")) \
                     and m["breakeven_buffer_min_pct"] > m["breakeven_buffer_max_pct"]:
                 errors.append(_err(f"put_selection.modes.{mid}", f"{mid}: breakeven buffer min is above max"))
+            if m.get("yield_basis") not in ("period", "per_week"):
+                errors.append(_err(f"put_selection.modes.{mid}.yield_basis",
+                                   f"{mid}.yield_basis must be period or per_week"))
+            if not isinstance(m.get("breakeven_buffer_is_ceiling"), bool):
+                errors.append(_err(f"put_selection.modes.{mid}.breakeven_buffer_is_ceiling",
+                                   f"{mid}.breakeven_buffer_is_ceiling must be true or false"))
+            for k, floor in (("max_yield_pct", "min_yield_pct"),
+                             ("max_chance_of_profit_pct", "min_chance_of_profit_pct")):
+                if k in m and not (_pct(m[k]) and (not _num(m.get(floor)) or m[k] >= m[floor])):
+                    errors.append(_err(f"put_selection.modes.{mid}.{k}",
+                                       f"{mid}.{k} must be 0-100 and not below {floor}"))
+            hard = m.get("dte_hard_max")
+            if "dte_hard_max" in m and not (isinstance(hard, int) and not isinstance(hard, bool)
+                                            and _num(m.get("dte_max")) and hard >= m["dte_max"]):
+                errors.append(_err(f"put_selection.modes.{mid}.dte_hard_max",
+                                   f"{mid}.dte_hard_max must be a whole number not below dte_max"))
 
     if doc["earnings"].get("action") not in ("flag", "drop"):
         errors.append(_err("earnings.action", "earnings.action must be flag or drop"))

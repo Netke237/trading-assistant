@@ -32,9 +32,11 @@ export default function PutCard({ symbol, put, rank, atmIv, earningsStatus, noth
   const contracts = `${put.contracts} contract${put.contracts === 1 ? '' : 's'}`;
   const days = finite(put.dte) ? `${put.dte} days` : '— days';
   const earnings = earningsStatus === 'not_checked' || !earningsStatus ? 'not yet checked' : earningsStatus;
+  const perWeek = put.yield_basis === 'per_week' ? ` (${pct(put.yield_per_week_pct)} per week)` : '';
+  const notes = (put.labels ?? []).filter((l) => l !== 'not live');
   const lines = [
     `${rank != null ? `#${rank} · ` : ''}Sell the ${put.strike} put, ${put.expiry ?? '—'} (${days})`,
-    `Credit ${money(put.credit)} (${fill}) · Yield ${pct(put.yield_pct)} · `
+    `Credit ${money(put.credit)} (${fill}) · Yield ${pct(put.yield_pct)}${perWeek} · `
       + `Chance of profit ${pct(put.chance_of_profit_pct)} (approximation: 1 − |delta|)`,
     `If assigned ${money(put.assigned_price)} · Breakeven ${pct(put.breakeven_distance_pct)} below the price · `
       + `Collateral ${collateral} (${contracts})`,
@@ -46,6 +48,7 @@ export default function PutCard({ symbol, put, rank, atmIv, earningsStatus, noth
   return (
     <div className={styles.card} data-testid={`income-put-${symbol}`}>
       {lines.map((l) => <div key={l}><Text size={12} tone="secondary">{l}</Text></div>)}
+      {notes.map((n) => <div key={n}><Text size={11} tone="dim">{n}</Text></div>)}
       {!put.quote_live && (
         <span className={styles.pill}><Text size={11} tone="caution">not live</Text></span>
       )}

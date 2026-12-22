@@ -261,3 +261,116 @@ def test_missing_price_stays_listed_unranked(cfg):
     kept, dropped, _ = _select(cfg, [_cand("TSLA")], {"TSLA": _good_rows()}, spots={"TSLA": None})
     assert dropped == [] and kept[0].put is None
     assert kept[0].put_note == "not ranked: no price for the breakeven"
+
+
+# -- T10 (#928): the other three modes ----------------------------------------------
+
+def _eval_mode(cfg, mode, strike, bid, ask, *, delta, dte, spot=100.0):
+    return income_put_selection.evaluate_put_row(
+        cfg, _row(strike, bid, ask, delta=delta, dte=dte), spot=spot, mode=mode)
+
+
+def _drop_reason(cfg, mode, strike, bid, ask, *, delta, dte):
+    def chain_fn(_sym, _lo, _hi, **_kw):
+        return {"status": "ok", "expiry": EXPIRY, "dte": dte,
+                "rows": [_row(strike, bid, ask, delta=delta, dte=dte)], "reason": None}
+
+    kept, dropped = income_put_selection.apply_put_selection(
+        cfg, [_cand("TSLA")], mode=mode, chain_fn=chain_fn, spot_fn=lambda _s: 100.0)
+    assert kept == []
+    return dropped[0].reason
+
+
+def test_low_risk_weekly_judges_the_yield_per_week(cfg):
+    r = _eval_mode(cfg, "low_risk_weekly", 85, 1.70, 1.80, delta=-0.10, dte=14)
+    assert (r["yield_pct"], r["yield_per_week_pct"], r["yield_basis"], r["fail"]) == (2.0, 1.0, "per_week", None)
+    r = _eval_mode(cfg, "low_risk_weekly", 85, 1.68, 1.78, delta=-0.10, dte=14)
+    assert (r["yield_pct"], r["yield_per_week_pct"], r["fail"]) == (1.98, 0.99, "yield")
+    r = _eval_mode(cfg, "low_risk_weekly", 85, 0.85, 0.90, delta=-0.10, dte=7)
+    assert (r["yield_per_week_pct"], r["fail"]) == (1.0, None)
+    assert "1 yield under 1% per week" in _drop_reason(
+        cfg, "low_risk_weekly", 85, 1.68, 1.78, delta=-0.10, dte=14)
+
+
+def test_low_risk_weekly_ranks_by_the_yield_per_week(cfg):
+    # A: 14 days, 2.40% (1.20 a week). B: 7 days, 1.40% (1.40 a week).
+    chains = {"AAA": (_row(80, 1.92, 2.02, delta=-0.10, dte=14, sym="AAA"), 14),
+              "BBB": (_row(80, 1.12, 1.18, delta=-0.10, dte=7, sym="BBB"), 7)}
+
+    def chain_fn(sym, lo, hi, **_kw):
+        assert (lo, hi) == (7, 15)
+        row, dte = chains[sym]
+        return {"status": "ok", "expiry": EXPIRY, "dte": dte, "rows": [row], "reason": None}
+
+    kept, dropped = income_put_selection.apply_put_selection(
+        cfg, [_cand("AAA", rsi=50.0), _cand("BBB", rsi=60.0)], mode="low_risk_weekly",
+        chain_fn=chain_fn, spot_fn=lambda _s: 100.0)
+    assert dropped == []
+    assert [(c.symbol, c.put_rank) for c in kept] == [("BBB", 1), ("AAA", 2)]
+    assert [c.put.yield_per_week_pct for c in kept] == [1.4, 1.2]
+
+
+def test_set_and_forget_ceilings_are_inclusive(cfg):
+    def ev(strike, bid, ask, delta=-0.40):
+        return _eval_mode(cfg, "set_and_forget", strike, bid, ask, delta=delta, dte=75)
+
+    r = ev(100, 30.00, 31.00)
+    assert (r["yield_pct"], r["fail"]) == (30.0, None)
+    r = ev(100, 30.01, 31.00)
+    assert (r["yield_pct"], r["fail"]) == (30.01, "yield_ceiling")
+    r = ev(100, 28.00, 29.00, delta=-0.35)
+    assert (r["chance_of_profit_pct"], r["fail"]) == (65.0, None)
+    r = ev(100, 28.00, 29.00, delta=-0.34)
+    assert (r["chance_of_profit_pct"], r["fail"]) == (66.0, "chance_of_profit_ceiling")
+    r = ev(80, 13.00, 13.50)
+    assert (r["breakeven_distance_pct"], r["fail"]) == (33.0, None)
+    r = ev(80, 13.01, 13.50)
+    assert (r["breakeven_distance_pct"], r["fail"]) == (33.01, "breakeven_ceiling")
+
+    def reason(strike, bid, ask, delta):
+        return _drop_reason(cfg, "set_and_forget", strike, bid, ask, delta=delta, dte=75)
+
+    assert "1 yield over 30%" in reason(100, 30.01, 31.00, -0.40)
+    assert "1 chance of profit over 65%" in reason(100, 28.00, 29.00, -0.34)
+    assert "1 breakeven over 33% below the price" in reason(80, 13.01, 13.50, -0.40)
+
+    # Not a ceiling for Monthly churn (40% below) or Low-risk weekly (20% below).
+    r = _eval_mode(cfg, "monthly_churn", 65, 5.00, 5.20, delta=-0.20, dte=32)
+    assert (r["breakeven_distance_pct"], r["fail"]) == (40.0, None)
+    r = _eval_mode(cfg, "low_risk_weekly", 81, 1.00, 1.05, delta=-0.10, dte=7)
+    assert (r["breakeven_distance_pct"], r["fail"]) == (20.0, None)
+
+
+@pytest.mark.parametrize("strike,bid,ask,delta,fail", [
+    (110, 13.20, 13.80, -0.45, None),                        # yield 12%: no yield ceiling
+    (105, 8.40, 8.80, -0.45, None),                          # yield exactly 8.00%
+    (105, 8.39, 8.80, -0.45, "yield"),                       # 7.99%
+    (105, 9.00, 9.40, -0.50, None),                          # chance 50
+    (105, 9.00, 9.40, -0.51, "chance_of_profit"),            # 49
+    (105, 9.00, 9.40, -0.40, None),                          # 60
+    (105, 9.00, 9.40, -0.39, "chance_of_profit_ceiling"),    # 61
+    (105, 10.00, 10.40, -0.45, None),                        # breakeven 5.00%
+    (105, 10.01, 10.40, -0.45, "breakeven_ceiling"),         # 5.01%
+    (110, 9.99, 10.40, -0.45, "breakeven"),                  # -0.01%
+])
+def test_aggressive_assignment_bands(cfg, strike, bid, ask, delta, fail):
+    r = _eval_mode(cfg, "aggressive_assignment", strike, bid, ask, delta=delta, dte=10)
+    assert (r["yield_basis"], r["fail"]) == ("period", fail)
+
+
+@pytest.mark.parametrize("dte,fail,labels", [
+    (60, None, []),
+    (75, None, []),
+    (90, None, []),
+    (91, None, ["beyond the 90-day band (max 120)"]),
+    (105, None, ["beyond the 90-day band (max 120)"]),
+    (120, None, ["beyond the 90-day band (max 120)"]),
+    (121, "outside_window", []),
+])
+def test_set_and_forget_hard_maximum(cfg, dte, fail, labels):
+    r = _eval_mode(cfg, "set_and_forget", 100, 28.00, 29.00, delta=-0.40, dte=dte)
+    assert (r["fail"], r["labels"]) == (fail, labels)
+    if fail:
+        assert "1 no expiry in window" in _drop_reason(
+            cfg, "set_and_forget", 100, 28.00, 29.00, delta=-0.40, dte=dte)
+
