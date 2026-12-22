@@ -5,7 +5,7 @@
 - #893: share drawings across intervals of the same stock (D8).
 - #891 body, "Decisions so far": hide and lock (decided 2026-12-21).
 - #894 comments: Measure, Fibonacci, Channel behaviour and build order (decided 2026-12-22).
-- Q1 below (where tool switches are saved): **pending Kenneth**; the plan is written for the recommended answer A and lists what changes under B.
+- Q1 (where tool switches are saved): **decided by Kenneth 2026-12-22: answer A** (no database change; see §11).
 
 Reference only, never merged or copied: the throwaway prototype on branch `prototype/894-drawing-tools`, file `frontend/prototypes/894-drawing-tools/index.html`.
 
@@ -32,7 +32,7 @@ Why this order: D8 first so every tool is built on the shared model (#894). The 
 
 Each stage starts from `origin/main` after the previous stage has merged (not stacked on an unmerged branch), takes its own claim, and runs the build route in `docs/agents/board.md` (implement with `/tdd`, one `/pocock-code-review`, gate audit loop with sabotage check, `/pr`, door rule).
 
-**Q1 under answer B** (one general "drawing settings" database column, added by the lock stage): the order becomes S1, S2, S3, S5 (lock, adds the column), S4 (channel uses it). Channel then ships only after Kenneth merges the lock PR. Sections 6.3 and 6.4 change as noted there.
+Q1 was decided as answer A, so no tool stage needs a database change and the order above stands.
 
 ## 3. What exists today (checked in code, 2026-12-22)
 
@@ -122,7 +122,7 @@ Behaviour (#894, Fibonacci comment):
 5. One colour from the colour picker. 50% and 61.8% lines drawn 1 px thicker than the others. No shading between levels; one light band between 50% and 61.8% when the "zone highlight" switch is on (on by default).
 6. Lines run from the left point's x to the right point's x. No extend-right in this build (#894: off by default, and the build's only switches are extra levels and zone highlight).
 7. Handles at the two points; hit on any drawn level line or a handle; whole-body drag moves both points.
-8. **Switches (Q1 answer A)**: the two switches are one setting for all Fibonacci drawings, saved in the browser in a new persisted store `bamendjou:drawing-prefs` (colon form, `version: 1`, `migrate` written from the start). They are shown in the edit bar when a Fibonacci drawing is selected, labelled as applying to all Fibonacci drawings. *Under B*: they are per drawing, saved in the lock stage's settings column, and the edit bar label drops "all".
+8. **Switches (Q1: answer A)**: the two switches are one setting for all Fibonacci drawings, saved in the browser in a new persisted store `bamendjou:drawing-prefs` (colon form, `version: 1`, `migrate` written from the start). They are shown in the edit bar when a Fibonacci drawing is selected, labelled as applying to all Fibonacci drawings.
 9. Backend: `fib` added to both Literals with exactly 2 points. New primitive `FibRetracementPrimitive` (the existing `FibPrimitive` is the auto-structure overlay and is not reused or changed).
 
 Tests: the known answers in 2 (pure function); label text for 23.6 / 50 / 100; extra levels off → 7 lines, on → 9; zone highlight default on; the switches survive a reload (store) and a missing or corrupt stored value falls back to the defaults; backend accepts 2 points, rejects 1.
@@ -137,7 +137,7 @@ Behaviour (#894, Channel comment):
 5. Handles: `p0`, `p1` (move the main line's ends; `points[2].time` always follows `points[0].time`, the offset is kept), and a **width** handle on the parallel line in the D6 handle style, which sets `offset = cursor price − mainLineAt(cursor)`. Whole-body drag moves all three points (time and price), keeping the offset. Hit: any of the three lines or a handle.
    **Same-candle guard** (the slope divides by `x1 − x0`): a `p0` or `p1` handle drag that would put both main points on the same candle of the viewed grid is refused (the drawing keeps its last valid points, as `updateDrawingHandlePoint` already fails closed on bad input). With D8 a channel can still show both main points on one candle (e.g. drawn on 15min within one day, viewed on 1D): then it is drawn without slope-based parts (no extend-right), and the width handle does nothing. No code path may write a non-finite price or time.
    **One save check on every write path** (closes the whole-drag and duplicate routes too): T5 adds `isSavableDrawing(d)` in `frontend/lib/chart/drawingGeometry.ts`, mirroring the backend validator exactly: point count per kind, every time and price finite, and for `channel` `points[0].time != points[1].time` and `points[2].time == points[0].time`. Every place that writes a drawing calls it first: placement, handle drag, width handle, whole-body drag (every pointer move and the final drop), duplicate, undo/redo replay, the extend switch. A result that fails is refused: drags keep the last valid points (on drop, the start points), duplicate is not created, the edit is not applied. So the frontend can never save locally a drawing the backend would reject with 422.
-6. **Saving the switch (Q1 answer A)**: in the drawing's existing `text` field, which channels never use, as a small JSON object `{"extendRight": true}`; `null`/missing/unreadable means off. The backend validates that for kind `channel`, `text` is `null` or exactly that object shape (else 422), and the frontend parses it in one helper; no other code reads `text` for channels. *Under B*: the switch is a key in the lock stage's settings column instead, and S4 is built after S5.
+6. **Saving the switch (Q1: answer A)**: in the drawing's existing `text` field, which channels never use, as a small JSON object `{"extendRight": true}`; `null`/missing/unreadable means off. The backend validates that for kind `channel`, `text` is `null` or exactly that object shape (else 422), and the frontend parses it in one helper; no other code reads `text` for channels.
 7. Backend: `channel` added to both Literals with exactly 3 points, `points[2].time == points[0].time` enforced and `points[0].time != points[1].time` enforced (422 otherwise). New `DrawingHandle` value `'width'`.
 
 Known-answer tests: main line from (logical 10, 100) to (logical 20, 110), click 3 at (logical 15, 101) → `mainLineAt = 105`, `offset = −4`, `points[2] = {time of logical 10, 96}`; middle line at offset −2; moving `p0` keeps offset −4 and `points[2].time` follows; width handle dragged to (logical 20, 116) → offset +6; extend switch saved and read back through a reload and a sync; a 1h channel viewed on 1D keeps the same price gap at the same dates. Same-candle case: a 15min channel from 10:15 to 12:15 viewed on 1D: width-handle drag and extend-right leave every stored value unchanged and finite; on its own interval, dragging `p1` onto `p0`'s candle leaves the points unchanged. Whole-drag collapse: on 1h, p0 mapped by the next-candle rule and p1 exactly on that same candle's time; a whole-body drag by one candle (and a duplicate) leaves the points unchanged and no POST is sent. `isSavableDrawing` agrees with the backend validator on the same fixtures (each backend 422 case is refused, each accepted case passes). Backend: 3 points accepted; 2 points, or `points[2].time ≠ points[0].time`, or `points[0].time == points[1].time`, or a non-conforming `text`, rejected.
@@ -157,7 +157,6 @@ Data (the one-way part):
 - Alembic migration adds `locked BOOLEAN NOT NULL DEFAULT false` (server default) to `drawings`; downgrade drops it. Existing rows read as unlocked. The SQLite development database must get the column too (verify how `drawings` is created there and cover that path).
 - `DrawingIn.locked: bool | None = None`: on insert `None` means unlocked; **on update `None` keeps the stored value** (an older client that does not send `locked` must never unlock a drawing). `DrawingOut.locked: bool`.
 - Frontend `Drawing.locked?: boolean`. `bamendjou:drawings` goes from `version: 1` to `version: 2` with a `migrate()` branch that sets `locked: false` on every v1 drawing; key unchanged. `normalizeServerDrawing` maps `locked`.
-- *Under B*: the column is instead `options_json TEXT NULL` holding `{"locked": bool, ...tool switches}`, same "absent keeps stored value" rule.
 
 Tests: migration up/down on a database with existing rows (rows unlocked after up); upsert without `locked` keeps a stored `true`; store migration v1 → v2; drag on a locked drawing pans and leaves points unchanged; eraser, Delete key and Delete button leave it; Clear all keeps locked ones and the dialog text counts them; undo of a lock is an unlock; a lock made on 1D shows locked on 1h.
 
@@ -185,6 +184,6 @@ Door: label the PR and its ticket `door:one-way` + `waiting-merge`; Kenneth merg
 - Lock's "update without `locked` keeps the stored value" is the only guard against an older client silently unlocking drawings.
 - Answer A stores a JSON object in `text` for channels only; any code path that renders `text` for every kind would show it. The backend shape check and the single parse helper contain this.
 
-## 11. Open question for Kenneth
+## 11. Decided after the plan audit
 
-- **Q1** (asked 2026-12-22, pending): where the Channel's per-channel "extend right" switch is saved. A (recommended): in the drawing's existing note field, no database change, Channel stays two-way; Fibonacci switches are one browser setting for all Fibonacci drawings. B: one general settings column added by the lock stage; Channel waits for Kenneth's lock merge.
+- **Q1** (asked 2026-12-22, **decided by Kenneth 2026-12-22: A**): the Channel's per-channel "extend right" switch is saved in the drawing's existing `text` field (no database change, Channel stays two-way); the Fibonacci switches are one browser setting for all Fibonacci drawings. The rejected alternative (a general settings column added by the lock stage) is not built.

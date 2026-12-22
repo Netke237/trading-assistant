@@ -1089,7 +1089,7 @@
         "pattern": "syncFromBackend: \\(symbol: string\\) =>",
         "note": "Presence only (S1 D8 symbol-only sync); not proof of behaviour, audit or merge."
       },
-      "note": "Plan audited clean 2026-12-22 (3 plan rounds) for Q1 answer A. If Kenneth answers B, the plan changes (stage order S5 before S4, settings column) and needs a plan re-audit, which only Kenneth can open (plan stage is at its cap). Tickets wait for Kenneth's explicit ok (one-way door S5, size XL)."
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds). Q1 decided by Kenneth 2026-12-22 in chat: answer A (channel extend switch in the existing text field, Fibonacci switches one browser setting); the plan was audited for A, the B alternatives were removed from the text only. Tickets wait for Kenneth's explicit go (one-way door S5, size XL)."
     }
   ],
   "already_shipped": [
