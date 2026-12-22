@@ -84,6 +84,10 @@ def _pct(v: Any) -> bool:
     return _num(v) and 0 <= v <= 100
 
 
+def _whole(v: Any, lo: int, hi: int) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+
 def validate(doc: Any) -> dict:
     """Pure check of a parsed document. Returns {"errors": [...], "warnings": [...]}."""
     errors: list[dict] = []
@@ -157,10 +161,18 @@ def validate(doc: Any) -> dict:
     for k in ("day_drop_min_pct", "day_drop_max_pct", "pullback_min_pct", "pullback_max_pct"):
         if not _pct(et.get(k)):
             errors.append(_err(f"entry_timing.{k}", f"entry_timing.{k} must be 0-100"))
+    for lo, hi in (("day_drop_min_pct", "day_drop_max_pct"), ("pullback_min_pct", "pullback_max_pct")):
+        if _pct(et.get(lo)) and _pct(et.get(hi)) and not et[lo] < et[hi]:
+            errors.append(_err(f"entry_timing.{lo}", f"entry_timing.{lo} must be below {hi}"))
+    if not _whole(et.get("pullback_lookback_sessions"), 2, 650):
+        errors.append(_err("entry_timing.pullback_lookback_sessions",
+                           "entry_timing.pullback_lookback_sessions must be a whole number 2-650"))
     rt = doc["rsi_tiers"]
     vals = [rt.get(k) for k in RSI_TIER_ORDER]
     if not all(_pct(v) for v in vals) or vals != sorted(vals, reverse=True) or len(set(vals)) != len(vals):
         errors.append(_err("rsi_tiers", "rsi_tiers must be 0-100 and strictly falling from wait_at_or_above to long_call"))
+    if not _whole(rt.get("period"), 2, 50):
+        errors.append(_err("rsi_tiers.period", "rsi_tiers.period must be a whole number 2-50"))
 
     ps = doc["put_selection"]
     if not _pct(ps.get("credit_fill_pct_between_bid_and_ask")):

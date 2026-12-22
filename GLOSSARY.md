@@ -56,6 +56,14 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 
 **Exclusion list** — One shared list of symbols (bad or unadjusted bars, delisted, ticker reused) that scans, evidence scripts and tuning all skip.
 
+## Option contract identity
+
+**Contract identity** — The symbol, strike, expiry and call/put that together name one option contract. Avoid: "contract label", "ticker".
+
+**Conflicting contract** — A contract whose saved details disagree with each other or with the scan that produced them. It stays visible with its reason but cannot be quoted, tracked or ordered; it is never repaired or guessed. Avoid: "invalid contract", "broken contract".
+
+**Unverified contract** — A contract with nothing left to check its **contract identity** against: saved before the check existed, or its saved report was later replaced. It stays visible but cannot be quoted, tracked or ordered until a fresh scan. Avoid: "stale contract", "legacy contract".
+
 ## Phone paper orders
 
 **Order check** — The read-only run of the paper-order gates that says whether a phone trade card can be ordered now and why not: ready, needs your OK (REJECT), only another contract on the card passes, or blocked. It drafts, saves and sends nothing; the review runs every gate again. Avoid: "pre-check" (it is the same gates, not a lighter copy).

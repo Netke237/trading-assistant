@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from app.schemas.income import DroppedStock, IncomeCandidate, PausedStock, WaitingStock
@@ -39,6 +39,28 @@ def fetch_daily_candles(cfg: dict, symbol: str, *, now: datetime) -> list[dict]:
     calendar_days = max(400, int(bars * 1.75))
     return income_market_safety._fetch_history_uncached(
         symbol, calendar_days=calendar_days, end_date=now.astimezone(MARKET_TZ).date())
+
+
+def completed_weekly_bars(daily_candles: list[dict], *, now: datetime) -> tuple[list[dict], date]:
+    """ISO-week bars up to the latest COMPLETED week, and that week's expected last trading day.
+
+    Raises ValueError on any corrupt daily row (build_weekly_bars validates every row).
+    """
+    all_weeks = income_indicators.build_weekly_bars(daily_candles)
+    expected_last_day = income_indicators.expected_completed_week_last_trading_day(now)
+    expected_iso = expected_last_day.isocalendar()
+    expected_week = (expected_iso.year, expected_iso.week)
+    weeks = [b for b in all_weeks if income_indicators.iso_week_key(b["time"]) <= expected_week]
+    return weeks, expected_last_day
+
+
+def completed_daily_bars(daily_candles: list[dict], *, now: datetime) -> tuple[list[dict], date]:
+    """Daily bars dated up to the last COMPLETED session (today's forming bar dropped), and that
+    session's date. One bar per date, last occurrence wins. Does not validate the rows."""
+    expected_session = income_market_safety._expected_session_date(now.astimezone(MARKET_TZ))
+    by_date = {row["time"]: row for row in daily_candles}
+    days = [by_date[k] for k in sorted(by_date) if k <= expected_session.isoformat()]
+    return days, expected_session
 
 
 def _verdict(verdict: TrendVerdict, reason: str | None, weekly: int | None = None,
@@ -62,13 +84,9 @@ def evaluate_stock_trend(cfg: dict, daily_candles: list[dict], *, now: datetime)
 
     # Weekly: identical procedure to the QQQ check in income_market_safety.
     try:
-        all_weeks = income_indicators.build_weekly_bars(daily_candles)
+        weeks, expected_last_day = completed_weekly_bars(daily_candles, now=now)
     except ValueError as exc:
         return _verdict("no_data", f"daily candles invalid: {exc}")
-    expected_last_day = income_indicators.expected_completed_week_last_trading_day(now)
-    expected_iso = expected_last_day.isocalendar()
-    expected_week = (expected_iso.year, expected_iso.week)
-    weeks = [b for b in all_weeks if income_indicators.iso_week_key(b["time"]) <= expected_week]
     if not weeks:
         return _verdict("no_data", "completed weekly bars unavailable")
     if weeks[-1]["time"] != expected_last_day.isoformat():
@@ -85,9 +103,7 @@ def evaluate_stock_trend(cfg: dict, daily_candles: list[dict], *, now: datetime)
             f"(need at least {w_min})"), weekly=wres["green_count"])
 
     # Daily: completed sessions only (build_weekly_bars already validated every row).
-    expected_session = income_market_safety._expected_session_date(now.astimezone(MARKET_TZ))
-    by_date = {row["time"]: row for row in daily_candles}
-    days = [by_date[k] for k in sorted(by_date) if k <= expected_session.isoformat()]
+    days, expected_session = completed_daily_bars(daily_candles, now=now)
     if not days:
         return _verdict("no_data", "completed daily bars unavailable")
     if days[-1]["time"] != expected_session.isoformat():
