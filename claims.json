@@ -28,7 +28,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p01-8da2f03b",
       "claimed_at": "2026-12-22T13:48:50Z",
-      "expires_at": "2026-12-22T16:48:50Z",
+      "expires_at": "2026-12-22T17:06:49Z",
       "note": "#936 restore slice (backend + phone): checked stamp, restored desktop session, phone manual origin",
       "task": "TREND-VALIDATION-P01"
     }
