@@ -3,7 +3,7 @@ import {
   shiftDrawingPointsByLogicalDelta,
   updateDrawingHandlePoint,
 } from './drawingGeometry';
-import { buildFutureSlots, nyWallToUnix, utcWallToUnix } from './futureTime';
+import { buildFutureSlots, nyWallToUnix, timeToLogical, utcWallToUnix } from './futureTime';
 import type { Drawing } from '@/types/overlays';
 
 describe('drawingGeometry', () => {
@@ -328,5 +328,48 @@ describe('drawingGeometry: date points on intraday extended-hours bars', () => {
       color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
     };
     expect(buildDuplicateDrawing(note, candles, '15min', 'dup').points).toEqual([{ time: ny(18, 4, 15), price: 100 }]);
+  });
+});
+
+describe('drawingGeometry: edits never write an ambiguous 00:00 UTC time', () => {
+  const ny = (day: number, h: number) => nyWallToUnix(2025, 1, day, h, 0);
+  const utcDay = (day: number) => utcWallToUnix(2025, 1, day, 0, 0);
+  // Extended hours 04:00 .. 19:45 ET on Mon 01-06 .. Wed 01-08 (64 candles a day).
+  const quarters = [6, 7, 8].flatMap((d) => Array.from({ length: 64 }, (_, i) => ny(d, 4) + i * 900));
+  const daily = [6, 7, 8].map(utcDay);
+  const EVENING = 1736294400; // Tue 01-07 19:00 ET, also 00:00 UTC of 01-08 (candle 124)
+
+  const hline = (interval: Drawing['interval'], time: number): Drawing => ({
+    id: 'h', symbol: 'SPY', interval, kind: 'hline', points: [{ time, price: 100 }],
+    color: '#fff', width: 1, createdAt: '2025-01-08T00:00:00Z',
+  });
+
+  it('a 1D point dragged on 15min onto the 19:00 ET candle reads back as that candle', () => {
+    expect(quarters[124]).toBe(EVENING);
+    const moved = shiftDrawingPointsByLogicalDelta([{ time: utcDay(7), price: 100 }], 60, quarters, '15min', '1D');
+    expect(moved).toEqual([{ time: 1736294401, price: 100 }]);
+    expect(timeToLogical(1736294401, quarters, '15min', '1D')).toBe(124);
+    expect(timeToLogical(1736294401, daily, '1D', '1D')).toBe(2); // UTC date 01-08
+  });
+
+  it('a delta of 0 returns the stored times of a 1D drawing untouched on 15min', () => {
+    const points = [{ time: utcDay(7), price: 100 }, { time: utcDay(8), price: 120 }];
+    expect(shiftDrawingPointsByLogicalDelta(points, 0, quarters, '15min', '1D')).toEqual(points);
+  });
+
+  it('a 15min point that falls back to the bare 1W candle time is stored as New York midnight', () => {
+    const weekly = [utcDay(6), utcDay(17)]; // second bar stamped on a Friday
+    const moved = shiftDrawingPointsByLogicalDelta([{ time: ny(9, 10), price: 100 }], 1, weekly, '1W', '15min');
+    expect(moved).toEqual([{ time: ny(17, 0), price: 100 }]);
+  });
+
+  it('duplicating a 15min drawing on 1D keeps a 19:00 ET moment a moment', () => {
+    expect(buildDuplicateDrawing(hline('15min', EVENING), daily, '1D', 'dup').points[0].time).toBe(EVENING + 1);
+  });
+
+  it('duplicating a 1D drawing on 15min keeps an unmoved date point on its date', () => {
+    const time = buildDuplicateDrawing(hline('1D', utcDay(7)), quarters, '15min', 'dup').points[0].time;
+    expect(time).toBe(ny(7, 0));
+    expect(timeToLogical(time, quarters, '15min', '15min')).toBe(64);
   });
 });

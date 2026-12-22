@@ -14,7 +14,7 @@ import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
 import { hitTestDrawing } from '@/lib/chart/hitTest';
-import { buildChartTimeMapper } from '@/lib/chart/futureTime';
+import { buildChartTimeMapper, storedTimeFor } from '@/lib/chart/futureTime';
 import {
   buildDuplicateDrawing,
   shiftDrawingPointsByLogicalDelta,
@@ -452,7 +452,9 @@ export function useChartDrawings({
 
       const newTime = mapper.toTime(x);
       if (newTime == null || !Number.isFinite(newTime)) return null;
-      return updateDrawingHandlePoint(startDrawing, handle, newTime, newPrice, dp);
+      const viewByDate = intervalRef.current === '1D' || intervalRef.current === '1W';
+      const storedTime = storedTimeFor(newTime, startDrawing.interval, viewByDate ? 'date' : 'moment');
+      return updateDrawingHandlePoint(startDrawing, handle, storedTime, newPrice, dp);
     };
 
     const toY = (p: number): number | null => {

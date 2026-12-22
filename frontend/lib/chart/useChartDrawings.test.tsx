@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useChartDrawings } from './useChartDrawings';
-import { buildFutureSlots, nyWallToUnix, utcWallToUnix } from './futureTime';
+import { buildFutureSlots, nyWallToUnix, timeToLogical, utcWallToUnix } from './futureTime';
 import { useDrawingStore } from '@/lib/drawingStore';
 import type { Interval } from '@/lib/chartStore';
 import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
@@ -1947,5 +1947,66 @@ describe('useChartDrawings (Clear all and hide edge cases)', () => {
     hide();
     act(() => { result.current.setDrawingTool('cursor'); });
     expect(useDrawingStore.getState().drawings.map((d) => d.id)).toEqual(['a']);
+  });
+});
+
+describe('useChartDrawings (edits never write an ambiguous 00:00 UTC time)', () => {
+  const ny = (day: number, h: number) => nyWallToUnix(2025, 1, day, h, 0);
+  const utcDay = (day: number) => utcWallToUnix(2025, 1, day, 0, 0);
+  // Extended hours 04:00 .. 19:45 ET on 01-06 .. 01-08; candle i sits at x = i * 10.
+  const quarters = [6, 7, 8].flatMap((d) => Array.from({ length: 64 }, (_, i) => ny(d, 4) + i * 900));
+  const daily = [6, 7, 8].map(utcDay);
+
+  const line = (interval: Interval, t0: number, t1: number, price0 = 200): Drawing => ({
+    id: 'line', symbol: 'AAPL', interval, kind: 'trendline',
+    points: [{ time: t0, price: price0 }, { time: t1, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2025-01-08T00:00:00Z',
+  });
+
+  beforeEach(() => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function drag(drawing: Drawing, candles: number[], interval: Interval, from: [number, number], to: [number, number]) {
+    useDrawingStore.setState({ drawings: [drawing] });
+    const env = createMockChartEnv(candles);
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'AAPL',
+        interval,
+        candleTimes: candles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: from[0], clientY: from[1] });
+      dispatchPointer(window, 'pointermove', { clientX: to[0], clientY: to[1] });
+      dispatchPointer(window, 'pointerup', { clientX: to[0], clientY: to[1] });
+    });
+    return useDrawingStore.getState().drawings[0].points;
+  }
+
+  it('handle drag of a 1D point on 15min onto the 19:00 ET candle stores one second past it', () => {
+    // p0 (01-07) sits on that day's first candle, x = 640.
+    const points = drag(line('1D', utcDay(7), utcDay(8)), quarters, '15min', [640, 200], [1240, 200]);
+    expect(points).toEqual([{ time: 1736294401, price: 200 }, { time: utcDay(8), price: 200 }]);
+    expect(timeToLogical(points[0].time, quarters, '15min', '1D')).toBe(124);
+  });
+
+  it('handle drag of a 15min point on 1D stores New York midnight of the dropped date', () => {
+    const points = drag(line('15min', ny(6, 10), ny(7, 10), 150), daily, '1D', [10, 200], [20, 200]);
+    expect(points[1]).toEqual({ time: ny(8, 0), price: 200 });
+    expect(timeToLogical(points[1].time, quarters, '15min', '15min')).toBe(128); // 01-08 04:00 ET
+    expect(timeToLogical(points[1].time, daily, '1D', '15min')).toBe(2);
+  });
+
+  it('a price-only drag of a 1D drawing on 15min keeps its stored times', () => {
+    const points = drag(line('1D', utcDay(7), utcDay(8)), quarters, '15min', [960, 200], [960, 190]);
+    expect(points).toEqual([{ time: utcDay(7), price: 210 }, { time: utcDay(8), price: 210 }]);
   });
 });

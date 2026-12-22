@@ -355,14 +355,38 @@ export function logicalToTime(
 }
 
 /**
- * The moment a point stands for on the viewed interval. A point placed on 1D/1W is
- * stored as 00:00 UTC of its date, which in New York is the evening before; on an
- * intraday view it is taken as New York midnight of that date. Every other time,
- * including an intraday time later written into a 1D/1W drawing, is returned as is.
+ * The moment a point stands for on the viewed interval. In a drawing drawn on 1D/1W,
+ * a time that is exactly 00:00 UTC is a date point: in New York that is the evening
+ * before, so on an intraday view it is taken as New York midnight of that date.
+ * Every other time is returned as is. An edit that writes an intraday moment falling
+ * on 00:00 UTC (the 19:00 EST candle) into a 1D/1W drawing stores it one second
+ * later, so it is not read as a date (see `storedTimeFor`).
  */
 export function anchorTime(time: number, interval: Interval, drawnOn?: Interval): number {
   const datePoint = (drawnOn === '1D' || drawnOn === '1W') && time % SECONDS_PER_DAY === 0;
   if (!datePoint || !INTRADAY_STEP_SECONDS[interval]) return time;
+  const { year, month, day } = utcDateParts(time);
+  return nyWallToUnix(year, month, day, 0, 0);
+}
+
+/**
+ * The time an edit must store so that it reads back as the candle it was written
+ * for, in a drawing whose "drawn on" interval will be `drawnOn`. Only a time that is
+ * exactly 00:00 UTC can change. `kind` says what such a time means where it came from:
+ * - `'moment'` (an intraday instant, 19:00 EST): a 1D/1W drawing would read it as a
+ *   date point, so it is stored 1 second later.
+ * - `'date'` (a 1D/1W candle time): an intraday drawing would read it as the evening
+ *   before, so New York midnight of that date is stored.
+ */
+export function storedTimeFor(
+  time: number,
+  drawnOn: Interval | undefined,
+  kind: 'moment' | 'date',
+): number {
+  if (!drawnOn || time % SECONDS_PER_DAY !== 0) return time;
+  const dateDrawing = !INTRADAY_STEP_SECONDS[drawnOn];
+  if (kind === 'moment') return dateDrawing ? time + 1 : time;
+  if (dateDrawing) return time;
   const { year, month, day } = utcDateParts(time);
   return nyWallToUnix(year, month, day, 0, 0);
 }

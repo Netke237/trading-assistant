@@ -1,6 +1,12 @@
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
-import { anchorTime, buildFutureSlots, logicalToTime, timeToLogical } from './futureTime';
+import {
+  anchorTime,
+  buildFutureSlots,
+  logicalToTime,
+  storedTimeFor,
+  timeToLogical,
+} from './futureTime';
 
 export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | 'whole' | null;
 
@@ -11,7 +17,8 @@ export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | '
  * its candle keeps its offset into the candle (unless that would map to another
  * candle); a point outside trading hours takes the target candle's time.
  * `drawnOn` is the drawing's interval: a 1D/1W date point on an intraday view counts
- * as outside trading hours (see `anchorTime`).
+ * as outside trading hours (see `anchorTime`). A written candle time that would be
+ * misread in this drawing is adjusted (see `storedTimeFor`).
  * Prices are returned unchanged (caller applies any price delta).
  * Returns `null` if any point cannot resolve its starting logical index.
  */
@@ -51,11 +58,17 @@ export function shiftDrawingPointsByLogicalDelta(
     let nextTime = logicalToTime(targetLogical, candleTimes, interval);
     if (baseTime == null || nextTime == null || !Number.isFinite(nextTime)) return null;
     const anchored = anchorTime(points[i].time, interval, drawnOn);
+    let keptOffset = false;
     // Intraday: a point earlier than its candle was mapped by the next-candle rule.
     if (byKey || anchored >= baseTime) {
       const shifted = nextTime + (anchored - baseTime);
-      if (timeToLogical(shifted, candleTimes, interval) === targetLogical) nextTime = shifted;
+      if (timeToLogical(shifted, candleTimes, interval) === targetLogical) {
+        nextTime = shifted;
+        keptOffset = true;
+      }
     }
+    if (!byKey) nextTime = storedTimeFor(nextTime, drawnOn, 'moment');
+    else if (!keptOffset) nextTime = storedTimeFor(nextTime, drawnOn, 'date');
     nextPoints.push({ time: nextTime, price: points[i].price });
   }
 
@@ -155,6 +168,8 @@ function timesEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boo
  * is the interval it was duplicated on.
  * Shifts +1 logical slot when within the reach cap, else -1; `hline` (and any
  * fallback where neither time shift moves) keeps timestamps and shifts price slightly.
+ * Times are then re-expressed for the duplicate's "drawn on" interval, so they stand
+ * for the same candle as in the source.
  */
 export function buildDuplicateDrawing(
   drawing: Drawing,
@@ -179,6 +194,14 @@ export function buildDuplicateDrawing(
       }
     }
   }
+
+  const fromIntraday = drawing.interval !== '1D' && drawing.interval !== '1W';
+  nextPoints = nextPoints.map((p) => {
+    // A source date point left unmoved, seen on an intraday view.
+    let time = anchorTime(p.time, interval, drawing.interval);
+    if (fromIntraday) time = storedTimeFor(time, interval, 'moment');
+    return { time, price: p.price };
+  });
 
   return {
     id: newId,
