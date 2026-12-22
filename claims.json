@@ -15,6 +15,14 @@
       "expires_at": "2026-12-23T01:45:34Z",
       "note": "#936 phone slice: figures on blocked slots + specific conflict message",
       "task": "TREND-VALIDATION-P01"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/chart-drawings-d8d9-s2-adc8d287",
+      "claimed_at": "2026-12-22T22:50:23Z",
+      "expires_at": "2026-12-23T01:50:23Z",
+      "note": "PR #1053: merged main to clear conflict, watching CI",
+      "task": "CHART-DRAWINGS-D8D9-S2"
     }
   ]
 }
