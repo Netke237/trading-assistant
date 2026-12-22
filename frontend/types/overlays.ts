@@ -53,7 +53,7 @@ export interface DrawingPoint { time: number; price: number; }
 export interface Drawing {
   id: string;
   symbol: string;
-  interval: Interval;
+  interval: Interval;       // the interval it was drawn on; it shows on every interval of the symbol
   kind: DrawingKind;
   points: DrawingPoint[];   // hline: 1 pt; trendline/rect: 2 pts; text: 1 pt
   color: string;
