@@ -39,6 +39,14 @@
       "expires_at": "2026-12-22T20:05:32Z",
       "note": "S2 of #1027: Measure tool (#1032)",
       "task": "CHART-DRAWINGS-D8D9-S2"
+    },
+    {
+      "agent": "claude",
+      "branch": "fix/server-entry-no-quote-1043",
+      "claimed_at": "2026-12-22T17:23:15Z",
+      "expires_at": "2026-12-22T20:23:15Z",
+      "note": "#1043 open PR, audit, door:one-way",
+      "task": "SERVER-ENTRY-NO-QUOTE"
     }
   ]
 }
