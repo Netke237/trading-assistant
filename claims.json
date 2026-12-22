@@ -23,6 +23,14 @@
       "expires_at": "2026-12-22T13:47:31Z",
       "note": "#1043 withServerEntry marks a just-booked row as no quote until next sync",
       "task": "SERVER-ENTRY-NO-QUOTE"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/fundamentals-withhold-283a5d8c",
+      "claimed_at": "2026-12-22T12:40:53Z",
+      "expires_at": "2026-12-22T15:40:53Z",
+      "note": "#1019 fundamentals scorer withholds score on partial snapshots and negative equity (option A)",
+      "task": "FUNDAMENTALS-WITHHOLD"
     }
   ]
 }
