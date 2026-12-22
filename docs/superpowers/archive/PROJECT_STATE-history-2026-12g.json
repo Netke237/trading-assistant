@@ -8,6 +8,9 @@
           "closed_by": "clean",
           "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (origin/main...f568f8459): 2 gate findings (00:00 UTC edit time read as a date point; delta-0 keep-times untested), sabotage 6/7 caught; fixed in 428d24cd0. Round 2 (f568f8459..428d24cd0): 0 gate findings, sabotage 5/5, CLEAN. Round 3 (428d24cd0..8ddce9ba2, one test-only lint line + state records): 0 gate findings, sabotage red."
         }
+      },
+      "DESKTOP-STALE-RUN-WARNING": {
+        "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan)."
       }
     }
   }
