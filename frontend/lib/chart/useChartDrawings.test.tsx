@@ -1643,3 +1643,157 @@ describe('useChartDrawings (D8 drawings shared across intervals)', () => {
     expect(ids()).toEqual(['m']);
   });
 });
+
+describe('useChartDrawings (hide all drawings on the stock)', () => {
+  const day0 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const candles = [day0, day1];
+  const make = (id: string, over: Partial<Drawing> = {}): Drawing => ({
+    id, symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: day1, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', ...over,
+  });
+  const ids = () => useDrawingStore.getState().drawings.map((d) => d.id).sort();
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [make('a')] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(candles);
+    const hook = renderHook(
+      ({ symbol, interval }: { symbol: string; interval: Interval }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol,
+          interval,
+          candleTimes: candles,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { symbol: 'AAPL', interval: '1D' as Interval } },
+    );
+    const hide = () => act(() => { hook.result.current.toggleDrawingsHidden(); });
+    const pointerClick = () => act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    const key = (k: string, opts: KeyboardEventInit = {}) => act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...opts }));
+    });
+    return { env, hide, pointerClick, key, ...hook };
+  }
+
+  it('hides every drawing and clears the selection; showing again brings them back', () => {
+    const { result, hide, pointerClick, key } = setup();
+    pointerClick();
+    expect(result.current.selectedDrawing?.id).toBe('a');
+    hide();
+    expect(result.current.drawingsHidden).toBe(true);
+    expect(result.current.filteredDrawings).toEqual([]);
+    expect(result.current.selectedId).toBeNull();
+    key('Delete');
+    expect(ids()).toEqual(['a']);
+    hide();
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('a hidden drawing cannot be selected, double-clicked or opened with a click', () => {
+    useDrawingStore.setState({ drawings: [make('note', { kind: 'text', text: 'hi' })] });
+    const { env, result, hide, pointerClick } = setup();
+    hide();
+    pointerClick();
+    expect(result.current.selectedId).toBeNull();
+    act(() => {
+      env.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 12, clientY: 200 }));
+    });
+    expect(result.current.textDraft).toBeNull();
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('an eraser that was already active erases nothing once drawings are hidden', () => {
+    const { env, result, hide } = setup();
+    act(() => { result.current.setDrawingTool('eraser'); });
+    hide();
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(ids()).toEqual(['a']);
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('a placement click with a tool that was already active shows drawings again', () => {
+    const { env, result, hide } = setup();
+    act(() => { result.current.setDrawingTool('text'); });
+    hide();
+    act(() => { env.click({ point: { x: 12, y: 200 } as never }); });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.textDraft?.editId).toBeUndefined();
+  });
+
+  it.each([
+    'eraser', 'trendline', 'hline', 'rect', 'arrow', 'arrow_up', 'arrow_down',
+    'circle', 'path', 'text', 'measure', 'fib',
+  ] as const)('picking %s while hidden shows drawings again', (tool) => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.setDrawingTool(tool); });
+    expect(result.current.drawingTool).toBe(tool);
+    expect(result.current.drawingsHidden).toBe(false);
+  });
+
+  it.each(['cursor', 'alert', 'buy'] as const)('picking %s leaves drawings hidden', (tool) => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.setDrawingTool(tool); });
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('Undo and Redo show drawings again', () => {
+    const { result, hide, key } = setup();
+    hide();
+    key('z', { ctrlKey: true });
+    expect(result.current.drawingsHidden).toBe(false);
+    hide();
+    key('y', { ctrlKey: true });
+    expect(result.current.drawingsHidden).toBe(false);
+  });
+
+  it('Clear all shows drawings again before asking', () => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('switching interval keeps drawings hidden; switching stock shows them, also on the way back', () => {
+    const { result, rerender, hide } = setup();
+    hide();
+    rerender({ symbol: 'AAPL', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(true);
+    expect(result.current.filteredDrawings).toEqual([]);
+    rerender({ symbol: 'MSFT', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(false);
+    rerender({ symbol: 'AAPL', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('hiding is not saved in the browser or sent to the backend', async () => {
+    const { result, hide } = setup();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const stored = localStorage.getItem('bamendjou:drawings');
+    const setItem = jest.spyOn(Storage.prototype, 'setItem');
+    (global.fetch as jest.Mock).mockClear();
+    hide();
+    expect(result.current.drawingsHidden).toBe(true);
+    hide();
+    hide();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem('bamendjou:drawings')).toBe(stored);
+  });
+});

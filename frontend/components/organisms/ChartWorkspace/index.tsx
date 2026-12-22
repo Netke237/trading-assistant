@@ -212,6 +212,8 @@ export default function ChartWorkspace() {
     clearConfirm,
     confirmClearDrawings,
     cancelClearDrawings,
+    drawingsHidden,
+    toggleDrawingsHidden,
     filteredDrawings,
     selectedDrawing,
     updateSelectedDrawing,
@@ -540,7 +542,7 @@ export default function ChartWorkspace() {
       />
       {showIndicators && <IndicatorPanel onClose={() => setShowIndicators(false)} />}
       <div className={styles.body}>
-        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={clearDrawings} color={drawingColor} onColorChange={setDrawingColor} />
+        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={clearDrawings} color={drawingColor} onColorChange={setDrawingColor} hidden={drawingsHidden} onToggleHidden={toggleDrawingsHidden} />
         <div className={styles.charts}>
           <div className={styles.mainPane}>
             <ChartPane
