@@ -232,7 +232,7 @@ describe('logicalToTime and timeToLogical', () => {
     }
   });
 
-  it('returns null (never 0) for unresolvable gap or out-of-cap times', () => {
+  it('returns null (never 0) for unresolvable gap or out-of-cap times; an intraday weekend time maps to the next session (D8)', () => {
     const candles = [
       utc('2026-12-17T00:00:00Z'),
       utc('2026-12-18T00:00:00Z'),
@@ -250,9 +250,9 @@ describe('logicalToTime and timeToLogical', () => {
     const pastCap = futureSlots[futureSlots.length - 1] + 900;
     expect(timeToLogical(pastCap, [friClose], '15min')).toBeNull();
 
-    // Intraday weekend gap -> null
+    // Intraday weekend gap -> next candle: Monday 09:30, the first future slot (D8)
     const satMorning = nyWallToUnix(2026, 12, 19, 10, 0, 0);
-    expect(timeToLogical(satMorning, [friClose], '15min')).toBeNull();
+    expect(timeToLogical(satMorning, [friClose], '15min')).toBe(1);
   });
 
   it('matches 1D by UTC date key and 1W by UTC ISO week key across timestamp conventions', () => {
@@ -345,5 +345,96 @@ describe('buildChartTimeMapper', () => {
     // Beyond cap snaps to last future slot
     const slots = buildFutureSlots(candles[1], '1D');
     expect(mapper.toTime(999)).toBe(slots[slots.length - 1]);
+  });
+});
+
+describe('timeToLogical snapping rule (D8: a point drawn on one interval, viewed on another)', () => {
+  const ny = (day: number, h: number, m: number) => nyWallToUnix(2026, 12, day, h, m, 0);
+  // Fri 2026-12-18 and Mon 2026-12-21, 1h candles 09:30 .. 15:30
+  const session = (day: number) => [9, 10, 11, 12, 13, 14, 15].map((h) => ny(day, h, 30));
+  const hourly = [...session(18), ...session(21)];
+
+  it('15min point at 10:15 viewed on 1h maps to the 09:30 candle', () => {
+    expect(timeToLogical(ny(18, 10, 15), hourly, '1h')).toBe(0);
+  });
+
+  it('1h point at 10:30 viewed on 15min maps to its exact candle', () => {
+    const quarter = [ny(18, 10, 0), ny(18, 10, 15), ny(18, 10, 30), ny(18, 10, 45)];
+    expect(timeToLogical(ny(18, 10, 30), quarter, '15min')).toBe(2);
+  });
+
+  it('daily point dated D viewed on 1h maps to the first 1h candle of D', () => {
+    expect(timeToLogical(utc('2026-12-21T00:00:00Z'), hourly, '1h')).toBe(7);
+  });
+
+  it('Saturday time viewed on 1h maps to the first candle of Monday', () => {
+    expect(timeToLogical(ny(19, 10, 0), hourly, '1h')).toBe(7);
+  });
+
+  it('a future off-grid 15min time viewed on 1h maps to the future slot that contains it', () => {
+    // History ends Fri 15:30; future slots are Mon 09:30 (7), 10:30 (8), 11:30 (9)
+    expect(timeToLogical(ny(21, 11, 15), session(18), '1h')).toBe(8);
+  });
+
+  it('a time before the first candle is not mappable', () => {
+    expect(timeToLogical(ny(18, 9, 15), hourly, '1h')).toBeNull();
+  });
+});
+
+describe('buildChartTimeMapper off-grid times (D8)', () => {
+  it('does not take the library coordinate for a time that is not an exact candle time', () => {
+    const candles = [nyWallToUnix(2026, 12, 18, 9, 30), nyWallToUnix(2026, 12, 18, 10, 30)];
+    const timeScale: ChartTimeScaleLike = {
+      // the library may know the time point from another series
+      timeToCoordinate: () => 999,
+      coordinateToTime: () => null,
+      logicalToCoordinate: (l: Logical) => (l as number) * 100,
+      coordinateToLogical: () => null,
+    };
+    const mapper = buildChartTimeMapper(timeScale, candles, '1h');
+    expect(mapper.toX(nyWallToUnix(2026, 12, 18, 10, 45))).toBe(100);
+  });
+});
+
+describe('date points (drawn on 1D/1W) on intraday views with extended-hours bars', () => {
+  const ny = (day: number, h: number, m: number) => nyWallToUnix(2026, 12, day, h, m, 0);
+  const quarters = (day: number, fromH: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ny(day, fromH, 0) + i * 900);
+  // Thu 12-17 after hours 16:00 .. 19:45 (indices 0..15), Fri 12-18 from 04:00 (index 16)
+  const candles = [...quarters(17, 16, 16), ...quarters(18, 4, 4)];
+  const friday = utc('2026-12-18T00:00:00Z'); // 19:00 ET on Thursday
+
+  it('a 1D point maps to the first candle of its own date', () => {
+    expect(timeToLogical(friday, candles, '15min', '1D')).toBe(16);
+  });
+
+  it('without the drawn-on interval the same time is the 19:00 candle of the evening before', () => {
+    expect(timeToLogical(friday, candles, '15min')).toBe(12);
+  });
+
+  it('a 1W point maps to the first candle of its week Monday', () => {
+    const week = [...quarters(18, 16, 16), ...quarters(21, 4, 4)];
+    expect(timeToLogical(utc('2026-12-21T00:00:00Z'), week, '15min', '1W')).toBe(16);
+  });
+
+  it('a 15min-drawn point is unaffected', () => {
+    expect(timeToLogical(friday, candles, '15min', '15min')).toBe(12);
+  });
+
+  it('a 1D drawing whose point was since moved to an intraday time keeps that time', () => {
+    expect(timeToLogical(ny(18, 4, 30), candles, '15min', '1D')).toBe(18);
+  });
+
+  it('the mapper uses the same rule, also when the stored time is an exact candle time', () => {
+    const timeScale: ChartTimeScaleLike = {
+      timeToCoordinate: (t: Time) => candles.indexOf(t as unknown as number) * 10,
+      coordinateToTime: () => null,
+      logicalToCoordinate: (l: Logical) => (l as number) * 10,
+      coordinateToLogical: () => null,
+    };
+    const mapper = buildChartTimeMapper(timeScale, candles, '15min');
+    expect(mapper.toX(friday, '1D')).toBe(160);
+    expect(mapper.toLogical(friday, '1D')).toBe(16);
+    expect(mapper.toX(friday)).toBe(120);
   });
 });

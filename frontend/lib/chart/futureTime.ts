@@ -317,17 +317,6 @@ function binarySearchExact(arr: readonly number[], target: number): number {
   return -1;
 }
 
-function binarySearchInsertion(arr: readonly number[], target: number): number {
-  let lo = 0;
-  let hi = arr.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (arr[mid] < target) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
 function binarySearchByKey(
   arr: readonly number[],
   targetKey: string,
@@ -366,15 +355,63 @@ export function logicalToTime(
 }
 
 /**
+ * The moment a point stands for on the viewed interval. In a drawing drawn on 1D/1W,
+ * a time that is exactly 00:00 UTC is a date point: in New York that is the evening
+ * before, so on an intraday view it is taken as New York midnight of that date.
+ * Every other time is returned as is. An edit that writes an intraday moment falling
+ * on 00:00 UTC (the 19:00 EST candle) into a 1D/1W drawing stores it one second
+ * later, so it is not read as a date (see `storedTimeFor`).
+ */
+export function anchorTime(time: number, interval: Interval, drawnOn?: Interval): number {
+  const datePoint = (drawnOn === '1D' || drawnOn === '1W') && time % SECONDS_PER_DAY === 0;
+  if (!datePoint || !INTRADAY_STEP_SECONDS[interval]) return time;
+  const { year, month, day } = utcDateParts(time);
+  return nyWallToUnix(year, month, day, 0, 0);
+}
+
+/**
+ * The time an edit must store so that it reads back as the candle it was written
+ * for, in a drawing whose "drawn on" interval will be `drawnOn`. Only a time that is
+ * exactly 00:00 UTC can change. `kind` says what such a time means where it came from:
+ * - `'moment'` (an intraday instant, 19:00 EST): a 1D/1W drawing would read it as a
+ *   date point, so it is stored 1 second later.
+ * - `'date'` (a 1D/1W candle time): an intraday drawing would read it as the evening
+ *   before, so New York midnight of that date is stored.
+ */
+export function storedTimeFor(
+  time: number,
+  drawnOn: Interval | undefined,
+  kind: 'moment' | 'date',
+): number {
+  if (!drawnOn || time % SECONDS_PER_DAY !== 0) return time;
+  const dateDrawing = !INTRADAY_STEP_SECONDS[drawnOn];
+  if (kind === 'moment') return dateDrawing ? time + 1 : time;
+  if (dateDrawing) return time;
+  const { year, month, day } = utcDateParts(time);
+  return nyWallToUnix(year, month, day, 0, 0);
+}
+
+/**
  * Maps a unix timestamp to its chart logical bar index (historical or future).
- * Returns `null` for empty data, unresolvable gaps, or timestamps beyond the reach cap.
+ *
+ * 1D matches by UTC date key, 1W by UTC ISO week key. Intraday intervals apply one
+ * rule over the historical candles followed by the future slots: an exact time is
+ * that candle; otherwise the containing candle (latest `c <= time` with
+ * `time - c < step`); otherwise (overnight, weekend, holiday) the next candle.
+ *
+ * `drawnOn` is the interval the point's drawing was placed on (see `anchorTime`).
+ *
+ * Returns `null` for empty data, times before the first candle, times beyond the
+ * reach cap, and 1D/1W keys with no candle or slot.
  */
 export function timeToLogical(
   time: number,
   candleTimes: readonly number[],
   interval: Interval,
+  drawnOn?: Interval,
 ): number | null {
   if (candleTimes.length === 0 || !Number.isFinite(time)) return null;
+  time = anchorTime(time, interval, drawnOn);
 
   const exactHist = binarySearchExact(candleTimes, time);
   if (exactHist >= 0) return exactHist;
@@ -405,43 +442,27 @@ export function timeToLogical(
     return futureIdx >= 0 ? candleTimes.length + futureIdx : null;
   }
 
-  const lastBarTime = candleTimes[candleTimes.length - 1];
-  if (time <= lastBarTime) return null;
-
-  const futureSlots = buildFutureSlots(lastBarTime, interval);
-  if (futureSlots.length === 0) return null;
-  if (time > futureSlots[futureSlots.length - 1]) return null;
-
-  const insertIdx = binarySearchInsertion(futureSlots, time);
-  if (insertIdx < futureSlots.length && futureSlots[insertIdx] === time) {
-    return candleTimes.length + insertIdx;
-  }
-
-  // Nearest-slot match within < stepSeconds keeps slightly skewed live bars pinned
-  // without crossing overnight/weekend session gaps.
   const step = INTRADAY_STEP_SECONDS[interval];
   if (!step) return null;
 
-  let bestIdx = -1;
-  let bestDiff = Infinity;
+  const futureSlots = buildFutureSlots(candleTimes[candleTimes.length - 1], interval);
+  const total = candleTimes.length + futureSlots.length;
+  const gridTime = (i: number): number =>
+    i < candleTimes.length ? candleTimes[i] : futureSlots[i - candleTimes.length];
 
-  if (insertIdx - 1 >= 0) {
-    const diffPrev = Math.abs(time - futureSlots[insertIdx - 1]);
-    bestIdx = insertIdx - 1;
-    bestDiff = diffPrev;
-  }
-  if (insertIdx < futureSlots.length) {
-    const diffNext = Math.abs(futureSlots[insertIdx] - time);
-    if (diffNext < bestDiff) {
-      bestIdx = insertIdx;
-      bestDiff = diffNext;
-    }
+  // First grid index with a time >= `time`.
+  let next = 0;
+  let hi = total;
+  while (next < hi) {
+    const mid = (next + hi) >> 1;
+    if (gridTime(mid) < time) next = mid + 1;
+    else hi = mid;
   }
 
-  if (bestIdx >= 0 && bestDiff < step) {
-    return candleTimes.length + bestIdx;
-  }
-  return null;
+  if (next < total && gridTime(next) === time) return next;
+  if (next === 0) return null; // before the first candle
+  if (time - gridTime(next - 1) < step) return next - 1; // containing candle
+  return next < total ? next : null; // next candle, or beyond the reach cap
 }
 
 export interface ChartTimeScaleLike {
@@ -452,15 +473,15 @@ export interface ChartTimeScaleLike {
 }
 
 export interface ChartTimeMapper {
-  toX(time: number): number | null;
+  toX(time: number, drawnOn?: Interval): number | null;
   toTime(x: number): number | null;
-  toLogical(time: number): number | null;
+  toLogical(time: number, drawnOn?: Interval): number | null;
   logicalToTime(logical: number): number | null;
 }
 
 /**
- * Builds coordinate/time conversion helpers that prefer lightweight-charts native
- * lookups and fall back to logical-index mapping for empty future space.
+ * Builds coordinate/time conversion helpers that use lightweight-charts native
+ * lookups for exact candle times and logical-index mapping for everything else.
  */
 export function buildChartTimeMapper(
   timeScale: ChartTimeScaleLike,
@@ -468,11 +489,16 @@ export function buildChartTimeMapper(
   interval: Interval,
 ): ChartTimeMapper {
   return {
-    toX(time: number): number | null {
+    toX(time: number, drawnOn?: Interval): number | null {
       if (!Number.isFinite(time)) return null;
-      const direct = timeScale.timeToCoordinate(time as Time);
-      if (direct != null && Number.isFinite(direct)) return direct;
-      const logical = timeToLogical(time, candleTimes, interval);
+      const anchored = anchorTime(time, interval, drawnOn);
+      // Off-grid times must follow `timeToLogical`: the library may also know time
+      // points from other series.
+      if (binarySearchExact(candleTimes, anchored) >= 0) {
+        const direct = timeScale.timeToCoordinate(anchored as Time);
+        if (direct != null && Number.isFinite(direct)) return direct;
+      }
+      const logical = timeToLogical(anchored, candleTimes, interval);
       if (logical == null) return null;
       const coord = timeScale.logicalToCoordinate(logical as Logical);
       return coord != null && Number.isFinite(coord) ? coord : null;
@@ -485,8 +511,8 @@ export function buildChartTimeMapper(
       if (logical == null || !Number.isFinite(logical)) return null;
       return logicalToTime(Math.round(logical), candleTimes, interval);
     },
-    toLogical(time: number): number | null {
-      return timeToLogical(time, candleTimes, interval);
+    toLogical(time: number, drawnOn?: Interval): number | null {
+      return timeToLogical(time, candleTimes, interval, drawnOn);
     },
     logicalToTime(logical: number): number | null {
       return logicalToTime(logical, candleTimes, interval);

@@ -14,7 +14,7 @@ import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
 import { hitTestDrawing } from '@/lib/chart/hitTest';
-import { buildChartTimeMapper } from '@/lib/chart/futureTime';
+import { buildChartTimeMapper, storedTimeFor } from '@/lib/chart/futureTime';
 import {
   buildDuplicateDrawing,
   shiftDrawingPointsByLogicalDelta,
@@ -62,7 +62,15 @@ export interface UseChartDrawingsResult {
   textDraftInitial: string | undefined;
   saveTextDraft: (text: string) => void;
   cancelTextDraft: () => void;
+  /** Asks for confirmation; nothing is removed until `confirmClearDrawings`. */
   clearDrawings: () => void;
+  /** Set while the Clear all confirmation is open. */
+  clearConfirm: { count: number; symbol: string } | null;
+  confirmClearDrawings: () => void;
+  cancelClearDrawings: () => void;
+  /** Hides every drawing of the current stock; not saved, and reset on a stock switch. */
+  drawingsHidden: boolean;
+  toggleDrawingsHidden: () => void;
   filteredDrawings: Drawing[];
   selectedId: string | null;
   selectedDrawing: Drawing | null;
@@ -70,7 +78,7 @@ export interface UseChartDrawingsResult {
   editSelectedText: () => void;
   duplicateSelectedDrawing: () => void;
   deleteSelectedDrawing: () => void;
-  toX: (time: number) => number | null;
+  toX: (time: number, drawnOn?: Interval) => number | null;
 }
 
 interface EmptyClickState {
@@ -104,6 +112,9 @@ const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
 
 const DRAWING_RIGHT_OFFSET = 20;
 
+// Every other tool places or erases drawings, so picking it shows hidden drawings first.
+const TOOLS_KEEPING_HIDDEN = new Set<DrawingTool>(['cursor', 'alert', 'buy', 'zoom']);
+
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function cloneDrawing(d: Drawing): Drawing {
@@ -128,13 +139,18 @@ export function useChartDrawings({
   candleTimes,
   onToolPopover,
 }: UseChartDrawingsArgs): UseChartDrawingsResult {
-  const [drawingTool, setDrawingTool] = useState<DrawingTool>('cursor');
+  const [drawingTool, setToolState] = useState<DrawingTool>('cursor');
   const [drawingColor, setDrawingColor] = useState('#dddddd');
   const drawingColorRef = useRef('#dddddd');
   useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
 
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [clearSymbol, setClearSymbol] = useState<string | null>(null);
+  const [hiddenSymbol, setHiddenSymbol] = useState<string | null>(null);
+  const drawingsHidden = hiddenSymbol === symbol;
+  const drawingsHiddenRef = useRef(drawingsHidden);
+  drawingsHiddenRef.current = drawingsHidden;
 
   const previewRef = useRef<PreviewPrimitive | null>(null);
   const pendingPtsRef = useRef<DrawingPoint[]>([]);
@@ -147,6 +163,33 @@ export function useChartDrawings({
   selectedIdRef.current = selectedId;
   const drawingToolRef = useRef<DrawingTool>(drawingTool);
   drawingToolRef.current = drawingTool;
+  const showDrawings = useCallback(() => setHiddenSymbol(null), []);
+
+  const setDrawingTool = useCallback((next: SetStateAction<DrawingTool>) => {
+    const tool = typeof next === 'function' ? next(drawingToolRef.current) : next;
+    if (!TOOLS_KEEPING_HIDDEN.has(tool)) showDrawings();
+    setToolState(tool);
+  }, [showDrawings]);
+
+  const toggleDrawingsHidden = useCallback(() => {
+    const hide = !drawingsHiddenRef.current;
+    setHiddenSymbol(hide ? symbol : null);
+    if (!hide) return;
+    // Nothing may be edited or created blind: drop the selection, the text draft and
+    // any points waiting to become a drawing.
+    setSelectedId(null);
+    setTextDraft(null);
+    pendingPtsRef.current = [];
+    previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+  }, [symbol]);
+
+  // What pointer handlers may hit: nothing while drawings are hidden.
+  const hittableDrawings = useCallback(
+    (): Drawing[] => drawingsHiddenRef.current
+      ? []
+      : useDrawingStore.getState().drawings.filter((d) => d.symbol === symbol),
+    [symbol],
+  );
   // Tracks whether the last pointer-down resulted in a drag (pointer moved > 4px).
   // Used to distinguish drag moves from single-click selection.
   const wasDragRef = useRef(false);
@@ -172,11 +215,15 @@ export function useChartDrawings({
   }, []);
 
   // Referentially stable so DrawingOverlays does not detach/re-attach primitives on every live tick.
-  const drawingToX = useCallback((time: number): number | null => {
-    const chart = chartApiRef.current;
-    if (!chart) return null;
-    return buildChartTimeMapper(chart.timeScale(), candleTimesRef.current, intervalRef.current).toX(time);
-  }, []);
+  const drawingToX = useCallback(
+    (time: number, drawnOn?: Interval): number | null => getMapper()?.toX(time, drawnOn) ?? null,
+    [getMapper],
+  );
+  const hitTest = useCallback(
+    (d: Drawing, x: number, y: number, toY: (price: number) => number | null, tol: number) =>
+      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol),
+    [drawingToX],
+  );
 
   const drawings = useDrawingStore((s) => s.drawings);
   const addDrawing = useDrawingStore((s) => s.addDrawing);
@@ -196,6 +243,7 @@ export function useChartDrawings({
   }, []);
 
   const replayUndo = useCallback(() => {
+    showDrawings();
     const { state, entry } = undoHistory(historyRef.current);
     if (!entry) return;
     historyRef.current = state;
@@ -211,9 +259,10 @@ export function useChartDrawings({
     } else if (entry.kind === 'update') {
       updateDrawingRef.current(entry.before.id, cloneDrawing(entry.before));
     }
-  }, []);
+  }, [showDrawings]);
 
   const replayRedo = useCallback(() => {
+    showDrawings();
     const { state, entry } = redoHistory(historyRef.current);
     if (!entry) return;
     historyRef.current = state;
@@ -231,7 +280,7 @@ export function useChartDrawings({
     } else if (entry.kind === 'update') {
       updateDrawingRef.current(entry.after.id, cloneDrawing(entry.after));
     }
-  }, []);
+  }, [showDrawings]);
 
   const onToolPopoverRef = useRef(onToolPopover);
   useEffect(() => { onToolPopoverRef.current = onToolPopover; }, [onToolPopover]);
@@ -249,10 +298,12 @@ export function useChartDrawings({
     };
   }, [mainSeries]);
 
-  // Sync drawings from backend when symbol/interval change
+  // Sync drawings from backend when the symbol changes (they are shared across intervals).
   useEffect(() => {
-    useDrawingStore.getState().syncFromBackend(symbol, interval);
-  }, [symbol, interval]);
+    useDrawingStore.getState().syncFromBackend(symbol);
+    setClearSymbol(null);
+    setHiddenSymbol(null);
+  }, [symbol]);
 
   // Clear selection when leaving cursor mode or switching symbol/interval.
   useEffect(() => {
@@ -393,6 +444,7 @@ export function useChartDrawings({
           deltaLogical,
           candleTimesRef.current,
           intervalRef.current,
+          startDrawing.interval,
         );
         if (!shifted) return null;
         return shifted.map((p) => ({ time: p.time, price: p.price + dp }));
@@ -400,10 +452,11 @@ export function useChartDrawings({
 
       const newTime = mapper.toTime(x);
       if (newTime == null || !Number.isFinite(newTime)) return null;
-      return updateDrawingHandlePoint(startDrawing, handle, newTime, newPrice, dp);
+      const viewByDate = intervalRef.current === '1D' || intervalRef.current === '1W';
+      const storedTime = storedTimeFor(newTime, startDrawing.interval, viewByDate ? 'date' : 'moment');
+      return updateDrawingHandlePoint(startDrawing, handle, storedTime, newPrice, dp);
     };
 
-    const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
     const toY = (p: number): number | null => {
       const coord = series.priceToCoordinate(p);
       return coord ?? null;
@@ -511,13 +564,11 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const candidates = useDrawingStore.getState().drawings.filter(
-        (d) => d.symbol === symbol && d.interval === interval,
-      );
+      const candidates = hittableDrawings();
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
       for (const d of candidates) {
-        const res = hitTestDrawing(d, x, y, toX, toY, 8);
+        const res = hitTest(d, x, y, toY, 8);
         if (res.hit) {
           hit = d;
           hitHandle = res.handle;
@@ -552,10 +603,8 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const textDrawings = useDrawingStore.getState().drawings.filter(
-        (d) => d.symbol === symbol && d.interval === interval && d.kind === 'text',
-      );
-      const hitText = textDrawings.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
+      const textDrawings = hittableDrawings().filter((d) => d.kind === 'text');
+      const hitText = textDrawings.find((d) => hitTest(d, x, y, toY, 8).hit);
       if (hitText) {
         setSelectedId(hitText.id);
         setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
@@ -612,12 +661,9 @@ export function useChartDrawings({
       }
       if (drawingTool === 'text') {
         // Clicking an existing text drawing while using the text tool opens the edit popover immediately.
-        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const textDrawings = useDrawingStore.getState().drawings.filter(
-          d => d.symbol === symbol && d.interval === interval && d.kind === 'text',
-        );
-        const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
+        const textDrawings = hittableDrawings().filter(d => d.kind === 'text');
+        const hitText = textDrawings.find(d => hitTest(d, param.point!.x, param.point!.y, toY, 8).hit);
         if (hitText) {
           setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
           return;
@@ -625,10 +671,8 @@ export function useChartDrawings({
         // Otherwise fall through to create a new annotation.
       }
       if (drawingTool === 'eraser') {
-        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const eraserDrawings = useDrawingStore.getState().drawings.filter(d => d.symbol === symbol && d.interval === interval);
-        const hit = eraserDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
+        const hit = hittableDrawings().find(d => hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
         if (hit) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
@@ -638,6 +682,8 @@ export function useChartDrawings({
       }
       if (drawingTool === 'alert') { onToolPopoverRef.current({ kind: 'alert', price, time: Number(param.time ?? 0) }); return; }
       if (drawingTool === 'buy') { onToolPopoverRef.current({ kind: 'buy', price, time: Number(param.time ?? 0) }); return; }
+      // The tool may already have been active when drawings were hidden: never draw blind.
+      showDrawings();
       const mapper = getMapper();
       const time = mapper?.toTime(param.point.x) ?? null;
       if (time == null || !mapper) return;
@@ -741,8 +787,8 @@ export function useChartDrawings({
   }, [drawingTool, symbol, interval, chartApi, mainSeries]);
 
   const filteredDrawings = useMemo(
-    () => drawings.filter((d) => d.symbol === symbol && d.interval === interval),
-    [drawings, symbol, interval],
+    () => (drawingsHidden ? [] : drawings.filter((d) => d.symbol === symbol)),
+    [drawings, symbol, drawingsHidden],
   );
 
   const selectedDrawing = useMemo(
@@ -843,17 +889,41 @@ export function useChartDrawings({
     setTextDraft(null);
   }, []);
 
+  // Counted at render so the dialog stays right if a sync or a key changes the set.
+  const clearConfirm = useMemo(() => {
+    if (clearSymbol == null) return null;
+    const count = drawings.filter((d) => d.symbol === clearSymbol).length;
+    return count > 0 ? { count, symbol: clearSymbol } : null;
+  }, [drawings, clearSymbol]);
+
+  // Forget a confirmation whose drawings are gone, or it would reappear with the next one.
+  useEffect(() => {
+    if (clearSymbol != null && clearConfirm == null) setClearSymbol(null);
+  }, [clearSymbol, clearConfirm]);
+
   const clearDrawings = useCallback(() => {
+    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol)) return;
+    showDrawings();
+    setClearSymbol(symbol);
+  }, [symbol, showDrawings]);
+
+  const confirmClearDrawings = useCallback(() => {
+    if (clearSymbol == null) return;
     const scopeDrawings = useDrawingStore
       .getState()
-      .drawings.filter((d) => d.symbol === symbol && d.interval === interval)
+      .drawings.filter((d) => d.symbol === clearSymbol)
       .map(cloneDrawing);
     if (scopeDrawings.length > 0) {
       recordHistory({ kind: 'clear', drawings: scopeDrawings });
     }
-    clearForSymbol(symbol, interval);
+    clearForSymbol(clearSymbol);
     setSelectedId(null);
-  }, [clearForSymbol, symbol, interval, recordHistory]);
+    setClearSymbol(null);
+  }, [clearForSymbol, clearSymbol, recordHistory]);
+
+  const cancelClearDrawings = useCallback(() => {
+    setClearSymbol(null);
+  }, []);
 
   return {
     drawingTool,
@@ -865,6 +935,11 @@ export function useChartDrawings({
     saveTextDraft,
     cancelTextDraft,
     clearDrawings,
+    clearConfirm,
+    confirmClearDrawings,
+    cancelClearDrawings,
+    drawingsHidden,
+    toggleDrawingsHidden,
     filteredDrawings,
     selectedId,
     selectedDrawing,

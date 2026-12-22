@@ -338,7 +338,7 @@
     },
     {
       "id": "APP-AUDIT-PRESENTATION",
-      "name": "Lane J \u2014 verify usability and every expanded, empty, error and legacy disclosure (#358)",
+      "name": "Lane J — verify usability and every expanded, empty, error and legacy disclosure (#358)",
       "status": "built",
       "owner": "agent",
       "branch": "board/app-audit-presentation-500b85a3",
@@ -1055,40 +1055,77 @@
       "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan)."
     },
     {
-      "id": "INCOME-SCANNER-T9",
-      "name": "Income scanner T9: put selection for Monthly churn (#927, part of #915)",
-      "status": "shipped",
-      "tracking_issue": 927,
-      "branch": "board/income-scanner-t9-612cb29c",
-      "size": "L",
+      "id": "CHART-DRAWINGS-D8D9",
+      "name": "Chart drawings: share across intervals (D8), hide, lock, Measure/Fibonacci/Channel tools (D9) -- spec for 5 stages (#891)",
+      "status": "in_progress",
+      "tracking_issue": 1027,
+      "branch": "board/chart-drawings-d8d9-3544e6ec",
+      "size": "XL",
       "complexity": 4,
-      "completion_pct": 100,
-      "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t9-plan.md",
-      "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 2,
-      "audit_clean": true,
+      "completion_pct": 15,
+      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
+      "door": "mixed: stages S1-S4 two-way; stage S5 CHART-DRAWINGS-LOCK one-way (database schema)",
+      "audit_rounds": 3,
+      "audit_clean": false,
       "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (4b71cddbc): 2 gate findings (channel slope divide-by-zero; whole-body drag rewriting times at delta 0), fixed in the plan. Round 2 (4b71cddbc..8304f451a): 1 gate finding (drag could give a channel's main points equal times), fixed with one isSavableDrawing check on every write path. Round 3 (8304f451a..ad1897ef9): 0 gate findings, CLEAN.",
+        "closed_by": "clean",
+        "clean_record": "plan round 3 clean, 0 gate findings (canonical subject re-recorded; the earlier 'plan round 3, clean' subject did not match state.py's pattern)"
+      },
       "verify": {
         "kind": "present",
-        "path": "backend/app/services/income_put_selection.py",
-        "pattern": "def apply_put_selection",
-        "note": "Presence only; not proof of behaviour, audit or merge."
+        "path": "frontend/types/overlays.ts",
+        "pattern": "locked\\?: boolean",
+        "note": "Presence only: the whole spec counts as built when its last stage (S5 lock) lands; S1-S4 have their own entries. Not proof of behaviour, audit or merge."
       },
-      "plan_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 1 fresh gate-auditor, plan at 4e81914e6: 0 gate findings (details in the plan file)."
-      },
-      "merge": "Merged via PR #1045 at b636e8cb (self-merge under the door rule, two-way; audited head e525132fd, PR head 2676335b = audited + docs-only records + origin/main merges; all CI green on that head, frontend after one next/font flake rerun).",
-      "review": "one /pocock-code-review of origin/main...57f7825b0: nothing blocking; fixes and logged items in the plan file.",
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds); Q1 = A and both assumptions confirmed by Kenneth. Tickets #1030-#1035 under #1027; each stage takes its own claim and branch. S1 built (PR #1046).",
+      "tickets": {
+        "T1 D8 (S1)": 1030,
+        "T2 Hide (S1)": 1031,
+        "T3 Measure (S2)": 1032,
+        "T4 Fibonacci (S3)": 1033,
+        "T5 Channel (S4)": 1034,
+        "T6 Lock (S5, one-way)": 1035
+      }
+    },
+    {
+      "id": "CHART-DRAWINGS-D8D9-S1",
+      "name": "Chart drawings stage S1: drawings shared across intervals of the same stock (D8) + one hide button (#1030, #1031)",
+      "status": "built",
+      "tracking_issue": 1027,
+      "tickets": [
+        1030,
+        1031
+      ],
+      "branch": "board/chart-drawings-d8d9-s1-53c5afdc",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
+      "plan_section": "4 (T1, T2)",
+      "door": "two-way",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
+      "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: 0 hard standards violations; 6 spec findings (extended-hours date points, Clear all dialog edge cases, hide vs text draft, library pin, docstring), all fixed in 8beb7b984 before the audit.",
       "code_stage": {
-        "rounds": 1,
+        "rounds": 3,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh gate-auditor, diff origin/main...e525132fd, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
+        "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (origin/main...f568f8459): 2 gate findings (00:00 UTC edit time read as a date point; delta-0 keep-times untested), sabotage 6/7 caught; fixed in 428d24cd0. Round 2 (f568f8459..428d24cd0): 0 gate findings, sabotage 5/5, CLEAN. Round 3 (428d24cd0..8ddce9ba2, one test-only lint line + state records): 0 gate findings, sabotage red."
       },
-      "pr": 1045
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/futureTime.ts",
+        "pattern": "containing candle",
+        "note": "Presence only (S1 snapping rule doc comment); not proof of behaviour, audit or merge."
+      },
+      "pr": 1046,
+      "merge": "SELF-MERGE PENDING, PR #1046, audited head 8ddce9ba2 (code round 3 clean). Not merged yet."
     },
     {
       "id": "CLOSE-DRAWER-NO-QUOTE",
@@ -1296,6 +1333,7 @@
     "archive/2026-12-21-chart-drawings-b.json",
     "archive/2026-12-21-chart-drawings-b-shipped.json",
     "archive/PROJECT_STATE-history-2026-12d.json",
-    "archive/PROJECT_STATE-history-2026-12e.json"
+    "archive/PROJECT_STATE-history-2026-12e.json",
+    "archive/PROJECT_STATE-history-2026-12f.json"
   ]
 }

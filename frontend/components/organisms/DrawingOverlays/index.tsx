@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import type { Drawing } from '@/types/overlays';
+import type { Interval } from '@/lib/chartStore';
 import type { UpdatablePrimitive } from '@/lib/chartPrimitives/types';
 import type { AttachedEntry } from '@/lib/chart/drawingOverlaysDiff';
 import { diffDrawings } from '@/lib/chart/drawingOverlaysDiff';
@@ -22,7 +23,12 @@ interface Props {
   mainSeries: ISeriesApi<'Candlestick'> | null;
   drawings: Drawing[];
   selectedDrawing?: Drawing | null;
-  toX?: (time: number) => number | null;
+  toX?: (time: number, drawnOn?: Interval) => number | null;
+}
+
+// Primitives take only a time, so bind the interval the drawing was drawn on.
+function toXFor(drawing: Drawing, toX: Props['toX']) {
+  return toX && ((time: number) => toX(time, drawing.interval));
 }
 
 function makePrimitive(
@@ -71,7 +77,7 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, selectedD
     }
 
     for (const drawing of toAdd) {
-      const primitive = makePrimitive(drawing, toX);
+      const primitive = makePrimitive(drawing, toXFor(drawing, toX));
       if (!primitive) continue;
       mainSeries.attachPrimitive(primitive);
       attached.set(drawing.id, { primitive, drawing });
@@ -92,11 +98,11 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, selectedD
       return;
     }
     if (!selectionRef.current) {
-      const prim = new SelectionPrimitive(selectedDrawing, toX);
+      const prim = new SelectionPrimitive(selectedDrawing, toXFor(selectedDrawing, toX));
       mainSeries.attachPrimitive(prim);
       selectionRef.current = prim;
     } else {
-      selectionRef.current.update(selectedDrawing, toX);
+      selectionRef.current.update(selectedDrawing, toXFor(selectedDrawing, toX));
     }
   }, [chart, mainSeries, selectedDrawing, toX]);
 
