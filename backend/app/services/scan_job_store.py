@@ -135,6 +135,13 @@ async def get_job(db: AsyncSession, job_id: str, *, include_result: bool = False
     return out
 
 
+async def get_result_json(db: AsyncSession, job_id: str) -> str | None:
+    """The stored result text of one job, exactly as written (the linked-read
+    check, #936, compares original bytes, not the parsed dict). Reads only."""
+    job = await db.get(ScanJob, job_id)
+    return job.result_json if job is not None else None
+
+
 async def list_jobs(db: AsyncSession, *, now: datetime | None = None) -> list[dict]:
     rows = (await db.execute(select(ScanJob))).scalars().all()
     rows.sort(key=lambda j: _utc(j.finished_at or j.started_at or j.created_at), reverse=True)

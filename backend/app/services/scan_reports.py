@@ -159,6 +159,17 @@ async def get_run(db: AsyncSession, run_id: str, *, display=False) -> dict | Non
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
 
+async def get_envelope_json(db: AsyncSession, run_id: str) -> str | None:
+    """The stored envelope text of one run, byte for byte, or None when the row
+    is gone (pruned or never written). For the linked-read check (#936), which
+    compares original bytes; never the display reader. Reads only."""
+    try:
+        row = await db.get(ScanReport, run_id, populate_existing=True)
+        return row.envelope_json if row is not None else None
+    except SQLAlchemyError:
+        raise ScanReportStorageError('Scan report storage unavailable') from None
+
+
 async def get_latest(db: AsyncSession, category: str, *, display=False) -> dict:
     if category not in CATEGORIES:
         raise ValueError('Unknown scan category')

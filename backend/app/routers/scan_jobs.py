@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services import linked_reads
 from app.services import scan_job_runner as runner
 from app.services import scan_job_store as store
 from app.services import manual_run_view as manual
@@ -111,6 +112,20 @@ def _manual_view(mode: str):
     return manual.manual_view(held, mode, stocks_marker_ok=marker_ok)
 
 
+async def _checked_job(db: AsyncSession, job: dict) -> dict | None:
+    """A job's trusted result after the linked-read check (#936), or None.
+    The order path (phone_order._load_result) uses this same function."""
+    trusted = run_view.trusted_parsed(job.get("result"), job["mode"])
+    if trusted is None:
+        return None
+    return await linked_reads.check(db, await store.get_result_json(db, job["id"]), trusted, job["mode"])
+
+
+def _unverified(result) -> dict:
+    """`identity_unverified: true` on a response whose saved report was replaced (#936)."""
+    return {"identity_unverified": True} if linked_reads.identity_unverified(result) else {}
+
+
 def _card_response(mode: str, origin: str, run_id: str, finished_at, result, symbol: str, **extra) -> dict:
     if not manual.SYMBOL.fullmatch(symbol):
         raise HTTPException(404, "Candidate not found")
@@ -160,27 +175,34 @@ async def get_scheduled_card(run_id: str, symbol: str, db: AsyncSession = Depend
     summary = run_view.run_summary(row, entry) if isinstance(entry, dict) else None
     if summary is None or summary["status"] != "succeeded" or summary["result_unavailable"]:
         raise HTTPException(404, "Run not found")
-    result = run_view.trusted_result(row.result_json, summary["mode"])
-    return _card_response(summary["mode"], "schedule", run_id, summary["finished_at"], result, symbol)
+    result = await linked_reads.check(db, row.result_json,
+                                      run_view.trusted_result(row.result_json, summary["mode"]),
+                                      summary["mode"])
+    return _card_response(summary["mode"], "schedule", run_id, summary["finished_at"], result, symbol,
+                          **_unverified(result))
 
 
 @router.get("/{job_id}/card/{symbol}")
 async def get_job_card(job_id: str, symbol: str, db: AsyncSession = Depends(get_db)) -> dict:
     job = await store.get_job(db, job_id, include_result=True) if _ID.fullmatch(job_id) else None
-    result = run_view.trusted_parsed(job.get("result"), job["mode"])         if job is not None and job["status"] == "succeeded" else None
+    result = await _checked_job(db, job) if job is not None and job["status"] == "succeeded" else None
     if result is None:
         raise HTTPException(404, "Job not found")
-    return _card_response(job["mode"], "phone", job_id, job["finished_at"], result, symbol)
+    return _card_response(job["mode"], "phone", job_id, job["finished_at"], result, symbol,
+                          **_unverified(result))
 
 
 @router.get("/scheduled/{run_id}")
 async def get_scheduled_run(run_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     row = await get_scheduled_scan_run(db, run_id) if _RUN_ID.fullmatch(run_id) else None
     entry = scan_schedule_store.get(row.schedule_entry_id) if row is not None else None
-    detail = run_view.run_detail(row, entry) if isinstance(entry, dict) else None
-    if detail is None:
+    summary = run_view.run_summary(row, entry) if isinstance(entry, dict) else None
+    if summary is None:
         raise HTTPException(404, "Run not found")
-    return detail
+    trusted = (run_view.trusted_result(row.result_json, summary["mode"])
+               if summary["status"] == "succeeded" else None)
+    checked = await linked_reads.check(db, row.result_json, trusted, summary["mode"])
+    return {**run_view.run_detail(row, entry, checked=checked), **_unverified(checked)}
 
 
 @router.get("/{job_id}")
@@ -188,10 +210,14 @@ async def get_job(job_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     job = await store.get_job(db, job_id, include_result=True) if _ID.fullmatch(job_id) else None
     if job is None:
         raise HTTPException(404, "Job not found")
+    # The order hint only for a result the order path trusts (phone_order._load_result),
+    # and that result's cards as the order path reads them (linked_reads.check).
+    trusted = await _checked_job(db, job) if job["status"] == "succeeded" else None
     result = job.pop("result", None)
+    if trusted is not None:
+        result = trusted
+        job.update(_unverified(trusted))
     cards = result.get("candidates") if isinstance(result, dict) else None
-    # The order hint only for a result the order path trusts (phone_order._load_result).
-    trusted = run_view.trusted_parsed(result, job["mode"]) if job["status"] == "succeeded" else None
     from app.services.phone_order import order_hint     # late: phone_order imports this router lazily
 
     job["candidates"] = [{
