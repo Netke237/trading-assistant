@@ -18,6 +18,7 @@ from app.schemas.stock_scan import StockScanResult
 from app.services import scan_job_store as store
 from app.services.scan_report_lifecycle import persisted_result
 from app.services.scan_schedule_store import scan_schedule_store
+from tests.identity_stamp import stamped
 from tests.test_phone_trade_card import GRANT, _options_card, _stock_card
 
 OPT_SCAN_ID = "20261209-a1b2c3d4"
@@ -27,8 +28,8 @@ TS = NOW.isoformat()
 
 
 def _opt_result(version=SCAN_RESULT_SCHEMA_VERSION, ts=TS, scan_id=OPT_SCAN_ID):
-    return ScanResult(scan_id=scan_id, timestamp=ts, schema_version=version,
-                      candidates=[_options_card()], rejected=[])
+    return stamped(ScanResult(scan_id=scan_id, timestamp=ts, schema_version=version,
+                              candidates=[_options_card()], rejected=[]))
 
 
 def _stk_result(ts=TS, scan_id=STK_SCAN_ID):

@@ -15,8 +15,9 @@ import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from app.data.option_identity import AltVerdict, ProducerVerdict, projection_text
+from app.data.option_identity import projection_text
 from app.database import AsyncSessionLocal
+from app.schemas import AlternativeIdentity, ContractIdentity
 from app.services import scan_reports
 
 log = logging.getLogger(__name__)
@@ -331,26 +332,32 @@ def observe_no_data():
 
 def _mark_refused_identities(raw, cards):
     """Carry the producer's verdicts (#936) into our private dump as inline
-    markers. A card without a verdict that matches its shape fails closed."""
+    markers. A card without a contractIdentity that matches its shape fails closed."""
+    def legs_of(alt):
+        return getattr(alt, 'legs', None) or []      # a malformed alternative has none
+
     def mark_legs(rows, verdicts):
         for row, reason in zip(rows or [], verdicts, strict=True):
-            if reason:
+            if reason and isinstance(row, dict):
                 for key in ('strike', 'expiry', 'right', 'qty', 'action'):
                     row[key + '_unavailable'] = True
 
     for row, card in zip(raw['candidates'], cards, strict=True):
-        verdict, alts = card._identity_verdict, card.alternatives or []
-        if (not isinstance(verdict, ProducerVerdict) or len(verdict.legs) != len(card.legs or [])
+        verdict, alts = card.contractIdentity, card.alternatives or []
+        if (not isinstance(verdict, ContractIdentity) or len(verdict.legs) != len(card.legs or [])
                 or len(verdict.alternatives) != len(alts)
-                or not all(isinstance(v, AltVerdict) for v in verdict.alternatives)
-                or any(len(v.legs) != len(a.legs or []) for v, a in zip(verdict.alternatives, alts))):
-            verdict = ProducerVerdict(
-                'missing', ('missing',) * len(card.legs or []),
-                tuple(AltVerdict('missing', ('missing',) * len(a.legs or [])) for a in alts))
+                or not all(isinstance(v, AlternativeIdentity) for v in verdict.alternatives)
+                or any(len(v.legs) != len(legs_of(a)) for v, a in zip(verdict.alternatives, alts))):
+            verdict = ContractIdentity(
+                primary='missing', legs=['missing'] * len(card.legs or []),
+                alternatives=[AlternativeIdentity(summary='missing', legs=['missing'] * len(legs_of(a)))
+                              for a in alts])
         if verdict.primary:
             row['contract_unavailable'] = row['contractDetails_unavailable'] = True
         mark_legs(row.get('legs'), verdict.legs)
         for alt, alt_verdict in zip(row.get('alternatives') or [], verdict.alternatives, strict=True):
+            if not isinstance(alt, dict):
+                continue                             # projected to an empty slot
             if alt_verdict.summary:
                 for key in ('strike', 'expiry', 'right'):
                     alt[key + '_unavailable'] = True
@@ -363,8 +370,16 @@ def persisted_result(result, *, mode=None):
     # Refusals are recorded as bounded paths by the projection below.
     raw = (result.model_dump(mode='json', warnings=False)
            if mode == 'options' and isinstance(result, BaseModel) else _dump(result))
-    if mode == 'options' and getattr(result, '_identity_checked', False) is True:
+    checked = mode == 'options' and getattr(result, 'identity_checked', False) is True
+    if checked:
         _mark_refused_identities(raw, result.candidates)
+    if isinstance(raw, dict):
+        # A saved copy carries the inline markers as its only per-slot status,
+        # and the stamp only when a typed, checked result earned it (#936).
+        raw.pop('identity_checked', None)
+        for row in raw.get('candidates') or []:
+            if isinstance(row, dict):
+                row.pop('contractIdentity', None)
     # Use dispatch mode. Carry path refusals into inline flags on our private
     # dump so a phone reader cannot display a refused number as available.
     identity = projection_text(raw, mode=mode, unavailable=unavailable) if mode == 'options' else None
@@ -379,6 +394,8 @@ def persisted_result(result, *, mode=None):
             elif row.get('symbol') in excluded:
                 row.update(reason='excluded_by_scan_policy', reason_unavailable=True)
     unavailable = list(dict.fromkeys(unavailable))
+    if checked:
+        projected['identity_checked'] = True
     return {'candidates': projected, 'fields_unavailable': unavailable} if isinstance(projected, list) else {**projected, 'fields_unavailable': unavailable}
 
 

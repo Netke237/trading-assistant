@@ -90,7 +90,7 @@ def spread_card(**over):
 
 def options_result(link, cards):
     return {
-        "scan_id": SCAN_ID, "schema_version": 3, **link, "candidates": cards, "rejected": [],
+        "scan_id": SCAN_ID, "schema_version": 3, "identity_checked": True, **link, "candidates": cards, "rejected": [],
         "fields_unavailable": [],
         "event_window": {"reject_days": 21, "caution_days": 45, "veto_days": 21,
                          "hold_caution_days": None, "hold_max_days": 15},

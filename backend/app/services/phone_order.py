@@ -79,18 +79,30 @@ _SNAPSHOT_KEYS = ("stockScore", "stockConfidence", "stockBreakdown", "contractSc
                   "contractConfidence", "contractBreakdown", "rrRatio", "rrModel")
 
 
-# #936: a linked phone job or scheduled run whose saved report was replaced.
+# #936: contracts that cannot be verified, by cause: a linked phone job or
+# scheduled run whose saved report was replaced, or any run saved before
+# contracts were checked (which also words a missing or unknown cause).
 IDENTITY_UNVERIFIED_MESSAGE = ("This scan's saved report was replaced by a newer scan, so its contracts "
                                "cannot be verified. Use the newest run.")
-HINT_UNVERIFIED = "blocked: " + IDENTITY_UNVERIFIED_MESSAGE[0].lower() + IDENTITY_UNVERIFIED_MESSAGE[1:]
+IDENTITY_UNCHECKED_MESSAGE = ("This scan was saved before contracts were checked, so its contracts "
+                              "cannot be verified. Run a new scan to trade.")
+IDENTITY_UNCHECKED_FIX = "Run a new scan: only checked contracts can be ordered."
 
 
 class PhoneOrderRefused(Exception):
     """A refusal with a stable code and a plain message for the phone."""
 
-    def __init__(self, code: str, message: str, status: int = 422):
+    def __init__(self, code: str, message: str, status: int = 422, fix: str | None = None):
         super().__init__(message)
         self.code, self.message, self.status = code, message, status
+        self.fix = fix              # overrides the code's ORDER_REASON_FIX line
+
+
+def unverified_wording(result: dict) -> tuple[str, str]:
+    """(message, what you can do) of a marked result, worded by its cause."""
+    if result.get(linked_reads.IDENTITY_UNVERIFIED_CAUSE) == "replaced":
+        return IDENTITY_UNVERIFIED_MESSAGE, ORDER_REASON_FIX["identity_unverified"]
+    return IDENTITY_UNCHECKED_MESSAGE, IDENTITY_UNCHECKED_FIX
 
 
 def _now(now: datetime | None = None) -> datetime:
@@ -175,9 +187,9 @@ async def load_card(db: AsyncSession, ref: Mapping) -> LoadedCard:
     if card is None:
         raise PhoneOrderRefused("card_not_found", "That trade card is not available any more.", 404)
     if linked_reads.identity_unverified(found[0]):
-        # Its saved report is gone, so no contract on it can be verified (#936):
-        # no quote, preview, order or tracking.
-        raise PhoneOrderRefused("identity_unverified", IDENTITY_UNVERIFIED_MESSAGE)
+        # No contract on it can be verified (#936): no quote, preview, order or tracking.
+        message, fix = unverified_wording(found[0])
+        raise PhoneOrderRefused("identity_unverified", message, fix=fix)
     return _loaded(ref, card, *found)
 
 
@@ -527,7 +539,8 @@ _CARD_WIDE = frozenset({"card_not_found", "stale_run", "bearish", "spread_card"}
 
 
 def _reason(exc: PhoneOrderRefused) -> dict:
-    return {"code": exc.code, "message": exc.message, "fix": ORDER_REASON_FIX.get(exc.code, "")}
+    return {"code": exc.code, "message": exc.message,
+            "fix": exc.fix if exc.fix is not None else ORDER_REASON_FIX.get(exc.code, "")}
 
 
 async def _try_contract(db: AsyncSession, ref: Mapping, choice: str | int, now: datetime
@@ -620,7 +633,8 @@ def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
     if stored is None:
         return None
     if linked_reads.identity_unverified(result):       # load_card's identity_unverified refusal
-        return _hint("blocked", "identity_unverified", HINT_UNVERIFIED)
+        message = unverified_wording(result)[0]
+        return _hint("blocked", "identity_unverified", "blocked: " + message[0].lower() + message[1:])
     loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
     own = None
     try:
