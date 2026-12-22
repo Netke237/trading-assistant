@@ -280,3 +280,19 @@ test('a swapped candidate shows the partner numbers and "mapped from" the origin
   expect(screen.getByText(/IV: 62\.00% \(sweet spot\)/)).toBeInTheDocument();
   expect(screen.queryByText('NVDA')).toBeNull();
 });
+
+test('trend gate (T7): a paused partner and a held-off stock show their full reasons', async () => {
+  mockFetch({
+    ...EMPTY,
+    paused: [{ symbol: 'NVDL', reason: 'Weekly trend red: 0 of 3 Ripster clouds green (need at least 2); mapped from NVDA' }],
+    waiting: [{ symbol: 'QQQ', reason: 'Daily trend red: 1 of 3 Ripster clouds green (need at least 2); hold off today' }],
+  });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  expect(screen.getByText(/Weekly trend red: 0 of 3 Ripster clouds green \(need at least 2\); mapped from NVDA/)).toBeInTheDocument();
+  expect(screen.getByText('Waiting')).toBeInTheDocument();
+  expect(screen.getByText(/Daily trend red: 1 of 3 .*; hold off today/)).toBeInTheDocument();
+  expect(screen.queryByText('Candidates')).toBeNull();
+});

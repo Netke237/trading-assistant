@@ -67,6 +67,9 @@ class IncomeCandidate(BaseModel):
     quote_state: IncomeQuoteState | None = None
     quote_live: bool | None = None
     bid_age_s: float | None = None
+    # Gate 3 (T7): green Ripster clouds (of 3) on completed weekly / daily bars; None = not checked.
+    weekly_green_clouds: int | None = None
+    daily_green_clouds: int | None = None
     fundamentals_flags: list[str] = Field(default_factory=list)
 
 

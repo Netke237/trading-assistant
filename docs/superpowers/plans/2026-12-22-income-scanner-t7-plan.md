@@ -117,3 +117,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 
 - Tradier daily history is split-adjusted but not dividend-adjusted (Tradier docs); the yfinance fallback is dividend-adjusted. The basis difference can flip a cloud only when its fast and slow EMAs are already within a dividend yield's width of each other (a crossover in progress); the same holds for the shipped QQQ check (T3).
 - A leveraged ETF younger than about 89 completed weeks is dropped at the trend gate ("weekly history insufficient"), never guessed.
+
+## Plan audit record
+
+- **Round 1** (fresh `gate-auditor`, plan at `b3ca3658d`): **0 gate findings, clean.** Checked: partner-only candles after the swap, weekly procedure identical to the QQQ check with the stock threshold, completed-daily-bar filter and stale check, fetch window (1137 calendar days, about 162 weeks against 89 needed), config validation of both minimums, one-list-per-stock placement, router branch and single scan clock. Ignoring today's forming bar was judged a disclosed design choice, not a gate finding.
