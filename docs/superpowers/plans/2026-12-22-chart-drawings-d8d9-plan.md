@@ -87,7 +87,7 @@ Tests (behaviour, red first):
 Behaviour (#891 decisions):
 1. One eye button in `DrawingToolbar` hides or shows every drawing on the current stock (all intervals, after T1). Nothing is deleted, nothing is saved. No per-drawing hide.
 2. Hidden means: nothing drawn, nothing hit-testable (cursor cannot select, eraser cannot hit), the selection is cleared, the edit bar closes.
-3. Hide is not remembered: switching stock or reloading the page shows drawings again. Switching interval on the same stock keeps the current hide state (hide is per stock, and after T1 drawings are per stock). *(Assumption: #891 names stock switch and reload only; this follows from "every drawing on the current stock". Flagged in the tracking issue.)*
+3. Hide is not remembered: switching stock or reloading the page shows drawings again. Switching interval on the same stock keeps the current hide state (hide is per stock, and after T1 drawings are per stock). *(Confirmed by Kenneth 2026-12-22, relayed on #1027.)*
 4. While hidden, picking any drawing tool (trendline, hline, rect, arrow, arrow up/down, circle, path, text, and the new measure, fib, channel) or the eraser shows all drawings again first. By the same "no drawing or erasing blind" rule, Clear all, Undo and Redo also show drawings first. Cursor, Set alert and Paper buy do not change the hide state.
 5. The button shows its state (eye / eye crossed out) and its title says "Hide drawings" / "Show drawings".
 
@@ -149,7 +149,7 @@ Behaviour (#891 decisions):
 2. A locked drawing cannot be dragged or resized: a click (no movement) selects it; press-and-drag on it pans the chart as if on empty space. No handles move.
 3. The eraser does nothing on a locked drawing. The Delete key and the edit bar's Delete do nothing (Delete button disabled, title "Unlock to delete").
 4. Clear all removes only unlocked drawings; the confirmation says how many locked drawings are kept (e.g. "Remove 5 drawings on AAPL? 2 locked drawings are kept."). If every drawing is locked, no dialog and nothing removed.
-5. Colour, width, text edit and Duplicate stay available on a locked drawing (the decision restricts moving, resizing and removing only); a duplicate starts unlocked. *(Assumption, flagged in the tracking issue.)*
+5. Colour, width, text edit and Duplicate stay available on a locked drawing (the decision restricts moving, resizing and removing only); a duplicate starts unlocked. *(Confirmed by Kenneth 2026-12-22, relayed on #1027.)*
 6. Lock/unlock is an undoable edit. Undo/Redo never moves, resizes or removes a drawing that is locked at that moment: such an entry is skipped.
 7. The lock is saved with the drawing: survives reload, follows the drawing across intervals (D8), works for every kind including measure, fib and channel.
 
