@@ -1061,6 +1061,34 @@
       },
       "tickets": "#989 T1 9c52b05a, #990 T2 456ba895, #991 T3 2f015ead (all closed; implementers Sonnet 5.5)",
       "review": "one /pocock-code-review of origin/main...2f015ead: Standards 0 hard breaches (smells logged, not taken: duplicated scan-jobs types vs lib/mobile/scanJobs.ts, category-name mapping repeated, loose string unions, short helper names, unused ReplacedEvidence.source, raw button text); Spec 0 blocking (Options steps 5/7 not covered by case-1 test, 'unknown' button over-claimed -> both fixed in 45a9e77f; Pullback branch in Stocks mode unreachable since stock scans never set category; replaced (b) does not check report visibility, display-minor; Pre-Breakout out per plan)."
+    },
+    {
+      "id": "CLOSE-DRAWER-NO-QUOTE",
+      "name": "Close drawer: no live quote must not prefill entry price as exit (fake $0 P&L) (#1038)",
+      "branch": "claude/focused-mccarthy-a722db",
+      "tracking_issue": 1038,
+      "status": "built",
+      "size": "XS",
+      "complexity": 2,
+      "door": "one-way (money: what a close books as realized P&L; when unsure, one-way); Kenneth merges",
+      "plan": "GitHub issue #1038 (single-component fix; the issue is the plan, no plan audit stage)",
+      "plan_audit_clean": null,
+      "review": "one /pocock-code-review of origin/main...527894c25: Standards 0 hard breaches (judgement calls: positionQuote.ts header said phone-only -> fixed; repeated null checks -> one nullable realized object; 0% on a 0 entry price predates the diff, logged). Spec 0 missing; gaps fixed in 4da929565: typed negative clamped to a $0 fill, drawer not keyed by row; withServerEntry resets a just-booked row's mark to entry until the next sync (pre-existing, outside the diff, logged as follow-up).",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 (code round 1) fresh gate-auditor agent, diff 471c60b06..4da929565 against #1038: 0 gate findings (checked spec match, hasQuote rule, input parsing, typed 0 end to end to the backend, P&L math, freeze-on-open, key={p.contract}, single caller, comments, tests 24/24)."
+      },
+      "completion_pct": 85,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/components/organisms/ClosePositionDrawer/index.tsx",
+        "pattern": "disabled=\\{exitPrice == null\\}",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      }
     }
   ],
   "already_shipped": [
