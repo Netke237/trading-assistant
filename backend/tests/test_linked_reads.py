@@ -264,24 +264,86 @@ def assert_primary_intact(view, compact):
     assert compact["iv_rank"] == 40 and compact["reward_risk"] == 1.61
 
 
-# ── 0. the pinned list of contract-derived figures ───────────────────────────
+# ── 0. no rendered option-contract figure survives a disputed slot ───────────
 
-def test_the_contract_derived_figure_lists_are_pinned():
-    from app.services import linked_reads
-    assert linked_reads.PRIMARY_FIGURES == ("contract", "contractScore", "rrRatio", "netDebitCredit",
-                                            "maxProfit", "maxLoss", "breakeven", "stopCostPct")
-    assert linked_reads.DETAIL_FIELDS == ("strike", "expiry", "right", "mid", "bid", "ask", "spread",
-                                          "delta", "gamma", "theta", "vega", "iv", "ivRank",
-                                          "ivPercentile", "dte", "openInterest", "volume")
-    assert linked_reads.ENTRY_FIGURES == ("limit", "maxFill")
-    assert linked_reads.EXIT_FIGURES == ("premiumStop",)
-    assert linked_reads.TARGET_FIGURES == ("estimatedOptionPrice",)
-    assert linked_reads.ALTERNATIVE_FIELDS == ("strike", "expiry", "right", "dte", "mid", "bid", "ask",
-                                               "spread", "delta", "gamma", "theta", "vega", "iv", "ivRank",
-                                               "ivPercentile", "score", "rrRatio", "openInterest", "volume")
-    assert linked_reads.LEG_FIELDS == ("strike", "expiry", "right", "qty", "action", "bid", "ask", "mid",
-                                       "delta")
-    assert linked_reads.CONTRACT_BLOCKS == ("contractBreakdown", "contractExplanation")
+def _leaves(value, path=""):
+    """(path, leaf) of every scalar in a nested view; list indexes become `[]`."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _leaves(item, f"{path}.{key}" if path else key)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _leaves(item, path + "[]")
+    else:
+        yield path, value
+
+
+# The only numbers a disputed card may still render: stock-level, not option-contract.
+STOCK_LEVEL = {"price", "stockScore", "nextEventDays", "earningsDays", "alternativesCount",
+               "exit.invalidation", "exit.timeStopDays", "exit.target", "exit.stockStopLoss",
+               "exit.targets[].targetPrice", "exit.targets[].stockPrice",
+               "sentiment.conviction_pct", "stockBreakdown.trend", "stockBreakdown.pullback",
+               "stockBreakdown.trigger", "stockBreakdown.event", "stockBreakdown.volatility"}
+STOCK_LEVEL_PREFIX = ("exit.finalStop.",)
+COMPACT_STOCK_LEVEL = {"price", "score", "event_days"}
+
+
+def _leg(strike, action, bid):
+    return {"strike": strike, "expiry": EXP, "right": "C", "action": action, "qty": 1, "bid": bid,
+            "ask": bid + 0.2, "mid": bid + 0.1, "delta": 0.3}
+
+
+def full_candidate():
+    """A spread Options candidate with every numeric field the phone card and the
+    compact row can render, on the primary, its legs and its alternatives."""
+    legs = [_leg(115, "SELL", 6.0), _leg(120, "BUY", 4.1)]
+    alts = [{**alternative(s, 5.0 + s / 100), "bid": 4.9, "ask": 5.1, "spread": 0.2, "gamma": 0.01,
+             "theta": -0.04, "vega": 0.2, "iv": 0.3, "ivRank": 41, "ivPercentile": 52,
+             "openInterest": 300, "volume": 40, "spreadType": "bear_call",
+             "legs": [_leg(s, "SELL", 6.0), _leg(s + 5, "BUY", 4.1)]} for s in (105, 110)]
+    card = option_card(strike=115, spreadType="bear_call", legs=legs, alternatives=alts,
+                       alternativesCount=2, nextEventDays=30)
+    card["contractDetails"].update(bid=8.6, ask=8.7, spread=0.1, gamma=0.02, vega=0.3, openInterest=500,
+                                   volume=80, strike=115)
+    card["exit"].update(stockStopLoss=96.0, finalStop={"price": 95.0, "structuralPrice": 94.0,
+                                                       "atrFloorPrice": 93.0, "distanceDollar": 12.0,
+                                                       "atr": 2.5, "source": "structural"})
+    card["stockBreakdown"] = {"trend": 60, "pullback": 61, "trigger": 62, "event": 63, "volatility": 64}
+    card["sentiment"] = {"state": "Bull", "alignment": "aligned", "conviction_pct": 70}
+    return card
+
+
+async def test_a_disputed_slot_renders_no_option_contract_figure(env):
+    def dispute(result):
+        card = result["candidates"][0]
+        card["legs"][1]["strike"] = 125            # structure: primary and every leg
+        for alt in card["alternatives"]:
+            alt["expiry"] = OTHER_EXP              # every alternative, at its own position
+
+    # one saved report: the job copy is disputed, the scheduled copy agrees with it
+    _, job_id, ok_id = await linked(env, lambda: [full_candidate()], job_edit=dispute)
+    ok_view = (await card(env, "schedule", ok_id))["card"]
+    ok_compact = (await detail(env, "schedule", ok_id))["candidates"][0]
+    view = (await card(env, "phone", job_id))["card"]
+    compact = (await detail(env, "phone", job_id))["candidates"][0]
+    # the same card, undisputed, renders the figures (so the fixture really is full)
+    shown = {p for p, v in _leaves(ok_view) if isinstance(v, (int, float)) and not isinstance(v, bool)}
+    assert {"contractScore", "rrRatio", "contractDetails.theta", "legs[].bid", "alternatives[].delta",
+            "alternatives[].rrRatio", "entry.limit", "exit.premiumStop",
+            "exit.targets[].estimatedOptionPrice", "contractBreakdown.delta"} <= shown
+    assert ok_compact["iv_rank"] == 40 and ok_compact["reward_risk"] == 1.61
+    # disputed: only stock-level numbers and no contract text remain
+    for path, value in _leaves(view):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            assert path in STOCK_LEVEL or path.startswith(STOCK_LEVEL_PREFIX), path
+        if path.split(".")[-1] in ("contract", "expiry", "right", "action"):
+            assert value is None, path
+    assert view["spreadType"] == "bear_call" and len(view["legs"]) == 2 and len(view["alternatives"]) == 2
+    for path, value in _leaves(compact):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            assert path in COMPACT_STOCK_LEVEL, path
+    assert (view["price"], view["stockScore"]) == (107.0, 72)
+    assert (compact["price"], compact["score"], compact["status"]) == (107.0, 72, "CAUTION")
 
 
 # ── 1. every copy agrees: unchanged ──────────────────────────────────────────
@@ -520,3 +582,55 @@ async def test_report_read_error_fails_closed(env):
         view = (await card(env, origin, rid))["card"]
         assert view["contract"] is None and view["contractDetails"]["strike"] is None
         assert pick(await load(env, origin, rid)) == "no_contract"
+
+
+# ── any reason shared by both copies blanks the slot (plan step 3, G2) ───────
+
+async def test_a_slot_malformed_the_same_way_in_both_copies_is_blanked_and_refused(env):
+    # strike 0 fails the identity check in the job copy and in the report alike
+    _, job_id, run_id = await linked(env, lambda: [option_card(strike=0)])
+    for origin, rid in (("phone", job_id), ("schedule", run_id)):
+        got = await detail(env, origin, rid)
+        view = (await card(env, origin, rid))["card"]
+        assert view["contract"] is None and view["contractDetails"]["strike"] is None
+        assert view["contractDetails"]["expiry"] is None and view["entry"]["limit"] is None
+        assert (view["stockScore"], view["price"]) == (72, 107.0)
+        assert got["candidates"][0]["iv_rank"] is None
+        assert got["candidates"][0]["order_hint"] == NO_CONTRACT
+        assert pick(await load(env, origin, rid)) == "no_contract"
+
+
+async def test_a_shared_bad_expiry_on_an_alternative_blanks_only_that_alternative(env):
+    def bad_alt():
+        cards = two_cards()
+        cards[0]["alternatives"][1]["expiry"] = "not-a-date"
+        return cards
+
+    _, job_id, _ = await linked(env, bad_alt)
+    view = (await card(env, "phone", job_id))["card"]
+    alts = view["alternatives"]
+    assert (alts[0]["strike"], alts[2]["strike"]) == (105, 120)
+    for key in ALT_FIGURES:
+        assert alts[1][key] is None, key
+    assert view["contract"] == LABEL
+    loaded = await load(env, "phone", job_id)
+    assert pick(loaded, 1) == "no_contract" and pick(loaded, 0) == f"UPS|105|{EXP}|C"
+
+
+async def test_a_shared_non_conflict_spread_reason_blanks_primary_and_legs_keeps_spread_type(env):
+    def bad_leg():
+        card_ = spread_card()
+        card_["legs"][1]["qty"] = 0                # malformed in both copies, not a disagreement
+        return [card_]
+
+    _, job_id, _ = await linked(env, bad_leg)
+    got = await detail(env, "phone", job_id)
+    view = (await card(env, "phone", job_id))["card"]
+    assert view["spreadType"] == "bear_call"
+    assert view["contract"] is None and view["contractDetails"]["strike"] is None
+    assert len(view["legs"]) == 2
+    for leg in view["legs"]:
+        for key in LEG_FIGURES:
+            assert leg[key] is None, key
+    assert got["candidates"][0]["order_hint"] == SPREAD
+    assert pick(await load(env, "phone", job_id)) == "spread_card"

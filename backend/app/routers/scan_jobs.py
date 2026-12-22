@@ -112,15 +112,6 @@ def _manual_view(mode: str):
     return manual.manual_view(held, mode, stocks_marker_ok=marker_ok)
 
 
-async def _checked_job(db: AsyncSession, job: dict) -> dict | None:
-    """A job's trusted result after the linked-read check (#936), or None.
-    The order path (phone_order._load_result) uses this same function."""
-    trusted = run_view.trusted_parsed(job.get("result"), job["mode"])
-    if trusted is None:
-        return None
-    return await linked_reads.check(db, await store.get_result_json(db, job["id"]), trusted, job["mode"])
-
-
 def _unverified(result) -> dict:
     """`identity_unverified: true` on a response whose saved report was replaced (#936)."""
     return {"identity_unverified": True} if linked_reads.identity_unverified(result) else {}
@@ -185,7 +176,7 @@ async def get_scheduled_card(run_id: str, symbol: str, db: AsyncSession = Depend
 @router.get("/{job_id}/card/{symbol}")
 async def get_job_card(job_id: str, symbol: str, db: AsyncSession = Depends(get_db)) -> dict:
     job = await store.get_job(db, job_id, include_result=True) if _ID.fullmatch(job_id) else None
-    result = await _checked_job(db, job) if job is not None and job["status"] == "succeeded" else None
+    result = await linked_reads.checked_job(db, job) if job is not None and job["status"] == "succeeded" else None
     if result is None:
         raise HTTPException(404, "Job not found")
     return _card_response(job["mode"], "phone", job_id, job["finished_at"], result, symbol,
@@ -212,7 +203,7 @@ async def get_job(job_id: str, db: AsyncSession = Depends(get_db)) -> dict:
         raise HTTPException(404, "Job not found")
     # The order hint only for a result the order path trusts (phone_order._load_result),
     # and that result's cards as the order path reads them (linked_reads.check).
-    trusted = await _checked_job(db, job) if job["status"] == "succeeded" else None
+    trusted = await linked_reads.checked_job(db, job) if job["status"] == "succeeded" else None
     result = job.pop("result", None)
     if trusted is not None:
         result = trusted

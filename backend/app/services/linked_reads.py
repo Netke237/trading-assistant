@@ -23,16 +23,14 @@ of the trusted result. It never writes a row.
   `phone_order.load_card` refuses with `identity_unverified` (Kenneth
   2026-12-21: "Block them").
 * Linked, report present: a whole-result refusal blanks every candidate's
-  contracts; otherwise each slot whose verdict is a cross-copy `conflict` is
-  blanked at its own position (no compaction). A spread (structure) conflict
-  blanks the primary and every leg of the loaded copy and never touches
-  `spreadType`, so the `spread_card` gate still refuses it.
+  contracts; otherwise each slot whose verdict carries ANY reason (a cross-copy
+  `conflict`, or `malformed` / `flagged` / `missing` / `unsupported` that both
+  copies share) is blanked at its own position (no compaction). A spread
+  (structure) reason blanks the primary and every leg of the loaded copy and
+  never touches `spreadType`, so the `spread_card` gate still refuses it. An
+  alternative's own reason, or its own spread's, blanks that alternative; the
+  `alternatives_reason` of a candidate blanks all its alternatives.
 * The report read fails: fail closed, as a whole-result refusal.
-
-A slot whose verdict carries a reason other than `conflict` is one where both
-copies AGREE (`read_linked_option_identity` turns every disagreement into
-`conflict`), e.g. an expiry the producer already flagged in both copies; it is
-left as the copy has it.
 
 "Blanked" means the identity values and every figure computed for that contract
 are removed and `<key>_unavailable: true` is set, which the phone card shows as
@@ -46,14 +44,17 @@ import copy
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.data.option_identity import read_linked_option_identity
-from app.services import scan_reports
+from app.services import scan_job_store, scan_reports
+from app.services import scheduled_run_view as run_view
 
 # A private marker on the checked copy, read by phone_order (order_hint, load_card).
 IDENTITY_UNVERIFIED = "identity_unverified"
 
 # The identity values and contract-derived figures removed from a disputed slot.
 # Every option-contract number `phone_trade_card.options_card_view` or
-# `scheduled_run_view.compact_candidate` renders is here (pinned by a test).
+# `scheduled_run_view.compact_candidate` renders should be here;
+# test_a_disputed_slot_renders_no_option_contract_figure renders a fully populated
+# disputed candidate and fails on any option-contract number that survives.
 PRIMARY_FIGURES = ("contract", "contractScore", "rrRatio", "netDebitCredit", "maxProfit", "maxLoss",
                    "breakeven", "stopCostPct")
 DETAIL_FIELDS = ("strike", "expiry", "right", "mid", "bid", "ask", "spread", "delta", "gamma", "theta",
@@ -114,8 +115,9 @@ def _blank_everything(card: dict) -> None:
         _blank_alternative(alt)
 
 
-def _conflict(verdict) -> bool:
-    return verdict is not None and verdict.reason == "conflict"
+def _disputed(verdict) -> bool:
+    """The verdict carries any reason: the slot cannot be trusted."""
+    return verdict is not None and verdict.reason is not None
 
 
 def _apply(result: dict, verdict) -> None:
@@ -130,18 +132,18 @@ def _apply(result: dict, verdict) -> None:
         card = cards[row.index] if row.index < len(cards) else None
         if not isinstance(card, dict):
             continue
-        structure = _conflict(row.spread)
-        if structure or _conflict(row.selected):
+        structure = _disputed(row.spread)
+        if structure or _disputed(row.selected):
             _blank_primary(card)
         if structure:
             _blank_legs(card)                   # every leg of this copy; spreadType stays
         alts = _rows(card, "alternatives")
-        if row.alternatives_reason == "conflict":
+        if row.alternatives_reason is not None:
             for alt in alts:
                 _blank_alternative(alt)
             continue
         for slot in row.alternatives:
-            if (_conflict(slot) or _conflict(slot.spread)) and slot.index < len(alts):
+            if (_disputed(slot) or _disputed(slot.spread)) and slot.index < len(alts):
                 _blank_alternative(alts[slot.index])   # at its own position
 
 
@@ -183,3 +185,12 @@ async def check(db: AsyncSession, source, trusted: dict | None, mode: str) -> di
                                           generation=generation if type(generation) is int else 0)
     _apply(result, verdict)
     return result
+
+
+async def checked_job(db: AsyncSession, job: dict) -> dict | None:
+    """A phone job's trusted result after `check`, or None when it is not trusted.
+    The job routes and the order path (`phone_order._load_result`) both use it."""
+    trusted = run_view.trusted_parsed(job.get("result"), job["mode"])
+    if trusted is None:
+        return None
+    return await check(db, await scan_job_store.get_result_json(db, job["id"]), trusted, job["mode"])

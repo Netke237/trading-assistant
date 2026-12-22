@@ -82,8 +82,7 @@ _SNAPSHOT_KEYS = ("stockScore", "stockConfidence", "stockBreakdown", "contractSc
 # #936: a linked phone job or scheduled run whose saved report was replaced.
 IDENTITY_UNVERIFIED_MESSAGE = ("This scan's saved report was replaced by a newer scan, so its contracts "
                                "cannot be verified. Use the newest run.")
-HINT_UNVERIFIED = ("blocked: this scan's saved report was replaced by a newer scan, so its contracts "
-                   "cannot be verified. Use the newest run.")
+HINT_UNVERIFIED = "blocked: " + IDENTITY_UNVERIFIED_MESSAGE[0].lower() + IDENTITY_UNVERIFIED_MESSAGE[1:]
 
 
 class PhoneOrderRefused(Exception):
@@ -162,7 +161,7 @@ async def _load_result(db: AsyncSession, origin: str, run_id: str) -> tuple[dict
                if cards._ID.fullmatch(run_id) else None)
         if job is None or job["status"] != "succeeded" or job["mode"] != "options":
             return None
-        result = await cards._checked_job(db, job)
+        result = await linked_reads.checked_job(db, job)
         return (result, job["finished_at"]) if result is not None else None
     return None
 
