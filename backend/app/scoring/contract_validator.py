@@ -81,6 +81,15 @@ def hard_reject_delta_band() -> tuple[float, float]:
     return float(hr["min_delta"]), float(hr["max_delta"])
 
 
+def hard_reject_liquidity_limits() -> tuple[int, float]:
+    """(min_open_interest, max_bid_ask_spread_pct) from contract_rules.yaml's hard_reject
+    block -- the same values _hard_reject_reasons() applies. The spread limit is a FRACTION
+    of the mid ((ask - bid) / mid), e.g. 0.20. Read by the Income put filter (#927), which
+    reuses these values and never changes them."""
+    hr = _load_config()["hard_reject"]
+    return int(hr["min_open_interest"]), float(hr["max_bid_ask_spread_pct"])
+
+
 def contract_caution_threshold() -> float | int:
     """contract_score_thresholds.caution from contract_rules.yaml -- the score
     below which validate_contract() returns REJECT with no reject reason. Not
