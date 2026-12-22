@@ -10,11 +10,11 @@
     },
     {
       "agent": "claude",
-      "branch": "board/option-chain-snapshot-1210eb8f",
-      "claimed_at": "2026-12-22T17:31:58Z",
-      "expires_at": "2026-12-22T20:59:12Z",
-      "note": "#689 nightly option-chain snapshot (Kenneth's direct request)",
-      "task": "OPTION-CHAIN-SNAPSHOT"
+      "branch": "board/trend-validation-p01-9b70732b",
+      "claimed_at": "2026-12-22T22:30:55Z",
+      "expires_at": "2026-12-23T01:30:55Z",
+      "note": "#936 phone slice: figures on blocked slots + specific conflict message",
+      "task": "TREND-VALIDATION-P01"
     }
   ]
 }
