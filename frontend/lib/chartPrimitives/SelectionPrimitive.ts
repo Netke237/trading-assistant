@@ -132,6 +132,24 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
         for (const pt of pts) {
           drawHandleDot(ctx, pt.x, pt.y, HANDLE_RADIUS);
         }
+      } else if (this.d.kind === 'measure') {
+        const p1 = this.d.points[1];
+        if (p1) {
+          const x0 = toX(p0.time);
+          const y0 = toY(p0.price);
+          const x1 = toX(p1.time);
+          const y1 = toY(p1.price);
+          if (x0 != null && y0 != null && x1 != null && y1 != null) {
+            ctx.strokeRect(
+              Math.min(x0, x1) - 2,
+              Math.min(y0, y1) - 2,
+              Math.abs(x1 - x0) + 4,
+              Math.abs(y1 - y0) + 4,
+            );
+            drawHandleDot(ctx, x0, y0, HANDLE_RADIUS);
+            drawHandleDot(ctx, x1, y1, HANDLE_RADIUS);
+          }
+        }
       } else if (this.d.kind === 'rect') {
         const p1 = this.d.points[1];
         if (p1) {

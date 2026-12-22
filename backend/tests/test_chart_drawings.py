@@ -167,3 +167,27 @@ async def test_list_by_symbol_returns_every_interval():
         resp = await client.get('/chart/drawings', params={'symbol': 'AAPL'})
         assert resp.status_code == 200
         assert sorted(d['id'] for d in resp.json()) == ['e1', 'e2', 'e3']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('n_points, expected', [(1, 422), (2, 200), (3, 422)])
+async def test_measure_takes_exactly_two_points(n_points, expected):
+    app = await _make_app()
+    payload = {
+        'id': 'm1',
+        'symbol': 'AAPL',
+        'interval': '1D',
+        'kind': 'measure',
+        'points': [{'time': i, 'price': 100.0 + i} for i in range(n_points)],
+        'color': '#fff',
+        'width': 1,
+        'createdAt': '2026-12-22T00:00:00Z',
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=payload)
+        assert resp.status_code == expected, resp.text
+        if expected == 422:
+            assert f'measure requires exactly 2 points, got {n_points}' in resp.text
+            return
+        listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+        assert [(d['kind'], d['points']) for d in listed] == [('measure', payload['points'])]
