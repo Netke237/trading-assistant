@@ -52,14 +52,16 @@ Add `parts: tuple[Part, ...] = ()` to `Selection`, `Leg`, `Spread` and `Alternat
 - `ContractIdentity` gains `primaryParts: list[Part]` and `AlternativeIdentity` gains `summaryParts: list[Part]`, both defaulting to `[]`, so a `contractIdentity` saved by #1054 (without them) still validates. `primaryParts` is the union of the primary's parts and every primary leg's parts; `summaryParts` is the union of the alternative summary's parts and its legs' parts. These never clear or set a refusal: a slot is refused by its `Reason` exactly as today.
 - `_process_symbol` fills them from the parts of step 2, at the same place and with the same alignment as today's verdicts.
 - `_mark_refused_identities` (job, scheduled and report copies): when the primary (or any primary leg) is refused and `primaryParts` is non-empty, set `contractIdentityParts: [..]` on the card row; when an alternative is refused and `summaryParts` is non-empty, set `identityParts: [..]` on that alternative row. On the fail-closed path (shape mismatch → all `missing`) no parts are written.
-- `scan_report_lifecycle._DOMAINS` gains `contractIdentityParts` and `identityParts`, each the set `{"symbol", "strike", "expiry", "right"}`, so `project()` keeps exactly those words and drops anything else in those lists (an unknown word becomes `''` plus the `_unavailable` marker as today, which reads as no parts).
+- `scan_report_lifecycle._DOMAINS` gains `contractIdentityParts` and `identityParts`, each the set `{"symbol", "strike", "expiry", "right"}`, so `project()` keeps exactly those words and drops any other item from those lists (a list left with no known word reads as no parts).
 - The desktop JSON (`/api/scan/last`, `/api/tradecards`, `scan_sessions.last_result_json`) gains the two list fields inside `contractIdentity`. No frontend change on the desktop.
 
 ### 4. Blocked slots keep mid, bid, ask and DTE (`linked_reads`)
 
-- Remove `mid`, `bid`, `ask`, `dte` from `DETAIL_FIELDS`; `dte`, `mid`, `bid`, `ask` from `ALTERNATIVE_FIELDS`; `bid`, `ask`, `mid` from `LEG_FIELDS`. Nothing else leaves the lists. The phone card then shows those stored values on a blocked slot and a dash for the rest.
+- Remove `mid`, `bid`, `ask`, `dte` from `DETAIL_FIELDS`; `dte`, `mid`, `bid`, `ask` from `ALTERNATIVE_FIELDS`; `bid`, `ask`, `mid` from `LEG_FIELDS`. Nothing else leaves the lists.
+- **Amended after plan round 1 (G1):** add `stockStopLoss` and `stockStopLossAt` to `EXIT_FIGURES`. Today only `premiumStop` is there, so a blocked primary still shows "Option loss at stock stop (per share)" (`exit.stockStopLoss`, the contract's premium times its stop-cost fraction, i.e. the stop cost in dollars), worked out from the refused contract. It is a contract-derived figure under Kenneth's "Mid, bid, ask + DTE" answer, so it is blanked. (A gap since #1029; `test_linked_reads.STOCK_LEVEL` wrongly lists it as stock-level.)
+- The phone card then shows the stored `mid` / `bid` / `ask` / `dte` on a blocked slot and a dash for every other option-contract figure.
 - The module docstring and the `PRIMARY_FIGURES` comment say which figures stay and why (decision 2 + "Mid, bid, ask + DTE").
-- `test_a_disputed_slot_renders_no_option_contract_figure` keeps checking that no other option-contract number survives; its allowed set is exactly `mid`, `bid`, `ask`, `dte`.
+- `test_a_disputed_slot_renders_no_option_contract_figure` keeps checking that no other option-contract number survives. Its allowed set is the stock-level set (`STOCK_LEVEL`, with `exit.stockStopLoss` **removed**) plus exactly `mid`, `bid`, `ask`, `dte` at the contract paths. `exit.timeStopDays` stays in the stock-level set: the phone screen never prints it.
 
 ### 5. Every blocked slot carries a plain reason (`linked_reads`, `manual_run_view`)
 
@@ -86,8 +88,8 @@ Reuse `tests/test_linked_reads.py`, `tests/test_identity_restore.py`, the #1044 
 
 1. **Parts at read time:** for each row of the table in step 2, a synthetic copy that triggers it gives the expected `reason` and `parts` (label strike vs details strike → `("strike",)`; label expiry and right both differ → `("expiry", "right")`; alternative symbol → `("symbol",)`; spread leg right → `("right",)`; job vs report strike differs → `("strike",)`; job vs report qty differs → `()`). Non-conflict reasons always `()`.
 2. **Producer parts:** the #1044 2(b) primary-right conflict stores `primaryParts == ["right"]`; a raw row whose `id` expiry differs stores `["expiry"]`; an id with three pieces stores `[]` and stays refused; a spread leg right mismatch stores the right part in `primaryParts`; a coherent run stores empty lists. A #1054-shaped `contractIdentity` without the new fields validates with `[]`.
-3. **Saved copies:** the 2(b) run through the job runner and the scheduler stores `contractIdentityParts: ["right"]` on the card row, the report envelope too; an alternative conflict stores `identityParts`. A list holding an unknown word (`"value"`, `"2027-06-18"`) is projected to `''` + `_unavailable` and reads as no parts.
-4. **Figures kept:** a refused primary, alternative and spread leg (job, scheduled and manual origins) render `mid`, `bid`, `ask`, `dte` as stored, and every other option-contract figure, the name, strike, right and expiry as unavailable. The pinned render test allows exactly those four.
+3. **Saved copies:** the 2(b) run through the job runner and the scheduler stores `contractIdentityParts: ["right"]` on the card row, the report envelope too; an alternative conflict stores `identityParts`. An unknown word in such a list (`"value"`, `"2027-06-18"`) is dropped by the projection and never read as a part.
+4. **Figures kept:** a refused primary, alternative and spread leg (job, scheduled and manual origins) render `mid`, `bid`, `ask`, `dte` as stored, and every other option-contract figure (including `exit.stockStopLoss`), the name, strike, right and expiry as unavailable. The pinned render test allows the stock-level set (without `exit.stockStopLoss`) plus exactly those four.
 5. **Reason text:** each origin shows `contractBlockedReason` / `blockedReason` with the expected words for a read-time conflict, a scan-caught conflict (new run) and a slot with no parts (`missing`, `flagged` from a #1054-era copy without part markers). A whole-result refusal shows the empty-parts text on every card. A stored row carrying `contractBlockedReason: "Safe to order"` and `identityParts: ["strike"]` on a coherent slot reads with neither (popped), and stays orderable.
 6. **Order path:** `load_card` + `select_contract` on a refused own contract raise `no_contract` with the slot's text; on a refused alternative index likewise; with no text, the generic message. `order_hint` shows `own contract: <text>; open the card to check the other contracts`. `check_order` lists the text in `reasons`. A coherent card is orderable exactly as today. Card-wide refusals and `put_contract` win over the slot text as today.
 7. **Unchanged paths:** #935 regressions, #1029 linked-reads, #1044 producer and #1054 restore tests pass. Expectations that change because `mid` / `bid` / `ask` / `dte` now survive, or because a refusal message is now specific, are listed one by one in the implementer's report; no other assertion is weakened or deleted.
@@ -97,6 +99,7 @@ Reuse `tests/test_linked_reads.py`, `tests/test_identity_restore.py`, the #1044 
 
 Sabotage (each must turn a test red):
 - `mid` (or `dte`) put back into `DETAIL_FIELDS`.
+- `stockStopLoss` taken out of `EXIT_FIGURES`.
 - `strike` (or `expiry`) taken out of `DETAIL_FIELDS` / `ALTERNATIVE_FIELDS`.
 - `blocked_reason` includes the parts' values instead of words.
 - `select_contract` ignores the slot's text.

@@ -240,7 +240,7 @@
           "branch": "board/trend-validation-p01-9b70732b",
           "plan": "docs/search-profiles/redesign/P01-936-phone-plan.md",
           "decisions": "Kenneth 2026-12-22 in chat: 'Mid, bid, ask + DTE' (figures kept on a blocked slot); 'All conflicts' (name the part for read-time and scan-caught conflicts; new runs save part names only)",
-          "plan_audit": "pending",
+          "plan_audit": "round 1 (fresh gate-auditor) at 03d50a1d: 1 gate finding (G1: exit.stockStopLoss, a contract-derived stop cost, still shown on blocked slots; fixed in the plan by blanking stockStopLoss/stockStopLossAt); round 2 pending",
           "code_audit": "not started",
           "status": "planning"
         }
