@@ -101,10 +101,21 @@ put_selection:
   contracts: 1
   # Liquidity and spread limits are NOT here: the put filter reads min_open_interest and
   # max_bid_ask_spread_pct from contract_rules.yaml hard_reject.
+  # Per mode:
+  #   yield_basis: period = credit / strike for the put's whole life; per_week = that x 7 / days
+  #     to expiry. The yield floor and ceiling, and the ranking, use this basis. PROPOSED reading.
+  #   breakeven_buffer_is_ceiling: true = breakeven_buffer_max_pct is enforced; false = it is only
+  #     the note's target and the minimum is a floor. PROPOSED.
+  #   max_yield_pct, max_chance_of_profit_pct (optional): inclusive ceilings where the note writes
+  #     a range. PROPOSED.
+  #   dte_hard_max (optional): only when no expiry lies in dte_min-dte_max, the listed expiry
+  #     nearest dte_max, up to this many days, is used and the card says it is beyond the band.
   modes:
     monthly_churn:
       dte_min: 25
       dte_max: 35
+      yield_basis: period
+      breakeven_buffer_is_ceiling: false
       min_yield_pct: 5
       min_chance_of_profit_pct: 70
       breakeven_buffer_min_pct: 10     # a floor: the breakeven must sit at least this far below the price
@@ -112,6 +123,8 @@ put_selection:
     low_risk_weekly:
       dte_min: 7
       dte_max: 15
+      yield_basis: per_week
+      breakeven_buffer_is_ceiling: false
       min_yield_pct: 1               # per week
       min_chance_of_profit_pct: 85
       breakeven_buffer_min_pct: 15
@@ -120,6 +133,8 @@ put_selection:
       dte_min: 60
       dte_max: 90
       dte_hard_max: 120
+      yield_basis: period
+      breakeven_buffer_is_ceiling: true
       min_yield_pct: 10
       max_yield_pct: 30
       min_chance_of_profit_pct: 50
@@ -129,6 +144,8 @@ put_selection:
     aggressive_assignment:
       dte_min: 7
       dte_max: 14
+      yield_basis: period
+      breakeven_buffer_is_ceiling: true
       min_yield_pct: 8
       min_chance_of_profit_pct: 50
       max_chance_of_profit_pct: 60
