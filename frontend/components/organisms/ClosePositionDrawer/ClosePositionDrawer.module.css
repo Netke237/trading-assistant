@@ -9,3 +9,4 @@
 .footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .btn { border: 1px solid var(--border-subtle); background: var(--bg-base); color: var(--text-primary); border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
 .btnPrimary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }

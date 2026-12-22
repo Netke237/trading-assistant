@@ -36,6 +36,41 @@ export interface IncomeIvThresholds {
   iv_flag_above_pct: number;
 }
 
+/**
+ * Gate 6 (T9 #927): the put picked to DISPLAY. Every number comes from the backend, already
+ * rounded (money to the cent, percents to 2 decimals); the screen computes none of them.
+ */
+export interface IncomePut {
+  option_symbol?: string | null;
+  strike: number;
+  expiry?: string | null;
+  dte?: number | null;
+  bid?: number | null;
+  ask?: number | null;
+  /** The bid, or credit_fill_pct of the way to the ask (0 = the bid). */
+  credit: number;
+  credit_fill_pct: number;
+  yield_pct: number;
+  delta?: number | null;
+  /** 1 - |delta|: an approximation. */
+  chance_of_profit_pct: number;
+  /** strike - credit, also the breakeven at expiry. */
+  assigned_price: number;
+  breakeven_distance_pct: number;
+  collateral: number;
+  contracts: number;
+  buy_back_price: number;
+  profit_take_pct: number;
+  open_interest?: number | null;
+  spread_pct?: number | null;
+  /** The put's own mid IV (the candidate's IV line is the at-the-money IV). */
+  iv_pct?: number | null;
+  quote_state?: IncomeQuoteState | null;
+  quote_live: boolean;
+  bid_age_s?: number | null;
+  labels?: string[];
+}
+
 export interface IncomeCandidate {
   symbol: string;
   mapped_from: string | null;
@@ -66,6 +101,12 @@ export interface IncomeCandidate {
   weekly_rsi?: number | null;
   daily_rsi?: number | null;
   rsi_tier?: IncomeRsiTier | null;
+  /** Gate 6 (T9): the put to sell, its rank (1 = first; null = not ranked), or why none. */
+  put?: IncomePut | null;
+  put_rank?: number | null;
+  put_note?: string | null;
+  /** Earnings arrive in T11 (#929); until then "not_checked". */
+  earnings_status?: 'not_checked';
   fundamentals_flags?: string[];
 }
 

@@ -14,6 +14,7 @@ import {
   type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeRsiTier,
   type IncomeScanResult,
 } from '@/lib/incomeScan';
+import PutCard from './PutCard';
 import styles from './page.module.css';
 
 export default function IncomeScanPage() {
@@ -140,6 +141,7 @@ export default function IncomeScanPage() {
               ...(entryText ? [`Entry: ${entryText}`] : []),
               ...(rsiText ? [`RSI: ${rsiText}`] : []),
               ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
+              ...(!c.put && c.put_note ? [c.put_note] : []),
             ];
             return (
               <Row
@@ -148,7 +150,18 @@ export default function IncomeScanPage() {
                 tag={c.qualification ?? 'candidate'}
                 text={parts.join(' · ')}
                 flags={c.fundamentals_flags}
-              />
+              >
+                {c.put && (
+                  <PutCard
+                    symbol={c.symbol}
+                    put={c.put}
+                    rank={c.put_rank ?? null}
+                    atmIv={c.atm_iv_display ?? null}
+                    earningsStatus={c.earnings_status ?? null}
+                    nothingSent={nothingSent}
+                  />
+                )}
+              </Row>
             );
           })}
         </Section>
@@ -272,7 +285,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: string; flags?: string[] }) {
+function Row({ symbol, tag, text, flags, children }: {
+  symbol: string; tag: string; text: string; flags?: string[]; children?: React.ReactNode;
+}) {
   return (
     <div className={styles.row}>
       <Data size={12}>{symbol}</Data>
@@ -288,6 +303,7 @@ function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: 
             ))}
           </div>
         )}
+        {children}
       </div>
     </div>
   );

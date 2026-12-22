@@ -328,3 +328,68 @@ test('entry timing and RSI tier (T8): a candidate the gates did not check shows 
   expect(screen.queryByText(/Entry:/)).toBeNull();
   expect(screen.queryByText(/RSI:/)).toBeNull();
 });
+
+// -- T9 (#927): the put to sell --------------------------------------------------------
+
+const PUT = {
+  option_symbol: 'TSLA270122P00090000', strike: 90, expiry: '2027-01-22', dte: 32,
+  bid: 4.8, ask: 5.1, credit: 4.8, credit_fill_pct: 0, yield_pct: 5.33, delta: -0.3,
+  chance_of_profit_pct: 70, assigned_price: 85.2, breakeven_distance_pct: 14.8,
+  collateral: 9000, contracts: 1, buy_back_price: 2.4, profit_take_pct: 50,
+  open_interest: 500, spread_pct: 6.06, iv_pct: 61.5, quote_state: 'live', quote_live: true,
+  bid_age_s: 20, labels: [],
+};
+
+function putCandidate(extra: Record<string, unknown> = {}) {
+  return {
+    symbol: 'TSLA', mapped_from: null, qualification: 'market_cap', iv_status: 'pass',
+    atm_iv_display: '60.00%', rsi_tier: 'atm_put', weekly_rsi: 55.1, entry_triggers: [],
+    put: PUT, put_rank: 1, put_note: null, earnings_status: 'not_checked', ...extra,
+  };
+}
+
+test('a ranked put shows its card numbers, earnings not yet checked and that nothing is sent', async () => {
+  mockFetch({ ...EMPTY, nothing_sent_text: 'Nothing is sent anywhere. Numbers only.', candidates: [putCandidate()] });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  const card = await screen.findByTestId('income-put-TSLA');
+  const text = card.textContent ?? '';
+  expect(text).toContain('#1');
+  expect(text).toContain('Sell the 90 put, 2027-01-22 (32 days)');
+  expect(text).toContain('Credit 4.80 (bid)');
+  expect(text).toContain('Yield 5.33%');
+  expect(text).toContain('Chance of profit 70.00% (approximation: 1 − |delta|)');
+  expect(text).toContain('If assigned 85.20');
+  expect(text).toContain('Breakeven 14.80% below the price');
+  expect(text).toContain('Collateral $9,000.00 (1 contract)');
+  expect(text).toContain('Buy back at 2.40 for 50% profit');
+  expect(text).toContain('Open interest 500');
+  expect(text).toContain('Spread 6.06%');
+  expect(text).toContain('IV 60.00% (at the money) · Put IV 61.50%');
+  expect(text).toContain('Earnings: not yet checked');
+  expect(text).toMatch(/nothing is sent anywhere/i);
+  expect(text).not.toMatch(/not live/);
+});
+
+test('a not-live put carries the tag, a fill above the bid is named, two contracts are plural', async () => {
+  const put = { ...PUT, quote_live: false, quote_state: 'stale', labels: ['not live'],
+    credit_fill_pct: 50, credit: 4.95, contracts: 2, collateral: 18000, spread_pct: null, iv_pct: null };
+  mockFetch({ ...EMPTY, candidates: [putCandidate({ put })] });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  const text = (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
+  expect(text).toContain('not live');
+  expect(text).toContain('Credit 4.95 (50% from bid to ask)');
+  expect(text).toContain('Collateral $18,000.00 (2 contracts)');
+  expect(text).toContain('Spread —');
+  expect(text).toContain('Put IV —');
+});
+
+test('an unranked candidate shows its note and no put card', async () => {
+  mockFetch({ ...EMPTY, candidates: [putCandidate({ symbol: 'QQQ', put: null, put_rank: null,
+    put_note: 'not ranked: no chain', iv_status: 'no_chain' })] });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await waitFor(() => expect(screen.getByText(/not ranked: no chain/)).toBeInTheDocument());
+  expect(screen.queryByTestId('income-put-QQQ')).toBeNull();
+});
