@@ -1159,10 +1159,10 @@
       "complexity": 3,
       "door": "one-way (database schema + deleting data); Kenneth merges",
       "plan": "docs/superpowers/plans/2026-12-22-option-chain-snapshot-plan.md",
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "audit_rounds": 0,
       "audit_clean": false,
-      "completion_pct": 10,
+      "completion_pct": 20,
       "verify": {
         "kind": "present",
         "path": "backend/app/services/option_chain_snapshot.py",
@@ -1170,11 +1170,11 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "plan_stage": {
-        "rounds": 1,
-        "clean": false,
-        "closed_by": null,
-        "reviewer": "round 1 fresh gate-auditor (Opus), plan at 7404a0193 checked against market.py, governor.py, confidence_scheduler.py, history_gap_detector.py, migrations, conftest, tastytrade_iv.py, watchlist router, mobile_auth_guard.py: 2 gate findings. F1 a run 08:00-09:30 ET stored Tradier's 08:00 rolled values (volume/sizes 0, re-stamped quote times) under the previous session's date and marked it complete -> fixed: snapshot window 16:15 ET to 07:55 ET next calendar day, straddle check per symbol, tests at the boundaries. F2 the size cap derived from pg_total_relation_size (high-water mark after DELETE) deleted more history every night -> fixed: cap is a row budget (size_cap_mb / cap_bytes_per_row) against live COUNT(*), never the file size; two-night test.",
-        "outstanding": "round 2 reviews only the two fixes"
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (Opus), plan at 7404a0193 checked against market.py, governor.py, confidence_scheduler.py, history_gap_detector.py, migrations, conftest, tastytrade_iv.py, watchlist router, mobile_auth_guard.py: 2 gate findings. F1 a run 08:00-09:30 ET stored Tradier's 08:00 rolled values (volume/sizes 0, re-stamped quote times) under the previous session's date and marked it complete -> fixed: snapshot window 16:15 ET to 07:55 ET next calendar day, straddle check per symbol, tests at the boundaries. F2 the size cap derived from pg_total_relation_size (high-water mark after DELETE) deleted more history every night -> fixed: cap is a row budget (size_cap_mb / cap_bytes_per_row) against live COUNT(*), never the file size; two-night test. || round 2 fresh gate-auditor (Opus), fixes only (7404a0193..aff4bcbac): 0 gate findings; window edges, straddle check, DST, row-budget walk and retention/cap order verified. Noted below the gate: the 08:00 ET roll was measured once in summer time.",
+        "outstanding": "none; tickets wait for Kenneth's ok (one-way door)"
       }
     }
   ],

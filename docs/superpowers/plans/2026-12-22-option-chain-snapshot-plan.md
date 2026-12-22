@@ -173,3 +173,4 @@ Deriving or changing any profile value; buying data; intraday snapshots; a UI fo
 ## Plan audit record
 
 - **Round 1** (fresh gate-auditor, plan at 7404a0193): 2 gate findings, both fixed in this file. F1: a run between 08:00 and 09:30 ET would store Tradier's 08:00 ET rolled values under the previous session's date (fixed: snapshot window, section 3). F2: a size cap derived from the Postgres file size would delete more history every night (fixed: row budget, section 7).
+- **Round 2** (fresh gate-auditor, fixes only, 7404a0193..aff4bcbac): 0 gate findings. Plan audit clean.
