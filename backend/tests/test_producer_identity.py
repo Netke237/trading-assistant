@@ -276,6 +276,30 @@ def test_a_defective_spread_leg_is_refused_without_touching_its_neighbours(clien
     assert [leg["expiry"] for leg in stored["alternatives"][1]["legs"]] == [EXP, EXP]
 
 
+@pytest.mark.parametrize("right", ["C", "P"])
+def test_an_unknown_spread_type_refuses_every_leg(right):
+    legs = [SpreadLeg(right=right, strike=strike, expiry=EXP, action=action, qty=1, bid=1.0, ask=1.2)
+            for strike, action in ((25, "SELL"), (30, "BUY"))]
+    spread = SimpleNamespace(spread_type="iron_condor", legs=legs)
+    assert scan_module._leg_verdicts(spread) == ("conflict", "conflict")
+
+
+def test_a_runner_up_without_an_expiry_is_refused_at_its_own_position(client):
+    chain = ups_chain()
+    del chain[1]["expiry"]
+    result, _ = produce(client, {"UPS": chain})
+    card = card_of(result)
+    assert card._identity_verdict.primary is None
+    assert alt_refusals(card) == ["missing", None]
+    stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
+    assert stored["contract"] == LABEL and stored["contractDetails"]["expiry"] == EXP
+    bad, good = stored["alternatives"]
+    assert (bad["strike_unavailable"], bad["expiry_unavailable"], bad["right_unavailable"]) == (
+        True, True, True)
+    assert bad["expiry"] == ""
+    assert (good["strike"], good["expiry"]) == (120, EXP_2) and "expiry_unavailable" not in good
+
+
 # ── 3, 4, 7, 8. the three copies and the phone ───────────────────────────────
 
 @pytest.fixture
@@ -443,7 +467,8 @@ async def test_rejected_text_never_leaves_the_producer(client, env, monkeypatch,
     chain[0]["id"] = SENTINEL_ID
     chain[2]["expiry"] = SENTINEL_EXPIRY
     result, _ = await asyncio.to_thread(produce, client, {"UPS": chain})
-    caplog.clear()
+    produced = len(caplog.records)
+    assert produced, "the producer run must be among the checked log records"
     seen = []
     for origin in ("phone", "schedule"):
         saved = await persist(env, monkeypatch, result, origin)
@@ -454,7 +479,10 @@ async def test_rejected_text_never_leaves_the_producer(client, env, monkeypatch,
             response = await env.client.get(url)
             assert response.status_code == 200, url
             seen.append(response.text)
-    seen.append(caplog.text)
+    # The SQLite driver's DEBUG echo of the desktop session INSERT is left out of
+    # the producer run only: that row keeps the producer's values by design.
+    records = [r for i, r in enumerate(caplog.records) if i >= produced or r.name != "aiosqlite"]
+    seen.append("\n".join(caplog.handler.format(r) for r in records))
     for blob in seen:
         assert "LEAK" not in blob
 
@@ -473,6 +501,38 @@ def test_a_checked_result_with_a_missing_or_short_verdict_fails_closed(client):
         assert [a["expiry"] for a in card["alternatives"]] == [""] * len(card["alternatives"])
     assert stored["AAPL"]["contract"] == f"AAPL|110.125|{EXP}|C"
     assert [a["expiry"] for a in stored["AAPL"]["alternatives"]] == [EXP, EXP_2]
+
+
+def assert_every_identity_unavailable(card):
+    assert card["contract"] == "" and card["contract_unavailable"] is True
+    assert card["contractDetails_unavailable"] is True
+    for leg in card["legs"] or []:
+        assert all(leg[k + "_unavailable"] is True
+                   for k in ("strike", "expiry", "right", "qty", "action"))
+    for alt in card["alternatives"]:
+        assert all(alt[k + "_unavailable"] is True for k in ("strike", "expiry", "right"))
+        for leg in alt["legs"] or []:
+            assert all(leg[k + "_unavailable"] is True
+                       for k in ("strike", "expiry", "right", "qty", "action"))
+
+
+@pytest.mark.parametrize("wrong", ["ok", {"primary": None}], ids=["string", "dict"])
+def test_a_verdict_of_the_wrong_type_fails_closed(client, wrong):
+    result, _ = produce(client, {"BRK.B": brk_chains()}, direction="Bearish", price=23.0)
+    card_of(result, "BRK.B")._identity_verdict = wrong
+    stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
+    assert stored["legs"] and stored["alternatives"][1]["legs"]
+    assert_every_identity_unavailable(stored)
+
+
+def test_an_alternative_verdict_of_the_wrong_type_fails_closed(client):
+    result, _ = produce(client, {"BRK.B": brk_chains()}, direction="Bearish", price=23.0)
+    card = card_of(result, "BRK.B")
+    verdict = card._identity_verdict
+    card._identity_verdict = option_identity.ProducerVerdict(
+        verdict.primary, verdict.legs, ({"summary": None, "legs": ()}, verdict.alternatives[1]))
+    stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
+    assert_every_identity_unavailable(stored)
 
 
 def test_an_unchecked_result_is_persisted_as_before(client):

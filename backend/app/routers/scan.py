@@ -602,6 +602,15 @@ def _observed_guard_cfg(symbol):
     return cfg
 
 
+# An unknown spread type has no right, so every one of its legs is refused.
+_SPREAD_LEG_RIGHT = {"bear_call": "C", "bear_put": "P"}
+
+
+def _leg_verdicts(spread):
+    right = _SPREAD_LEG_RIGHT.get(spread.spread_type)
+    return tuple(check_spread_leg(leg, right=right) for leg in spread.legs)
+
+
 async def _process_symbol(
     symbol: str,
     direction: str,
@@ -1479,10 +1488,6 @@ async def _process_symbol(
 
     # #936: judge the ORIGINAL rows and SpreadLegs, never the coerced card values.
     _right = "C" if direction == "Bullish" else "P"
-
-    def _leg_verdicts(spread):
-        leg_right = "C" if spread.spread_type == "bear_call" else "P"
-        return tuple(check_spread_leg(leg, right=leg_right) for leg in spread.legs)
 
     _primary_legs = () if _primary_sp is None else _leg_verdicts(_primary_sp)
     _alt_verdicts: list[AltVerdict] = []

@@ -9,6 +9,7 @@ from pydantic import (
     PrivateAttr, field_validator, model_validator,
 )
 
+from app.data.option_identity import ProducerVerdict
 from app.data.strike import canonical_strike
 from app.schemas.scan import (
     ContinuousScanConfig,
@@ -791,9 +792,9 @@ class RegimeGateSnapshot(BaseModel):
 
 class TradeCardData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    # #936: option_identity.ProducerVerdict on the original rows. Never serialized;
+    # #936: the producer's verdict on the original rows. Never serialized;
     # only scan_report_lifecycle.persisted_result reads it.
-    _identity_verdict: Any = PrivateAttr(default=None)
+    _identity_verdict: Optional[ProducerVerdict] = PrivateAttr(default=None)
     symbol: str
     company: str
     price: float
