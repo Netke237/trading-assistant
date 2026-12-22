@@ -195,7 +195,7 @@
           "id": "936-producer",
           "branch": "board/trend-validation-p01-e8ea3b2a",
           "plan": "docs/search-profiles/redesign/P01-936-producer-plan.md",
-          "plan_audit": "round 1 (fresh gate-auditor) 0 gate findings at 1d3de875 -- plan stage clean",
+          "plan_audit": "round 1 (fresh gate-auditor) 0 gate findings at 1d3de875; amendment (step 0: keep the real REC- scan id, a defect in merged #1029 found by the implementer) round 2 (fresh gate-auditor) on 1d3de875..b558453a: 0 gate findings -- plan stage clean",
           "code_audit": "not started",
           "status": "implementing"
         }
