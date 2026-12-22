@@ -29,14 +29,26 @@ FALLING = _daily_closes([400 - i * 0.3 for i in range(650)])
 _top = 100 + (630 - 1) * 0.3
 RISE_THEN_DROP = _daily_closes([100 + i * 0.3 for i in range(630)]
                                + [_top - (j + 1) * _top * 0.006 for j in range(20)])
+# Gates 4-5 (T8): last session -6% on a steady climb -> trend passes (weekly 3, daily 2 green),
+# day-drop entry, weekly RSI in the ATM-put tier. The default series, so scans keep candidates.
+_lin = [100 + i * 0.3 for i in range(649)]
+ENTRY_ATM = _daily_closes(_lin + [_lin[-1] * 0.94])
+_g2 = [100 * 1.002 ** i for i in range(649)]
+ENTRY_OTM = _daily_closes(_g2 + [_g2[-1] * 0.93])      # -7%, weekly RSI in the OTM-put tier
+_g3 = [100 * 1.003 ** i for i in range(649)]
+RSI_WAIT = _daily_closes(_g3 + [_g3[-1] * 0.94])       # -6%, weekly RSI 70 or above
+import math as _math
+_w60 = [100 + 0.3 * i + 5 * _math.sin(2 * _math.pi * i / 60) for i in range(649)]
+BUY_SHARES = _daily_closes(_w60 + [_w60[-1] * 0.94])   # -6%, weekly RSI in the 40 tier
 
 
 @pytest.fixture()
 def client(monkeypatch):
     from app.services import income_market_safety, income_trend
     monkeypatch.setattr(income_market_safety, "fetch_market_safety_inputs", lambda _cfg: ([], [], None))
-    # Gate 3 (T7) fetches each candidate's daily candles; default every symbol to an uptrend offline.
-    monkeypatch.setattr(income_trend, "fetch_daily_candles", lambda _cfg, _sym, **_kw: RISING)
+    # Gates 3-5 (T7/T8) fetch each candidate's daily candles; default every symbol to a series
+    # that passes trend, entry timing and the RSI tier, offline.
+    monkeypatch.setattr(income_trend, "fetch_daily_candles", lambda _cfg, _sym, **_kw: ENTRY_ATM)
     return TestClient(create_app())
 
 
@@ -225,14 +237,14 @@ def test_scan_trend_gate_uses_the_partner_candles_and_fills_paused_and_waiting(c
     monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
     monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
 
-    series = {"NVDA": RISING, "NVDL": FALLING, "TSLA": RISING, "QQQ": RISE_THEN_DROP}
+    series = {"NVDA": ENTRY_ATM, "NVDL": FALLING, "TSLA": ENTRY_ATM, "QQQ": RISE_THEN_DROP}
     fetched: list[str] = []
 
     def _candles(_cfg, sym, **_kw):
         fetched.append(sym)
         if sym == "IWM":
             raise RuntimeError("Tradier history down")
-        return series.get(sym, RISING)
+        return series.get(sym, ENTRY_ATM)
 
     monkeypatch.setattr(income_trend, "fetch_daily_candles", _candles)
     body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
@@ -244,7 +256,7 @@ def test_scan_trend_gate_uses_the_partner_candles_and_fills_paused_and_waiting(c
     assert paused["NVDL"] == ("Weekly trend red: 0 of 3 Ripster clouds green (need at least 2)"
                               "; mapped from NVDA")
     assert by_sym["TSLA"]["weekly_green_clouds"] == 3
-    assert by_sym["TSLA"]["daily_green_clouds"] == 3
+    assert by_sym["TSLA"]["daily_green_clouds"] == 2  # the last session's -6% turns cloud 2 red
     waiting = {w["symbol"]: w["reason"] for w in body["waiting"]}
     assert waiting["QQQ"].endswith("hold off today")
     trend_drops = {d["symbol"]: d for d in body["dropped"] if d["gate"] == "trend"}
@@ -438,3 +450,71 @@ def _walk(routes):
             yield from _walk(orig.routes)
         else:
             yield r
+
+
+def test_scan_entry_and_rsi_gates_use_the_partner_candles_once_per_symbol(client, monkeypatch):
+    """T8 (#926): NVDA 45% swaps to NVDL; NVDL's own candles (day drop, OTM tier) decide while
+    NVDA's (RSI 70+) are never read; no red day waits; the 40 tier is dropped at rsi_tier."""
+    from app.services import income_chain, income_trend, income_universe
+    _stub_safe_market(monkeypatch)
+    caps = {"NVDA": 3_000_000_000_000, "TSLA": 900_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+    mids = {"NVDA": 0.45, "NVDL": 0.62, "TSLA": 0.60}
+
+    def _chain(sym, dte_min, dte_max, **_kw):
+        if sym not in mids:
+            return {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"}
+        raw = {
+            "symbol": f"{sym}270122P00100000", "root_symbol": sym, "contract_size": 100,
+            "expiration_date": "2027-01-22", "option_type": "put", "strike": 100.0,
+            "bid": 4.60, "ask": 5.40, "bid_date": 1_797_871_900_000, "ask_date": 1_797_871_910_000,
+            "greeks": {"mid_iv": mids[sym], "delta": -0.35},
+        }
+        row = income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
+                                                quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+
+    series = {"NVDA": RSI_WAIT, "NVDL": ENTRY_OTM, "TSLA": RISING, "QQQ": BUY_SHARES}
+    fetched: list[str] = []
+
+    def _candles(_cfg, sym, **_kw):
+        fetched.append(sym)
+        return series.get(sym, ENTRY_ATM)
+
+    monkeypatch.setattr(income_trend, "fetch_daily_candles", _candles)
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+
+    assert "NVDA" not in fetched
+    assert len(fetched) == len(set(fetched))  # one fetch per symbol for Gates 3-5
+    by_sym = {c["symbol"]: c for c in body["candidates"]}
+    nvdl = by_sym["NVDL"]
+    assert nvdl["mapped_from"] == "NVDA"
+    assert nvdl["rsi_tier"] == "otm_put" and 60 <= nvdl["weekly_rsi"] < 70
+    assert nvdl["day_change_pct"] == -7.0 and nvdl["entry_triggers"] == ["day_drop"]
+    waiting = {w["symbol"]: w["reason"] for w in body["waiting"]}
+    assert waiting["TSLA"].startswith("Wait for a red day: last session +0.10%")
+    rsi_drops = {d["symbol"]: d["reason"] for d in body["dropped"] if d["gate"] == "rsi_tier"}
+    assert rsi_drops["QQQ"].endswith("buy the shares; different instrument, not an income setup")
+    weekly = [c["weekly_rsi"] for c in body["candidates"]]
+    assert weekly == sorted(weekly)  # lowest weekly RSI first
+    listed = ([c["symbol"] for c in body["candidates"]] + list(waiting)
+              + [p["symbol"] for p in body["paused"]] + [d["symbol"] for d in body["dropped"]])
+    assert len(listed) == len(set(listed))
+
+
+def test_other_modes_do_not_run_entry_timing_or_rsi(client, monkeypatch):
+    from app.services import income_trend, income_universe
+    _stub_safe_market(monkeypatch)
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda _sym: None)
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+
+    def _must_not_fetch(*_a, **_kw):
+        raise AssertionError("Gates 3-5 must not run for non-monthly_churn modes until T10")
+    monkeypatch.setattr(income_trend, "fetch_daily_candles", _must_not_fetch)
+    body = client.post("/api/income/scan", json={"mode": "low_risk_weekly", "beginner_only": True}).json()
+    assert all(c["rsi_tier"] is None and c["entry_triggers"] == [] for c in body["candidates"])
+    assert any("entry timing and RSI tier" in w and "low_risk_weekly" in w for w in body["config_warnings"])
