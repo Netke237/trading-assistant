@@ -22,6 +22,12 @@ The `contract` label and `contractDetails` are then built from the **same** coer
 
 ## Behavior to build
 
+### 0. Prerequisite: keep the real scan id in saved copies (amendment after plan round 1)
+
+Found by the implementer before any production change, reproduced by the coordinator at dc8dc3d8: the producer's scan id comes from `audit.new_rec_id()` and looks like `REC-20261222-8BD7BD27`, but `scan_report_lifecycle._safe_string` only accepts `[a-fA-F0-9\-]{8,64}` for `scan_id`, `previous_run_id` and `report_run_id`. Every real Options result is therefore saved with `scan_id: ''` and `scan_id_unavailable: true` in the report envelope, the job row and the scheduled row. `option_identity.read_linked_option_identity` then refuses the whole result (`scan_id` empty → `malformed`), so `linked_reads` (#1029) blanks every contract on every real linked phone job and scheduled card and the phone refuses every order, coherent ones included. It fails closed (no wrong contract is orderable), but it makes this slice's "valid slots stay orderable" unreachable, and `tests/test_linked_reads.py` missed it because it uses a hex id.
+
+Fix: `_safe_string` also accepts the exact `new_rec_id()` shape `REC-[0-9]{8}-[0-9A-F]{8}` (full match) for `scan_id` and `previous_run_id`. `report_run_id` (a UUID from `scan_reports.begin_run`) keeps its current rule. Nothing else changes: rows already saved with a blank `scan_id` stay refused by the linked check (no rewrite, no fallback). Tests: a real `new_rec_id()` survives `persisted_result`; a coherent real producer run is linked and orderable from the phone job and scheduled cards (primary and alternative 0 select); a stored row with `scan_id: ''` / `scan_id_unavailable: true` is still refused; hex ids still pass; lowercase, decorated (`REC-20261222-8BD7BD27;x`, trailing newline), wrong-length and non-ASCII-digit variants are still refused. Sabotage: revert the regex → the coherent linked phone test goes red.
+
 ### 1. Pure checks on the originals (`app/data/option_identity.py`)
 
 Two new read-only functions, no coercion, bounded `Reason` vocabulary only (`missing`, `malformed`, `conflict`):
@@ -77,7 +83,9 @@ Fixture: a frozen Bullish UPS run whose chain rows are coherent `UPS|110.125|202
 7. **No leaks:** a sentinel expiry `"2027-06-18Z-LEAK"` and sentinel id text never appear in any stored copy, `fields_unavailable`, report diagnostics, HTTP response or captured log.
 8. **Bytes:** stored report, job and scheduled bytes are byte-identical before and after card and order reads.
 
-Sabotage (each must turn a test red): skip the verdict in `_process_symbol`; ignore `_identity_checked` in `persisted_result`; treat a missing verdict in a checked result as valid; call `canonical_strike` before the strike check; ignore the row's `right`; drop the verdict of a skipped runner-up so later alternatives shift.
+Fixture dates may be relative to today (so phone freshness checks do not expire the fixture) as long as they stay exact ISO calendar dates; the producer run uses the real `new_rec_id()`. Because a newer completed Options run prunes the earlier run's report, the job and scheduled copies of test 3/4 are each written and read before the next run starts.
+
+Sabotage (each must turn a test red): revert the step 0 regex; skip the verdict in `_process_symbol`; ignore `_identity_checked` in `persisted_result`; treat a missing verdict in a checked result as valid; call `canonical_strike` before the strike check; ignore the row's `right`; drop the verdict of a skipped runner-up so later alternatives shift.
 
 ## Out of scope (stays open on #936)
 
