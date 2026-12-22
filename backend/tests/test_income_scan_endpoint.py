@@ -161,6 +161,84 @@ def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monke
     assert any("low_risk_weekly" in w and "T10" in w for w in other["config_warnings"])
 
 
+def test_scan_swaps_a_below_min_stock_for_its_leveraged_partner(client, monkeypatch):
+    from app.services import income_chain, income_universe
+    _stub_safe_market(monkeypatch)
+    caps = {"NVDA": 3_000_000_000_000, "TSLA": 900_000_000_000, "MSFT": 3_100_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+    mids = {"NVDA": 0.45, "NVDL": 0.62, "TSLA": 0.60, "MSFT": 0.30, "TQQQ": 0.62, "TNA": 0.62, "SOXL": 0.62}
+    ranks = {"NVDA": 80, "TSLA": 20}
+
+    def _chain(sym, dte_min, dte_max, **_kw):
+        if sym not in mids:
+            return {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"}
+        raw = {
+            "symbol": f"{sym}270122P00100000", "root_symbol": sym, "contract_size": 100,
+            "expiration_date": "2027-01-22", "option_type": "put", "strike": 100.0,
+            "bid": 4.60, "ask": 5.40, "bid_date": 1_797_871_900_000, "ask_date": 1_797_871_910_000,
+            "greeks": {"mid_iv": mids[sym], "delta": -0.35}, "iv_rank": ranks.get(sym, 50),
+        }
+        row = income_chain.build_income_put_row(raw, symbol=sym, expiry="2027-01-22", dte=32,
+                                                quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+    # MSFT 30% maps to MSFU, which has no chain here: it is listed as "no chain", mapped from MSFT.
+
+    r = client.post("/api/income/scan", json={"mode": "monthly_churn"})
+    assert r.status_code == 200
+    body = r.json()
+    by_sym = {c["symbol"]: c for c in body["candidates"]}
+    assert "NVDA" not in by_sym
+    assert by_sym["NVDL"]["mapped_from"] == "NVDA"
+    assert by_sym["NVDL"]["iv_status"] == "pass"
+    assert by_sym["NVDL"]["atm_iv_display"] == "62.00%"
+    assert by_sym["NVDL"]["market_cap_billion"] is None
+    assert by_sym["TSLA"]["mapped_from"] is None
+    assert by_sym["TSLA"]["iv_status"] == "pass"
+    assert "TSLL" not in by_sym
+    assert by_sym["MSFU"]["mapped_from"] == "MSFT"
+    assert by_sym["MSFU"]["iv_status"] == "no_chain"
+    symbols = [c["symbol"] for c in body["candidates"]]
+    assert len(symbols) == len(set(symbols))
+    assert all(c["iv_status"] != "below_min" for c in body["candidates"])
+    assert not any(d["symbol"] == "NVDA" for d in body["dropped"])
+
+
+def test_scan_drops_a_below_min_stock_with_no_partner_at_the_universe_gate(client, monkeypatch):
+    from app.services import income_chain, income_config, income_universe
+    _stub_safe_market(monkeypatch)
+    import copy
+    real = copy.deepcopy(income_config.load_income_rules())
+    real["leveraged_mapping"].pop("NVDA")
+    monkeypatch.setattr(income_config, "load_income_rules", lambda: real)
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: 3_000_000_000_000 if sym == "NVDA" else None)
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+
+    def _chain(sym, *_a, **_kw):
+        if sym != "NVDA":
+            return {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"}
+        raw = {
+            "symbol": "NVDA270122P00100000", "root_symbol": "NVDA", "contract_size": 100,
+            "expiration_date": "2027-01-22", "option_type": "put", "strike": 100.0,
+            "bid": 4.60, "ask": 5.40, "bid_date": 1_797_871_900_000, "ask_date": 1_797_871_910_000,
+            "greeks": {"mid_iv": 0.45, "delta": -0.35},
+        }
+        row = income_chain.build_income_put_row(raw, symbol="NVDA", expiry="2027-01-22", dte=32,
+                                                quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0))
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": [row]}
+
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+    assert "NVDA" not in {c["symbol"] for c in body["candidates"]}
+    drop = next(d for d in body["dropped"] if d["symbol"] == "NVDA")
+    assert drop["gate"] == "universe"
+    assert drop["reason"] == "IV 45.00% below 50% minimum; no leveraged partner"
+
+
 def test_scan_returns_fundamentals_on_passing_stocks_and_empty_on_etfs(client, monkeypatch):
     from datetime import date
     from decimal import Decimal
