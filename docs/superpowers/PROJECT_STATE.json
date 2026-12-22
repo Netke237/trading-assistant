@@ -1132,7 +1132,9 @@
         "pattern": "containing candle",
         "note": "Presence only (S1 snapping rule doc comment); not proof of behaviour, audit or merge."
       },
-      "note": "Started 2026-12-22 by a side session of the D8/D9 coordinator. Cut from board/chart-drawings-d8d9-3544e6ec (holds the audited plan)."
+      "note": "Started 2026-12-22 by a side session of the D8/D9 coordinator. Cut from board/chart-drawings-d8d9-3544e6ec (holds the audited plan).",
+      "pr": 1046,
+      "merge": "SELF-MERGE PENDING, PR #1046, audited head 428d24cd0 (code round 2 clean); later commits are docs(state) records only. Not merged yet: main record unchanged until the merge is verified."
     },
     {
       "id": "INCOME-SCANNER-T8",
