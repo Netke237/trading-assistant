@@ -1,5 +1,8 @@
 # backend/app/routers/chart_drawings.py
-"""Chart drawings CRUD endpoints — persist user-drawn annotations per symbol+interval."""
+"""Chart drawings CRUD endpoints — persist user-drawn annotations.
+
+Drawings are listed per symbol; `interval` records where a drawing was drawn.
+"""
 from __future__ import annotations
 
 import json

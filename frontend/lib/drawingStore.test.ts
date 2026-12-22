@@ -377,3 +377,22 @@ describe('drawingStore — D8 symbol-wide sync', () => {
     });
   });
 });
+
+describe('drawingStore — delete during an in-flight sync (D8)', () => {
+  it('a drawing of another interval deleted while the GET is in flight does not come back', async () => {
+    let resolveGet!: (v: Response) => void;
+    const get = new Promise<Response>((res) => { resolveGet = res; });
+    global.fetch = jest.fn((_url: RequestInfo | URL, init?: RequestInit) =>
+      (init?.method ?? 'GET') === 'GET' ? get : Promise.resolve({ ok: true } as Response));
+    useDrawingStore.setState({ drawings: [d('f-day'), { ...d('f-hour'), interval: '1h' }] });
+
+    const sync = useDrawingStore.getState().syncFromBackend('AAPL');
+    await flushMicrotasks();
+    useDrawingStore.getState().removeDrawing('f-hour');
+    await flushMicrotasks();
+    resolveGet({ ok: true, json: () => Promise.resolve([d('f-day'), { ...d('f-hour'), interval: '1h' }]) } as Response);
+    await sync;
+
+    expect(useDrawingStore.getState().drawings.map((x) => x.id)).toEqual(['f-day']);
+  });
+});

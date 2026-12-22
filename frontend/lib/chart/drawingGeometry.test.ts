@@ -308,3 +308,25 @@ describe('drawingGeometry across intervals (D8)', () => {
     expect(buildDuplicateDrawing(trend, daily, '1D', 'dup').interval).toBe('1D');
   });
 });
+
+describe('drawingGeometry: date points on intraday extended-hours bars', () => {
+  const ny = (day: number, h: number, m: number) => nyWallToUnix(2026, 12, day, h, m, 0);
+  const quarters = (day: number, fromH: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ny(day, fromH, 0) + i * 900);
+  const candles = [...quarters(17, 16, 16), ...quarters(18, 4, 4)];
+  const friday = utcWallToUnix(2026, 12, 18, 0, 0);
+
+  it('a 1D point dragged one candle right lands on the second candle of its date', () => {
+    expect(shiftDrawingPointsByLogicalDelta([{ time: friday, price: 100 }], 1, candles, '15min', '1D')).toEqual([
+      { time: ny(18, 4, 15), price: 100 },
+    ]);
+  });
+
+  it('duplicating a 1D drawing on 15min starts from its own date', () => {
+    const note: Drawing = {
+      id: 'n', symbol: 'SPY', interval: '1D', kind: 'text', text: 'x', points: [{ time: friday, price: 100 }],
+      color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
+    };
+    expect(buildDuplicateDrawing(note, candles, '15min', 'dup').points).toEqual([{ time: ny(18, 4, 15), price: 100 }]);
+  });
+});

@@ -12,13 +12,13 @@ const base = {
 describe('DrawingToolbar hide button', () => {
   it('offers to hide while drawings show, and to show while they are hidden', () => {
     const onToggleHidden = jest.fn();
-    const { rerender } = render(<DrawingToolbar {...base} hidden={false} onToggleHidden={onToggleHidden} />);
+    const { rerender } = render(<DrawingToolbar {...base} drawingsHidden={false} onToggleHidden={onToggleHidden} />);
     const button = screen.getByTitle('Hide drawings');
     expect(button.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(button);
     expect(onToggleHidden).toHaveBeenCalledTimes(1);
 
-    rerender(<DrawingToolbar {...base} hidden onToggleHidden={onToggleHidden} />);
+    rerender(<DrawingToolbar {...base} drawingsHidden onToggleHidden={onToggleHidden} />);
     expect(screen.getByTitle('Show drawings').getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByTitle('Hide drawings')).toBeNull();
   });

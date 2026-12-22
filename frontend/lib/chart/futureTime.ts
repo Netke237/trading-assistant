@@ -355,12 +355,27 @@ export function logicalToTime(
 }
 
 /**
+ * The moment a point stands for on the viewed interval. A point placed on 1D/1W is
+ * stored as 00:00 UTC of its date, which in New York is the evening before; on an
+ * intraday view it is taken as New York midnight of that date. Every other time,
+ * including an intraday time later written into a 1D/1W drawing, is returned as is.
+ */
+export function anchorTime(time: number, interval: Interval, drawnOn?: Interval): number {
+  const datePoint = (drawnOn === '1D' || drawnOn === '1W') && time % SECONDS_PER_DAY === 0;
+  if (!datePoint || !INTRADAY_STEP_SECONDS[interval]) return time;
+  const { year, month, day } = utcDateParts(time);
+  return nyWallToUnix(year, month, day, 0, 0);
+}
+
+/**
  * Maps a unix timestamp to its chart logical bar index (historical or future).
  *
  * 1D matches by UTC date key, 1W by UTC ISO week key. Intraday intervals apply one
  * rule over the historical candles followed by the future slots: an exact time is
  * that candle; otherwise the containing candle (latest `c <= time` with
  * `time - c < step`); otherwise (overnight, weekend, holiday) the next candle.
+ *
+ * `drawnOn` is the interval the point's drawing was placed on (see `anchorTime`).
  *
  * Returns `null` for empty data, times before the first candle, times beyond the
  * reach cap, and 1D/1W keys with no candle or slot.
@@ -369,8 +384,10 @@ export function timeToLogical(
   time: number,
   candleTimes: readonly number[],
   interval: Interval,
+  drawnOn?: Interval,
 ): number | null {
   if (candleTimes.length === 0 || !Number.isFinite(time)) return null;
+  time = anchorTime(time, interval, drawnOn);
 
   const exactHist = binarySearchExact(candleTimes, time);
   if (exactHist >= 0) return exactHist;
@@ -432,9 +449,9 @@ export interface ChartTimeScaleLike {
 }
 
 export interface ChartTimeMapper {
-  toX(time: number): number | null;
+  toX(time: number, drawnOn?: Interval): number | null;
   toTime(x: number): number | null;
-  toLogical(time: number): number | null;
+  toLogical(time: number, drawnOn?: Interval): number | null;
   logicalToTime(logical: number): number | null;
 }
 
@@ -448,15 +465,16 @@ export function buildChartTimeMapper(
   interval: Interval,
 ): ChartTimeMapper {
   return {
-    toX(time: number): number | null {
+    toX(time: number, drawnOn?: Interval): number | null {
       if (!Number.isFinite(time)) return null;
+      const anchored = anchorTime(time, interval, drawnOn);
       // Off-grid times must follow `timeToLogical`: the library may also know time
       // points from other series.
-      if (binarySearchExact(candleTimes, time) >= 0) {
-        const direct = timeScale.timeToCoordinate(time as Time);
+      if (binarySearchExact(candleTimes, anchored) >= 0) {
+        const direct = timeScale.timeToCoordinate(anchored as Time);
         if (direct != null && Number.isFinite(direct)) return direct;
       }
-      const logical = timeToLogical(time, candleTimes, interval);
+      const logical = timeToLogical(anchored, candleTimes, interval);
       if (logical == null) return null;
       const coord = timeScale.logicalToCoordinate(logical as Logical);
       return coord != null && Number.isFinite(coord) ? coord : null;
@@ -469,8 +487,8 @@ export function buildChartTimeMapper(
       if (logical == null || !Number.isFinite(logical)) return null;
       return logicalToTime(Math.round(logical), candleTimes, interval);
     },
-    toLogical(time: number): number | null {
-      return timeToLogical(time, candleTimes, interval);
+    toLogical(time: number, drawnOn?: Interval): number | null {
+      return timeToLogical(time, candleTimes, interval, drawnOn);
     },
     logicalToTime(logical: number): number | null {
       return logicalToTime(logical, candleTimes, interval);

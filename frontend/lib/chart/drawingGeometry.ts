@@ -1,6 +1,6 @@
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
-import { buildFutureSlots, logicalToTime, timeToLogical } from './futureTime';
+import { anchorTime, buildFutureSlots, logicalToTime, timeToLogical } from './futureTime';
 
 export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | 'whole' | null;
 
@@ -10,6 +10,8 @@ export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | '
  * A clamped delta of 0 returns the stored times untouched. Otherwise a point inside
  * its candle keeps its offset into the candle (unless that would map to another
  * candle); a point outside trading hours takes the target candle's time.
+ * `drawnOn` is the drawing's interval: a 1D/1W date point on an intraday view counts
+ * as outside trading hours (see `anchorTime`).
  * Prices are returned unchanged (caller applies any price delta).
  * Returns `null` if any point cannot resolve its starting logical index.
  */
@@ -18,6 +20,7 @@ export function shiftDrawingPointsByLogicalDelta(
   deltaLogical: number,
   candleTimes: readonly number[],
   interval: Interval,
+  drawnOn?: Interval,
 ): DrawingPoint[] | null {
   if (points.length === 0 || candleTimes.length === 0 || !Number.isFinite(deltaLogical)) {
     return null;
@@ -25,7 +28,7 @@ export function shiftDrawingPointsByLogicalDelta(
 
   const starts: number[] = [];
   for (const p of points) {
-    const logical = timeToLogical(p.time, candleTimes, interval);
+    const logical = timeToLogical(p.time, candleTimes, interval, drawnOn);
     if (logical == null || !Number.isFinite(logical)) return null;
     starts.push(logical);
   }
@@ -47,9 +50,10 @@ export function shiftDrawingPointsByLogicalDelta(
     const targetLogical = starts[i] + clampedDelta;
     let nextTime = logicalToTime(targetLogical, candleTimes, interval);
     if (baseTime == null || nextTime == null || !Number.isFinite(nextTime)) return null;
+    const anchored = anchorTime(points[i].time, interval, drawnOn);
     // Intraday: a point earlier than its candle was mapped by the next-candle rule.
-    if (byKey || points[i].time >= baseTime) {
-      const shifted = nextTime + (points[i].time - baseTime);
+    if (byKey || anchored >= baseTime) {
+      const shifted = nextTime + (anchored - baseTime);
       if (timeToLogical(shifted, candleTimes, interval) === targetLogical) nextTime = shifted;
     }
     nextPoints.push({ time: nextTime, price: points[i].price });
@@ -163,11 +167,11 @@ export function buildDuplicateDrawing(
   if (drawing.kind === 'hline') {
     nextPoints = shiftPricesUp(drawing.points);
   } else {
-    const forward = shiftDrawingPointsByLogicalDelta(drawing.points, 1, candleTimes, interval);
+    const forward = shiftDrawingPointsByLogicalDelta(drawing.points, 1, candleTimes, interval, drawing.interval);
     if (forward && !timesEqual(forward, drawing.points)) {
       nextPoints = forward;
     } else {
-      const backward = shiftDrawingPointsByLogicalDelta(drawing.points, -1, candleTimes, interval);
+      const backward = shiftDrawingPointsByLogicalDelta(drawing.points, -1, candleTimes, interval, drawing.interval);
       if (backward && !timesEqual(backward, drawing.points)) {
         nextPoints = backward;
       } else {

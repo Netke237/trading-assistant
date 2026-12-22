@@ -78,7 +78,7 @@ export interface UseChartDrawingsResult {
   editSelectedText: () => void;
   duplicateSelectedDrawing: () => void;
   deleteSelectedDrawing: () => void;
-  toX: (time: number) => number | null;
+  toX: (time: number, drawnOn?: Interval) => number | null;
 }
 
 interface EmptyClickState {
@@ -139,7 +139,7 @@ export function useChartDrawings({
   candleTimes,
   onToolPopover,
 }: UseChartDrawingsArgs): UseChartDrawingsResult {
-  const [drawingTool, setTool] = useState<DrawingTool>('cursor');
+  const [drawingTool, setToolState] = useState<DrawingTool>('cursor');
   const [drawingColor, setDrawingColor] = useState('#dddddd');
   const drawingColorRef = useRef('#dddddd');
   useEffect(() => { drawingColorRef.current = drawingColor; }, [drawingColor]);
@@ -168,13 +168,19 @@ export function useChartDrawings({
   const setDrawingTool = useCallback((next: SetStateAction<DrawingTool>) => {
     const tool = typeof next === 'function' ? next(drawingToolRef.current) : next;
     if (!TOOLS_KEEPING_HIDDEN.has(tool)) showDrawings();
-    setTool(tool);
+    setToolState(tool);
   }, [showDrawings]);
 
   const toggleDrawingsHidden = useCallback(() => {
     const hide = !drawingsHiddenRef.current;
     setHiddenSymbol(hide ? symbol : null);
-    if (hide) setSelectedId(null);
+    if (!hide) return;
+    // Nothing may be edited or created blind: drop the selection, the text draft and
+    // any points waiting to become a drawing.
+    setSelectedId(null);
+    setTextDraft(null);
+    pendingPtsRef.current = [];
+    previewRef.current?.setState({ kind: null, origin: null, cursor: null });
   }, [symbol]);
 
   // What pointer handlers may hit: nothing while drawings are hidden.
@@ -209,11 +215,15 @@ export function useChartDrawings({
   }, []);
 
   // Referentially stable so DrawingOverlays does not detach/re-attach primitives on every live tick.
-  const drawingToX = useCallback((time: number): number | null => {
-    const chart = chartApiRef.current;
-    if (!chart) return null;
-    return buildChartTimeMapper(chart.timeScale(), candleTimesRef.current, intervalRef.current).toX(time);
-  }, []);
+  const drawingToX = useCallback(
+    (time: number, drawnOn?: Interval): number | null => getMapper()?.toX(time, drawnOn) ?? null,
+    [getMapper],
+  );
+  const hitTest = useCallback(
+    (d: Drawing, x: number, y: number, toY: (price: number) => number | null, tol: number) =>
+      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol),
+    [drawingToX],
+  );
 
   const drawings = useDrawingStore((s) => s.drawings);
   const addDrawing = useDrawingStore((s) => s.addDrawing);
@@ -434,6 +444,7 @@ export function useChartDrawings({
           deltaLogical,
           candleTimesRef.current,
           intervalRef.current,
+          startDrawing.interval,
         );
         if (!shifted) return null;
         return shifted.map((p) => ({ time: p.time, price: p.price + dp }));
@@ -444,7 +455,6 @@ export function useChartDrawings({
       return updateDrawingHandlePoint(startDrawing, handle, newTime, newPrice, dp);
     };
 
-    const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
     const toY = (p: number): number | null => {
       const coord = series.priceToCoordinate(p);
       return coord ?? null;
@@ -556,7 +566,7 @@ export function useChartDrawings({
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
       for (const d of candidates) {
-        const res = hitTestDrawing(d, x, y, toX, toY, 8);
+        const res = hitTest(d, x, y, toY, 8);
         if (res.hit) {
           hit = d;
           hitHandle = res.handle;
@@ -592,7 +602,7 @@ export function useChartDrawings({
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const textDrawings = hittableDrawings().filter((d) => d.kind === 'text');
-      const hitText = textDrawings.find((d) => hitTestDrawing(d, x, y, toX, toY, 8).hit);
+      const hitText = textDrawings.find((d) => hitTest(d, x, y, toY, 8).hit);
       if (hitText) {
         setSelectedId(hitText.id);
         setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
@@ -649,10 +659,9 @@ export function useChartDrawings({
       }
       if (drawingTool === 'text') {
         // Clicking an existing text drawing while using the text tool opens the edit popover immediately.
-        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
         const textDrawings = hittableDrawings().filter(d => d.kind === 'text');
-        const hitText = textDrawings.find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 8).hit);
+        const hitText = textDrawings.find(d => hitTest(d, param.point!.x, param.point!.y, toY, 8).hit);
         if (hitText) {
           setTextDraft({ time: hitText.points[0].time, price: hitText.points[0].price, editId: hitText.id });
           return;
@@ -660,9 +669,8 @@ export function useChartDrawings({
         // Otherwise fall through to create a new annotation.
       }
       if (drawingTool === 'eraser') {
-        const toX = (t: number): number | null => getMapper()?.toX(t) ?? null;
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const hit = hittableDrawings().find(d => hitTestDrawing(d, param.point!.x, param.point!.y, toX, toY, 6).hit);
+        const hit = hittableDrawings().find(d => hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
         if (hit) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
@@ -886,10 +894,15 @@ export function useChartDrawings({
     return count > 0 ? { count, symbol: clearSymbol } : null;
   }, [drawings, clearSymbol]);
 
+  // Forget a confirmation whose drawings are gone, or it would reappear with the next one.
+  useEffect(() => {
+    if (clearSymbol != null && clearConfirm == null) setClearSymbol(null);
+  }, [clearSymbol, clearConfirm]);
+
   const clearDrawings = useCallback(() => {
+    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol)) return;
     showDrawings();
-    const hasAny = useDrawingStore.getState().drawings.some((d) => d.symbol === symbol);
-    setClearSymbol(hasAny ? symbol : null);
+    setClearSymbol(symbol);
   }, [symbol, showDrawings]);
 
   const confirmClearDrawings = useCallback(() => {

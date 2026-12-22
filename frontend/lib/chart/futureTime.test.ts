@@ -395,3 +395,46 @@ describe('buildChartTimeMapper off-grid times (D8)', () => {
     expect(mapper.toX(nyWallToUnix(2026, 12, 18, 10, 45))).toBe(100);
   });
 });
+
+describe('date points (drawn on 1D/1W) on intraday views with extended-hours bars', () => {
+  const ny = (day: number, h: number, m: number) => nyWallToUnix(2026, 12, day, h, m, 0);
+  const quarters = (day: number, fromH: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ny(day, fromH, 0) + i * 900);
+  // Thu 12-17 after hours 16:00 .. 19:45 (indices 0..15), Fri 12-18 from 04:00 (index 16)
+  const candles = [...quarters(17, 16, 16), ...quarters(18, 4, 4)];
+  const friday = utc('2026-12-18T00:00:00Z'); // 19:00 ET on Thursday
+
+  it('a 1D point maps to the first candle of its own date', () => {
+    expect(timeToLogical(friday, candles, '15min', '1D')).toBe(16);
+  });
+
+  it('without the drawn-on interval the same time is the 19:00 candle of the evening before', () => {
+    expect(timeToLogical(friday, candles, '15min')).toBe(12);
+  });
+
+  it('a 1W point maps to the first candle of its week Monday', () => {
+    const week = [...quarters(18, 16, 16), ...quarters(21, 4, 4)];
+    expect(timeToLogical(utc('2026-12-21T00:00:00Z'), week, '15min', '1W')).toBe(16);
+  });
+
+  it('a 15min-drawn point is unaffected', () => {
+    expect(timeToLogical(friday, candles, '15min', '15min')).toBe(12);
+  });
+
+  it('a 1D drawing whose point was since moved to an intraday time keeps that time', () => {
+    expect(timeToLogical(ny(18, 4, 30), candles, '15min', '1D')).toBe(18);
+  });
+
+  it('the mapper uses the same rule, also when the stored time is an exact candle time', () => {
+    const timeScale: ChartTimeScaleLike = {
+      timeToCoordinate: (t: Time) => candles.indexOf(t as unknown as number) * 10,
+      coordinateToTime: () => null,
+      logicalToCoordinate: (l: Logical) => (l as number) * 10,
+      coordinateToLogical: () => null,
+    };
+    const mapper = buildChartTimeMapper(timeScale, candles, '15min');
+    expect(mapper.toX(friday, '1D')).toBe(160);
+    expect(mapper.toLogical(friday, '1D')).toBe(16);
+    expect(mapper.toX(friday)).toBe(120);
+  });
+});
