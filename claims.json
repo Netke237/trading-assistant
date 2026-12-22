@@ -47,6 +47,14 @@
       "expires_at": "2026-12-22T20:23:15Z",
       "note": "#1043 open PR, audit, door:one-way",
       "task": "SERVER-ENTRY-NO-QUOTE"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/option-chain-snapshot-1210eb8f",
+      "claimed_at": "2026-12-22T17:31:58Z",
+      "expires_at": "2026-12-22T20:31:58Z",
+      "note": "#689 nightly option-chain snapshot (Kenneth's direct request)",
+      "task": "OPTION-CHAIN-SNAPSHOT"
     }
   ]
 }
