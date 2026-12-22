@@ -244,6 +244,16 @@ describe('ClosePositionDrawer — no live quote (#1038)', () => {
     expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ exitPrice: 0 }));
   });
 
+  it('does not turn a typed negative price into a $0 fill', () => {
+    const onConfirm = jest.fn();
+    render(<ClosePositionDrawer position={unquoted} premiumStopPct={0.6} onCancel={noop} onConfirm={onConfirm} />);
+    fireEvent.change(screen.getByLabelText(/exit price/i), { target: { value: '-5' } });
+    const confirm = screen.getByRole('button', { name: /close position/i });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('disables confirm again when the typed price is cleared', () => {
     render(<ClosePositionDrawer position={unquoted} premiumStopPct={0.6} onCancel={noop} onConfirm={noop} />);
     const input = screen.getByLabelText(/exit price/i);
@@ -254,6 +264,19 @@ describe('ClosePositionDrawer — no live quote (#1038)', () => {
 });
 
 describe('ClosePositionDrawer — live quote present (unchanged)', () => {
+  it('a cleared field shows no P&L and does not confirm a $0 exit', () => {
+    const onConfirm = jest.fn();
+    const position = makePosition({ contract: 'AAPL|STOCK', entryPrice: 100, currentPrice: 110, contracts: 10 });
+    render(<ClosePositionDrawer position={position} premiumStopPct={0.6} onCancel={noop} onConfirm={onConfirm} />);
+    fireEvent.change(screen.getByLabelText(/exit price/i), { target: { value: '' } });
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    const confirm = screen.getByRole('button', { name: /close position/i });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+
   it('prefills the live price, keeps the live-price hint, and confirms it as-is', () => {
     const onConfirm = jest.fn();
     const position = makePosition({ contract: 'AAPL|185|2027-01-15|C', entryPrice: 2, currentPrice: 3, contracts: 1 });

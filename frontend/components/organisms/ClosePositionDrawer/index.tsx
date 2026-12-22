@@ -8,7 +8,8 @@
  *   no live quote (lib/mobile/positionQuote.ts hasQuote: flagged, or the
  *   backend's 0 default) it starts EMPTY and the confirm stays disabled until a
  *   fill is typed (#1038): prefilling the entry price booked exit = entry, a
- *   fake $0 realized P&L. An emptied field never confirms either.
+ *   fake $0 realized P&L. An emptied field, or a negative or unreadable
+ *   entry, never confirms either: it is no price, not a $0 fill.
  * - Realized P&L preview updates live.
  * - "Also send to broker" is intentionally DISABLED (coming soon), mirroring
  *   the Step 7 Send-basket-to-broker feature that is wired but not yet live.
@@ -66,14 +67,15 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
   // Deriving both dollar and pct from this one signed value keeps them from
   // drifting into a contradictory "+$500 (-3.2%)" display for a profitable short close.
   // No price entered -> no preview: missing is shown as missing, never as $0.
-  const priceDelta = exitPrice == null
-    ? null
-    : isShortStock
-      ? position.entryPrice - exitPrice
-      : exitPrice - position.entryPrice;
-  const realizedDollar = priceDelta == null ? null : Math.round(priceDelta * positionMultiplier(position) * qty);
-  const realizedPct = priceDelta == null ? null : position.entryPrice ? (priceDelta / position.entryPrice) * 100 : 0;
-  const tone = realizedDollar == null ? undefined : realizedDollar > 0 ? 'pass' : realizedDollar < 0 ? 'reject' : undefined;
+  const realized = (() => {
+    if (exitPrice == null) return null;
+    const priceDelta = isShortStock ? position.entryPrice - exitPrice : exitPrice - position.entryPrice;
+    return {
+      dollar: Math.round(priceDelta * positionMultiplier(position) * qty),
+      pct: position.entryPrice ? (priceDelta / position.entryPrice) * 100 : 0,
+    };
+  })();
+  const tone = realized == null ? undefined : realized.dollar > 0 ? 'pass' : realized.dollar < 0 ? 'reject' : undefined;
 
   return (
     <div className={styles.drawer}>
@@ -99,7 +101,10 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
             type="number" min={0} step={0.05} className={styles.input}
             value={exitPrice ?? ''}
             placeholder={quoted ? undefined : 'Enter fill'}
-            onChange={(e) => setExitPrice(e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0))}
+            onChange={(e) => {
+              const typed = Number(e.target.value);
+              setExitPrice(e.target.value === '' || !Number.isFinite(typed) || typed < 0 ? null : typed);
+            }}
             aria-label="Exit price"
           />
           {quoted
@@ -135,9 +140,9 @@ export function ClosePositionDrawer({ position, premiumStopPct, onCancel, onConf
         <div className={styles.field}>
           <Text size={11} tone="secondary">Realized P&L</Text>
           <Data size={16} weight={500} tone={tone}>
-            {realizedDollar == null || realizedPct == null
+            {realized == null
               ? '—'
-              : <>{formatMoney(realizedDollar, { plus: true })}{'  '}({formatSignedPct(realizedPct, 1)})</>}
+              : <>{formatMoney(realized.dollar, { plus: true })}{'  '}({formatSignedPct(realized.pct, 1)})</>}
           </Data>
         </div>
       </div>

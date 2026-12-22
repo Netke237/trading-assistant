@@ -1,6 +1,9 @@
 /**
- * The phone app's "no quote" rule (MOBILE-P1b B5, #763): a flagged position, or
- * one whose price is the backend's 0 default. Neither is a price.
+ * The "no quote" rule (MOBILE-P1b B5, #763): a flagged position, or one whose
+ * price is the backend's 0 default. Neither is a price. Used by the phone app
+ * and by the desktop close dialog (ClosePositionDrawer, #1038), where a row
+ * without a quote must not prefill an exit price: changing this rule changes
+ * what that dialog prefills.
  */
 import type { PortfolioPosition } from '@/types/domain';
 

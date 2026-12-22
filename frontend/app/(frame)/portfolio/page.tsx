@@ -832,7 +832,10 @@ export default function PortfolioPage() {
           >
             <div className={styles.closeModal}>
               {closeError && <Text size={12} tone="reject">{closeError}</Text>}
+              {/* Keyed by row: a different row gets a fresh dialog, never the
+                  previous row's typed or prefilled exit price (#1038). */}
               <ClosePositionDrawer
+                key={p.contract}
                 position={p}
                 premiumStopPct={premiumStopPct}
                 onCancel={dismiss}
