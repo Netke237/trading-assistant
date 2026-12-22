@@ -187,7 +187,15 @@ export function premiumStopDropOf(
  *  so its mark is the entry and its P&L is 0 until the next sync brings the
  *  live mark. A stock row's `currentStockPrice` mirrors `currentPrice`
  *  (see AlertPosition), so it moves with it. No entry reported -> the row is
- *  returned unchanged. */
+ *  returned unchanged.
+ *
+ *  #1043 -- that reset mark is the entry, not a quote, so the row is also
+ *  flagged `quoteUnavailable` until the next sync's `fromBackend` brings the
+ *  server's flag and live mark (or the EditDrawer's typed current price
+ *  clears it). Unflagged, `hasQuote` passed it: the close dialog prefilled the
+ *  entry as "the live price" and a close booked a fake $0 realized P&L (#1038),
+ *  and the totals counted it at cost. The mark itself stays the entry, so
+ *  readers that ignore the flag (the alert engine) see the same numbers. */
 export function withServerEntry<T extends PortfolioPosition>(row: T, entry: number | null | undefined): T {
   if (entry == null) return row;
   const isStock = row.contract.endsWith('|STOCK');
@@ -197,6 +205,7 @@ export function withServerEntry<T extends PortfolioPosition>(row: T, entry: numb
     currentPrice: entry,
     pnlDollar: 0,
     pnlPct: 0,
+    quoteUnavailable: true,
     ...(isStock ? { currentStockPrice: entry } : {}),
   };
 }

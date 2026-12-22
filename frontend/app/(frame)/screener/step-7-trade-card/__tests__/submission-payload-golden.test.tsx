@@ -41,6 +41,13 @@ beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
  * for exactly those two keys; every other byte (the order fields, every
  * Portfolio POST body, every store row) is unchanged. A direct send now
  * passes through the broker review, whose confirmation POSTs the same body.
+ *
+ * #1043 — the second intended change: a just-booked store row now carries
+ * `quoteUnavailable: true` (its mark is the server's entry, not a quote, until
+ * the next sync). The six `storeRows` entries were re-recorded for exactly
+ * that key: direct sends gain it before `syncStatus`, basket rows (through
+ * `adoptSavedRow`) gain it last. Nothing that leaves the browser changed: every
+ * Portfolio POST body and every broker order is byte-identical.
  */
 
 jest.mock('@/lib/api', () => ({
