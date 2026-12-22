@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/fundamentals-withhold-283a5d8c",
-      "claimed_at": "2026-12-22T17:01:09Z",
-      "expires_at": "2026-12-23T02:43:15Z",
-      "note": "#1019 fundamentals withhold (resume after usage limit)",
-      "task": "FUNDAMENTALS-WITHHOLD"
-    },
-    {
-      "agent": "claude",
       "branch": "board/trend-validation-p01-9b70732b",
       "claimed_at": "2026-12-22T22:30:55Z",
       "expires_at": "2026-12-23T01:45:34Z",
