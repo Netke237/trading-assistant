@@ -704,7 +704,8 @@ async def test_job_report_and_card_mark_malformed_identity_unavailable(offline_i
         assert expiry not in json.dumps(snapshot)
     assert view["contract"] is None
     assert view["contractDetails"]["expiry"] is None
-    assert (view["contractDetails"]["strike"], view["contractDetails"]["right"], view["stockScore"]) == (110, "C", 72)
+    # a linked job whose expiry is malformed in both copies is fully unavailable (#936 plan step 3)
+    assert (view["contractDetails"]["strike"], view["contractDetails"]["right"], view["stockScore"]) == (None, None, 72)
 
 
 @pytest.mark.parametrize("snapshot_kind", ["stripped", "unsupported"])

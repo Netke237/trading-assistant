@@ -51,7 +51,7 @@ from app.models.broker_attempt import BrokerAttempt, ExposureHold
 from app.models.portfolio import PortfolioPositionModel
 from app.routers import contracts as contract_routes
 from app.schemas import PortfolioPositionCreate, PricingMethod
-from app.services import auto_trader, daily_risk, mobile_auth, portfolio_risk
+from app.services import auto_trader, daily_risk, linked_reads, mobile_auth, portfolio_risk
 from app.services import manual_run_view as manual
 from app.services import phone_trade_card, position_writer
 from app.services import scan_job_store, scheduled_run_view as run_view
@@ -77,6 +77,12 @@ _RR_KEYS = ("rr_target_r_multiple", "rr_bullish_invalidation_pct", "rr_bearish_i
 _ENTRY_KEYS = ("entry_spread_tolerance_pct", "entry_max_slippage_pct", "entry_min_premium")
 _SNAPSHOT_KEYS = ("stockScore", "stockConfidence", "stockBreakdown", "contractScore",
                   "contractConfidence", "contractBreakdown", "rrRatio", "rrModel")
+
+
+# #936: a linked phone job or scheduled run whose saved report was replaced.
+IDENTITY_UNVERIFIED_MESSAGE = ("This scan's saved report was replaced by a newer scan, so its contracts "
+                               "cannot be verified. Use the newest run.")
+HINT_UNVERIFIED = "blocked: " + IDENTITY_UNVERIFIED_MESSAGE[0].lower() + IDENTITY_UNVERIFIED_MESSAGE[1:]
 
 
 class PhoneOrderRefused(Exception):
@@ -146,14 +152,16 @@ async def _load_result(db: AsyncSession, origin: str, run_id: str) -> tuple[dict
         if (summary is None or summary["mode"] != "options" or summary["status"] != "succeeded"
                 or summary["result_unavailable"]):
             return None
-        result = run_view.trusted_result(row.result_json, "options")
+        # The card routes' own linked-read check (#936), on the same stored bytes.
+        result = await linked_reads.check(db, row.result_json,
+                                          run_view.trusted_result(row.result_json, "options"), "options")
         return (result, summary["finished_at"]) if result is not None else None
     if origin == "phone":
         job = (await scan_job_store.get_job(db, run_id, include_result=True)
                if cards._ID.fullmatch(run_id) else None)
         if job is None or job["status"] != "succeeded" or job["mode"] != "options":
             return None
-        result = run_view.trusted_parsed(job.get("result"), "options")
+        result = await linked_reads.checked_job(db, job)
         return (result, job["finished_at"]) if result is not None else None
     return None
 
@@ -166,6 +174,10 @@ async def load_card(db: AsyncSession, ref: Mapping) -> LoadedCard:
     card = manual.find_card(found[0], ref["symbol"]) if found else None
     if card is None:
         raise PhoneOrderRefused("card_not_found", "That trade card is not available any more.", 404)
+    if linked_reads.identity_unverified(found[0]):
+        # Its saved report is gone, so no contract on it can be verified (#936):
+        # no quote, preview, order or tracking.
+        raise PhoneOrderRefused("identity_unverified", IDENTITY_UNVERIFIED_MESSAGE)
     return _loaded(ref, card, *found)
 
 
@@ -445,6 +457,7 @@ ORDER_REASON_FIX: dict[str, str] = {
     "no_stop": "Wait for the price to move back above the stop, or run a new scan.",
     "reject_unconfirmed": "Tick the REJECT box to confirm you still want this order.",
     "daily_count": "Try again tomorrow: today's new-position limit is used up.",
+    "identity_unverified": "Open the card from the newest run: only its contracts can be checked.",
 }
 
 # The codes that ask for the user's OK instead of blocking.
@@ -606,6 +619,8 @@ def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
     stored = manual.find_card(result, symbol)          # the card load_card would load
     if stored is None:
         return None
+    if linked_reads.identity_unverified(result):       # load_card's identity_unverified refusal
+        return _hint("blocked", "identity_unverified", HINT_UNVERIFIED)
     loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
     own = None
     try:

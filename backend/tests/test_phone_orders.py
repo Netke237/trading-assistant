@@ -1014,7 +1014,7 @@ def test_every_gate_code_has_a_reason_row():
     assert codes == {
         "card_not_found", "stale_run", "bearish", "spread_card", "put_contract", "no_contract",
         "earnings_red", "earnings_unverifiable", "no_live_quote", "no_stop", "reject_unconfirmed",
-        "daily_count",
+        "daily_count", "identity_unverified",
     }
     missing = codes - set(phone_order.ORDER_REASON_FIX)
     assert not missing, f"gate codes with no 'what you can do' line: {sorted(missing)}"
