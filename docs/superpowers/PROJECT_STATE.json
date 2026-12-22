@@ -1122,11 +1122,11 @@
       "branch": "board/income-scanner-t10-e6f477a7",
       "size": "M",
       "complexity": 2,
-      "completion_pct": 75,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t10-plan.md",
       "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 1,
-      "audit_clean": false,
+      "audit_rounds": 2,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
@@ -1139,6 +1139,13 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
+      },
+      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
       }
     }
   ],
