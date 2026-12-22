@@ -49,6 +49,14 @@ def test_credit_assumption_defaults_to_the_bid(doc):
     assert doc["put_selection"]["credit_fill_pct_between_bid_and_ask"] == 0
 
 
+def test_put_selection_contracts_and_reused_liquidity_limits(doc):
+    from app.scoring.contract_validator import hard_reject_liquidity_limits
+    assert doc["put_selection"]["contracts"] == 1
+    # Open interest and spread are read from contract_rules.yaml, never copied here.
+    assert hard_reject_liquidity_limits() == (200, 0.20)
+    assert "min_open_interest" not in str(doc["put_selection"])
+
+
 def test_thresholds_are_in_0_to_100_units(doc):
     # An IV of 0.5 (a fraction) would silently pass everything: pin the scale.
     assert doc["universe"]["min_iv_pct"] == 50
@@ -133,6 +141,12 @@ def test_empty_macro_list_is_reported_as_out_of_date():
     (lambda d: d["rsi_tiers"].update(period=51), "rsi_tiers.period"),
     (lambda d: d["entry_timing"].update(day_drop_min_pct=10), "day_drop_min_pct"),
     (lambda d: d["entry_timing"].update(pullback_min_pct=25), "pullback_min_pct"),
+    # T9 (#927): contracts for the card's collateral.
+    (lambda d: d["put_selection"].update(contracts=0), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=1.5), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=True), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=101), "put_selection.contracts"),
+    (lambda d: d["put_selection"].pop("contracts"), "put_selection.contracts"),
 ])
 def test_bad_values_are_errors(doc, mutate, needle):
     mutate(doc)

@@ -180,6 +180,8 @@ def validate(doc: Any) -> dict:
                            "credit_fill_pct_between_bid_and_ask must be 0-100 (0 = the bid)"))
     if not _pct(ps.get("profit_take_pct")):
         errors.append(_err("put_selection.profit_take_pct", "profit_take_pct must be 0-100"))
+    if not _whole(ps.get("contracts"), 1, 100):
+        errors.append(_err("put_selection.contracts", "put_selection.contracts must be a whole number 1-100"))
     modes = ps.get("modes")
     if not isinstance(modes, dict) or tuple(modes) != MODE_IDS:
         errors.append(_err("put_selection.modes", f"put_selection.modes must be exactly {list(MODE_IDS)} in that order"))
