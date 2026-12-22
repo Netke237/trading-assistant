@@ -154,3 +154,7 @@ Standing: `test_income_never_reaches_orders.py` stays green (covers the new modu
 5. **Rounding**: the credit with a fill above 0 and the 50% buy-back price are rounded down to the cent (conservative).
 6. **Stale-bid fixture**: the ticket's "29 minutes" would still be live under the 30-minute quote age; T9 tests 31 minutes.
 7. A stock whose chain exists but has no qualifying put is **dropped** at `put_selection` (reason counts why); a stock with no chain or no IV stays listed, not ranked (T5's rule).
+
+## Plan audit record
+
+- **Round 1** (fresh `gate-auditor`, plan at `4e81914e6`): **0 gate findings, clean.** Checked: one chain and one price fetch per symbol (no T5/T6 number changes: no symbol was fetched twice before either), the row fields relied on, bid-only liveness against the 30-minute age, the contract-rule spread formula and open-interest comparison, the fixture numbers (4.6%, 95.40, 4.60 not 4.59, 5.005 rounded down to 5.00, delta -0.30 gives 70.00 with no float drift), the order of the failed-rule checks, tier and RSI always defined for T8's candidates, live-before-not-live, the `contracts` validation, no persisted frontend data. Noted, not gate-level: the card's "IV" in #915 is the at-the-money IV (the put's own IV must be labelled as such); a "(bid)" label would be wrong if the fill were set above 0.
