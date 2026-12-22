@@ -1120,17 +1120,23 @@
       "branch": "board/income-scanner-t10-f746d497",
       "size": "M",
       "complexity": 2,
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t10-plan.md",
       "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "backend/app/services/income_chain.py",
         "pattern": "def fetch_mode_chain",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
       }
     }
   ],

@@ -145,3 +145,7 @@ Standing: `test_income_never_reaches_orders.py` stays green.
 1. "Per week" = yield x 7 / days to expiry; Low-risk weekly ranks by that number.
 2. Ranges written in the spec as `a-b` are inclusive bands (Set-and-forget yield 10-30%, chance of profit 50-65%, breakeven 24-33%; Aggressive chance of profit 50-60%, breakeven 0-5%). "About 15%" (Low-risk weekly breakeven) and "10-15% or more" (Monthly churn) are floors only; "about 8%" (Aggressive yield) is a floor only.
 3. "Max 120" for Set-and-forget: only when no expiry lies in 60-90 days, the listed expiry nearest 90 up to 120 days is used, and the card says it is beyond the band.
+
+## Audit record
+
+- **Plan round 1** (fresh independent auditor, general-purpose subagent on Opus, plan at ecb357437): **0 gate findings, clean.** Below-gate notes (not fixed, per `audit_rule`): a 91-120-day fallback put ranks by whole-period yield (design, For Kenneth 3); `dte_min: 0` with `per_week` would compare `None` (unreachable with the shipped config); `evaluate_put_row` should emit `yield_basis` (it does: §5 field, set from the mode's config).
