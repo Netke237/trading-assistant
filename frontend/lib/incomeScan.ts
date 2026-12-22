@@ -51,6 +51,9 @@ export interface IncomePut {
   credit: number;
   credit_fill_pct: number;
   yield_pct: number;
+  /** yield_pct x 7 / dte (T10); shown for a per_week mode. */
+  yield_per_week_pct?: number | null;
+  yield_basis?: 'period' | 'per_week';
   delta?: number | null;
   /** 1 - |delta|: an approximation. */
   chance_of_profit_pct: number;

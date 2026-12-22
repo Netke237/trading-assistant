@@ -159,7 +159,7 @@ def test_scan_qualifies_universe_and_respects_beginner_only(client, monkeypatch)
     assert {c["symbol"] for c in beg["candidates"]} == {"QQQ", "IWM", "SMH", "TQQQ", "TNA", "SOXL"}
 
 
-def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monkeypatch):
+def test_scan_enriches_monthly_churn_with_iv(client, monkeypatch):
     from app.services import income_chain, income_universe
     _stub_safe_market(monkeypatch)
     monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: 3_000_000_000_000 if sym == "NVDA" else None)
@@ -206,32 +206,6 @@ def test_scan_enriches_monthly_churn_with_iv_and_skips_other_modes(client, monke
     assert by_sym["QQQ"]["iv_status"] == "no_chain"
     assert by_sym["IWM"]["iv_status"] == "no_expiry_in_window"
     assert by_sym["SMH"]["iv_status"] == "no_chain"  # per-symbol error never crashes scan
-
-    # Non-monthly_churn mode must NOT call fetch_income_put_chain or mislabel monthly_churn data
-    def _must_not_fetch(*_a, **_kw):
-        raise AssertionError("fetch_income_put_chain must not run for non-monthly_churn modes until T10")
-    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _must_not_fetch)
-    r_other = client.post("/api/income/scan", json={"mode": "low_risk_weekly", "beginner_only": True})
-    assert r_other.status_code == 200
-    other = r_other.json()
-    assert all(c["iv_status"] == "not_checked" and c["atm_iv_pct"] is None for c in other["candidates"])
-    assert any("low_risk_weekly" in w and "T10" in w for w in other["config_warnings"])
-
-
-def test_other_modes_do_not_run_the_trend_gate(client, monkeypatch):
-    from app.services import income_trend, income_universe
-    _stub_safe_market(monkeypatch)
-    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda _sym: None)
-    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
-
-    def _must_not_fetch(*_a, **_kw):
-        raise AssertionError("the trend gate must not run for non-monthly_churn modes until T10")
-    monkeypatch.setattr(income_trend, "fetch_daily_candles", _must_not_fetch)
-    body = client.post("/api/income/scan", json={"mode": "set_and_forget", "beginner_only": True}).json()
-    assert {c["symbol"] for c in body["candidates"]} == {"QQQ", "IWM", "SMH", "TQQQ", "TNA", "SOXL"}
-    assert all(c["weekly_green_clouds"] is None for c in body["candidates"])
-    assert body["paused"] == [] and body["waiting"] == []
-    assert any("trend gate" in w and "set_and_forget" in w for w in body["config_warnings"])
 
 
 def test_scan_trend_gate_uses_the_partner_candles_and_fills_paused_and_waiting(client, monkeypatch):
@@ -531,20 +505,6 @@ def test_scan_entry_and_rsi_gates_use_the_partner_candles_once_per_symbol(client
     assert len(listed) == len(set(listed))
 
 
-def test_other_modes_do_not_run_entry_timing_or_rsi(client, monkeypatch):
-    from app.services import income_trend, income_universe
-    _stub_safe_market(monkeypatch)
-    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda _sym: None)
-    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
-
-    def _must_not_fetch(*_a, **_kw):
-        raise AssertionError("Gates 3-5 must not run for non-monthly_churn modes until T10")
-    monkeypatch.setattr(income_trend, "fetch_daily_candles", _must_not_fetch)
-    body = client.post("/api/income/scan", json={"mode": "low_risk_weekly", "beginner_only": True}).json()
-    assert all(c["rsi_tier"] is None and c["entry_triggers"] == [] for c in body["candidates"])
-    assert any("entry timing and RSI tier" in w and "low_risk_weekly" in w for w in body["config_warnings"])
-
-
 def test_scan_picks_and_ranks_the_put_to_sell_with_one_chain_fetch_per_symbol(client, monkeypatch):
     """T9 (#927): TSLA (ATM tier) gets its highest qualifying strike, NVDL (swapped from NVDA,
     OTM tier) its lowest; ranked by yield; QQQ, whose only put fails the rules, drops at
@@ -610,3 +570,147 @@ def test_scan_picks_and_ranks_the_put_to_sell_with_one_chain_fetch_per_symbol(cl
     listed = ([c["symbol"] for c in cands] + [w["symbol"] for w in body["waiting"]]
               + [p_["symbol"] for p_ in body["paused"]] + [d["symbol"] for d in body["dropped"]])
     assert len(listed) == len(set(listed))
+
+
+# -- T10 (#928): the other three modes ----------------------------------------------
+
+MODE_WINDOWS = {"monthly_churn": (25, 35), "low_risk_weekly": (7, 15),
+                "set_and_forget": (60, 90), "aggressive_assignment": (7, 14)}
+# Per window: (dte, ATM mid IV, a put that meets that mode's rules at spot 100).
+_BY_WINDOW = {
+    (25, 35): (32, 0.60, dict(strike=85, bid=4.50, ask=4.80, delta=-0.25)),
+    (7, 15): (11, 0.55, dict(strike=84, bid=1.40, ask=1.46, delta=-0.10)),
+    (60, 90): (75, 0.65, dict(strike=90, bid=20.00, ask=21.00, delta=-0.40)),
+    (7, 14): (10, 0.75, dict(strike=105, bid=9.00, ask=9.40, delta=-0.45)),
+}
+
+
+def _mode_chain(windows):
+    """A chain stub for every mode: the ATM row supplies the IV, the second row qualifies."""
+    from app.services import income_chain
+
+    def chain(sym, dte_min, dte_max, **_kw):
+        windows.append((dte_min, dte_max))
+        dte, mid_iv, good = _BY_WINDOW[(dte_min, dte_max)]
+        rows = []
+        for spec, iv in ((dict(strike=100, bid=4.60, ask=5.40, delta=-0.45), mid_iv), (good, 0.62)):
+            raw = {
+                "symbol": f"{sym}270122P{spec['strike'] * 1000:08d}", "root_symbol": sym, "contract_size": 100,
+                "expiration_date": "2027-01-22", "option_type": "put", "strike": spec["strike"],
+                "bid": spec["bid"], "ask": spec["ask"], "bid_date": 1_797_871_900_000,
+                "ask_date": 1_797_871_910_000, "open_interest": 500,
+                "greeks": {"mid_iv": iv, "delta": spec["delta"]},
+            }
+            rows.append(income_chain.build_income_put_row(
+                raw, symbol=sym, expiry="2027-01-22", dte=dte, quote_inputs=(1_797_871_920.0, True, 0.0, 1800.0)))
+        return {"status": "ok", "expiry": "2027-01-22", "dte": dte, "reason": None, "rows": rows}
+    return chain
+
+
+def _beginner_setup(monkeypatch):
+    from app.services import income_universe
+    _stub_safe_market(monkeypatch)
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda _sym: None)
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+
+
+def _scan(client, mode):
+    return client.post("/api/income/scan", json={"mode": mode, "beginner_only": True}).json()
+
+
+@pytest.mark.parametrize("mode", ["low_risk_weekly", "set_and_forget", "aggressive_assignment"])
+def test_every_mode_runs_the_chain_trend_and_entry_gates(client, monkeypatch, mode):
+    from app.services import income_chain, income_trend
+    _beginner_setup(monkeypatch)
+    windows: list[tuple] = []
+    fetched: list[str] = []
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _mode_chain(windows))
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+
+    def _candles(_cfg, sym, **_kw):
+        fetched.append(sym)
+        return ENTRY_ATM
+
+    monkeypatch.setattr(income_trend, "fetch_daily_candles", _candles)
+    body = _scan(client, mode)
+
+    assert set(windows) == {MODE_WINDOWS[mode]}
+    assert fetched
+    cands = body["candidates"]
+    assert cands and all(c["iv_status"] == "pass" and c["put"] and c["rsi_tier"] for c in cands)
+    assert all(c["weekly_green_clouds"] is not None and c["entry_triggers"] for c in cands)
+    assert not any("T10" in w for w in body["config_warnings"])
+
+
+def test_the_iv_gate_reads_each_modes_own_band(client, monkeypatch):
+    from app.services import income_chain
+    _beginner_setup(monkeypatch)
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _mode_chain([]))
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+    expected = {"monthly_churn": ("60.00%", 32), "low_risk_weekly": ("55.00%", 11),
+                "set_and_forget": ("65.00%", 75), "aggressive_assignment": ("75.00%", 10)}
+    for mode, (iv, dte) in expected.items():
+        qqq = {c["symbol"]: c for c in _scan(client, mode)["candidates"]}["QQQ"]
+        assert qqq["put"] is not None, mode
+        assert (qqq["atm_iv_display"], qqq["chain_dte"], qqq["put"]["dte"]) == (iv, dte, dte), mode
+
+
+def _stub_tradier(monkeypatch, expirations: list[str]):
+    """Stub Tradier itself, so the real fetch_income_put_chain picks the expiry. Scan day 2026-12-21."""
+    from app.data import market
+    from app.services import income_chain
+    calls: list[tuple[str, str]] = []
+
+    class _Resp:
+        def __init__(self, body):
+            self.body = body
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.body
+
+    def _get(url, **kw):
+        params = kw["params"]
+        sym = params["symbol"]
+        kind = url.rsplit("/", 1)[-1]
+        calls.append((kind, sym))
+        if kind == "expirations":
+            return _Resp({"expirations": {"date": expirations}})
+        assert kind == "chains"
+        return _Resp({"options": {"option": [{
+            "symbol": f"{sym}X", "root_symbol": sym, "contract_size": 100,
+            "expiration_date": params["expiration"], "option_type": "put", "strike": 100.0,
+            "bid": 28.0, "ask": 29.0, "bid_date": 1_797_871_900_000, "ask_date": 1_797_871_910_000,
+            "open_interest": 500, "greeks": {"mid_iv": 0.62, "delta": -0.40},
+        }]}})
+
+    monkeypatch.setattr(market, "_now", lambda: 1_797_871_920.0)
+    monkeypatch.setattr(market, "_headers", lambda: {})
+    monkeypatch.setattr(market, "_tradier_get", _get)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+    return calls
+
+
+def test_low_risk_weekly_with_only_a_24_day_expiry_is_no_expiry_in_window(client, monkeypatch):
+    _beginner_setup(monkeypatch)
+    calls = _stub_tradier(monkeypatch, ["2027-01-14"])
+    qqq = {c["symbol"]: c for c in _scan(client, "low_risk_weekly")["candidates"]}["QQQ"]
+    assert qqq["iv_status"] == "no_expiry_in_window"
+    assert qqq["put"] is None
+    assert qqq["put_note"] == "not ranked: no expiry in window"
+    assert not any(kind == "chains" for kind, _ in calls)
+
+
+def test_set_and_forget_falls_back_to_the_first_expiry_beyond_the_band(client, monkeypatch):
+    _beginner_setup(monkeypatch)
+    calls = _stub_tradier(monkeypatch, ["2027-02-04", "2027-04-05"])  # 45 and 105 days
+    qqq = {c["symbol"]: c for c in _scan(client, "set_and_forget")["candidates"]}["QQQ"]
+    assert (qqq["iv_status"], qqq["atm_iv_display"]) == ("pass", "62.00%")
+    assert (qqq["chain_expiry"], qqq["chain_dte"]) == ("2027-04-05", 105)
+    assert (qqq["put"]["expiry"], qqq["put"]["dte"]) == ("2027-04-05", 105)
+    assert qqq["put"]["labels"] == ["beyond the 90-day band (max 120)"]
+    assert calls.count(("expirations", "QQQ")) == 2  # one per window
+    assert calls.count(("chains", "QQQ")) == 1
+

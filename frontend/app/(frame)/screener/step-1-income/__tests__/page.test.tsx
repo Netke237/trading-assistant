@@ -393,3 +393,46 @@ test('an unranked candidate shows its note and no put card', async () => {
   await waitFor(() => expect(screen.getByText(/not ranked: no chain/)).toBeInTheDocument());
   expect(screen.queryByTestId('income-put-QQQ')).toBeNull();
 });
+
+// -- T10 (#928): the other three modes -------------------------------------------------
+
+async function scanCard(put: Record<string, unknown>) {
+  mockFetch({ ...EMPTY, candidates: [putCandidate({ put: { ...PUT, ...put } })] });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  return (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
+}
+
+test('a per-week put shows the yield per week beside the period yield', async () => {
+  const text = await scanCard({ yield_pct: 1.2, yield_per_week_pct: 0.6, yield_basis: 'per_week' });
+  expect(text).toContain('Yield 1.20% (0.60% per week)');
+});
+
+test('a period put shows no per-week text', async () => {
+  const text = await scanCard({ yield_per_week_pct: 1.17, yield_basis: 'period' });
+  expect(text).toContain('Yield 5.33% ·');
+  expect(text).not.toMatch(/per week/);
+});
+
+test('a missing per-week value is a dash, never zero', async () => {
+  const text = await scanCard({ yield_pct: 1.2, yield_per_week_pct: null, yield_basis: 'per_week' });
+  expect(text).toContain('Yield 1.20% (— per week)');
+});
+
+test('a label other than "not live" is shown on the card, and "not live" only once', async () => {
+  const text = await scanCard({ quote_live: false,
+    labels: ['not live', 'beyond the 90-day band (max 120)'] });
+  expect(text).toContain('beyond the 90-day band (max 120)');
+  expect(text.match(/not live/g)).toHaveLength(1);
+});
+
+test.each(['low_risk_weekly', 'set_and_forget', 'aggressive_assignment'])(
+  'choosing %s sends it to the scan', async (mode) => {
+    const fetchMock = mockFetch(EMPTY);
+    render(<Page />);
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: mode } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+    await waitFor(() => expect(screen.getByText(/no candidates/i)).toBeInTheDocument());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).mode).toBe(mode);
+  });
+

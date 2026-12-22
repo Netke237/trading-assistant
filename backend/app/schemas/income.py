@@ -70,6 +70,9 @@ class IncomePut(BaseModel):
     credit: float
     credit_fill_pct: float
     yield_pct: float
+    # yield_pct x 7 / dte, from the unrounded yield; the rules and ranking of a per_week mode use it.
+    yield_per_week_pct: float | None = None
+    yield_basis: Literal["period", "per_week"] = "period"
     delta: float | None = None
     chance_of_profit_pct: float
     assigned_price: float
