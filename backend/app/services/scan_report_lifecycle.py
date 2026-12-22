@@ -15,7 +15,7 @@ import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from app.data.option_identity import projection_text
+from app.data.option_identity import AltVerdict, ProducerVerdict, projection_text
 from app.database import AsyncSessionLocal
 from app.services import scan_reports
 
@@ -108,6 +108,9 @@ def _safe_string(key, value):
     if key == 'universe':
         from app.data.universe_presets import PRESET_UNIVERSES, SECTOR_ETF_TO_NAME
         return bool(_TICKER.fullmatch(value)) or value in PRESET_UNIVERSES or value in {'SECTOR:'+s for s in SECTOR_ETF_TO_NAME}
+    # audit.new_rec_id()'s shape: the producer's own scan id.
+    if key in {'scan_id', 'previous_run_id'} and re.fullmatch(r'REC-[0-9]{8}-[0-9A-F]{8}', value):
+        return True
     if key in {'scan_id', 'previous_run_id', 'report_run_id'}:
         return bool(re.fullmatch(r'[a-fA-F0-9\-]{8,64}', value))
     if key == 'backtest_artifact_id':
@@ -326,12 +329,42 @@ def observe_no_data():
         c.no_data = True
 
 
+def _mark_refused_identities(raw, cards):
+    """Carry the producer's verdicts (#936) into our private dump as inline
+    markers. A card without a verdict that matches its shape fails closed."""
+    def mark_legs(rows, verdicts):
+        for row, reason in zip(rows or [], verdicts, strict=True):
+            if reason:
+                for key in ('strike', 'expiry', 'right', 'qty', 'action'):
+                    row[key + '_unavailable'] = True
+
+    for row, card in zip(raw['candidates'], cards, strict=True):
+        verdict, alts = card._identity_verdict, card.alternatives or []
+        if (not isinstance(verdict, ProducerVerdict) or len(verdict.legs) != len(card.legs or [])
+                or len(verdict.alternatives) != len(alts)
+                or not all(isinstance(v, AltVerdict) for v in verdict.alternatives)
+                or any(len(v.legs) != len(a.legs or []) for v, a in zip(verdict.alternatives, alts))):
+            verdict = ProducerVerdict(
+                'missing', ('missing',) * len(card.legs or []),
+                tuple(AltVerdict('missing', ('missing',) * len(a.legs or [])) for a in alts))
+        if verdict.primary:
+            row['contract_unavailable'] = row['contractDetails_unavailable'] = True
+        mark_legs(row.get('legs'), verdict.legs)
+        for alt, alt_verdict in zip(row.get('alternatives') or [], verdict.alternatives, strict=True):
+            if alt_verdict.summary:
+                for key in ('strike', 'expiry', 'right'):
+                    alt[key + '_unavailable'] = True
+            mark_legs(alt.get('legs'), alt_verdict.legs)
+
+
 def persisted_result(result, *, mode=None):
     unavailable = []
     # A Pydantic warning can echo the original text of a malformed slot.
     # Refusals are recorded as bounded paths by the projection below.
     raw = (result.model_dump(mode='json', warnings=False)
            if mode == 'options' and isinstance(result, BaseModel) else _dump(result))
+    if mode == 'options' and getattr(result, '_identity_checked', False) is True:
+        _mark_refused_identities(raw, result.candidates)
     # Use dispatch mode. Carry path refusals into inline flags on our private
     # dump so a phone reader cannot display a refused number as available.
     identity = projection_text(raw, mode=mode, unavailable=unavailable) if mode == 'options' else None
