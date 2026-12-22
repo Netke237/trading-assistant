@@ -1,0 +1,10 @@
+{
+  "decisions": [
+    {
+      "id": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23",
+      "q": "FUNDAMENTALS-READER-COVERAGE plan stage hit its 3-round cap (4 debt-rule findings; G2 fix d19fdf633 unaudited). Q1 open a new plan stage?",
+      "a": "Kenneth, 2026-12-23 (chat): 'Open new stage'. Open one new plan stage: plan rounds 4-6 for FUNDAMENTALS-READER-COVERAGE. No counter reset; ticket cut still needs his OK (one-way, P1). Not a merge approval.",
+      "by": "Kenneth 2026-12-23 (chat)"
+    }
+  ]
+}
