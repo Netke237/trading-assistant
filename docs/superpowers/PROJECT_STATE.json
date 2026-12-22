@@ -338,7 +338,7 @@
     },
     {
       "id": "APP-AUDIT-PRESENTATION",
-      "name": "Lane J — verify usability and every expanded, empty, error and legacy disclosure (#358)",
+      "name": "Lane J \u2014 verify usability and every expanded, empty, error and legacy disclosure (#358)",
       "status": "built",
       "owner": "agent",
       "branch": "board/app-audit-presentation-500b85a3",
@@ -1057,12 +1057,12 @@
     {
       "id": "INCOME-SCANNER-T9",
       "name": "Income scanner T9: put selection for Monthly churn (#927, part of #915)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 927,
       "branch": "board/income-scanner-t9-612cb29c",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 90,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t9-plan.md",
       "door": "two-way (display only: no order, broker, deletion, schema or message)",
       "audit_rounds": 2,
@@ -1080,7 +1080,7 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor, plan at 4e81914e6: 0 gate findings (details in the plan file)."
       },
-      "merge": "SELF-MERGE PENDING, PR #1045, audited head e525132fd (later: docs-only records + origin/main merges). Not merged; main record unchanged.",
+      "merge": "Merged via PR #1045 at b636e8cb (self-merge under the door rule, two-way; audited head e525132fd, PR head 2676335b = audited + docs-only records + origin/main merges; all CI green on that head, frontend after one next/font flake rerun).",
       "review": "one /pocock-code-review of origin/main...57f7825b0: nothing blocking; fixes and logged items in the plan file.",
       "code_stage": {
         "rounds": 1,
@@ -1182,11 +1182,11 @@
     },
     {
       "path": "docs/superpowers/plans/2026-09-04-stop-model-handoff-round-12.md",
-      "role": "Handoff #12 — the reconstruction, the plan, and Piece 4."
+      "role": "Handoff #12 \u2014 the reconstruction, the plan, and Piece 4."
     },
     {
       "path": "docs/superpowers/plans/2026-09-04-stop-model-handoff-round-13.md",
-      "role": "LATEST handoff — live Barrier Race verification, state tracking, stop-cost notation."
+      "role": "LATEST handoff \u2014 live Barrier Race verification, state tracking, stop-cost notation."
     },
     {
       "path": "docs/superpowers/STATE_TRACKING.md",
