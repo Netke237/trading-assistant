@@ -35,6 +35,19 @@
   color: var(--text-pass);
 }
 
+.crossedOut {
+  position: relative;
+}
+
+.crossedOut::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 2px;
+  background: var(--text-primary);
+  transform: rotate(-45deg);
+}
+
 .divider {
   width: 20px;
   height: 1px;

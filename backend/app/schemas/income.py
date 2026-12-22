@@ -18,6 +18,8 @@ IncomeQuoteState = Literal["live", "one_sided", "session_closed", "stale"]
 # Gate 5 (T8): weekly-RSI tier; "below_tiers" = under the lowest configured bound.
 IncomeRsiTier = Literal["wait", "otm_put", "atm_put", "buy_shares", "long_call", "below_tiers"]
 IncomeEntryTrigger = Literal["day_drop", "pullback"]
+# Gate 7 (T11 #929) fills earnings; until then every card says "not yet checked".
+IncomeEarningsStatus = Literal["not_checked"]
 
 
 class IncomeIvThresholds(BaseModel):
@@ -47,6 +49,42 @@ class PausedStock(BaseModel):
 class WaitingStock(BaseModel):
     symbol: str
     reason: str
+
+
+class IncomePut(BaseModel):
+    """Gate 6 (T9 #927): the put picked to DISPLAY for one stock. Numbers only; nothing is sent.
+
+    Money is rounded to the cent and percents to 2 decimals. credit = the bid (or the configured
+    fill toward the ask, rounded down); yield = credit / strike; chance_of_profit_pct =
+    1 - |delta| (an approximation); assigned_price = strike - credit (also the breakeven);
+    breakeven_distance_pct = (price - assigned_price) / price; collateral = strike x 100 x
+    contracts; buy_back_price = credit x (100 - profit_take_pct) / 100 (the buy-back price that
+    keeps profit_take_pct of the credit), rounded down.
+    """
+    option_symbol: str | None = None
+    strike: float
+    expiry: str | None = None
+    dte: int | None = None
+    bid: float | None = None
+    ask: float | None = None
+    credit: float
+    credit_fill_pct: float
+    yield_pct: float
+    delta: float | None = None
+    chance_of_profit_pct: float
+    assigned_price: float
+    breakeven_distance_pct: float
+    collateral: float
+    contracts: int
+    buy_back_price: float
+    profit_take_pct: float
+    open_interest: int | None = None
+    spread_pct: float | None = None
+    iv_pct: float | None = None
+    quote_state: IncomeQuoteState | None = None
+    quote_live: bool
+    bid_age_s: float | None = None
+    labels: list[str] = Field(default_factory=list)
 
 
 class IncomeCandidate(BaseModel):
@@ -83,6 +121,12 @@ class IncomeCandidate(BaseModel):
     weekly_rsi: float | None = None
     daily_rsi: float | None = None
     rsi_tier: IncomeRsiTier | None = None
+    # Gate 6 (T9): the put to sell for the mode, its rank (1 = first; None = not ranked) and,
+    # for a stock listed without a put, why ("not ranked: no chain").
+    put: IncomePut | None = None
+    put_rank: int | None = None
+    put_note: str | None = None
+    earnings_status: IncomeEarningsStatus = "not_checked"
     fundamentals_flags: list[str] = Field(default_factory=list)
 
 

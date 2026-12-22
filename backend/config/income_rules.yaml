@@ -96,14 +96,19 @@ put_selection:
   # receives), 100 = the ask. Default 0. Credit is NEVER rebuilt from mid price and spread.
   credit_fill_pct_between_bid_and_ask: 0
   profit_take_pct: 50                # buy back at this share of the credit gone
+  # Contracts the card's collateral (strike x 100 x contracts) is shown for. PROPOSED: the
+  # note does not state it. Whole number 1-100.
+  contracts: 1
+  # Liquidity and spread limits are NOT here: the put filter reads min_open_interest and
+  # max_bid_ask_spread_pct from contract_rules.yaml hard_reject.
   modes:
     monthly_churn:
       dte_min: 25
       dte_max: 35
       min_yield_pct: 5
       min_chance_of_profit_pct: 70
-      breakeven_buffer_min_pct: 10
-      breakeven_buffer_max_pct: 15
+      breakeven_buffer_min_pct: 10     # a floor: the breakeven must sit at least this far below the price
+      breakeven_buffer_max_pct: 15     # the note's "15% or more" target; NOT a ceiling for this mode
     low_risk_weekly:
       dte_min: 7
       dte_max: 15
