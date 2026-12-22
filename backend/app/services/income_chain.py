@@ -387,6 +387,27 @@ def fetch_income_put_chain(
     return {"status": "ok", "expiry": target_exp, "dte": dte, "rows": rows, "reason": None}
 
 
+def fetch_mode_chain(
+    mode_cfg: dict,
+    symbol: str,
+    *,
+    chain_fn: Callable[..., dict],
+    today_et: date | None = None,
+) -> dict:
+    """The one chain Gate 2 (IV) and Gate 6 (put) read for a mode.
+
+    The exact `[dte_min, dte_max]` band; only when no expiry lies in it and the mode has a
+    `dte_hard_max`, one more fetch of `[dte_min, dte_hard_max]`, whose midpoint pick takes the
+    listed expiry nearest `(dte_min + dte_hard_max) / 2` (90 days with the shipped 60 and 120,
+    which equals `dte_max`; other values move that target).
+    """
+    dte_min = int(mode_cfg["dte_min"])
+    result = chain_fn(symbol, dte_min, int(mode_cfg["dte_max"]), today_et=today_et)
+    if result.get("status") == "no_expiry_in_window" and "dte_hard_max" in mode_cfg:
+        return chain_fn(symbol, dte_min, int(mode_cfg["dte_hard_max"]), today_et=today_et)
+    return result
+
+
 def evaluate_iv_gate(
     cfg: dict,
     *,
@@ -496,15 +517,13 @@ def enrich_candidates_with_iv(
 ) -> list[IncomeCandidate]:
     """Attach Gate 2 chain/IV fields to each qualified candidate without dropping on errors."""
     mode_cfg = cfg["put_selection"]["modes"][mode]
-    dte_min = int(mode_cfg["dte_min"])
-    dte_max = int(mode_cfg["dte_max"])
     fetch_chain = fetch_income_put_chain if chain_fn is None else chain_fn
     fetch_spot = fetch_spot_price if spot_fn is None else spot_fn
 
     out: list[IncomeCandidate] = []
     for cand in candidates:
         try:
-            chain_result = fetch_chain(cand.symbol, dte_min, dte_max, today_et=today_et)
+            chain_result = fetch_mode_chain(mode_cfg, cand.symbol, chain_fn=fetch_chain, today_et=today_et)
             spot = fetch_spot(cand.symbol) if chain_result.get("status") == "ok" else None
             updates = evaluate_iv_gate(cfg, chain_result=chain_result, spot_price=spot)
         except Exception as exc:

@@ -1,7 +1,8 @@
 """Income / Wheel scanner endpoints (INCOME-SCANNER-T1/T3/T7/T8, #915): scan and display only.
 
 T3 evaluates Gate 1 (market safety) before returning candidates; T7 adds Gate 3 (trend);
-T8 adds Gates 4 and 5 (entry timing, weekly RSI tier); T9 adds Gate 6 (the put to sell).
+T8 adds Gates 4 and 5 (entry timing, weekly RSI tier); T9 adds Gate 6 (the put to sell);
+T10 runs Gates 2-6 for all four modes.
 This router never imports an order, broker, exposure, daily-risk or auto-trade module
 (tests/test_income_never_reaches_orders.py).
 """
@@ -90,32 +91,25 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
     waiting: list[WaitingStock] = []
     if safety.verdict == "safe":
         candidates, dropped = income_universe.qualify_universe(cfg, beginner_only=body.beginner_only)
-        if body.mode == "monthly_churn":
-            chain, spot = _memo_chain()
-            candidates = income_chain.enrich_candidates_with_iv(
-                cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
-            candidates, swap_dropped = income_swap.apply_leveraged_swap(
-                cfg, candidates, mode=body.mode, beginner_only=body.beginner_only,
-                chain_fn=chain, spot_fn=spot)
-            dropped = dropped + swap_dropped
-            # Gates 3-5 run on the post-swap symbol, so a partner's own candles decide.
-            now = income_market_safety._now_et()
-            candles = _memo_candles()
-            candidates, paused, waiting, trend_dropped = income_trend.apply_trend_gate(
-                cfg, candidates, now=now, candles_fn=candles)
-            candidates, entry_waiting, entry_dropped = income_entry.apply_entry_gate(
-                cfg, candidates, now=now, candles_fn=candles)
-            # Gate 6: the put to sell, from the same memoised chain rows (display only).
-            candidates, put_dropped = income_put_selection.apply_put_selection(
-                cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
-            waiting = waiting + entry_waiting
-            dropped = dropped + trend_dropped + entry_dropped + put_dropped
-        else:
-            warnings.append(
-                f"Chain fetch, IV gate, trend gate, entry timing and RSI tier, and put selection "
-                f"currently run for monthly_churn only; "
-                f"{body.mode} lands in T10 (#928)."
-            )
+        chain, spot = _memo_chain()
+        candidates = income_chain.enrich_candidates_with_iv(
+            cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
+        candidates, swap_dropped = income_swap.apply_leveraged_swap(
+            cfg, candidates, mode=body.mode, beginner_only=body.beginner_only,
+            chain_fn=chain, spot_fn=spot)
+        dropped = dropped + swap_dropped
+        # Gates 3-5 run on the post-swap symbol, so a partner's own candles decide.
+        now = income_market_safety._now_et()
+        candles = _memo_candles()
+        candidates, paused, waiting, trend_dropped = income_trend.apply_trend_gate(
+            cfg, candidates, now=now, candles_fn=candles)
+        candidates, entry_waiting, entry_dropped = income_entry.apply_entry_gate(
+            cfg, candidates, now=now, candles_fn=candles)
+        # Gate 6: the put to sell, from the same memoised chain rows (display only).
+        candidates, put_dropped = income_put_selection.apply_put_selection(
+            cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
+        waiting = waiting + entry_waiting
+        dropped = dropped + trend_dropped + entry_dropped + put_dropped
     else:
         candidates, dropped = [], []
     return IncomeScanResult(
