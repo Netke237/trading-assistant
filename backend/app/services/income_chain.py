@@ -398,7 +398,8 @@ def fetch_mode_chain(
 
     The exact `[dte_min, dte_max]` band; only when no expiry lies in it and the mode has a
     `dte_hard_max`, one more fetch of `[dte_min, dte_hard_max]`, whose midpoint pick takes the
-    listed expiry nearest `dte_max`.
+    listed expiry nearest `(dte_min + dte_hard_max) / 2` (90 days with the shipped 60 and 120,
+    which equals `dte_max`; other values move that target).
     """
     dte_min = int(mode_cfg["dte_min"])
     result = chain_fn(symbol, dte_min, int(mode_cfg["dte_max"]), today_et=today_et)

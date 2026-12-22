@@ -109,7 +109,7 @@ put_selection:
   #   max_yield_pct, max_chance_of_profit_pct (optional): inclusive ceilings where the note writes
   #     a range. PROPOSED.
   #   dte_hard_max (optional): only when no expiry lies in dte_min-dte_max, the listed expiry
-  #     nearest dte_max, up to this many days, is used and the card says it is beyond the band.
+  #     nearest (dte_min + dte_hard_max) / 2 (90 with 60 and 120), up to this many days, is used and the card says it is beyond the band.
   modes:
     monthly_churn:
       dte_min: 25
