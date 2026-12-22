@@ -2,27 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/chart-drawings-d8d9-s1-53c5afdc",
-      "claimed_at": "2026-12-22T07:12:59Z",
-      "expires_at": "2026-12-22T18:01:14Z",
-      "note": "S1 of #1027: D8 shared drawings + hide (#1030, #1031)",
-      "task": "CHART-DRAWINGS-D8D9-S1"
-    },
-    {
-      "agent": "claude",
       "branch": "board/trend-validation-p01-8da2f03b",
       "claimed_at": "2026-12-22T13:48:50Z",
       "expires_at": "2026-12-22T20:01:31Z",
       "note": "#936 restore slice (backend + phone): checked stamp, restored desktop session, phone manual origin",
       "task": "TREND-VALIDATION-P01"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/income-scanner-t10-f746d497",
-      "claimed_at": "2026-12-22T15:05:27Z",
-      "expires_at": "2026-12-22T18:10:08Z",
-      "note": "#928 Income scanner T10: the other three modes",
-      "task": "INCOME-SCANNER-T10"
     },
     {
       "agent": "claude",
@@ -39,14 +23,6 @@
       "expires_at": "2026-12-22T20:05:32Z",
       "note": "S2 of #1027: Measure tool (#1032)",
       "task": "CHART-DRAWINGS-D8D9-S2"
-    },
-    {
-      "agent": "claude",
-      "branch": "fix/server-entry-no-quote-1043",
-      "claimed_at": "2026-12-22T17:23:15Z",
-      "expires_at": "2026-12-22T20:23:15Z",
-      "note": "#1043 open PR, audit, door:one-way",
-      "task": "SERVER-ENTRY-NO-QUOTE"
     },
     {
       "agent": "claude",
