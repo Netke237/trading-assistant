@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-21 CHART-DRAWINGS-FUTURE + -B archived as shipped (PR #1014 at 460e4c574); 2026-12-21 NOTIFY-BANNER-UX: code audit clean (code round 2); merged origin/main ba652832",
+  "updated": "2026-12-22 SERVER-ENTRY-NO-QUOTE: code audit clean (round 2), PR #1051",
   "updated_by": "gemini (NOTIFY-BANNER-UX)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-future-b-e109d047",
@@ -1112,12 +1112,6 @@
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
       "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: 0 hard standards violations; 6 spec findings (extended-hours date points, Clear all dialog edge cases, hide vs text draft, library pin, docstring), all fixed in 8beb7b984 before the audit.",
-      "code_stage": {
-        "rounds": 3,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "Fresh gate-auditor per round; full records in #1027 comments. Round 1 (origin/main...f568f8459): 2 gate findings (00:00 UTC edit time read as a date point; delta-0 keep-times untested), sabotage 6/7 caught; fixed in 428d24cd0. Round 2 (f568f8459..428d24cd0): 0 gate findings, sabotage 5/5, CLEAN. Round 3 (428d24cd0..8ddce9ba2, one test-only lint line + state records): 0 gate findings, sabotage red."
-      },
       "verify": {
         "kind": "present",
         "path": "frontend/lib/chart/futureTime.ts",
@@ -1151,26 +1145,24 @@
     },
     {
       "id": "SERVER-ENTRY-NO-QUOTE",
-      "name": "Just-booked portfolio row is treated as having a live quote until next sync (withServerEntry) (#1043)",
+      "name": "Just-booked row read as live quote (#1043)",
       "branch": "fix/server-entry-no-quote-1043",
       "tracking_issue": 1043,
       "pr": 1051,
       "status": "built",
       "size": "XS",
       "complexity": 2,
-      "door": "one-way (money: what a close books as realized P&L); Kenneth merges",
-      "plan": "GitHub issue #1043 (single-helper fix; the issue is the plan, no plan audit stage)",
+      "door": "one-way (money)",
+      "plan": "issue #1043 (no plan stage)",
       "plan_audit_clean": null,
-      "review": "one /pocock-code-review of origin/main...4057a5d39: Standards 0 hard violations; Spec: a fourth caller (adoptSavedRow, the reviewed Track-basket create and 409 adopt) was untested -> test added in 704bc3659. The issue's claim that the phone app reads the flag is wrong (it reads GET /api/portfolio, not the store); noted in the PR.",
+      "review": "1 /pocock-code-review. Detail: PR #1051.",
       "audit_rounds": 2,
       "audit_clean": true,
-      "audit_notes": "code round 1 (origin/main...704bc3659): 0 gate findings. CI then failed submission-payload-golden: its recorded storeRows lacked the new key; re-recorded in f5fbb3e54 (six storeRows gain quoteUnavailable:true only; every Portfolio POST and broker order byte-identical). code round 2 (704bc3659..f5fbb3e54): 0 gate findings. Sabotage: fix line removed -> 7/8 serverEntryNoQuote tests red.",
       "completion_pct": 90,
       "verify": {
         "kind": "present",
         "path": "frontend/lib/portfolioStore.ts",
-        "pattern": "pnlPct: 0,\\s*\\n\\s*quoteUnavailable: true,",
-        "note": "Presence only; not proof of behaviour, audit or merge."
+        "pattern": "pnlPct: 0,\\s*\\n\\s*quoteUnavailable: true,"
       }
     }
   ],
@@ -1331,6 +1323,7 @@
     "archive/2026-12-21-chart-drawings-b-shipped.json",
     "archive/PROJECT_STATE-history-2026-12d.json",
     "archive/PROJECT_STATE-history-2026-12e.json",
-    "archive/PROJECT_STATE-history-2026-12f.json"
+    "archive/PROJECT_STATE-history-2026-12f.json",
+    "archive/PROJECT_STATE-history-2026-12g.json"
   ]
 }
