@@ -26,7 +26,7 @@ Modelled on `lib/earningsGate.ts`. Input: the scan result's `identity_checked` a
 - `status: 'clear' | 'conflicting' | 'unverified'` and `reason: string | null`.
 - `identity_checked !== true` → every slot of every card `unverified`, reason: "This scan was saved before contracts were checked, so its contracts cannot be verified. Run a new scan to trade." (the backend's `unchecked` wording).
 - Checked → the primary is `conflicting` when `primary` or any `legs` entry carries a reason; an alternative when its `summary` or any of its `legs` does. **Fail closed:** a checked card with no `contractIdentity`, or whose `legs` / `alternatives` lengths differ from the card's, has every slot `conflicting` with the empty-parts reason.
-- Reason text: the same template as the backend `linked_reads.blocked_reason` (parts named in the fixed order symbol, strike, expiry, call/put; never a value). Unknown part words are dropped. A Jest test and a backend test pin the same example sentences, so the two wordings cannot drift.
+- Reason text: the same template as the backend `linked_reads.blocked_reason` (parts named in the fixed order symbol, strike, expiry, call/put; never a value). Parts follow `linked_reads.known_parts`: a list holding any unknown word reads as no parts. A Jest test and a backend test pin the same example sentences, so the two wordings cannot drift.
 - `actions`: `canQuote`, `canPin`, `canTrack`, `canPlace`, `canArm`, all `false` unless the slot is `clear`.
 
 ### 2. What the screens show (screenshots 1-4)
@@ -36,22 +36,28 @@ Modelled on `lib/earningsGate.ts`. Input: the scan result's `identity_checked` a
 - **Every contract-derived figure** on the card (entry limit, max fill, premium stop, stop cost, targets' option prices, R/R, max profit/loss, breakeven, net debit/credit, Greeks, IV, scores) shows a dash. Stock-level figures (stock price, invalidation, stock stop, ATR, stock targets) stay.
 - **Alternative contracts:** a blocked alternative row keeps its name (symbol, strike, call/put, expiry), its DTE and Mid, a "BLOCKED" tag in place of the score badge, dashes for Δ, θ, IV and R/R, and the reason in red in place of the alternative's note.
 - **Unverified scan (saved before the check):** an amber banner at the top of the Options steps: "Unverified scan — saved before contracts were checked. Its contracts are shown for reference only and cannot be quoted, tracked, pinned, sent or armed. Run a new scan to trade." Contracts stay fully visible (nothing to hide: there is no conflict, only no check). Amber "UNVERIFIED — <reason>" under Final Status.
-- **Step 5:** a blocked primary's IV / IV percentile cell shows a dash. **Step 6:** the card's own blocked contract is not fetched and appended to the table (`missingCardContracts` skips it) and is never preselected, so it cannot be picked into Step 7 from there. Other live rows stay pickable (question 3).
+- **Step 7 pre-trade checklist (context rail, G3):** the page publishes the shown card's identity status with the rail card. For a blocked scan primary the contract gates (IV acceptable, contract score, R:R, spread) show BLOCKED with the reason and no figure; stock gates are unchanged. For an unverified run they show the unverified reason.
+- **Step 4 Ranking (G6):** a blocked primary's STOP cell (`stopCostPct` / `stopCostStatus`) shows a dash and sorts as not computed.
+- **Step 5 (G7):** a blocked primary's `iv` and `pctl` are nulled at the source (the `gatedRows` memo), so the IV cell, IV bar, IV badge, the gate badge tooltip and the DETAILS text all read "no reading".
+- **Step 6 candidate spread snapshot (G5):** for a blocked spread primary, Net D/C, Max Gain, Max Loss and Breakeven show a dash with the reason.
+- **Step 6 table:** the card's own blocked contract is not fetched and appended to the table (`missingCardContracts` skips it) and is never preselected, so it cannot be picked into Step 7 from there. Other live rows stay pickable (question 3).
 
 ### 3. What the screens refuse
 
 On a slot that is not `clear` (the shown card's effective contract):
 
-- **Quote:** Step 7 does not request `/api/quote/option` for it; the Monte Carlo, Arithmetic and estimate buttons that price the contract are disabled with the reason.
+- **Quote:** Step 7 does not request `/api/quote/option` for it: not the page's live-quote effect, not the send-time quote in `reviewDirectOrder`, not any TradeCard caller. The Monte Carlo, Arithmetic and estimate buttons that price the contract are disabled with the reason. **Check structure (G2)** and the estimate's automatic structural fetch run stock-only on a blocked slot: no option quote and no contract fields (strike, dte, premium) sent to `getStructuralStop`, so no contract-priced stop cost comes back; the stock stop stays visible.
+- **Draft panels:** on a blocked slot `activeDraft` is null, so `SubmissionReview` / `BrokerOrderReview` show no entry limit, premium stop or other contract figure.
 - **Pin to basket** disabled, reason as its title and a short line beside it; a basket that already holds such a card refuses it at Track basket (same path as the earnings veto, `resolveBasketCards` / the Track dialog's reject list).
-- **Track basket**, **Place Limit**, **Right Now — Market** disabled with the reason; the click handlers also return early (a disabled button is not the only guard); SendToBrokerDialog refuses the row.
-- **Auto-trade arm:** `AutoTradeArm` gets the reason through its existing `armBlockedReason` prop.
+- **Track basket**, **Place Limit**, **Right Now — Market** disabled with the reason; the click handlers also return early (a disabled button is not the only guard), in `placeLimitPaper`, `placeMarketNow`, `reviewDirectOrder` **and** `confirmBrokerReview`, like the earnings veto; SendToBrokerDialog refuses the row.
+- **Auto-trade arm:** `AutoTradeArm` refuses **Arm** with the reason. Its existing `armBlockedReason` prop also refuses Fire now for an already-armed order of the same symbol, which decision 3 forbids ("already-armed strategies untouched"), so the identity reason goes through a new prop that refuses Arm only; Fire now and Disarm behave as today.
 - **Never touched:** exits, closes, cancels, emergency controls, the risk monitor, Portfolio rows, already-armed strategies (decision 3). Armed strategies are listed for Kenneth in the PR, not changed.
-- The user's own Step 6 pick of a different live chain row stays allowed (question 3, answered yes): the gate applies to the scan's own contract only, i.e. when the shown card's effective contract is the scan's primary (no Step 6 pick, or a pick whose id equals the blocked primary's `contract`). A pick that is a different live row is `clear` for the actions, and the header's BLOCKED note does not show for it.
+- The user's own Step 6 pick of a different live chain row stays allowed (question 3, answered yes). **Amended after plan round 1 (G1):** the test is made on the **resolved** card, never on the stored pick id. The scan's own contract is shown, and the gate applies, whenever `!card._userOverride` (`applyPickedContract` leaves it unset for no pick, a pick equal to the primary, and a saved pick whose row is not loaded, e.g. after a reload or a Step 6 refresh). Only a resolved card with `_userOverride: true` is `clear` for the actions, and the header's BLOCKED note does not show for it. The same rule applies to each basket card from `resolveBasketCards` and to the Track dialog's reject list.
+- **Spread legs after a pick (G4):** `applyPickedContract` keeps the scan card's `spreadType`, `legs`, `netDebitCredit`, `maxProfit`, `maxLoss` and `breakeven`. When the scan primary is blocked (any primary or leg reason, fail closed included), those keep their block **whatever the pick**: the Spread Legs panel marks each leg BLOCKED with the reason and dashes Net debit / credit, Max profit, Max loss and Breakeven; SendToBrokerDialog and the submission draft refuse a spread card whose scan legs are blocked (`canPlace` / `canTrack` false). A user pick on a blocked spread card therefore cannot carry the scan's legs into a track or send.
 
 ### 4. Types and store
 
-- `types/domain.ts`: `ScanResult.identity_checked?: boolean`, `TradeCardData.contractIdentity?: ContractIdentity | null` with the backend shape. No store `version` bump and no `migrate()` branch: no field is added to what the store writes, the keys already travel inside `scanResult`, and a missing key **is** the "unverified" signal (decision 4). `normalizePersistedScanResult` is checked to keep both keys; a test pins that a stored new-shape scan round-trips them and an old one reads as unverified.
+- `ScanResult.identity_checked?: boolean` (in `lib/scanStore.ts`, where `ScanResult` lives) and `TradeCardData.contractIdentity?: ContractIdentity | null` (`types/domain.ts`) with the backend shape. The fail-closed length check compares `(card.legs ?? []).length` (single cards have no `legs` key and an empty verdict list). No store `version` bump and no `migrate()` branch: no field is added to what the store writes, the keys already travel inside `scanResult`, and a missing key **is** the "unverified" signal (decision 4). `normalizePersistedScanResult` is checked to keep both keys; a test pins that a stored new-shape scan round-trips them and an old one reads as unverified.
 
 ## Tests (Jest, synthetic only, written red first)
 
@@ -59,11 +65,15 @@ On a slot that is not `clear` (the shown card's effective contract):
 2. Step 7 page: conflicting primary shows "Contract blocked", the BLOCKED Final Status badge, the saved strike, expiry, right and contract id, Mid and DTE, and dashes for every contract-derived figure; Pin, Track basket, Place, Market, arm disabled and their handlers do nothing; no `/api/quote/option` request. A Step 6 pick of a different live row on the same card is actionable as today; a pick equal to the blocked primary is not.
 3. Alternative row: blocked shows its name, Mid, DTE, the BLOCKED tag and the reason, and dashes for Δ, θ, IV, R/R and score.
 4. Unverified: banner shown, contract visible, every action refused with the unverified reason.
-5. Step 6: a blocked card's own contract is not requested.
+5. Step 6: a blocked card's own contract is not requested; the spread snapshot dashes its four figures.
+5a. G1: `pickedContracts = {S: 'OTHER'}` with no loaded rows → the blocked primary shows and every handler does nothing; a loaded different row (`_userOverride`) is actionable; the same for a basket card.
+5b. G2: on a blocked card, clicking every pricing button (Check structure, estimate, Monte Carlo, Arithmetic) and every send button sends zero `/api/quote/option` requests and no contract fields to `getStructuralStop`.
+5c. G3: the rail's contract gates show BLOCKED with no figure. G4: a pick on a blocked spread card leaves the legs BLOCKED, the four spread figures dashed, and Track / send refused. G6: the Step 4 STOP cell is a dash. G7: the Step 5 tooltip and DETAILS text carry no IV number.
+5d. Fire now for an already-armed order stays available while Arm is refused.
 6. Store: new-shape scan round-trips both keys; old scan reads as unverified.
 7. Unchanged: a clear card behaves exactly as today (existing Step 7, Step 6, basket, send and arm tests pass unchanged). Exits, closes and the risk monitor have no new code path.
 
-Sabotage (each must turn a test red): gate ignores `identity_checked`; Final Status keeps PASS on a blocked card; a Step 6 pick equal to the blocked primary unblocks it; gate ignores alternative legs; fail-closed branch removed; Place handler guard removed (button only); quote fetch not gated; reason built with the value; `missingCardContracts` appends a blocked contract.
+Sabotage (each must turn a test red): the own-contract test uses the stored pick id instead of `_userOverride`; Check structure sends the contract; the rail ignores the status; a pick clears the spread-leg block; gate ignores `identity_checked`; Final Status keeps PASS on a blocked card; a Step 6 pick equal to the blocked primary unblocks it; gate ignores alternative legs; fail-closed branch removed; Place handler guard removed (button only); quote fetch not gated; reason built with the value; `missingCardContracts` appends a blocked contract.
 
 ## Out of scope
 
