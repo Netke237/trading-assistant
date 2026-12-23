@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import DrawingEditBar from '../index';
 import type { Drawing } from '@/types/overlays';
+import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 
 const baseRect: Drawing = {
   id: 'd1',
@@ -84,5 +85,35 @@ describe('DrawingEditBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /delete/i }));
     expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DrawingEditBar Fibonacci switches', () => {
+  const props = {
+    onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(),
+  };
+
+  beforeEach(() => {
+    useDrawingPrefsStore.setState({ fibExtraLevels: false, fibZoneHighlight: true });
+  });
+
+  it('shows both switches for a fib drawing and writes them to the browser-wide setting', () => {
+    render(<DrawingEditBar drawing={{ ...baseRect, kind: 'fib' }} {...props} />);
+    const extra = screen.getByRole('checkbox', { name: 'Extra levels (all Fibonacci)' });
+    const zone = screen.getByRole('checkbox', { name: '50–61.8% zone (all Fibonacci)' });
+    expect(extra).not.toBeChecked();
+    expect(zone).toBeChecked();
+
+    fireEvent.click(extra);
+    fireEvent.click(zone);
+    expect(useDrawingPrefsStore.getState()).toMatchObject({ fibExtraLevels: true, fibZoneHighlight: false });
+    expect(extra).toBeChecked();
+    expect(zone).not.toBeChecked();
+  });
+
+  it('shows no switches for another kind', () => {
+    render(<DrawingEditBar drawing={baseRect} {...props} />);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });

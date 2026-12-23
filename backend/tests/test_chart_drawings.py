@@ -191,3 +191,27 @@ async def test_measure_takes_exactly_two_points(n_points, expected):
             return
         listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
         assert [(d['kind'], d['points']) for d in listed] == [('measure', payload['points'])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('n_points, expected', [(1, 422), (2, 200), (3, 422)])
+async def test_fib_takes_exactly_two_points(n_points, expected):
+    app = await _make_app()
+    payload = {
+        'id': 'f1',
+        'symbol': 'AAPL',
+        'interval': '1D',
+        'kind': 'fib',
+        'points': [{'time': i, 'price': 100.0 + i} for i in range(n_points)],
+        'color': '#fff',
+        'width': 1,
+        'createdAt': '2026-12-23T00:00:00Z',
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=payload)
+        assert resp.status_code == expected, resp.text
+        if expected == 422:
+            assert f'fib requires exactly 2 points, got {n_points}' in resp.text
+            return
+        listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+        assert [(d['kind'], d['points']) for d in listed] == [('fib', payload['points'])]

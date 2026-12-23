@@ -23,3 +23,12 @@ describe('DrawingToolbar hide button', () => {
     expect(screen.queryByTitle('Hide drawings')).toBeNull();
   });
 });
+
+describe('DrawingToolbar Fibonacci button', () => {
+  it('picks the fib tool', () => {
+    const onChange = jest.fn();
+    render(<DrawingToolbar {...base} onChange={onChange} drawingsHidden={false} onToggleHidden={jest.fn()} />);
+    fireEvent.click(screen.getByTitle('Fibonacci retracement'));
+    expect(onChange).toHaveBeenCalledWith('fib');
+  });
+});
