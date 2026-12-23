@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/income-scanner-t11-d1cf5eda",
-      "claimed_at": "2026-12-23T06:27:15Z",
-      "expires_at": "2026-12-23T09:27:15Z",
-      "note": "T11 earnings flag: PR #1057 ready to merge",
-      "task": "INCOME-SCANNER-T11"
-    },
-    {
-      "agent": "claude",
       "branch": "board/chart-drawings-d8d9-s3-f2385371",
       "claimed_at": "2026-12-23T07:35:06Z",
       "expires_at": "2026-12-23T12:11:19Z",
@@ -31,14 +23,6 @@
       "expires_at": "2026-12-23T11:50:03Z",
       "note": "#1050 drop short-term debt from plan (Kenneth 12-23), plan round 5, then tickets+build",
       "task": "FUNDAMENTALS-READER-COVERAGE"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/gifted-tereshkova-870d33",
-      "claimed_at": "2026-12-23T08:42:31Z",
-      "expires_at": "2026-12-23T11:42:31Z",
-      "note": "Phone trade card: keep Field label on one line when value is long (#969/#936)",
-      "task": "PHONE-BLOCKED-LABEL"
     },
     {
       "agent": "claude",
