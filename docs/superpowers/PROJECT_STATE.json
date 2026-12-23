@@ -1123,7 +1123,7 @@
       "name": "EDGAR reader coverage and refresh (#1050)",
       "branch": "board/fundamentals-reader-coverage-a6f57539",
       "tracking_issue": 1050,
-      "status": "building",
+      "status": "built",
       "size": "L",
       "complexity": 3,
       "door": "one-way (gate inputs, cache, sic column)",
