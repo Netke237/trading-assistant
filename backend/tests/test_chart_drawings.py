@@ -2,6 +2,9 @@
 """CRUD tests for /chart/drawings — mirroring test_alert_router.py harness."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient, ASGITransport
 
@@ -215,3 +218,23 @@ async def test_fib_takes_exactly_two_points(n_points, expected):
             return
         listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
         assert [(d['kind'], d['points']) for d in listed] == [('fib', payload['points'])]
+
+
+# The frontend's isSavableDrawing reads the same file, so the two cannot drift apart.
+_VALIDATION_CASES = json.loads(
+    (Path(__file__).parent / 'fixtures' / 'drawing_validation.json').read_text()
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('case', _VALIDATION_CASES, ids=lambda c: c['name'])
+async def test_validator_on_shared_fixtures(case):
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=case['drawing'])
+        assert resp.status_code == (200 if case['accepted'] else 422), resp.text
+        if case['accepted']:
+            listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+            assert [(d['kind'], d['points'], d['text']) for d in listed] == [
+                (case['drawing']['kind'], case['drawing']['points'], case['drawing']['text'])
+            ]

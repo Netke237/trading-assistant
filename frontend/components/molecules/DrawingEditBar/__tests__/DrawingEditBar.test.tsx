@@ -117,3 +117,23 @@ describe('DrawingEditBar Fibonacci switches', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
+
+describe('DrawingEditBar channel switch', () => {
+  const props = {
+    onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(),
+  };
+
+  it('reads and sets extend right for this channel', () => {
+    const onExtendRightChange = jest.fn();
+    const channel: Drawing = { ...baseRect, kind: 'channel' };
+    const { rerender } = render(<DrawingEditBar drawing={channel} {...props} onExtendRightChange={onExtendRightChange} />);
+    const box = screen.getByRole('checkbox', { name: 'Extend right' });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    expect(onExtendRightChange).toHaveBeenCalledWith(true);
+
+    rerender(<DrawingEditBar drawing={{ ...channel, text: '{"extendRight":true}' }} {...props} onExtendRightChange={onExtendRightChange} />);
+    expect(screen.getByRole('checkbox', { name: 'Extend right' })).toBeChecked();
+  });
+});

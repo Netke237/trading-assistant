@@ -35,11 +35,31 @@ class DrawingPointIn(DrawingPoint):
     model_config = ConfigDict(allow_inf_nan=False)
 
 
+def _validate_channel(points: list[DrawingPointIn], text: str | None) -> None:
+    """Points 0 and 1 are the main line; point 2 is point 0's time with the offset
+    price. `text` holds only the extend-right switch."""
+    if len(points) != 3:
+        raise ValueError(f'channel requires exactly 3 points, got {len(points)}')
+    if points[2].time != points[0].time:
+        raise ValueError('channel points[2].time must equal points[0].time')
+    if points[0].time == points[1].time:
+        raise ValueError('channel main line needs two different times')
+    if text is None:
+        return
+    try:
+        switch = json.loads(text)
+    except (ValueError, RecursionError):
+        switch = None
+    if not (isinstance(switch, dict) and set(switch) == {'extendRight'}
+            and isinstance(switch['extendRight'], bool)):
+        raise ValueError('channel text must be null or {"extendRight": <bool>}')
+
+
 class DrawingIn(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib', 'channel']
     points: list[DrawingPointIn] = Field(default_factory=list)
     color: str
     width: int = 1
@@ -59,6 +79,8 @@ class DrawingIn(BaseModel):
             raise ValueError(f'{self.kind} requires exactly 2 points, got {n}')
         if self.kind == 'path' and n < 2:
             raise ValueError(f'path requires at least 2 points, got {n}')
+        if self.kind == 'channel':
+            _validate_channel(self.points, self.text)
 
         return self
 
@@ -67,7 +89,7 @@ class DrawingOut(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib', 'channel']
     points: list[DrawingPoint]
     color: str
     width: int
