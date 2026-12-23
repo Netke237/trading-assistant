@@ -354,6 +354,29 @@ async def test_stored_copies_carry_the_stamp_and_no_identity_block(client, env, 
         assert await rows_snapshot(env) == before
 
 
+async def test_an_unlinked_copy_of_a_producer_refusal_shows_no_contract_figure(client, env, monkeypatch):
+    result, _ = await asyncio.to_thread(produce, client, broken_primary(right="P"))
+
+    def unlink(data):
+        for key in ("report_run_id", "report_generation", "report_persistence"):
+            data.pop(key)
+
+    for origin in ("phone", "schedule"):
+        saved = await persist(env, monkeypatch, result, origin)
+        await edit_row(env, origin, saved.id, unlink)
+        view = (await env.client.get(saved.url + "/card/UPS")).json()["card"]
+        assert view["contractBlockedReason"] == (
+            "This contract's call/put did not match its other saved details, "
+            "so it cannot be quoted, tracked or ordered. Run a new scan.")
+        for key in ("contract", "contractScore", "rrRatio", "maxLoss", "breakeven", "stopCostPct"):
+            assert view[key] is None, key
+        for key in ("strike", "expiry", "right", "delta", "iv"):
+            assert view["contractDetails"][key] is None, key
+        assert view["entry"]["limit"] is None and view["entry"]["maxFill"] is None
+        assert view["exit"]["premiumStop"] is None and view["exit"]["stockStopLoss"] is None
+        assert view["contractDetails"]["mid"] == 4.5 and view["contractDetails"]["dte"] == 178
+
+
 @pytest.mark.parametrize("linked", [True, False], ids=["report-present", "unlinked"])
 async def test_a_copy_saved_before_the_check_is_unverified(client, env, monkeypatch, linked):
     result, _ = await asyncio.to_thread(produce, client, {"UPS": ups_chain()})

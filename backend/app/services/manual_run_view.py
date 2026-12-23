@@ -81,7 +81,7 @@ def _checked_identities(trusted: dict) -> dict:
     checked = result.pop("identity_checked", None) is True
     for card in result["candidates"]:
         if isinstance(card, dict):
-            linked_reads.take_saved_reasons(card)       # a held copy can never pre-set one
+            linked_reads.strip_stored_block_markers(card)       # a held copy can never pre-set one
             identity = card.pop("contractIdentity", None)
             if checked:
                 _blank_refused(card, identity)

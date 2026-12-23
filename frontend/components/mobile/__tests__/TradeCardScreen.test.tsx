@@ -202,6 +202,18 @@ describe('an options card', () => {
     expect(page()).not.toContain('Contract name not stored for background runs');
   });
 
+  it('gives no background-run cause for a blank name when the server says the contract is blocked', async () => {
+    answers[`GET /api/scan-jobs/${JOB_ID}/card/AAPL`] = {
+      status: 200,
+      body: cardBody('options', optionsCardWire({ contract: null, contractBlockedReason: 'Server words about the block.' }), {
+        origin: 'phone', id: JOB_ID, scan_id: null,
+      }),
+    };
+    await open({ kind: 'job', jobId: JOB_ID, symbol: 'AAPL' });
+    expect(value('Blocked')).toBe('Server words about the block.');
+    expect(page()).not.toContain('Contract name not stored for background runs');
+  });
+
   it('a scheduled card goes back to its run', async () => {
     answers[`GET /api/scan-jobs/scheduled/${RUN_ID}/card/AAPL`] = {
       status: 200, body: cardBody('options', optionsCardWire({ contract: null }), { origin: 'schedule', id: RUN_ID, scan_id: null }),

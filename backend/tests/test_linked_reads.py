@@ -327,6 +327,21 @@ def full_candidate():
     return card
 
 
+def assert_only_stock_level(view):
+    """A blocked card renders no option-contract figure or contract text but the quote and DTE."""
+    for path, value in _leaves(view):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            assert path in STOCK_LEVEL | KEPT_FIGURES or path.startswith(STOCK_LEVEL_PREFIX), path
+        if path.split(".")[-1] in ("contract", "expiry", "right", "action"):
+            assert value is None, path
+
+
+def assert_compact_stock_level(compact):
+    for path, value in _leaves(compact):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            assert path in COMPACT_STOCK_LEVEL, path
+
+
 async def test_a_disputed_slot_renders_no_option_contract_figure(env):
     def dispute(result):
         card = result["candidates"][0]
@@ -347,11 +362,7 @@ async def test_a_disputed_slot_renders_no_option_contract_figure(env):
             "exit.targets[].estimatedOptionPrice", "contractBreakdown.delta"} <= shown
     assert ok_compact["iv_rank"] == 40 and ok_compact["reward_risk"] == 1.61
     # disputed: only stock-level numbers and no contract text remain
-    for path, value in _leaves(view):
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            assert path in STOCK_LEVEL | KEPT_FIGURES or path.startswith(STOCK_LEVEL_PREFIX), path
-        if path.split(".")[-1] in ("contract", "expiry", "right", "action"):
-            assert value is None, path
+    assert_only_stock_level(view)
     assert view["spreadType"] == "bear_call" and len(view["legs"]) == 2 and len(view["alternatives"]) == 2
     # the quoted price and days to expiry stay, as stored
     assert (view["contractDetails"]["mid"], view["contractDetails"]["dte"]) == (8.65, 35)
@@ -361,9 +372,7 @@ async def test_a_disputed_slot_renders_no_option_contract_figure(env):
     assert [stored["contractDetails"][k] for k in ("mid", "bid", "ask", "dte")] == [8.65, 8.6, 8.7, 35]
     assert [stored["alternatives"][0][k] for k in ("mid", "bid", "ask", "dte")] == [6.05, 4.9, 5.1, 35]
     assert [stored["alternatives"][0]["legs"][0][k] for k in ("mid", "bid", "ask")] == [6.1, 6.0, 6.2]
-    for path, value in _leaves(compact):
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            assert path in COMPACT_STOCK_LEVEL, path
+    assert_compact_stock_level(compact)
     assert (view["price"], view["stockScore"]) == (107.0, 72)
     assert (compact["price"], compact["score"], compact["status"]) == (107.0, 72, "CAUTION")
 
@@ -865,3 +874,92 @@ async def test_a_slot_without_a_text_keeps_the_generic_message_and_wider_refusal
         loaded.card.clear()
         loaded.card.update(option_card(**change), **blocked)
         assert refused_text(loaded)[0] == code
+
+
+# ── a slot the producer refused stays blank where nothing is compared ────────
+
+def producer_refused(card_, *, legs=True, alternatives=True):
+    """The markers `scan_report_lifecycle._mark_refused_identities` leaves on a saved copy."""
+    card_["contract_unavailable"] = card_["contractDetails_unavailable"] = True
+    card_["contractIdentityParts"] = ["right"]
+    keys = ("strike", "expiry", "right", "qty", "action")
+    if legs:
+        for leg in card_["legs"] or []:
+            leg.update({f"{k}_unavailable": True for k in keys})
+    if alternatives:
+        first, second = card_["alternatives"][:2]
+        first.update({f"{k}_unavailable": True for k in ("strike", "expiry", "right")})
+        first["identityParts"] = ["expiry"]
+        for leg in second.get("legs") or []:          # refused by its legs alone
+            leg.update({f"{k}_unavailable": True for k in keys})
+        if not second.get("legs"):
+            second["strike_unavailable"] = True
+
+
+async def not_compared(env, kind, origin, build):
+    """The id of a copy of build() that no saved report is compared with."""
+    add = add_job if origin == "phone" else add_scheduled
+    if kind == "unlinked":
+        return await add(env, options_result({}, build()))
+    link = await report_run(env, lambda link: options_result(link, build()))
+    rid = await add(env, options_result(link, build()))
+    await report_run(env, lambda newer: options_result(newer, build()))     # prunes the first
+    return rid
+
+
+NOT_COMPARED = [(kind, origin) for kind in ("unlinked", "replaced") for origin in ("phone", "schedule")]
+
+
+@pytest.mark.parametrize("kind,origin", NOT_COMPARED)
+async def test_a_producer_refused_slot_renders_no_figure_without_a_report(env, kind, origin):
+    def build():
+        card_ = full_candidate()
+        producer_refused(card_)
+        return [card_]
+
+    rid = await not_compared(env, kind, origin, build)
+    before = await snapshot(env)
+    view = (await card(env, origin, rid))["card"]
+    compact = (await detail(env, origin, rid))["candidates"][0]
+    assert_only_stock_level(view)
+    assert_compact_stock_level(compact)
+    assert view["contractBlockedReason"] == differs("call/put")
+    assert [a["blockedReason"] for a in view["alternatives"]] == [differs("expiry"), UNCHECKABLE]
+    assert (view["contractDetails"]["mid"], view["contractDetails"]["dte"]) == (8.65, 35)
+    assert [(a["mid"], a["dte"]) for a in view["alternatives"]] == [(6.05, 35), (6.1, 35)]
+    assert [(leg["bid"], leg["ask"]) for leg in view["legs"]] == [(6.0, 6.2), (4.1, 4.3)]
+    assert await snapshot(env) == before
+
+
+@pytest.mark.parametrize("origin", ["phone", "schedule"])
+async def test_a_producer_refused_slot_is_refused_with_its_own_words(env, origin):
+    def build():
+        cards = two_cards()
+        producer_refused(cards[0], legs=False)
+        cards[1]["contractDetails_unavailable"] = True          # a copy saved without parts
+        return cards
+
+    rid = await not_compared(env, "unlinked", origin, build)
+    loaded = await load(env, origin, rid)
+    assert refused_text(loaded) == ("no_contract", differs("call/put"))
+    assert refused_text(loaded, 0) == ("no_contract", differs("expiry"))
+    assert refused_text(loaded, 1) == ("no_contract", UNCHECKABLE)
+    assert pick(loaded, 2) == f"UPS|120|{EXP}|C"
+    assert refused_text(await load(env, origin, rid, "MSFT")) == ("no_contract", UNCHECKABLE)
+
+
+@pytest.mark.parametrize("flag", ["strike", "expiry", "right", "qty", "action"])
+async def test_one_refused_leg_blanks_the_primary_and_every_leg(env, flag):
+    def build():
+        card_ = spread_card()
+        card_["legs"][1][f"{flag}_unavailable"] = True
+        card_["contractIdentityParts"] = ["strike"]
+        return [card_]
+
+    rid = await not_compared(env, "unlinked", "phone", build)
+    view = (await card(env, "phone", rid))["card"]
+    assert view["contractBlockedReason"] == differs("strike")
+    assert view["contract"] is None and view["entry"]["limit"] is None and view["rrRatio"] is None
+    for leg in view["legs"]:
+        for key in LEG_FIGURES:
+            assert leg[key] is None, key

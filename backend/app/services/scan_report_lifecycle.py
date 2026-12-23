@@ -15,7 +15,7 @@ import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel
-from app.data.option_identity import projection_text
+from app.data.option_identity import PARTS, projection_text
 from app.database import AsyncSessionLocal
 from app.schemas import AlternativeIdentity, ContractIdentity
 from app.services import scan_reports
@@ -68,8 +68,8 @@ _DOMAINS = {
     'action': {'BUY', 'SELL'}, 'spreadType': {'single', 'bear_put', 'bear_call'},
     'stopCostStatus': {'PASS', 'CAUTION'},
     # #936: which part of a refused contract conflicted (option_identity.PARTS).
-    'contractIdentityParts': {'symbol', 'strike', 'expiry', 'right'},
-    'identityParts': {'symbol', 'strike', 'expiry', 'right'},
+    'contractIdentityParts': set(PARTS),
+    'identityParts': set(PARTS),
 
     'trend': {'up', 'flat', 'down'},
     'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence'},

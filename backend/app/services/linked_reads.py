@@ -15,8 +15,10 @@ Read-only: it compares the ORIGINAL stored bytes of both copies with
 `option_identity.read_linked_option_identity` and works on a private deep copy
 of the trusted result. It never writes a row.
 
+* First, every slot the copy itself flags as refused by the producer is blanked,
+  whether or not a report is compared with it below.
 * Unlinked (no `report_run_id`, or `report_persistence` is not "saved"): no
-  cross-copy evidence; the copy reads exactly as before.
+  cross-copy evidence; nothing more is blanked.
 * Linked, report row gone (pruned by a newer completed Options scan, or never
   written): contracts are still shown, but the copy carries
   `IDENTITY_UNVERIFIED: True` with cause "replaced"; `phone_order.order_hint` blocks and
@@ -109,7 +111,7 @@ def known_parts(value) -> tuple:
     return ()
 
 
-def take_saved_reasons(card: dict) -> tuple[tuple, list[tuple]]:
+def strip_stored_block_markers(card: dict) -> tuple[tuple, list[tuple]]:
     """Drop every reason and part marker a stored card carries, so it can never
     pre-set one; return the saved parts (primary, per alternative position)."""
     card.pop("contractBlockedReason", None)
@@ -122,6 +124,32 @@ def take_saved_reasons(card: dict) -> tuple[tuple, list[tuple]]:
             parts = known_parts(alt.pop("identityParts", None))
         alternatives.append(parts)
     return primary, alternatives
+
+
+def _flagged(record, *keys) -> bool:
+    return isinstance(record, dict) and any(record.get(k + "_unavailable") is True for k in keys)
+
+
+def _refused_legs(record) -> bool:
+    """A leg the saved copy flags, or one it could not keep at all (`{}`)."""
+    return any(leg == {} or _flagged(leg, *LEG_FIELDS) for leg in _rows(record, "legs"))
+
+
+def blank_producer_refused(card: dict, saved: tuple[tuple, list[tuple]]) -> None:
+    """Blank every slot the saved copy itself already flags as refused by the
+    producer (`scan_report_lifecycle`), whether or not a report is compared
+    with it. `saved` is the card's `strip_stored_block_markers`. A flagged leg
+    of the card is a refused spread: primary and every leg."""
+    saved_primary, saved_alternatives = saved
+    identity = ("strike", "expiry", "right")
+    spread = _refused_legs(card)
+    alternatives = {
+        i: saved_alternatives[i] for i, alt in enumerate(_rows(card, "alternatives"))
+        if alt == {} or _flagged(alt, *identity) or _refused_legs(alt)}
+    primary = (_flagged(card, "contract", "contractDetails")
+               or _flagged(card.get("contractDetails"), *identity))
+    blank_refused_slots(card, primary=primary, spread=spread, alternatives=alternatives,
+                        primary_parts=saved_primary)
 
 
 def identity_unverified(result) -> bool:
@@ -208,7 +236,7 @@ def _slot_parts(*verdicts) -> tuple:
 
 def _apply(result: dict, verdict, saved: list) -> None:
     """Blank the disputed slots of `result` (a private copy) per the linked verdict.
-    `saved` holds each card's `take_saved_reasons`, used when the verdict names no part."""
+    `saved` holds each card's `strip_stored_block_markers`, used when the verdict names no part."""
     cards = _rows(result, "candidates")
     if verdict.reason is not None:
         for card in cards:
@@ -275,10 +303,14 @@ async def check(db: AsyncSession, source, trusted: dict | None, mode: str) -> di
     result = copy.deepcopy(trusted)
     clear_markers(result)
     # One entry per card position, read before any decision.
-    saved = [take_saved_reasons(card) if isinstance(card, dict) else ((), [])
-             for card in _rows(result, "candidates")]
+    cards = _rows(result, "candidates")
+    saved = [strip_stored_block_markers(card) if isinstance(card, dict) else ((), [])
+             for card in cards]
     if mode != "options":
         return result
+    for card, markers in zip(cards, saved):
+        if isinstance(card, dict):
+            blank_producer_refused(card, markers)       # compared below or not
     result = await _compare_with_report(db, source, result, saved)
     if result.get("identity_checked") is not True:
         mark_unverified(result, CAUSE_UNCHECKED)        # saved before the check

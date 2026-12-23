@@ -609,17 +609,12 @@ def _observed_guard_cfg(symbol):
 _SPREAD_LEG_RIGHT = {"bear_call": "C", "bear_put": "P"}
 
 
-def _leg_checks(spread):
+def _leg_identity(spread):
+    """(each leg's refusal reason, the parts that conflicted across the legs)."""
     right = _SPREAD_LEG_RIGHT.get(spread.spread_type)
-    return tuple(check_spread_leg(leg, right=right) for leg in spread.legs)
-
-
-def _leg_verdicts(spread):
-    return tuple(check.reason for check in _leg_checks(spread))
-
-
-def _leg_parts(spread):
-    return ordered_parts(*(check.parts for check in _leg_checks(spread)))
+    checks = tuple(check_spread_leg(leg, right=right) for leg in spread.legs)
+    return (tuple(check.reason for check in checks),
+            ordered_parts(*(check.parts for check in checks)))
 
 
 async def _process_symbol(
@@ -1500,8 +1495,7 @@ async def _process_symbol(
     # #936: judge the ORIGINAL rows and SpreadLegs, never the coerced card values.
     _right = "C" if direction == "Bullish" else "P"
 
-    _primary_legs = () if _primary_sp is None else _leg_verdicts(_primary_sp)
-    _primary_leg_parts = () if _primary_sp is None else _leg_parts(_primary_sp)
+    _primary_legs, _primary_leg_parts = ((), ()) if _primary_sp is None else _leg_identity(_primary_sp)
     _alt_verdicts: list[AltVerdict] = []
 
     if _primary_sp is not None:
@@ -1606,8 +1600,8 @@ async def _process_symbol(
             else f"bear put spread — debit spread; better when {_iv_word} is low"
         )
         # Its summary fields are the first leg's, so that leg's verdict is theirs.
-        _alt_legs = _leg_verdicts(_alt_sp)
-        _alt_verdicts.append(AltVerdict(_alt_legs[0], _alt_legs, _leg_parts(_alt_sp)))
+        _alt_legs, _alt_leg_parts = _leg_identity(_alt_sp)
+        _alt_verdicts.append(AltVerdict(_alt_legs[0], _alt_legs, _alt_leg_parts))
         alts.append(AlternativeContract(
             symbol=symbol,
             strike=canonical_strike(_alt_sp.legs[0].strike),

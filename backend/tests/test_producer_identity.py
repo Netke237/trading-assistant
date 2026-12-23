@@ -285,7 +285,7 @@ def test_an_unknown_spread_type_refuses_every_leg(right):
     legs = [SpreadLeg(right=right, strike=strike, expiry=EXP, action=action, qty=1, bid=1.0, ask=1.2)
             for strike, action in ((25, "SELL"), (30, "BUY"))]
     spread = SimpleNamespace(spread_type="iron_condor", legs=legs)
-    assert scan_module._leg_verdicts(spread) == ("conflict", "conflict")
+    assert scan_module._leg_identity(spread)[0] == ("conflict", "conflict")
 
 
 def test_a_runner_up_without_an_expiry_is_refused_at_its_own_position(client):

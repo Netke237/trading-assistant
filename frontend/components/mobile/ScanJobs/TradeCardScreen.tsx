@@ -108,7 +108,7 @@ function OptionsBody({ c, background }: { c: OptionsCard; background: boolean })
       <Section name="Contract">
         {single}
         <Field label="Contract" value={show(c.contract)} />
-        {background && c.contract === null && <Note>Contract name not stored for background runs</Note>}
+        {background && c.contract === null && c.contractBlockedReason === null && <Note>Contract name not stored for background runs</Note>}
         {c.contractBlockedReason !== null && <Field label="Blocked" value={c.contractBlockedReason} />}
         <Field label="Strike" value={show(d?.strike)} />
         <Field label="Right" value={show(d?.right)} />
