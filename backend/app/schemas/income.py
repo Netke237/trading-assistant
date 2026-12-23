@@ -170,3 +170,22 @@ class IncomeScanResult(BaseModel):
     unverified_ripster_clouds: list[str] = Field(default_factory=list)
     config_warnings: list[str] = Field(default_factory=list)
     iv_thresholds: IncomeIvThresholds | None = None
+
+
+IncomeScanJobStatus = Literal["running", "succeeded", "failed"]
+
+
+class IncomeScanJobView(BaseModel):
+    """INCOME-SCAN-JOB (#971): one background Income scan as the API shows it. `result` is
+    set only once it succeeded and is serialised through this response model, the same path
+    as POST /api/income/scan's response_model."""
+    id: str
+    status: IncomeScanJobStatus
+    mode: IncomeMode
+    beginner_only: bool
+    created_at: str
+    finished_at: str | None = None
+    elapsed_s: float | None = None
+    error: Literal["config_unusable", "scan_failed"] | None = None
+    message: str | None = None
+    result: IncomeScanResult | None = None
