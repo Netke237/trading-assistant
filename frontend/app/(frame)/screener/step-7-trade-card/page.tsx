@@ -2037,12 +2037,10 @@ export default function Step7Page() {
               onRrStaleChange={onRrStaleChange}
               data={cardForDisplay ?? effectiveCard}
               recId={recIdMap[effectiveCard.symbol]}
-              contractBlockedReason={identity.actions.canQuote ? null : identity.shown.reason}
               identity={identity}
               onSendToBroker={() => identity.actions.canTrack && !basketEmpty && !basketPlansPending && setDialogOpen(true)}
               sendLabel={sendLabel}
               sendDisabled={!identity.actions.canTrack || basketEmpty || basketPlansPending || !riskReady}
-              sendBlockedReason={identity.actions.canTrack ? null : identity.blockReason}
               contracts={orderContractsBySymbol[effectiveCard.symbol] ?? 1}
               // `editKeyFor(effectiveCard)`, not the strict `contractKey`:
               // the readers key off the effective card too, and a null key

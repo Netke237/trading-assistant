@@ -29,6 +29,7 @@ export function gatedCardContract(
   card: TradeCardData | undefined,
   identityChecked: boolean | undefined,
 ): string | null {
+  // `!== 'clear'`, not conflicting-only: this gates an action, unverified included.
   return card && scanIdentityFor(identityChecked, card).primary.status !== 'clear' ? card.contract : null;
 }
 

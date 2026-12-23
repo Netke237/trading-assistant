@@ -339,15 +339,12 @@ interface TradeCardProps {
   onSendToBroker?: () => void;
   sendLabel?: string;
   sendDisabled?: boolean;
-  /** #936 — why Track basket is refused, as its title. */
-  sendBlockedReason?: string | null;
-  /** #936 — non-null: the shown contract cannot be quoted. Monte Carlo and the
-   *  Arithmetic plan (which price it) are off, and Check structure runs on the
-   *  stock alone. */
-  contractBlockedReason?: string | null;
-  /** #936 — the shown card's identity verdict, for display. A conflicting
+  /** #936 — the shown card's identity verdict. For display, a conflicting
    *  contract keeps its saved identity, Mid and DTE and dashes every
-   *  contract-derived figure; an unverified one only gets a note. */
+   *  contract-derived figure; an unverified one only gets a note. A contract
+   *  that is not clear is also not quoted (Monte Carlo and the Arithmetic plan
+   *  are off, Check structure runs on the stock alone), and a refused Track
+   *  basket carries `blockReason` as its title. */
   identity?: CardIdentityGate | null;
   contracts?: number;
   /** A flag in `meta.touched` is TRUE only once the user has actually edited
@@ -597,8 +594,6 @@ export function TradeCard({
   onSendToBroker,
   sendLabel,
   sendDisabled,
-  sendBlockedReason = null,
-  contractBlockedReason = null,
   identity = null,
   contracts: initialContracts = 1,
   onEditsChange,
@@ -806,6 +801,9 @@ export function TradeCard({
   // different percentages than the numbers on screen.
   const [targetPct, setTargetPct] = useState(data.exit.firstPassageContext?.targetPct ?? defaultTargetPct);
   // #936 — display verdicts. Unverified is not blocked: nothing is dashed.
+  // The refusals: non-null when the shown contract cannot be quoted / sent.
+  const contractBlockedReason = identity?.shown.reason ?? null;
+  const sendBlockedReason = identity?.blockReason ?? null;
   const blocked = identity?.shown.status === 'conflicting';
   const spreadBlocked = !!identity?.scan.spreadLegsBlocked && identity.scan.primary.status === 'conflicting';
   const [firstPassageState, setFirstPassage] = useState<FirstPassageEstimate | null | undefined>(

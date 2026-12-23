@@ -107,6 +107,16 @@ export function scanIdentityFor(
   };
 }
 
+/** Why the card's SCAN primary is blocked on screen: non-null only when it is
+ *  conflicting. Unverified stays fully visible, so it reads null. */
+export function conflictingPrimaryReason(
+  identityChecked: boolean | undefined,
+  card: TradeCardData,
+): string | null {
+  const { status, reason } = scanIdentityFor(identityChecked, card).primary;
+  return status === 'conflicting' ? reason : null;
+}
+
 const NO_CARD: CardIdentityGate = {
   shown: CLEAR,
   scan: { primary: CLEAR, alternatives: [], spreadLegsBlocked: false },

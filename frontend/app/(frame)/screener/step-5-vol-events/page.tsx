@@ -34,7 +34,7 @@ import {
   useIvThresholdsStore, getIvPassMax, getIvCautionMax, effectiveIvThresholds, ivOverrideFor,
 } from '@/lib/ivThresholdsStore';
 import { resolveIv, ivColumnLabel, type IvBasis } from '@/lib/ivBasis';
-import { scanIdentityFor } from '@/lib/contractIdentityGate';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import {
   useEventThresholdsStore, getEventWindow, type ThresholdHorizon,
 } from '@/lib/eventThresholdsStore';
@@ -127,7 +127,7 @@ export default function Step5Page() {
   // the IV and percentile cells, the tooltip and the details all read none.
   const candidateMap = useMemo(
     () => Object.fromEntries(candidates.map((c) => [c.symbol,
-      c.contractDetails && scanIdentityFor(identityChecked, c).primary.status === 'conflicting'
+      c.contractDetails && conflictingPrimaryReason(identityChecked, c) !== null
         ? { ...c, contractDetails: { ...c.contractDetails, ivRank: null, iv: null, ivPercentile: null } }
         : c,
     ])),

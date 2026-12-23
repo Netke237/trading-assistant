@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { sanitizeHoldDays } from '@/lib/horizonPresets';
 import { buildGrading, gradingToCtx } from '@/lib/contractGrading';
 import { gatedCardContract, missingCardContracts, withCardContract } from '@/lib/step6CardContract';
-import { scanIdentityFor } from '@/lib/contractIdentityGate';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import { useScanStore } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { contractLabel, type ContractGrading, type OptionContract, type TradeCardData } from '@/types/domain';
@@ -348,8 +348,7 @@ export default function Step6Page() {
             const badge      = spreadBadge(candidate);
             const isSpread   = badge !== null;
             // #936 — a conflicting spread primary: none of its four figures.
-            const slot        = scanIdentityFor(scanResult?.identity_checked, candidate).primary;
-            const blockedReason = slot.status === 'conflicting' ? slot.reason : null;
+            const blockedReason = conflictingPrimaryReason(scanResult?.identity_checked, candidate);
             const netDC      = blockedReason ? null : candidate.netDebitCredit;
             const sign       = netDC != null ? (netDC >= 0 ? '+' : '−') : null;
 

@@ -7,7 +7,7 @@
 import { usePathname } from 'next/navigation';
 import { useScanStore } from '@/lib/scanStore';
 import { Text } from '@/components/primitives';
-import styles from '../NewerScanNotice/NewerScanNotice.module.css';
+import styles from './UnverifiedScanNotice.module.css';
 
 const SLUGS = ['step-4-ranking', 'step-5-vol-events', 'step-6-contracts', 'step-7-trade-card'];
 
