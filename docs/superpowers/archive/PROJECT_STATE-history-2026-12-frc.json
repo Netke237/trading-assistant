@@ -12,7 +12,10 @@
       },
       "FUNDAMENTALS-READER-COVERAGE": {
         "decision": "Kenneth on #1050 2026-12-23 08:20: short-term debt out of this phase (own board item FUNDAMENTALS-SHORT-TERM-DEBT), total debt long-term only with the new fallbacks; DebtCurrent rule rejected; tickets may be cut after a clean plan round.",
-        "plan_note": "Plan revised 2026-12-23 (ea7f4fe8): short-term part removed per Kenneth. Plan stage closed clean at round 5. Code stage starts at round 1 of 3."
+        "plan_note": "Plan revised 2026-12-23 (ea7f4fe8): short-term part removed per Kenneth. Plan stage closed clean at round 5. Code stage starts at round 1 of 3.",
+        "review": "one /pocock-code-review of origin/main...44cbced9 (two fresh reviewers): no hard standards violations; spec gaps logged on #1050 (short-term follow-up issue not created, T6 run, MS/WFC/ADM/DPZ fixtures).",
+        "code_audit": "Code round 1 (round 6 overall): fresh general-purpose auditor on Opus, origin/main...d95d321f: 0 gate findings; checked the 3 helper-raised risks (unmigrated DB -> missing not wrong; v1-later-period fallback unreachable; predecessor not tried on fetch failure -> missing/old, not wrong). Sabotage red: revenue priority, version filter, debt larger-of-families, anchor, gross-profit fallback. Full suite 14222 passed / 16 skipped on Python 3.11 at d95d321f; typecheck clean.",
+        "tickets": "#1063 T1 d56e59fe, #1064 T2 9b8ab329, #1065 T3 42831f37, #1066 T4 d015292a (+fix 5ce73651), #1067 T5 a8e243d8, #1068 T6 44cbced9 (S&P 500 before/after run not done: no SEC access in container)"
       }
     }
   },

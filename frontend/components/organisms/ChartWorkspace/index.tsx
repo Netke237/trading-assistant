@@ -39,6 +39,7 @@ import { buildTargetLines } from '@/lib/chartTargets';
 import DrawingOverlays from '@/components/organisms/DrawingOverlays';
 import ChartRightPanel, { type DataValues } from '@/components/organisms/ChartRightPanel';
 import { useChartDrawings } from '@/lib/chart/useChartDrawings';
+import { channelText } from '@/lib/chart/channel';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { buildPaperStockPosition } from '@/lib/paperTrade';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
@@ -579,6 +580,7 @@ export default function ChartWorkspace() {
                 onEditText={editSelectedText}
                 onDuplicate={duplicateSelectedDrawing}
                 onDelete={deleteSelectedDrawing}
+                onExtendRightChange={(on) => updateSelectedDrawing({ text: channelText(on) })}
               />
             )}
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}

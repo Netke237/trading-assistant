@@ -14,6 +14,7 @@ import {
   ARROW_MARKER_OFFSET,
   ARROW_MARKER_S,
 } from './ArrowUpPrimitive';
+import { channelPixels } from '@/lib/chart/channel';
 
 const OUTLINE_COLOR = 'rgba(88, 133, 255, 0.9)';
 const HANDLE_FILL = '#1E2335';
@@ -116,6 +117,19 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             drawHandleDot(ctx, x0, y0, CENTRE_DOT_RADIUS);
             drawHandleDot(ctx, x1, y1, CIRCLE_HANDLE_RADIUS);
           }
+        }
+      } else if (this.d.kind === 'channel') {
+        // Outline without the extension (right edge 0).
+        const c = channelPixels(this.d, toX, toY, 0);
+        const p1 = this.d.points[1];
+        if (c && p1) {
+          for (const [a, b] of [c.main, c.parallel]) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+          for (const h of [c.main[0], c.main[1], c.widthHandle]) drawHandleDot(ctx, h.x, h.y, HANDLE_RADIUS);
         }
       } else if (this.d.kind === 'path') {
         const pts = this.d.points
