@@ -259,3 +259,178 @@ def test_a_current_part_at_another_year_end_is_not_added():
 def test_compute_total_debt_without_an_end_finds_the_newest_end_of_any_read_tag(tag):
     facts = _facts(**{tag: [(FY24, 500), (FY25, 700)]})
     assert edgar._compute_total_debt(facts) == Decimal("700")
+
+
+# ── industry code, not-applicable flags, predecessor CIK ───────────────────
+
+BOTH = frozenset({"gross_margin", "current_ratio"})
+GROSS = frozenset({"gross_margin"})
+NONE: frozenset = frozenset()
+
+XOM_NEW, XOM_OLD = "0002115436", "0000034088"
+SYY_NEW, SYY_OLD = "0002134688", "0000096021"
+
+
+@pytest.mark.parametrize("sic, flags", [
+    (6021, BOTH), (5999, NONE), (6000, BOTH), (6499, BOTH), (6500, BOTH), (6599, BOTH),
+    (6600, NONE), (6798, BOTH), (4899, NONE), (4900, GROSS), (4911, GROSS), (4949, GROSS),
+    (4950, NONE), (4991, GROSS), (7374, NONE), (None, NONE),
+])
+def test_not_applicable_metrics_by_industry_code(sic, flags):
+    assert edgar.not_applicable_for_sic(sic) == flags
+
+
+@pytest.fixture
+def sec(monkeypatch):
+    """Fake SEC behind the ticker map and both fetches: {cik: record}, missing = failed fetch."""
+    facts: dict[str, dict] = {}
+    submissions: dict[str, dict] = {}
+    tickers: dict[str, str] = {}
+    monkeypatch.setattr(edgar, "_load_cik_map", lambda: tickers)
+    monkeypatch.setattr(edgar, "fetch_company_facts", lambda cik, timeout=30: facts.get(cik))
+    monkeypatch.setattr(edgar, "fetch_company_submissions",
+                        lambda cik, timeout=30: submissions.get(cik))
+    return tickers, facts, submissions
+
+
+def test_snapshot_of_a_bank_is_flagged_by_its_industry_code(sec):
+    tickers, facts, submissions = sec
+    tickers["JPM"] = "0000019617"
+    facts["0000019617"] = _load("jpm_bank.json")
+    submissions["0000019617"] = _load("submissions_jpm.json")
+    snap = edgar.get_snapshot("JPM")
+    assert snap.sic == 6021
+    assert snap.not_applicable == BOTH
+
+
+def test_a_utility_is_flagged_but_keeps_its_computed_gross_margin(sec):
+    tickers, facts, submissions = sec
+    tickers["NEE"] = "0000753308"
+    facts["0000753308"] = _facts(Revenues=[(FY25, 100)], GrossProfit=[(FY25, 40)])
+    submissions["0000753308"] = _load("submissions_nee.json")
+    snap = edgar.get_snapshot("NEE")
+    assert snap.sic == 4911
+    assert snap.not_applicable == GROSS
+    assert snap.gross_margin == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize("record", [
+    None, {}, {"sic": ""}, {"sic": "n/a"}, {"sic": None}, {"sic": 6021.5}, {"sic": True},
+    ["6021"],
+])
+def test_an_unusable_industry_record_leaves_the_rest_of_the_snapshot(sec, record):
+    tickers, facts, submissions = sec
+    tickers["URI"] = "0001067701"
+    facts["0001067701"] = _load("uri_revenues.json")
+    submissions["0001067701"] = record
+    snap = edgar.get_snapshot("URI")
+    assert snap.sic is None
+    assert snap.not_applicable == NONE
+    assert snap.revenue == Decimal("16099000000")
+    assert snap.gross_margin == pytest.approx(6144 / 16099)
+
+
+@pytest.mark.parametrize("status, body, expected", [
+    (200, {"sic": "6021"}, {"sic": "6021"}),
+    (404, {"sic": "6021"}, None),
+    (200, ValueError("not JSON"), None),
+])
+def test_submissions_fetch(monkeypatch, status, body, expected):
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            if status != 200:
+                raise edgar.requests.HTTPError(str(status))
+
+        def json(self):
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+    def fake_get(url, headers, timeout):
+        calls.append((url, headers, timeout))
+        return Response()
+
+    monkeypatch.setattr(edgar.requests, "get", fake_get)
+    assert edgar.fetch_company_submissions("0000019617") == expected
+    assert calls == [("https://data.sec.gov/submissions/CIK0000019617.json",
+                      edgar._SEC_HEADERS, 30)]
+
+
+@pytest.mark.parametrize("symbol, new, old, new_fixture, old_fixture, sic, revenue", [
+    ("XOM", XOM_NEW, XOM_OLD, "xom_new_no_annual.json", "xom_mixed_families.json",
+     2911, None),
+    ("SYY", SYY_NEW, SYY_OLD, "syy_new_no_annual.json", "syy_goods_net.json",
+     5140, "50366919000"),
+])
+def test_new_holding_company_without_annual_report_reads_the_predecessor(
+        sec, symbol, new, old, new_fixture, old_fixture, sic, revenue):
+    tickers, facts, submissions = sec
+    tickers[symbol] = new
+    facts[new] = _load(new_fixture)
+    facts[old] = _load(old_fixture)
+    submissions[new] = {"sic": "6021"}      # must not be the record read
+    submissions[old] = _load(f"submissions_{symbol.lower()}_old.json")
+    snap = edgar.get_snapshot(symbol)
+    assert snap.symbol == symbol
+    assert snap.cik == old
+    assert snap.sic == sic
+    assert snap.fiscal_period_end == _build_snapshot(symbol, old, facts[old]).fiscal_period_end
+    if revenue:
+        assert snap.revenue == Decimal(revenue)
+
+
+def test_predecessor_is_dropped_once_the_new_company_has_an_annual_report(sec):
+    tickers, facts, submissions = sec
+    tickers["XOM"] = XOM_NEW
+    facts[XOM_NEW] = _facts(Revenues=[(FY25, 7)])
+    facts[XOM_OLD] = _facts(Revenues=[(FY25, 9)])
+    snap = edgar.get_snapshot("XOM")
+    assert snap.cik == XOM_NEW
+    assert snap.revenue == Decimal("7")
+
+
+def test_a_failed_fetch_of_the_mapped_company_does_not_fall_back(sec):
+    # Unknown is not "no annual report": old figures must not replace the stored row.
+    tickers, facts, _ = sec
+    tickers["XOM"] = XOM_NEW
+    facts[XOM_OLD] = _load("xom_mixed_families.json")
+    assert edgar.get_snapshot("XOM") is None
+
+
+def test_a_symbol_without_an_override_and_without_an_annual_report_is_none(sec):
+    tickers, facts, _ = sec
+    tickers["NEWCO"] = XOM_NEW
+    facts[XOM_NEW] = _load("xom_new_no_annual.json")
+    facts[XOM_OLD] = _load("xom_mixed_families.json")
+    assert edgar.get_snapshot("NEWCO") is None
+
+
+@pytest.mark.parametrize("content", [
+    None,                                  # missing
+    "XOM: [unclosed",                      # not YAML
+    "- XOM\n- SYY\n",                      # not a mapping
+    "XOM: 34088\n",                        # entry not a mapping
+    "XOM: {cik: 34088}\n",                 # a number: leading zeros are only kept quoted
+])
+def test_an_unusable_override_file_means_no_override_and_one_warning(
+        sec, monkeypatch, tmp_path, caplog, content):
+    path = tmp_path / "predecessors.yaml"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(edgar, "PREDECESSOR_CIKS_PATH", path)
+    tickers, facts, _ = sec
+    tickers["XOM"] = XOM_NEW
+    facts[XOM_NEW] = _load("xom_new_no_annual.json")
+    facts[XOM_OLD] = _load("xom_mixed_families.json")
+    assert edgar.get_snapshot("XOM") is None
+    assert edgar.get_snapshot("XOM") is None
+    assert len([r for r in caplog.records if "predecessor" in r.getMessage().lower()]) == 1
+
+
+def test_snapshot_defaults_to_no_industry_code():
+    snap = edgar.FundamentalsSnapshot(
+        symbol="X", fiscal_period_end=date(2025, 12, 31), filed_date=None, cik="1")
+    assert snap.sic is None
+    assert snap.not_applicable == NONE

@@ -11,10 +11,12 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
 import requests
+import yaml
 
 _log = logging.getLogger(__name__)
 _SEC_HEADERS = {
@@ -59,6 +61,10 @@ class FundamentalsSnapshot:
     prev_revenue: Optional[Decimal] = None
     prev_eps_diluted: Optional[Decimal] = None
     prev_shares_diluted: Optional[Decimal] = None
+    # SEC industry code, and the metric names that do not apply to that industry.
+    # The values above are still computed.
+    sic: Optional[int] = None
+    not_applicable: frozenset[str] = frozenset()
 
 
 # ---------------------------------------------------------------------------
@@ -441,6 +447,70 @@ def fetch_company_facts(cik: str, timeout: float = 30) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
+# Industry code (SIC) and the metrics that do not apply to it
+# ---------------------------------------------------------------------------
+
+def fetch_company_submissions(cik: str, timeout: float = 30) -> dict | None:
+    """Fetch the submissions record from EDGAR. Returns raw dict or None on error."""
+    url = f"https://data.sec.gov/submissions/CIK{cik}.json"
+    try:
+        resp = requests.get(url, headers=_SEC_HEADERS, timeout=timeout)
+        resp.raise_for_status()
+        return resp.json()
+    except Exception as exc:
+        _log.warning("Submissions fetch failed for CIK %s: %s", cik, exc)
+        return None
+
+
+def _sic_of(record: object) -> int | None:
+    raw = record.get("sic") if isinstance(record, dict) else None
+    if type(raw) is int:
+        return raw
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit():
+        return int(raw)
+    return None
+
+
+def not_applicable_for_sic(sic: int | None) -> frozenset[str]:
+    """Metric names that do not apply to industry code `sic`."""
+    if sic is None:
+        return frozenset()
+    # Banks, brokers and insurers; real estate and REITs.
+    if 6000 <= sic <= 6599 or sic == 6798:
+        return frozenset({"gross_margin", "current_ratio"})
+    # Utilities.
+    if 4900 <= sic <= 4949 or sic == 4991:
+        return frozenset({"gross_margin"})
+    return frozenset()
+
+
+# ---------------------------------------------------------------------------
+# Predecessor CIKs
+# ---------------------------------------------------------------------------
+
+PREDECESSOR_CIKS_PATH: Path = (
+    Path(__file__).resolve().parents[2] / "config" / "edgar_predecessor_ciks.yaml"
+)
+
+
+@lru_cache(maxsize=None)
+def _load_predecessor_ciks(path: Path) -> dict[str, str]:
+    """symbol -> predecessor CIK. Read once per path; any fault means no overrides."""
+    try:
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        out: dict[str, str] = {}
+        for symbol, entry in doc.items():
+            cik = entry["cik"]
+            if not isinstance(cik, str) or not cik.isdigit():
+                raise ValueError(f"{symbol}: cik must be a quoted string of digits")
+            out[str(symbol).upper()] = cik.zfill(10)
+        return out
+    except Exception as exc:
+        _log.warning("predecessor CIK file %s unusable, no overrides: %s", path, exc)
+        return {}
+
+
+# ---------------------------------------------------------------------------
 # Valuation data path: quarterly EPS + split list, each in its own JSON cache file
 # ---------------------------------------------------------------------------
 
@@ -786,9 +856,14 @@ def _build_snapshot(symbol: str, cik: str, facts: dict) -> FundamentalsSnapshot 
 # ---------------------------------------------------------------------------
 
 def get_snapshot(symbol: str) -> FundamentalsSnapshot | None:
-    """Full pipeline: ticker→CIK→CompanyFacts→FundamentalsSnapshot.
+    """Full pipeline: ticker→CIK→CompanyFacts→FundamentalsSnapshot, plus industry code.
+
+    When the mapped CIK's record has no fiscal-year anchor, a predecessor CIK from
+    `PREDECESSOR_CIKS_PATH` is read instead and carried on the snapshot. A failed
+    fetch or build does not fall back.
 
     Returns None on any failure (unmapped ticker, network error, parse error).
+    A failed industry-code fetch only leaves `sic` None.
     """
     cik = ticker_to_cik(symbol)
     if not cik:
@@ -798,7 +873,20 @@ def get_snapshot(symbol: str) -> FundamentalsSnapshot | None:
     if not facts:
         return None
     try:
-        return _build_snapshot(symbol, cik, facts)
+        snap = _build_snapshot(symbol, cik, facts)
+        if snap is None:
+            old_cik = _load_predecessor_ciks(PREDECESSOR_CIKS_PATH).get(symbol.upper())
+            if old_cik is None:
+                return None
+            cik, facts = old_cik, fetch_company_facts(old_cik)
+            if not facts:
+                return None
+            snap = _build_snapshot(symbol, cik, facts)
+            if snap is None:
+                return None
     except Exception as exc:
         _log.warning("Snapshot build failed for %s: %s", symbol, exc)
         return None
+    snap.sic = _sic_of(fetch_company_submissions(cik))
+    snap.not_applicable = not_applicable_for_sic(snap.sic)
+    return snap

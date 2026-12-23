@@ -21,3 +21,10 @@ them). Row fields and values are unchanged.
 | `cvx_lease_aggregate.json` | Chevron Corp (93410) | 0000093410-25-000009, 0000093410-26-000078 |
 | `tmo_plain_aggregate.json` | THERMO FISHER SCIENTIFIC INC. (97745) | 0000097745-25-000010, 0000097745-26-000018 |
 | `mar_lease_sum.json` | MARRIOTT INTERNATIONAL INC /MD/ (1048286) | 0001048286-26-000007, 0001628280-25-004818 |
+
+`xom_new_no_annual.json` (ExxonMobil Holdings Corp, 2115436: `10-Q` rows of four tags, no `10-K`
+row) and `syy_new_no_annual.json` (Sysco Holdings Corp, 2134688: one registration-fee tag, no
+`us-gaap` facts) are the new holding companies before their first annual report.
+
+`submissions_*.json` are SEC submissions records trimmed to `cik`, `name`, `sic`,
+`sicDescription` and `tickers`.
