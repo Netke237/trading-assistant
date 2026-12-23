@@ -18,8 +18,9 @@ IncomeQuoteState = Literal["live", "one_sided", "session_closed", "stale"]
 # Gate 5 (T8): weekly-RSI tier; "below_tiers" = under the lowest configured bound.
 IncomeRsiTier = Literal["wait", "otm_put", "atm_put", "buy_shares", "long_call", "below_tiers"]
 IncomeEntryTrigger = Literal["day_drop", "pullback"]
-# Gate 7 (T11 #929) fills earnings; until then every card says "not yet checked".
-IncomeEarningsStatus = Literal["not_checked"]
+# Gate 7 (T11 #929), set for candidates with a put; "not_checked" = no put to compare.
+# "unknown" (lookup failed or no date) is shown, never treated as "clear", never dropped.
+IncomeEarningsStatus = Literal["not_checked", "not_applicable", "inside", "clear", "unknown"]
 
 
 class IncomeIvThresholds(BaseModel):
@@ -129,7 +130,12 @@ class IncomeCandidate(BaseModel):
     put: IncomePut | None = None
     put_rank: int | None = None
     put_note: str | None = None
+    # Gate 7 (T11): the next report's ISO date (None unless found), whose report it is (the
+    # company behind a leveraged single-stock fund) and the card's text.
     earnings_status: IncomeEarningsStatus = "not_checked"
+    earnings_date: str | None = None
+    earnings_symbol: str | None = None
+    earnings_text: str | None = None
     fundamentals_flags: list[str] = Field(default_factory=list)
 
 

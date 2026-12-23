@@ -1148,56 +1148,6 @@
         "closed_by": "clean",
         "closure_evidence": "Code round 1: fresh gate-auditor on origin/main...d90b63c34, 0 gate findings; sabotage red (50 fill-in, gate CAUTION branch, card null). Detail: PR #1056."
       }
-    },
-    {
-      "id": "SERVER-ENTRY-NO-QUOTE",
-      "name": "Just-booked row read as live quote (#1043)",
-      "branch": "fix/server-entry-no-quote-1043",
-      "tracking_issue": 1043,
-      "pr": 1051,
-      "status": "built",
-      "size": "XS",
-      "complexity": 2,
-      "door": "one-way (money)",
-      "plan": "issue #1043 (no plan stage)",
-      "plan_audit_clean": null,
-      "review": "1 /pocock-code-review. Detail: PR #1051.",
-      "audit_rounds": 2,
-      "audit_clean": true,
-      "completion_pct": 90,
-      "verify": {
-        "kind": "present",
-        "path": "frontend/lib/portfolioStore.ts",
-        "pattern": "pnlPct: 0,\\s*\\n\\s*quoteUnavailable: true,"
-      }
-    },
-    {
-      "id": "INCOME-SCANNER-T10",
-      "name": "Income scanner T10: the other three modes (#928, part of #915)",
-      "status": "built",
-      "tracking_issue": 928,
-      "branch": "board/income-scanner-t10-e6f477a7",
-      "size": "M",
-      "complexity": 2,
-      "completion_pct": 90,
-      "plan": "docs/superpowers/plans/2026-12-22-income-scanner-t10-plan.md",
-      "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 2,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "verify": {
-        "kind": "present",
-        "path": "backend/app/services/income_chain.py",
-        "pattern": "def fetch_mode_chain",
-        "note": "Presence only; not proof of behaviour, audit or merge."
-      },
-      "plan_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
-      },
-      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit."
     }
   ],
   "already_shipped": [
@@ -1359,6 +1309,7 @@
     "archive/PROJECT_STATE-history-2026-12e.json",
     "archive/PROJECT_STATE-history-2026-12f.json",
     "archive/PROJECT_STATE-history-2026-12g.json",
-    "archive/PROJECT_STATE-history-2026-12h.json"
+    "archive/PROJECT_STATE-history-2026-12h.json",
+    "archive/PROJECT_STATE-history-2026-12i.json"
   ]
 }

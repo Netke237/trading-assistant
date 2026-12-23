@@ -152,6 +152,9 @@ put_selection:
       breakeven_buffer_min_pct: 0    # "narrow" in the note: PROPOSED 0-5, not stated
       breakeven_buffer_max_pct: 5
 
-# Gate 7: earnings inside the put's life.
+# Gate 7: earnings inside the put's life (a report from today to the expiry day, inclusive).
+#   flag = the stock keeps its rank and its card carries a caution; drop = it moves to Dropped.
+# A date that cannot be found (lookup failed or none on file) is shown as unknown, never dropped.
+# A leveraged single-stock fund (leveraged_mapping) uses its company's date; an ETF has none.
 earnings:
   action: flag                       # flag | drop

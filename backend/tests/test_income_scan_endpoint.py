@@ -63,6 +63,14 @@ def _qualifying_put(sym, spot=100.0):
     return _put(sym, round(spot * 0.85, 2), round(spot * 0.045, 2), round(spot * 0.048, 2), delta=-0.25)
 
 
+@pytest.fixture(autouse=True)
+def _no_earnings_network(monkeypatch):
+    """Gate 7 (T11): every company's next report is far away, offline."""
+    from datetime import date
+    from app.services import income_earnings
+    monkeypatch.setattr(income_earnings, "lookup_next_earnings", lambda _sym: (date(2099, 1, 1), False))
+
+
 @pytest.fixture()
 def client(monkeypatch):
     from app.services import income_market_safety, income_trend
@@ -562,7 +570,9 @@ def test_scan_picks_and_ranks_the_put_to_sell_with_one_chain_fetch_per_symbol(cl
     unranked = cands[2:]
     assert unranked and all(c["put"] is None and c["put_rank"] is None for c in unranked)
     assert by_sym["IWM"]["put_note"] == "not ranked: no chain"
-    assert all(c["earnings_status"] == "not_checked" for c in cands)
+    assert (tsla["earnings_status"], nvdl["earnings_status"]) == ("clear", "clear")
+    assert nvdl["earnings_symbol"] == "NVDA"
+    assert all(c["earnings_status"] == "not_checked" for c in unranked)
     put_drops = {d["symbol"]: d["reason"] for d in body["dropped"] if d["gate"] == "put_selection"}
     assert put_drops["QQQ"].startswith("No put meets Monthly churn (2027-01-22, 32 days): 1 checked; ")
     assert "QQQ" not in by_sym
@@ -714,3 +724,51 @@ def test_set_and_forget_falls_back_to_the_first_expiry_beyond_the_band(client, m
     assert calls.count(("expirations", "QQQ")) == 2  # one per window
     assert calls.count(("chains", "QQQ")) == 1
 
+
+# -- T11 (#929): Gate 7, earnings -----------------------------------------------------
+
+def test_drop_action_lists_the_inside_put_under_dropped_and_renumbers(client, monkeypatch):
+    import copy
+    from datetime import date
+    from app.services import income_chain, income_config, income_earnings, income_trend, income_universe
+    _stub_safe_market(monkeypatch)
+    cfg = copy.deepcopy(income_config.load_income_rules())
+    cfg["earnings"]["action"] = "drop"
+    monkeypatch.setattr(income_config, "load_income_rules", lambda: cfg)
+    caps = {"NVDA": 3_000_000_000_000, "TSLA": 900_000_000_000}
+    monkeypatch.setattr(income_universe, "fetch_market_cap", lambda sym: caps.get(sym))
+    monkeypatch.setattr(income_universe, "fetch_fundamentals_snapshot", lambda _sym: None, raising=False)
+    mids = {"NVDA": 0.45, "NVDL": 0.62, "TSLA": 0.60}
+
+    def _chain(sym, *_a, **_kw):
+        if sym not in mids:
+            return {"status": "no_chain", "expiry": None, "dte": None, "rows": [], "reason": "no option chain"}
+        rows = [_put(sym, 100, 4.60, 5.40, delta=-0.45, mid_iv=mids[sym]), _put(sym, 90, 4.80, 5.10, delta=-0.30)]
+        return {"status": "ok", "expiry": "2027-01-22", "dte": 32, "reason": None, "rows": rows}
+
+    monkeypatch.setattr(income_chain, "fetch_income_put_chain", _chain)
+    monkeypatch.setattr(income_chain, "fetch_spot_price", lambda _sym: 100.0)
+    monkeypatch.setattr(income_trend, "fetch_daily_candles",
+                        lambda _cfg, sym, **_kw: ENTRY_OTM if sym == "NVDL" else ENTRY_ATM)
+    monkeypatch.setattr(income_earnings, "lookup_next_earnings",
+                        lambda sym: (date(2027, 1, 15) if sym == "TSLA" else date(2099, 1, 1), False))
+
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+
+    by_sym = {c["symbol"]: c for c in body["candidates"]}
+    assert "TSLA" not in by_sym
+    drop = next(d for d in body["dropped"] if d["symbol"] == "TSLA")
+    assert drop["gate"] == "earnings"
+    assert by_sym["NVDL"]["put_rank"] == 1
+
+
+def test_an_unsafe_market_looks_up_no_earnings(client, monkeypatch):
+    from app.services import income_earnings
+
+    def _must_not_run(_sym):
+        raise AssertionError("no earnings lookup when market safety is unsafe")
+
+    monkeypatch.setattr(income_earnings, "lookup_next_earnings", _must_not_run)
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+    assert body["market_safety"]["verdict"] == "unsafe"
+    assert body["candidates"] == []

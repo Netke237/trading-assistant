@@ -436,3 +436,33 @@ test.each(['low_risk_weekly', 'set_and_forget', 'aggressive_assignment'])(
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).mode).toBe(mode);
   });
 
+// -- T11 (#929): earnings ---------------------------------------------------------------
+
+async function earningsCard(extra: Record<string, unknown>) {
+  mockFetch({ ...EMPTY, candidates: [putCandidate(extra)] });
+  render(<Page />);
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  return (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
+}
+
+test('a report inside the put\'s life shows the backend text and a caution pill', async () => {
+  const text = await earningsCard({ earnings_status: 'inside', earnings_symbol: 'TSLA', earnings_date: '2027-01-15',
+    earnings_text: "TSLA reports 2027-01-15, inside the put's life (expires 2027-01-22)" });
+  expect(text).toContain("Earnings: TSLA reports 2027-01-15, inside the put's life (expires 2027-01-22)");
+  expect(text).toContain('earnings before expiry');
+});
+
+test.each([
+  ['clear', 'next report 2027-02-25 (TSLA), after the 2027-01-22 expiry'],
+  ['not_applicable', 'none (ETF)'],
+  ['unknown', 'unknown: lookup failed for TSLA'],
+])('earnings %s shows the backend text and no pill', async (status, earningsText) => {
+  const text = await earningsCard({ earnings_status: status, earnings_text: earningsText });
+  expect(text).toContain(`Earnings: ${earningsText}`);
+  expect(text).not.toContain('earnings before expiry');
+});
+
+test('a payload with no earnings status still says not yet checked', async () => {
+  const text = await earningsCard({ earnings_status: undefined });
+  expect(text).toContain('Earnings: not yet checked');
+});
