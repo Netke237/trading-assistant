@@ -11,6 +11,7 @@
  * appended.
  */
 import type { OptionContract, TradeCardData } from '@/types/domain';
+import { scanIdentityFor } from './contractIdentityGate';
 
 export interface CardContractRequest {
   /** Index into the candidates array the table rows were fetched for. */
@@ -22,6 +23,15 @@ export interface CardContractRequest {
   strike: number;
 }
 
+/** #936 — the card's own contract id when it is conflicting or unverified:
+ *  Step 6 neither asks for it nor preselects it. */
+export function gatedCardContract(
+  card: TradeCardData | undefined,
+  identityChecked: boolean | undefined,
+): string | null {
+  return card && scanIdentityFor(identityChecked, card).primary.status !== 'clear' ? card.contract : null;
+}
+
 /** The candidates whose card contract is absent from their fetched rows.
  *  Only a contract of the table's own right is asked for: a bear-call
  *  spread's call on a puts table would be a row of the wrong right. */
@@ -29,11 +39,13 @@ export function missingCardContracts(
   candidates: readonly TradeCardData[],
   rows: readonly (readonly OptionContract[] | undefined)[],
   right: 'C' | 'P',
+  identityChecked: boolean | undefined,
 ): CardContractRequest[] {
   const out: CardContractRequest[] = [];
   candidates.forEach((c, index) => {
     const cd = c.contractDetails;
     if (!cd || cd.right !== right || !c.contract) return;
+    if (gatedCardContract(c, identityChecked) !== null) return;
     // A real date only: the scan writes 'TBD' when it had none, and asking
     // for that expiry is a chain fetch that can only fail.
     if (typeof cd.expiry !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(cd.expiry)) return;

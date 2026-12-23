@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { Title, Text } from '@/components/primitives';
 import { MarketSentiment } from '@/components/molecules/MarketSentiment';
 import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthCard';
+import { cardIdentityGate } from '@/lib/contractIdentityGate';
 import { TradeCard, type EditOverlay, type TouchedFields } from '@/components/organisms/TradeCard';
 import { CandidateNav } from '@/components/molecules/CandidateNav';
 import { quoteWarning } from '@/lib/quoteWarning';
@@ -590,6 +591,10 @@ export default function Step7Page() {
       : null;
     return { gate, override, holdWarning, actions: earningsActionsFor(gate, overrideActive) };
   };
+  /** #936 — one card's contract-identity verdict (the RESOLVED card). The
+   *  active card, every basket row and the submit all read this one helper. */
+  const identityFor = (c: OverriddenCard | null | undefined) =>
+    cardIdentityGate(scanResult?.identity_checked, c);
   const setSelectedSymbol   = useScanStore((s) => s.setSelectedSymbol);
   const pickedContracts     = useScanStore((s) => s.pickedContracts);
   const contractsBySymbol   = useScanStore((s) => s.contractsBySymbol);
@@ -687,6 +692,10 @@ export default function Step7Page() {
   // merged into `effectiveCard`, so the whole card describes the selected contract.
   const pickedCard = card ? resolvePickedCard(card.symbol) : undefined;
   const isOverride = !!pickedCard?._userOverride;
+  // #936 — judged on the resolved card: the scan's own contract is shown, and
+  // gated, whenever it carries no `_userOverride` (whatever pick id is stored).
+  const identity = identityFor(pickedCard);
+  const { canQuote } = identity.actions;
 
   const liveQcd = pickedCard?.contractDetails;
   const contractKey = contractKeyFor(pickedCard);
@@ -889,8 +898,10 @@ export default function Step7Page() {
     // live — the Exit Plan's stock-price side stays stale while its
     // option-price side doesn't.
     Promise.all([
-      api.getContractQuote(pickedCard.symbol, liveQcd.strike, liveQcd.expiry, liveQcd.right as 'C' | 'P', controller.signal)
-        .catch(() => null),   // silently ignore — scan-time mid used as fallback below
+      // #936 — a refused contract is never quoted.
+      !canQuote ? Promise.resolve(null)
+        : api.getContractQuote(pickedCard.symbol, liveQcd.strike, liveQcd.expiry, liveQcd.right as 'C' | 'P', controller.signal)
+          .catch(() => null),   // silently ignore — scan-time mid used as fallback below
       api.getStockQuote(pickedCard.symbol, controller.signal)
         .catch(() => null),   // silently ignore — scan-time price used as fallback below
     ])
@@ -962,7 +973,7 @@ export default function Step7Page() {
       }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contractKey, isOverride, recomputeTick]);
+  }, [contractKey, isOverride, canQuote, recomputeTick]);
 
   // Recompute Entry/Exit/RR/targets for every OVERRIDDEN BASKET item other than
   // the active symbol (which the effect above owns exclusively — see the `sym
@@ -1092,6 +1103,8 @@ export default function Step7Page() {
     const card = effectiveCard;
     if (!card || !selectedBroker || isBearishUnvalidated(card.direction)) return;
     if (!riskReady) return;
+    // #936 — no quote, preview or order for a refused contract.
+    if (!identityFor(card).actions.canPlace) return;
     // Fix #3 (review). An earnings veto refuses the ORDER, not just the button.
     // Audit round 1, F4: judged as of TODAY (the scan's distance aged by the
     // scan's age), the same reading as `earningsVeto` below. P0B B7: against
@@ -1214,6 +1227,7 @@ export default function Step7Page() {
     // The button is disabled while stale; this protects the ORDER.
     if (brokerReviewStaleness(review).length > 0) return;
     if (!selectedBroker || isBearishUnvalidated(card.direction)) return;
+    if (!identityFor(card).actions.canPlace) return;
     if (earningsGateFor(card, scanResult?.timestamp, earningsWindow).veto) return;
     if (!checkInvalidation(invalidationFor(card))) return;
     if (!checkMethodPick(methodPickFor(card))) return;
@@ -1384,6 +1398,8 @@ export default function Step7Page() {
   function brokerReviewStaleness(review: BrokerReviewState): string[] {
     if (!effectiveCard || contractKeyFor(effectiveCard) !== review.contractKey) return ['contract'];
     if (selectedBroker !== review.broker) return ['broker'];
+    // #936 — no draft is built from a refused contract.
+    if (!identityFor(effectiveCard).actions.canPlace) return ['identity'];
     if (!planReady) return ['plan'];
     const current = buildSubmissionDraft(
       submissionInputsFor(effectiveCard, Math.max(1, orderContractsBySymbol[effectiveCard.symbol] ?? 1), review.livePrice),
@@ -1417,7 +1433,7 @@ export default function Step7Page() {
   /* The keyed reads. Anything that wants "the live quote for the card on
    * screen" goes through these; the raw state is never read directly, so a
    * quote left standing for a different contract can only ever be ignored. */
-  const liveQuoteForCard = liveQuote && liveQuote.key === contractKey ? liveQuote : null;
+  const liveQuoteForCard = canQuote && liveQuote && liveQuote.key === contractKey ? liveQuote : null;
   const liveStockPriceForCard =
     liveStockPrice && liveStockPrice.symbol === effectiveCard?.symbol
       ? liveStockPrice.price
@@ -1430,7 +1446,7 @@ export default function Step7Page() {
    * seeded quantity) and the direct sends (with the send-time quote) submit.
    * Every distinct request gets a new generation; an async consumer captures
    * `activeSubmissionToken` and applies a response only while it is current. */
-  const activeDraft = effectiveCard && planReady
+  const activeDraft = effectiveCard && planReady && identity.actions.canPlace
     ? buildSubmissionDraft(
       submissionInputsFor(effectiveCard, Math.max(1, orderContractsBySymbol[effectiveCard.symbol] ?? 1), liveQuoteForCard?.price ?? null),
       { broker: selectedBroker, globalPremiumStopPct },
@@ -1471,7 +1487,7 @@ export default function Step7Page() {
   const togglePin = () => {
     // Fix #3 (review). A vetoed card enters the basket only under an earnings
     // override (un-pinning is always fine).
-    if (!earningsActions.canPin && !basket.includes(active)) return;
+    if ((!earningsActions.canPin || !identity.actions.canPin) && !basket.includes(active)) return;
     setBasket((b) => (b.includes(active) ? b.filter((s) => s !== active) : [...b, active]));
   };
   const removePin = (sym: string) => setBasket((b) => b.filter((s) => s !== sym));
@@ -1546,6 +1562,11 @@ export default function Step7Page() {
       // EARNINGS-HOLD-TIERS: a row pinned under an override is saved only
       // while that override is still active. The dialog's button is disabled
       // for it; this protects the SAVE.
+      const rowIdentity = identityFor(o.card);
+      if (!rowIdentity.actions.canTrack) {
+        failures.push(`${o.card.symbol}: ${rowIdentity.blockReason}`);
+        continue;
+      }
       if (!earningsFor(o.card).actions.canTrack) {
         failures.push(`${o.card.symbol}: earnings override not confirmed`);
         continue;
@@ -1649,9 +1670,10 @@ export default function Step7Page() {
               type="button"
               className={paperStyles.paperBtnLimit}
               onClick={placeLimitPaper}
-              disabled={!riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated}
+              disabled={!identity.actions.canPlace || !riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated}
               title={
-                bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
+                !identity.actions.canPlace ? identity.blockReason!
+                : bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
                 : !riskReady ? RISK_UNAVAILABLE_MESSAGE
                 : earningsVeto ? EARNINGS_VETO_MESSAGE
                 : stopMissing ? MISSING_INVALIDATION_TITLE
@@ -1659,16 +1681,17 @@ export default function Step7Page() {
                 : undefined
               }
             >
-              {limitPlacing ? 'Placing…' : planReady ? `Place Limit @ $${entryLimitFor(effectiveCard).toFixed(2)}` : 'Place Limit'}
+              {limitPlacing ? 'Placing…' : planReady && identity.actions.canPlace ? `Place Limit @ $${entryLimitFor(effectiveCard).toFixed(2)}` : 'Place Limit'}
             </button>
             <button
               type="button"
               className={paperStyles.paperBtnMarket}
               onClick={placeMarketNow}
-              disabled={!riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated || marketBlocked != null}
+              disabled={!identity.actions.canPlace || !riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated || marketBlocked != null}
               title={
-                // Direction and broker refusals cannot be cured by filling a field.
-                bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
+                // Identity, direction and broker refusals cannot be cured by filling a field.
+                !identity.actions.canPlace ? identity.blockReason!
+                : bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
                 : marketBlocked != null ? marketBlocked
                 : !riskReady ? RISK_UNAVAILABLE_MESSAGE
                 : earningsVeto ? EARNINGS_VETO_MESSAGE
@@ -1723,7 +1746,7 @@ export default function Step7Page() {
       {fetchingQuote && (
         <Text size={12} tone="secondary">Fetching live price…</Text>
       )}
-      {quoteWarning(liveQuoteForCard) && (
+      {identity.actions.canPlace && quoteWarning(liveQuoteForCard) && (
         <div role="status">
           <Text size={12} tone="caution">{quoteWarning(liveQuoteForCard)}</Text>
           <label><input type="checkbox" aria-label="Confirm sending without a live quote" checked={!!contractKey && quoteConfirmation?.contractKey === contractKey} onChange={(e) => updateQuoteConfirmation(e.target.checked && contractKey ? { contractKey } : null)} /> I understand this contract has no confirmed live quote and want to send anyway.</label>
@@ -1769,6 +1792,9 @@ export default function Step7Page() {
           {/* Fix #3 (review). Said, not merely disabled; independent of the
             * stop / pick refusals below for the same reason they are
             * independent of each other. */}
+          {identity.blockReason && (
+            <Text size={11} tone="reject">{identity.blockReason}</Text>
+          )}
           {bearishUnvalidated && (
             <Text size={11} tone="reject">{BEARISH_UNVALIDATED_MESSAGE}</Text>
           )}
@@ -1830,6 +1856,9 @@ export default function Step7Page() {
             <details className={disclosure.disclosureRow} open={armed || autoMode !== 'manual' ? true : undefined} data-execution-details>
               <summary>Execution requirements, tracking &amp; auto-trade{armed ? ' · Armed' : ''}</summary>
             <AutoTradeArm
+              // #936 — Arm only: Fire now and Disarm of an already-armed
+              // strategy are not touched (decision 3).
+              identityBlockedReason={identity.actions.canArm ? null : identity.blockReason}
               armBlockedReason={bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE : earningsGate.armBlockedReason}
               // The same live quote TradeCard gets as `liveMid` and the
               // page prints as "Live mid" -- it was in scope here all
@@ -1956,8 +1985,11 @@ export default function Step7Page() {
         onSelect={setActive}
         onTogglePin={togglePin}
         onRemovePin={removePin}
-        pinDisabled={!earningsActions.canPin}
-        pinDisabledReason={EARNINGS_VETO_MESSAGE}
+        pinDisabled={!earningsActions.canPin || !identity.actions.canPin}
+        pinDisabledReason={identity.blockReason ?? EARNINGS_VETO_MESSAGE}
+        pinNote={identity.actions.canPin ? undefined
+          : identity.scan.primary.status === 'unverified' ? 'Unverified contract — cannot be pinned'
+          : 'Blocked contract — cannot be pinned'}
       />
 
       {cards.length === 0 && (
@@ -2001,9 +2033,11 @@ export default function Step7Page() {
               onRrStaleChange={onRrStaleChange}
               data={cardForDisplay ?? effectiveCard}
               recId={recIdMap[effectiveCard.symbol]}
-              onSendToBroker={() => !basketEmpty && !basketPlansPending && setDialogOpen(true)}
+              contractBlockedReason={identity.actions.canQuote ? null : identity.shown.reason}
+              onSendToBroker={() => identity.actions.canTrack && !basketEmpty && !basketPlansPending && setDialogOpen(true)}
               sendLabel={sendLabel}
-              sendDisabled={basketEmpty || basketPlansPending || !riskReady}
+              sendDisabled={!identity.actions.canTrack || basketEmpty || basketPlansPending || !riskReady}
+              sendBlockedReason={identity.actions.canTrack ? null : identity.blockReason}
               contracts={orderContractsBySymbol[effectiveCard.symbol] ?? 1}
               // `editKeyFor(effectiveCard)`, not the strict `contractKey`:
               // the readers key off the effective card too, and a null key
@@ -2090,6 +2124,10 @@ export default function Step7Page() {
           )}
           trackingDraftFor={trackingDraftFor}
           earningsNotesBySymbol={Object.fromEntries(basketCards.map((c) => [c.symbol, trackingEarningsNote(c)]))}
+          identityBlockedBySymbol={Object.fromEntries(basketCards.map((c) => {
+            const gate = identityFor(c);
+            return [c.symbol, gate.actions.canTrack ? null : gate.blockReason];
+          }))}
           stampsFor={trackingStampsFor}
           globalPremiumStopPct={globalPremiumStopPct}
           onClose={() => setDialogOpen(false)}

@@ -177,6 +177,11 @@ interface AutoTradeArmProps {
    *  CALLER (step 7 shows it beside the direct buttons in the same panel), so
    *  it is not repeated here. */
   armBlockedReason?: string | null;
+  /** #936 — non-null refuses Arm only (the card's contract is conflicting or
+   *  unverified). Fire now and Disarm act on the already-armed strategy, which
+   *  is never touched, so this is not `armBlockedReason`. The caller prints the
+   *  sentence. */
+  identityBlockedReason?: string | null;
 }
 
 const MODE_LABELS: Record<AutoTradeMode, string> = {
@@ -187,7 +192,7 @@ const MODE_LABELS: Record<AutoTradeMode, string> = {
 
 export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = null, entryLimit = null, liveMid = null, resolvedInvalidation, methodPick = null,
                                optionSymbol, stopIsUserSet, structuralStop = null, exitPlan = null, maxLossOverride = null,
-                               armBlockedReason = null }: AutoTradeArmProps) {
+                               armBlockedReason = null, identityBlockedReason = null }: AutoTradeArmProps) {
   const { autoMode, setAutoMode, armed, armedDirection, armedSymbol, applyArmedStatus,
           lastOrderId, setLastOrderId } = useAutoTradeStore();
   const [working, setWorking] = useState(false);
@@ -334,6 +339,7 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
     // Task 10c: same belt-and-braces shape, on the same reading `armBlocked`
     // was derived from.
     if (armBlocked) return;
+    if (identityBlockedReason != null) return;
     const arming = readyLimits();
     if (!arming) return; // belt and braces: never post a made-up portfolio_value
     // Yaml plan §9.10 (Kenneth, 2026-09-17): arming into a contract already
@@ -579,11 +585,12 @@ export function AutoTradeArm({ card, broker, contracts = 1, premiumStopDollar = 
         <div className={styles.armRow}>
           {!armed ? (
             <button type="button" className={`${styles.btn} ${styles.btnArm}`}
-              onClick={() => { void handleArm(); }} disabled={!broker || working || armBlocked || stopMissing || pickMissing || gateSnapshotMissing}
+              onClick={() => { void handleArm(); }} disabled={!broker || working || identityBlockedReason != null || armBlocked || stopMissing || pickMissing || gateSnapshotMissing}
               title={
                 // The veto wins, as on step 7's direct buttons: filling a
                 // field cannot cure it.
-                armBlocked ? (effectiveArmBlockedReason as string)
+                identityBlockedReason != null ? identityBlockedReason
+                : armBlocked ? (effectiveArmBlockedReason as string)
                 : stopMissing ? MISSING_INVALIDATION_TITLE
                 : pickMissing ? MISSING_METHOD_PICK_TITLE
                 : gateSnapshotMissing ? MISSING_REGIME_GATE_SNAPSHOT_TITLE

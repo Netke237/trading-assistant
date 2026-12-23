@@ -10,6 +10,7 @@ import { useRiskStore } from '@/lib/riskStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
 import { decisionRegion, findInDecision } from '../../../../../test-utils/tradeCardQueries';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 
 /** MOBILE-P0 T3b-2: no direct send, basket send or arm from Step 7 unless the
  *  backend's risk limits are loaded; "Risk limits unavailable" instead. */
@@ -46,7 +47,7 @@ function mount() {
   localStorage.clear();
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [card()] } as never,
+      scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [card()] }) as never,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'test-scan', picks: { [CONTRACT_KEY]: pick() } },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as never);

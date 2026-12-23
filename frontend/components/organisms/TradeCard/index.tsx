@@ -332,6 +332,12 @@ interface TradeCardProps {
   onSendToBroker?: () => void;
   sendLabel?: string;
   sendDisabled?: boolean;
+  /** #936 — why Track basket is refused, as its title. */
+  sendBlockedReason?: string | null;
+  /** #936 — non-null: the shown contract cannot be quoted. Monte Carlo and the
+   *  Arithmetic plan (which price it) are off, and Check structure runs on the
+   *  stock alone. */
+  contractBlockedReason?: string | null;
   contracts?: number;
   /** A flag in `meta.touched` is TRUE only once the user has actually edited
    *  that field on this card. The parent must cache a value only when its flag
@@ -580,6 +586,8 @@ export function TradeCard({
   onSendToBroker,
   sendLabel,
   sendDisabled,
+  sendBlockedReason = null,
+  contractBlockedReason = null,
   contracts: initialContracts = 1,
   onEditsChange,
   onRrStaleChange,
@@ -1026,6 +1034,7 @@ export function TradeCard({
     : null;
 
   const computeExitPlan = useCallback(async () => {
+    if (contractBlockedReason) return;
     exitPlanRequestRef.current?.abort();
     const controller = new AbortController();
     exitPlanRequestRef.current = controller;
@@ -1092,7 +1101,7 @@ export function TradeCard({
       clearTimeout(deadline.timer);
       if (isRealFailure(controller, deadline)) setExitPlanLoading(false);
     }
-  }, [data.symbol, data.direction, data.price, data.contractDetails, data.stockBreakdown.trend, gateHorizon]);
+  }, [data.symbol, data.direction, data.price, data.contractDetails, data.stockBreakdown.trend, gateHorizon, contractBlockedReason]);
 
   // Piece 2 (stop-model unification) — the stop level shared by the
   // stop-vs-premium gate, structuralPairing, and (below) the Monte Carlo request's
@@ -1129,6 +1138,7 @@ export function TradeCard({
   }, [exitPlan, arithmeticLiveStockPrice, structuralStop, structuralStopStockPrice, data.price]);
 
   const estimateFirstPassage = useCallback(async () => {
+    if (contractBlockedReason) return;
     firstPassageRequestRef.current?.abort();
     const controller = new AbortController();
     firstPassageRequestRef.current = controller;
@@ -1469,7 +1479,7 @@ export function TradeCard({
     // identity moved with them — an unstated coincidence that would break
     // silently the moment that memo is narrowed. `data.contract` is stamped
     // into raceBarriers for the freshness check.
-  }, [data.symbol, data.direction, data.price, data.contract, data.contractDetails, data.stockBreakdown.trend, overlay.invalidation, structuralStop, exitPlan, arithmeticLiveStockPrice, targetPct, structuralLoading, overlay.premiumStop, horizonPreset, gateHorizon, holdMin, holdMax]);
+  }, [data.symbol, data.direction, data.price, data.contract, data.contractDetails, data.stockBreakdown.trend, overlay.invalidation, structuralStop, exitPlan, arithmeticLiveStockPrice, targetPct, structuralLoading, overlay.premiumStop, horizonPreset, gateHorizon, holdMin, holdMax, contractBlockedReason]);
 
   // R:R using the structural stop (order block / swing level) as the risk
   // basis instead of the original fixed "premium * 60%" assumption — only
@@ -1608,7 +1618,9 @@ export function TradeCard({
       // ordinary ITM contract outright once the spot rallied past the stale
       // mid's intrinsic. Same `.catch(() => null)` fallback to `cd.mid` as
       // computeExitPlan and estimateFirstPassage use.
-      const cd = data.contractDetails;
+      // #936 — stock-only on a refused contract: no option quote, and no
+      // strike/dte/premium, so no contract-priced stop cost comes back.
+      const cd = contractBlockedReason ? undefined : data.contractDetails;
       const [stockQuote, contractQuote] = await Promise.all([
         api.getStockQuote(data.symbol, controller.signal).catch(() => null),
         cd
@@ -1657,7 +1669,7 @@ export function TradeCard({
       clearTimeout(deadline.timer);
       if (isRealFailure(controller, deadline)) setStructuralLoading(false);
     }
-  }, [data.symbol, data.direction, data.price, data.contractDetails, gateHorizon]);
+  }, [data.symbol, data.direction, data.price, data.contractDetails, gateHorizon, contractBlockedReason]);
 
   useEffect(() => {
     setOverlay((prev) => ({ ...prev, contracts: initialContracts }));
@@ -3239,8 +3251,9 @@ export function TradeCard({
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={estimateFirstPassage}
               disabled={
-                firstPassageLoading || structuralLoading || exitPlanLoading || !data.contractDetails
+                !!contractBlockedReason || firstPassageLoading || structuralLoading || exitPlanLoading || !data.contractDetails
               }
+              title={contractBlockedReason ?? undefined}
             >
               <Text size={12} weight={500}>
                 {firstPassageLoading ? 'Estimating…' : 'Run Monte Carlo Estimate'}
@@ -3508,7 +3521,7 @@ export function TradeCard({
                prose are unchanged but sit in default-closed disclosures. */}
           <div className={styles.methodSlot} data-slot="basis">
             <div className={styles.structuralStop}>
-              <button type="button" className={styles.btn} onClick={computeExitPlan} disabled={exitPlanLoading || !data.contractDetails}>
+              <button type="button" className={styles.btn} onClick={computeExitPlan} disabled={!!contractBlockedReason || exitPlanLoading || !data.contractDetails} title={contractBlockedReason ?? undefined}>
                 <Text size={12} weight={500}>{exitPlanLoading ? 'Computing arithmetic plan…' : 'Compute Arithmetic Plan'}</Text>
               </button>
               {exitPlanError && <Text size={12} tone="reject">Couldn&apos;t compute an arithmetic plan — try again.</Text>}
@@ -4025,6 +4038,7 @@ export function TradeCard({
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={onSendToBroker}
               disabled={sendDisabled || !onSendToBroker}
+              title={sendBlockedReason ?? undefined}
             >
               <Text size={13} weight={500}>{sendLabel ?? 'Send to broker'}</Text>
             </button>
