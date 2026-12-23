@@ -1380,5 +1380,21 @@
     "archive/PROJECT_STATE-history-2026-12h.json",
     "archive/PROJECT_STATE-history-2026-12-trend875b.json",
     "archive/PROJECT_STATE-history-2026-12i.json"
-  ]
+  ],
+  "entry_details": {
+    "phases": {
+      "TREND-VALIDATION-P01": {
+        "slices": [
+          {
+            "id": "936-desktop-block",
+            "branch": "claude/fervent-curie-7ua3hr",
+            "plan": "docs/search-profiles/redesign/P01-936-desktop-block-plan.md",
+            "decisions": "Kenneth 2026-12-23 in chat on the Q23 screenshots: 'even is blocked still show its name and strike etc. Beside it all good go ahead' (desktop keeps the blocked contract's identity visible; Final Status BLOCKED; a different live Step 6 row stays pickable). ADR 0007 amended.",
+            "plan_audit": "round 1 (fresh auditor, Opus) at dc680ffb: 7 gate findings (G1 own-contract test on stored pick id; G2 Check structure quoting; G3 checklist rail; G4 spread legs after a pick; G5 Step 6 snapshot; G6 Step 4 STOP; G7 Step 5 IV), fixed in the plan at 97234e0e; round 2 (fresh auditor, Opus) on dc680ffb..97234e0e: 0 gate findings -- plan stage clean",
+            "status": "plan clean; implementation next"
+          }
+        ]
+      }
+    }
+  }
 }

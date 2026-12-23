@@ -2,7 +2,7 @@
 
 [claude · board-worker] Slice plan under #875 / #936, branch `claude/fervent-curie-7ua3hr`, base `integration/trend-validation-875` at cd307a1a (#1029, #1044, #1054 and #1058 merged). Claim `936-DESKTOP-BLOCK`. Door: **one-way** (broker orders). Owner merge into the integration branch.
 
-**Status: screens approved by Kenneth 2026-12-23 with one change (identity stays visible on the desktop, see Authority). Plan audit next.**
+**Status: screens approved by Kenneth 2026-12-23 with one change (identity stays visible on the desktop, see Authority). Plan audit round 1: 7 findings, fixed; round 2: 0 gate findings — plan stage clean. Round 2's below-gate notes are folded in as "Implementer clarifications" at the end (no behaviour change beyond them).**
 
 ## Authority
 
@@ -47,7 +47,7 @@ Modelled on `lib/earningsGate.ts`. Input: the scan result's `identity_checked` a
 On a slot that is not `clear` (the shown card's effective contract):
 
 - **Quote:** Step 7 does not request `/api/quote/option` for it: not the page's live-quote effect, not the send-time quote in `reviewDirectOrder`, not any TradeCard caller. The Monte Carlo, Arithmetic and estimate buttons that price the contract are disabled with the reason. **Check structure (G2)** and the estimate's automatic structural fetch run stock-only on a blocked slot: no option quote and no contract fields (strike, dte, premium) sent to `getStructuralStop`, so no contract-priced stop cost comes back; the stock stop stays visible.
-- **Draft panels:** on a blocked slot `activeDraft` is null, so `SubmissionReview` / `BrokerOrderReview` show no entry limit, premium stop or other contract figure.
+- **Draft panels:** on a blocked slot `activeDraft` is null, so `SubmissionReview` shows no entry limit, premium stop or other contract figure. `BrokerOrderReview` renders from the page's `brokerReview` state, not `activeDraft`: a review opened before the block cannot reach the broker because `confirmBrokerReview` refuses a blocked slot, and `brokerReviewStaleness` does not build a draft from a blocked card.
 - **Pin to basket** disabled, reason as its title and a short line beside it; a basket that already holds such a card refuses it at Track basket (same path as the earnings veto, `resolveBasketCards` / the Track dialog's reject list).
 - **Track basket**, **Place Limit**, **Right Now — Market** disabled with the reason; the click handlers also return early (a disabled button is not the only guard), in `placeLimitPaper`, `placeMarketNow`, `reviewDirectOrder` **and** `confirmBrokerReview`, like the earnings veto; SendToBrokerDialog refuses the row.
 - **Auto-trade arm:** `AutoTradeArm` refuses **Arm** with the reason. Its existing `armBlockedReason` prop also refuses Fire now for an already-armed order of the same symbol, which decision 3 forbids ("already-armed strategies untouched"), so the identity reason goes through a new prop that refuses Arm only; Fire now and Disarm behave as today.
@@ -61,7 +61,7 @@ On a slot that is not `clear` (the shown card's effective contract):
 
 ## Tests (Jest, synthetic only, written red first)
 
-1. Gate: clear, conflicting (primary, primary leg, alternative summary, alternative leg), unverified (missing and `false` stamp), fail closed (missing block, short `legs`, short `alternatives`), reason wording per parts set, unknown words dropped, no value ever in the **reason** text (sentinel expiry `2027-06-18Z-LEAK`; the saved identity itself may be shown, per Kenneth).
+1. Gate: clear, conflicting (primary, primary leg, alternative summary, alternative leg), unverified (missing and `false` stamp), fail closed (missing block, short `legs`, short `alternatives`), reason wording per parts set, a parts list with any unknown word reads as no parts, no value ever in the **reason** text (sentinel expiry `2027-06-18Z-LEAK`; the saved identity itself may be shown, per Kenneth).
 2. Step 7 page: conflicting primary shows "Contract blocked", the BLOCKED Final Status badge, the saved strike, expiry, right and contract id, Mid and DTE, and dashes for every contract-derived figure; Pin, Track basket, Place, Market, arm disabled and their handlers do nothing; no `/api/quote/option` request. A Step 6 pick of a different live row on the same card is actionable as today; a pick equal to the blocked primary is not.
 3. Alternative row: blocked shows its name, Mid, DTE, the BLOCKED tag and the reason, and dashes for Δ, θ, IV, R/R and score.
 4. Unverified: banner shown, contract visible, every action refused with the unverified reason.
@@ -92,3 +92,10 @@ Sabotage (each must turn a test red): the own-contract test uses the stored pick
 - All tests above pass, Jest and typecheck green.
 - One `/pocock-code-review`, fixed once; a clean independent gate-audit round on `origin/integration/trend-validation-875..HEAD` with the sabotage check.
 - A PR into `integration/trend-validation-875`, `Door: one-way (broker orders)`, labelled `door:one-way` + `waiting-merge`, for Kenneth to merge.
+
+## Implementer clarifications (from plan round 2, below the gate)
+
+1. Step 5: `pctl` is read at render time from `c?.contractDetails?.ivPercentile`, not from `gatedRows`. Null it with `iv` for a blocked primary (move it into the memo or return a cleaned row), so the "IV PCTL" cell (`data-cell="pctl"`) and the DETAILS text (`pctlFormatted`) show no reading. Test 5c checks that cell.
+2. The Place Limit label prints `Place Limit @ $<entry limit>`; on a blocked slot it reads `Place Limit` with no figure. Test 2 names it.
+3. Handlers check the gate's `canPlace` / `canTrack` / `canPin` / `canArm` / `canQuote`, never `status === 'clear'`: G4 keeps Track and send refused for a **spread** card whose scan legs are blocked even after a different Step 6 pick. This is stricter than question 3's answer for that one case (the scan's legs would otherwise travel with the pick); the PR says so for Kenneth. "Blocked" in G4 means conflicting **or** unverified.
+4. Fail closed: compare `(card.legs ?? []).length` with `legs`, `(card.alternatives ?? []).length` with `alternatives`, and each alternative's `(alt.legs ?? []).length` with its verdict `legs`; any mismatch blocks every slot on that card.
