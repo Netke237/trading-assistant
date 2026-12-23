@@ -9,6 +9,10 @@
           "closed_by": "clean",
           "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
         }
+      },
+      "FUNDAMENTALS-READER-COVERAGE": {
+        "decision": "Kenneth on #1050 2026-12-23 08:20: short-term debt out of this phase (own board item FUNDAMENTALS-SHORT-TERM-DEBT), total debt long-term only with the new fallbacks; DebtCurrent rule rejected; tickets may be cut after a clean plan round.",
+        "plan_note": "Plan revised 2026-12-23 (ea7f4fe8): short-term part removed per Kenneth. Plan stage closed clean at round 5. Code stage starts at round 1 of 3."
       }
     }
   },

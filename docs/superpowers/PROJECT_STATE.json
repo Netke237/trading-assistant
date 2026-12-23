@@ -1205,9 +1205,7 @@
           "closed_by": "clean",
           "reviewer": "round 5 (stage-2 round 2): fresh general-purpose auditor on Opus, fixes only 03053eae1..ea7f4fe8 (short-term debt removed per Kenneth 2026-12-23): R4-1/R4-2 closed by removal, no leftover short-term text, combined-tag fallback no double count. 0 gate findings."
         }
-      ],
-      "decision": "Kenneth on #1050 2026-12-23 08:20: short-term debt out of this phase (own board item FUNDAMENTALS-SHORT-TERM-DEBT), total debt long-term only with the new fallbacks; DebtCurrent rule rejected; tickets may be cut after a clean plan round.",
-      "plan_note": "Plan revised 2026-12-23 (ea7f4fe8): short-term part removed per Kenneth. Plan stage closed clean at round 5. Code stage starts at round 1 of 3."
+      ]
     }
   ],
   "already_shipped": [
