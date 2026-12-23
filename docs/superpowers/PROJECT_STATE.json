@@ -1202,7 +1202,9 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), diff origin/main...8d3c97f6b, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
-      }
+      },
+      "pr": 1057,
+      "merge": "SELF-MERGE PENDING, PR #1057, audited head 8d3c97f6b (not merged; the live PR state is authoritative)."
     }
   ],
   "already_shipped": [
