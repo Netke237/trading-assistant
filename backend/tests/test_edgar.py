@@ -163,7 +163,7 @@ def test_extract_concept_tie_breaks_by_concept_map_priority():
         }
     }
     rows = _extract_concept(facts, "revenue")
-    assert rows and rows[0]["val"] == 1111
+    assert rows and rows[0]["val"] == 2222
 
 
 def test_build_snapshot_acme_fixture_aligns_tags_and_withholds_stale_margins():

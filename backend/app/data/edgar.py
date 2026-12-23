@@ -113,8 +113,13 @@ def _load_cik_map() -> dict[str, str]:
 
 
 def ticker_to_cik(symbol: str) -> str | None:
-    """Return zero-padded 10-char CIK for symbol, or None if unmapped."""
-    return _load_cik_map().get(symbol.upper())
+    """Return zero-padded 10-char CIK for symbol, or None if unmapped.
+
+    Exact match first; else `.` read as `-`, the SEC ticker file's form (BRK.B -> BRK-B).
+    """
+    cik_map = _load_cik_map()
+    ticker = symbol.upper()
+    return cik_map.get(ticker) or cik_map.get(ticker.replace(".", "-"))
 
 
 # ---------------------------------------------------------------------------
@@ -123,9 +128,14 @@ def ticker_to_cik(symbol: str) -> str | None:
 
 _CONCEPT_MAP: dict[str, list[str]] = {
     "revenue": [
-        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        # Total revenue first: the contract-revenue tags leave out lease, insurance,
+        # interest and derivative revenue.
         "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
         "SalesRevenueNet",
+        "SalesRevenueGoodsNet",
+        "RevenuesNetOfInterestExpense",
     ],
     "net_income": ["NetIncomeLoss"],
     "eps_diluted": ["EarningsPerShareDiluted", "EarningsPerShareBasic"],
@@ -656,12 +666,14 @@ def _compute_total_debt(facts: dict, target_end: date | None = None) -> Decimal 
 
 def _build_snapshot(symbol: str, cik: str, facts: dict) -> FundamentalsSnapshot | None:
     """Extract the latest FY snapshot + prior-year values, aligned on period_end."""
-    anchor_row: dict | None = None
-    for anchor_field in ("revenue", "net_income", "stockholders_eq", "current_assets"):
-        rows = _extract_concept(facts, anchor_field)
-        if rows:
-            anchor_row = rows[0]
-            break
+    # Newest FY end among every revenue tag and net income (ties: revenue's row), so a
+    # revenue tag the company stopped using cannot pin the snapshot to an old year.
+    # Equity, then current assets, only when neither has an FY row.
+    newest = [rows[0] for f in ("revenue", "net_income") if (rows := _extract_concept(facts, f))]
+    for fallback in ("stockholders_eq", "current_assets"):
+        if not newest:
+            newest = _extract_concept(facts, fallback)[:1]
+    anchor_row = max(newest, key=lambda r: _iso(r.get("end")), default=None)
     if anchor_row is None:
         return None
     period_end = _iso(anchor_row.get("end"))
