@@ -262,8 +262,22 @@ const isJob = (v: unknown): v is ScanJob => isRecord(v) && typeof v.id === 'stri
   // A missing flag must never be read as a trusted result (plan D5).
   && typeof v.result_unavailable === 'boolean';
 
-const isJobDetail = (v: unknown): v is ScanJobDetail => isJob(v)
-  && Array.isArray((v as { candidates?: unknown }).candidates);
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isRecords = (v: unknown): boolean => Array.isArray(v) && v.every(isRecord);
+
+/** The top-level parts of an Income result that IncomeResult walks; the values in them are not checked. */
+const isIncome = (v: unknown): boolean => isRecord(v)
+  && typeof v.label === 'string' && typeof v.nothing_sent_text === 'string'
+  && isRecord(v.market_safety) && isStrings(v.market_safety.reasons)
+  && isStrings(v.config_warnings)
+  && [v.candidates, v.paused, v.waiting, v.dropped].every(isRecords);
+
+/** A run with its candidates; a wrong-shaped `income` is null, which reads "Result unavailable". */
+function jobDetail(v: unknown): ScanJobDetail | null {
+  if (!isJob(v) || !Array.isArray((v as { candidates?: unknown }).candidates)) return null;
+  const detail = v as ScanJobDetail;
+  return detail.income && !isIncome(detail.income) ? { ...detail, income: null } : detail;
+}
 
 function read<T>(reply: Reply | null, parse: (body: unknown) => T | null): ScanResult<T> {
   if (!reply) return { status: 'offline' };
@@ -293,13 +307,13 @@ export async function fetchJobs(): Promise<ScanResult<ScanJobList>> {
 
 export async function fetchJob(id: string): Promise<ScanResult<ScanJobDetail>> {
   if (!JOB_ID.test(id)) return { status: 'unavailable' };
-  return read(await request(`/${id}`), (b) => (isJobDetail(b) ? b : null));
+  return read(await request(`/${id}`), jobDetail);
 }
 
 /** One scheduled run and its results (MOBILE-SCHEDULED-RESULTS): a GET, never a write. */
 export async function fetchScheduledRun(id: string): Promise<ScanResult<ScanJobDetail>> {
   if (!RUN_ID.test(id)) return { status: 'unavailable' };
-  return read(await request(`/scheduled/${id}`), (b) => (isJobDetail(b) ? b : null));
+  return read(await request(`/scheduled/${id}`), jobDetail);
 }
 
 /** Like `read`, but a 404 is "gone", with the server's detail text if it sent one. */
@@ -324,8 +338,10 @@ export async function fetchManualRuns(): Promise<ScanResult<ManualRuns>> {
 /** The PC's last manual run of one mode and its candidates (404 = none has run). */
 export async function fetchManualRun(mode: RunMode): Promise<CardResult<ScanJobDetail>> {
   if (!isRunMode(mode)) return { status: 'unavailable' };
-  return readOrGone(await request(`/manual/${mode}`), (b) => (
-    isJobDetail(b) && b.origin === 'manual' && b.mode === mode ? b : null));
+  return readOrGone(await request(`/manual/${mode}`), (b) => {
+    const detail = jobDetail(b);
+    return detail && detail.origin === 'manual' && detail.mode === mode ? detail : null;
+  });
 }
 
 class BadShape extends Error {}

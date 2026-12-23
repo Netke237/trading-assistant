@@ -106,9 +106,25 @@ async def test_a_stored_income_result_that_no_longer_validates_is_not_shown(env,
     job = (await env.client.get(f"/api/scan-jobs/{jid}")).json()
     run = (await env.client.get(f"/api/scan-jobs/scheduled/{rid}")).json()
 
-    assert (job["candidates"], job["income"]) == ([], None)
+    assert (job["result_unavailable"], job["candidate_count"], job["income"]) == (True, None, None)
+    assert job["candidates"] == []
     assert (run["result_unavailable"], run["candidate_count"], run["income"]) == (True, None, None)
     assert run["candidates"] == []
+
+
+async def test_a_phone_income_job_with_an_untrusted_result_shows_no_count_anywhere(env, no_order_hint):
+    eid = _income_entry(env, "inc-view-job-untrusted")
+    jid = await _job(env, eid, result=_damaged())
+
+    detail = (await env.client.get(f"/api/scan-jobs/{jid}")).json()
+    listed = (await env.client.get("/api/scan-jobs")).json()
+
+    rows = [detail, next(j for j in listed["jobs"] if j["id"] == jid), listed["lastByEntry"][eid],
+            next(r for r in listed["runsByEntry"][eid] if r["id"] == jid)]
+    for row in rows:
+        assert (row["status"], row["result_unavailable"], row["candidate_count"], row["stale"]) == (
+            "succeeded", True, None, False)
+    assert detail["income"] is None
 
 
 async def test_a_scheduled_income_run_is_listed_and_opened(env, no_order_hint):

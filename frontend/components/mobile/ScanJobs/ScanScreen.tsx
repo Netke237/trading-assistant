@@ -26,7 +26,7 @@ import {
 } from '@/lib/mobile/scanJobs';
 import { ScanProblem } from './Notices';
 import {
-  RESULT_UNAVAILABLE, countsText, errorText, finishedAt, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
+  MODE_LABEL, RESULT_UNAVAILABLE, countsText, errorText, finishedAt, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
 } from './jobText';
 import { useScanData } from './useScanData';
 import styles from './ScanJobs.module.css';
@@ -42,8 +42,6 @@ const runHash = (run: ScanJob): string => {
   if (run.origin === 'manual') return scanManualHash(run.mode);
   return run.origin === 'schedule' ? scanRunHash(run.id) : scanJobHash(run.id);
 };
-
-const MODE_LABEL: Record<RunMode, string> = { options: 'Options', stocks: 'Stocks', income: 'Income' };
 
 function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
   const origin = originLabel(job);

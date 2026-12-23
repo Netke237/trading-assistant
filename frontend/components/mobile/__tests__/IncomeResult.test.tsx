@@ -151,6 +151,23 @@ it('a succeeded run with no trusted result says "Result unavailable"', async () 
   expect(screen.queryByText('No candidates')).toBeNull();
 });
 
+it.each([
+  ['no candidates list', { candidates: undefined }],
+  ['a candidate that is not an object', { candidates: [null] }],
+  ['no market safety', { market_safety: undefined }],
+  ['reasons that are not a list', { market_safety: { verdict: 'safe', reasons: 'x', cash_reserve_text: null } }],
+  ['a label that is not text', { label: { text: 'x' } }],
+  ['no nothing-sent text', { nothing_sent_text: undefined }],
+  ['no paused list', { paused: undefined }],
+  ['no waiting list', { waiting: null }],
+  ['a dropped row that is not an object', { dropped: ['DDD'] }],
+  ['no config warnings', { config_warnings: undefined }],
+])('a result of the wrong shape (%s) reads as "Result unavailable"', async (_name, damage) => {
+  await openJob(incomeDetail({ income: { ...incomeResult(), ...damage } }));
+  expect(screen.getByText('Result unavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('article')).toBeNull();
+});
+
 it('an untrusted scheduled run says "Result unavailable" once', async () => {
   await openRun({
     ...incomeDetail({ income: null }),

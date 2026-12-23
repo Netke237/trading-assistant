@@ -7,14 +7,12 @@
 
 import { Text } from '@/components/primitives';
 import { cardHash } from '@/lib/mobile/router';
-import type { CardSource, RunMode, ScanJob, ScanJobDetail } from '@/lib/mobile/scanJobs';
+import type { CardSource, ScanJob, ScanJobDetail } from '@/lib/mobile/scanJobs';
 import { CandidateCard } from './CandidateCard';
 import {
-  RESULT_UNAVAILABLE, countsText, errorText, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
+  MODE_LABEL, RESULT_UNAVAILABLE, countsText, errorText, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
 } from './jobText';
 import styles from './ScanJobs.module.css';
-
-const MANUAL_TITLE: Record<RunMode, string> = { options: 'Options', stocks: 'Stocks', income: 'Income' };
 
 export function Summary({ job }: { job: ScanJob }) {
   const result = hasResult(job);
@@ -23,7 +21,7 @@ export function Summary({ job }: { job: ScanJob }) {
   const stale = staleText(job);
   return (
     <div className={styles.card}>
-      <Text size={14} weight={500}>{job.summary ?? job.profile_name ?? (job.origin === 'manual' ? `${MANUAL_TITLE[job.mode]} scan` : 'Scan')}</Text>
+      <Text size={14} weight={500}>{job.summary ?? job.profile_name ?? (job.origin === 'manual' ? `${MODE_LABEL[job.mode]} scan` : 'Scan')}</Text>
       <Text size={12} tone="secondary">{originLabel(job)}</Text>
       <Text size={13}>{stateLabel(job.status)}</Text>
       {job.status === 'succeeded' && result && <Text size={12} tone="secondary">{`${job.candidate_count} candidates`}</Text>}

@@ -60,6 +60,12 @@ export interface FireAutoTradeResult {
   over_exposure?: boolean;
 }
 
+/** The `resolved_request` of an Income scan-schedule entry. */
+export interface IncomeScanRequestBody {
+  mode: IncomeMode;
+  beginner_only: boolean;
+}
+
 export interface ScanScheduleEntry {
   id: string;
   label: string;
@@ -67,8 +73,7 @@ export interface ScanScheduleEntry {
   profile_id: string;
   profile_name: string;
   profile_synced_at: string;
-  resolved_request: OptionsScanRequestBody | StockScanRequestBody
-    | { mode: IncomeMode; beginner_only: boolean };
+  resolved_request: OptionsScanRequestBody | StockScanRequestBody | IncomeScanRequestBody;
   pattern: 'fixed_time' | 'loop';
   enabled: boolean;
   days_of_week: number[];

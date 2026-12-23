@@ -35,6 +35,7 @@ Its name contains `income`, so the standing orders guard covers it. It holds eve
 ```python
 INCOME_MODE_LABELS = {"monthly_churn": "Monthly churn", "low_risk_weekly": "Low-risk weekly",
                       "set_and_forget": "Set and forget", "aggressive_assignment": "Aggressive assignment"}
+# As shipped, the labels follow frontend/lib/incomeScan.ts: "set_and_forget" is "Set-and-forget".
 
 async def run_for_request(req: IncomeScanRequest) -> dict
     # result = await asyncio.to_thread(income_scan.run_income_scan, req)   (module attribute looked up at call time)
@@ -160,7 +161,7 @@ Concretely:
 
 **T3 (`frontend/app/(frame)/settings/__tests__/`):**
 1. "+ Add Income entry" posts the D6 body (no profile needed, no error with zero saved profiles).
-2. An Income row shows the `Income` tag, the Income-mode select and the beginner checkbox, and no profile select or missing-profile warning; changing the mode sends `profile_id "income:set_and_forget"`, `profile_name "Set and forget"`, `resolved_request {mode: "set_and_forget", beginner_only: false}`; ticking beginner sends `beginner_only: true` and `profile_name "Set and forget (beginner)"`.
+2. An Income row shows the `Income` tag, the Income-mode select and the beginner checkbox, and no profile select or missing-profile warning; changing the mode sends `profile_id "income:set_and_forget"`, `profile_name "Set-and-forget"`, `resolved_request {mode: "set_and_forget", beginner_only: false}`; ticking beginner sends `beginner_only: true` and `profile_name "Set-and-forget (beginner)"`.
 3. `resyncScheduleEntriesForProfile` never PUTs an Income entry.
 
 **T4 (`frontend/components/mobile/ScanJobs/__tests__/`, `frontend/lib/mobile/__tests__/`):**

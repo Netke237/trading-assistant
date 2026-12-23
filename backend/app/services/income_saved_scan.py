@@ -65,15 +65,10 @@ def candidate_count(trusted_result: dict) -> int:
     return len(trusted_result["candidates"])
 
 
-def latest_manual_job() -> dict | None:
-    """The PC desktop screen's newest succeeded Income job, or None. Read only."""
-    return next((job for job in reversed(income_scan_jobs._jobs.values()) if job["status"] == "succeeded"), None)
-
-
 def manual_view() -> tuple[dict, dict | None] | None:
-    """(summary, trusted result or None) of `latest_manual_job`, shaped as
-    `manual_run_view.manual_view`'s; None when the PC has no result."""
-    job = latest_manual_job()
+    """(summary, trusted result or None) of the PC desktop screen's newest succeeded Income
+    job, shaped as `manual_run_view.manual_view`'s; None when the PC has no result."""
+    job = income_scan_jobs.latest_succeeded_job()
     if job is None:
         return None
     result = trusted(json.loads(job["result"].model_dump_json()))

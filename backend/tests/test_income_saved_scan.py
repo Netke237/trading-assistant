@@ -237,6 +237,24 @@ async def test_a_phone_income_job_succeeds_with_no_status_counts_or_regime(env, 
     assert pushed == [text]
 
 
+async def test_a_phone_income_job_with_an_unreadable_result_is_announced_without_a_count(env, pushed, monkeypatch):
+    from app.services import income_saved_scan
+
+    async def unreadable(req):
+        return {"candidates": [{"symbol": "AAA"}]}          # no longer today's schema
+
+    monkeypatch.setattr(income_saved_scan, "run_for_request", unreadable)
+    eid = _add_income_entry(env, "inc-job-unreadable")
+
+    r = await env.client.post("/api/scan-jobs", json={"entry_id": eid})
+    job = await _finished_job(env, r.json()["id"])
+
+    assert (job["status"], job["result_unavailable"], job["candidate_count"]) == ("succeeded", True, None)
+    text = "Scan done: result unavailable, Income · Low-risk weekly · beginner"
+    assert [plain for _, plain, _ in env.sent] == [text]
+    assert pushed == [text]
+
+
 @pytest.mark.parametrize("exc", [IncomeConfigError("secret"), RuntimeError("secret")])
 async def test_a_failed_phone_income_job_carries_only_the_fixed_code(env, pushed, monkeypatch, exc):
     calls = _patch_scan(monkeypatch, exc=exc)

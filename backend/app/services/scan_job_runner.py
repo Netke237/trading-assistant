@@ -129,7 +129,8 @@ def notice_text(job: dict) -> tuple[str, str] | None:
     """(subject, plain) for a finished job, or None when no notice is due."""
     if job["status"] == "succeeded":
         n = job["candidate_count"]
-        return "Scan done", f"Scan done: {n} candidate{'' if n == 1 else 's'}, {job.get('summary') or job['profile_name']}"
+        found = "result unavailable" if n is None else f"{n} candidate{'' if n == 1 else 's'}"
+        return "Scan done", f"Scan done: {found}, {job.get('summary') or job['profile_name']}"
     if job["status"] == "failed":
         reason = store.ERROR_MESSAGES.get(job.get("error") or "scan_failed", store.ERROR_MESSAGES["scan_failed"])
         return "Scan failed", f"Scan failed: {reason}"
