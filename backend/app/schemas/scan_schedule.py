@@ -19,11 +19,11 @@ from pydantic import field_validator, BaseModel, Field, model_validator
 class ScanScheduleEntry(BaseModel):
     id: str
     label: str
-    mode: Literal['options', 'stocks']
+    mode: Literal['options', 'stocks', 'income']
     profile_id: str               # frontend-side SearchProfile.id — display/re-sync matching only
     profile_name: str             # denormalized for display without a round-trip
     profile_synced_at: str        # ISO 8601, set by the frontend on every successful push
-    resolved_request: dict        # a full ScanRequest or StockScanRequest body, already resolved client-side
+    resolved_request: dict        # a full ScanRequest, StockScanRequest or IncomeScanRequest body
     pattern: Literal['fixed_time', 'loop']
     enabled: bool = True
     days_of_week: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4])
@@ -54,10 +54,13 @@ class ScanScheduleEntry(BaseModel):
         # time, not silently at fire time. Import locally to avoid a
         # schema-module cycle (app.schemas imports a lot at package level).
         from app.schemas import ScanRequest
+        from app.schemas.income import IncomeScanRequest
         from app.schemas.stock_scan import StockScanRequest
         try:
             if self.mode == 'options':
                 ScanRequest.model_validate(self.resolved_request)
+            elif self.mode == 'income':
+                IncomeScanRequest.model_validate(self.resolved_request)
             else:
                 StockScanRequest.model_validate(self.resolved_request)
         except Exception as exc:
@@ -70,7 +73,7 @@ class ScanScheduleEntry(BaseModel):
 class ScanScheduleEntryCreate(BaseModel):
     """POST body — same shape as ScanScheduleEntry minus the server-generated id."""
     label: str
-    mode: Literal['options', 'stocks']
+    mode: Literal['options', 'stocks', 'income']
     profile_id: str
     profile_name: str
     profile_synced_at: str
@@ -89,7 +92,7 @@ class ScanScheduleEntryCreate(BaseModel):
 class ScheduledScanRunOut(BaseModel):
     id: str
     schedule_entry_id: str
-    mode: Literal['options', 'stocks']
+    mode: Literal['options', 'stocks', 'income']
     fired_at: str
     status: Literal['success', 'error']
     error: Optional[str] = None
