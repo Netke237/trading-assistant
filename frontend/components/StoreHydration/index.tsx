@@ -12,6 +12,7 @@ import { useLevelsStore } from '@/lib/levelsStore';
 import { useThemeStore } from '@/lib/theme';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDrawingStore } from '@/lib/drawingStore';
+import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useAlertStore } from '@/lib/alertStore';
@@ -44,6 +45,7 @@ export function StoreHydration() {
     useThemeStore.persist.rehydrate();
     useAutoTradeStore.persist.rehydrate();
     useDrawingStore.persist.rehydrate();
+    useDrawingPrefsStore.persist.rehydrate();
     useRiskStore.persist.rehydrate();
     // MOBILE-P0 T3b: the backend owns the risk limits. Read them now and again
     // whenever the window regains focus; until a 2xx lands the store is 'loading'.

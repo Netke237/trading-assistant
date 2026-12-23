@@ -87,6 +87,7 @@ frontend/
 | `chartAlertStore.ts` | Chart-drawn alert levels |
 | `strategyWatchStore.ts` | Strategy watch subscriptions |
 | `drawingStore.ts` | Chart drawings |
+| `drawingPrefsStore.ts` | Browser-wide drawing settings (`bamendjou:drawing-prefs`, version 1): persists `fibExtraLevels` (127.2% and 161.8% lines, default false) and `fibZoneHighlight` (50-61.8% band, default true). One setting for all Fibonacci drawings, set from the edit bar. `skipHydration` (rehydrated in `StoreHydration`); `migrate` and `merge` both replace a missing or non-boolean value with that field's default |
 | `chartStore.ts` | Active chart symbol + interval |
 | `performanceStore.ts` | Portfolio performance history |
 | `autoTradeStore.ts` | Auto-trade state |
