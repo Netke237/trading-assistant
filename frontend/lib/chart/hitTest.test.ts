@@ -176,3 +176,23 @@ describe('hitTestDrawing — rect corners', () => {
     expect(hitTestDrawing(single, 10, 20, toX, toY, 8)).toEqual({ hit: false, handle: null });
   });
 });
+
+describe('hitTestDrawing — measure', () => {
+  const d: Drawing = {
+    id: 'm', symbol: 'S', interval: '1D' as const,
+    kind: 'measure',
+    points: [{ time: 10, price: 20 }, { time: 110, price: 120 }],
+    color: '#fff', width: 1, createdAt: '',
+  };
+  const toX = (t: number) => t;
+  const toY = (p: number) => p;
+
+  it('returns a handle at each point, whole inside the box, and nothing elsewhere', () => {
+    expect(hitTestDrawing(d, 10, 20, toX, toY, 8)).toEqual({ hit: true, handle: 'p0' });
+    expect(hitTestDrawing(d, 110, 120, toX, toY, 8)).toEqual({ hit: true, handle: 'p1' });
+    expect(hitTestDrawing(d, 60, 70, toX, toY, 8)).toEqual({ hit: true, handle: 'whole' });
+    // No corner handles, unlike a rectangle.
+    expect(hitTestDrawing(d, 10, 120, toX, toY, 8)).toEqual({ hit: true, handle: 'whole' });
+    expect(hitTestDrawing(d, 200, 70, toX, toY, 8).hit).toBe(false);
+  });
+});

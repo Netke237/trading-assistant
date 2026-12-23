@@ -216,6 +216,32 @@ describe('useChartDrawings (D2 future placement, stable toX, rightOffset)', () =
     },
   );
 
+  it('places a measure with two clicks and labels it on the viewed grid', () => {
+    const env = createMockChartEnv(baseCandles);
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => { result.current.setDrawingTool('measure'); });
+    act(() => {
+      env.click({ point: { x: 0, y: 200 } as never, time: undefined });
+      env.click({ point: { x: 20, y: 180 } as never, time: undefined });
+    });
+
+    const created = useDrawingStore.getState().drawings;
+    expect(created).toHaveLength(1);
+    expect(created[0].kind).toBe('measure');
+    expect(created[0].points).toEqual([{ time: day0, price: 200 }, { time: day2, price: 220 }]);
+    expect(result.current.measureLabel(created[0])).toEqual(['+20.00 (+10.00%)', '2 candles, 2 days']);
+  });
+
   it('commits a future-placed path when switching back to cursor', () => {
     const env = createMockChartEnv(baseCandles);
     const { result } = renderHook(() =>

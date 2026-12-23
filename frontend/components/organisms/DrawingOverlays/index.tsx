@@ -16,6 +16,8 @@ import { ArrowUpPrimitive } from '@/lib/chartPrimitives/ArrowUpPrimitive';
 import { ArrowDownPrimitive } from '@/lib/chartPrimitives/ArrowDownPrimitive';
 import { CirclePrimitive } from '@/lib/chartPrimitives/CirclePrimitive';
 import { PathPrimitive } from '@/lib/chartPrimitives/PathPrimitive';
+import { MeasurePrimitive } from '@/lib/chartPrimitives/MeasurePrimitive';
+import type { MeasureLabel } from '@/lib/chart/measure';
 import { SelectionPrimitive } from '@/lib/chartPrimitives/SelectionPrimitive';
 
 interface Props {
@@ -24,6 +26,7 @@ interface Props {
   drawings: Drawing[];
   selectedDrawing?: Drawing | null;
   toX?: (time: number, drawnOn?: Interval) => number | null;
+  measureLabel?: (drawing: Drawing) => MeasureLabel | null;
 }
 
 // Primitives take only a time, so bind the interval the drawing was drawn on.
@@ -34,6 +37,7 @@ function toXFor(drawing: Drawing, toX: Props['toX']) {
 function makePrimitive(
   drawing: Drawing,
   toX?: (time: number) => number | null,
+  measureLabel?: Props['measureLabel'],
 ): UpdatablePrimitive | null {
   switch (drawing.kind) {
     case 'hline':      return new HorizontalLinePrimitive(drawing);
@@ -45,6 +49,7 @@ function makePrimitive(
     case 'arrow_down': return new ArrowDownPrimitive(drawing, toX);
     case 'circle':     return new CirclePrimitive(drawing, toX);
     case 'path':       return new PathPrimitive(drawing, toX);
+    case 'measure':    return new MeasurePrimitive(drawing, toX, measureLabel);
     default: {
       const _exhaustive: never = drawing.kind;
       void _exhaustive;
@@ -53,7 +58,7 @@ function makePrimitive(
   }
 }
 
-export default function DrawingOverlays({ chart, mainSeries, drawings, selectedDrawing = null, toX }: Props) {
+export default function DrawingOverlays({ chart, mainSeries, drawings, selectedDrawing = null, toX, measureLabel }: Props) {
   const attachedRef = useRef<Map<string, AttachedEntry>>(new Map());
   const selectionRef = useRef<SelectionPrimitive | null>(null);
 
@@ -77,12 +82,12 @@ export default function DrawingOverlays({ chart, mainSeries, drawings, selectedD
     }
 
     for (const drawing of toAdd) {
-      const primitive = makePrimitive(drawing, toXFor(drawing, toX));
+      const primitive = makePrimitive(drawing, toXFor(drawing, toX), measureLabel);
       if (!primitive) continue;
       mainSeries.attachPrimitive(primitive);
       attached.set(drawing.id, { primitive, drawing });
     }
-  }, [chart, mainSeries, drawings, toX]);
+  }, [chart, mainSeries, drawings, toX, measureLabel]);
 
   useEffect(() => {
     if (!chart || !mainSeries) return;
