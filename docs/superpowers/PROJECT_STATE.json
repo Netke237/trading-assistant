@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-23 FUNDAMENTALS-WITHHOLD: code round 1 clean",
+  "updated": "2026-12-23 FUNDAMENTALS-READER-COVERAGE: short-term debt removed from plan (Kenneth), plan round 5 next",
   "updated_by": "gemini (NOTIFY-BANNER-UX)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "claude/bold-fermat-9d8ybk",
@@ -1202,7 +1202,9 @@
           "rounds": 1,
           "opened_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
         }
-      ]
+      ],
+      "decision": "Kenneth on #1050 2026-12-23 08:20: short-term debt out of this phase (own board item FUNDAMENTALS-SHORT-TERM-DEBT), total debt long-term only with the new fallbacks; DebtCurrent rule rejected; tickets may be cut after a clean plan round.",
+      "plan_note": "Plan revised 2026-12-23 on claude/bold-fermat-9d8ybk: short-term part removed (round-4 findings R4-1/R4-2 resolved by removal, per Kenneth). Plan round 5 next (stage 2, rounds 5-6 left)."
     }
   ],
   "already_shipped": [
