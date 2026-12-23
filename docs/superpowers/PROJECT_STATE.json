@@ -1173,16 +1173,16 @@
     {
       "id": "INCOME-SCANNER-T11",
       "name": "Income scanner T11: earnings flag and docs (#929, part of #915)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 929,
       "branch": "board/income-scanner-t11-d1cf5eda",
       "size": "S",
       "complexity": 2,
-      "completion_pct": 25,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-23-income-scanner-t11-plan.md",
       "door": "two-way (display only: no order, broker, deletion, schema or message)",
-      "audit_rounds": 1,
-      "audit_clean": false,
+      "audit_rounds": 2,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "verify": {
         "kind": "present",
@@ -1195,6 +1195,13 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 962dc072c: 0 gate findings (details in the plan file)."
+      },
+      "review": "one /pocock-code-review of origin/main...5017e1ce1: no hard violations, spec covered; fixes in 8d3c97f6b, logged items in the plan file.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), diff origin/main...8d3c97f6b, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
       }
     }
   ],
