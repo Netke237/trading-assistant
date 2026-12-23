@@ -44,7 +44,7 @@
       "agent": "claude",
       "branch": "claude/bold-fermat-9d8ybk",
       "claimed_at": "2026-12-23T08:28:46Z",
-      "expires_at": "2026-12-23T11:28:46Z",
+      "expires_at": "2026-12-23T11:31:33Z",
       "note": "#1050 drop short-term debt from plan (Kenneth 12-23), plan round 5, then tickets+build",
       "task": "FUNDAMENTALS-READER-COVERAGE"
     }
