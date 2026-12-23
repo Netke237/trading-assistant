@@ -42,12 +42,12 @@ The module name contains `income`, so `tests/test_income_never_reaches_orders.py
 
 There is no database table, no schema, no notification and no scheduler semaphore. The sync endpoint never took the semaphore either. Income keeps today's concurrency with other scans; only the request/response shape changes.
 
-- Job record (a dict): `id` (uuid4 hex), `status` (`running` | `succeeded` | `failed`), `mode`, `beginner_only`, `created_at` and `finished_at` (ISO-8601 UTC), `elapsed_s` (wall seconds, 1 decimal, set at finish), `error` (a fixed code or `None`), `message` (the fixed text for that code, or `None`), `result` (set only on success).
+- Job record (a dict): `id` (uuid4 hex), `status` (`running` | `succeeded` | `failed`), `mode`, `beginner_only`, `created_at` and `finished_at` (ISO-8601 UTC), `elapsed_s` (wall seconds, 1 decimal, set at finish), `error` (a fixed code or `None`), `message` (the fixed text for that code, or `None`), `result` (the `IncomeScanResult` **model object**, set only on success; never pre-dumped).
 - `ERROR_MESSAGES`: `config_unusable` → `"Income rules file is unusable; see /api/income/config-health"` (the sync endpoint's detail); `scan_failed` → `"Income scan failed."`. Exception text never reaches a job.
 - **One live job at a time.** `start(body)` raises `IncomeJobAlreadyLive(existing_view)` while any job is `running`. A second scan would compete for the same 2 requests/s bucket and slow both.
 - `async start(body) -> dict`: create the record, spawn `asyncio.create_task(_run(...))`, keep a reference to the task (so it is not garbage-collected), and return the view without a result.
 - `async _run(job_id, body)`: `result = await asyncio.to_thread(income_scan.run_income_scan, body)`.
-  - On success: `status="succeeded"` and `result = result.model_dump(mode="json")`.
+  - On success: `status="succeeded"` and `result = <the IncomeScanResult object>`.
   - `IncomeConfigError` → `failed` / `config_unusable`.
   - Any other `Exception` → `failed` / `scan_failed`, logged with `exc_info`.
   - Always: set `finished_at` and `elapsed_s`, log one INFO line `income scan job <id> (<mode>) <status> in <s>s` (the real timing #971 asks for), then prune.
@@ -56,7 +56,7 @@ There is no database table, no schema, no notification and no scheduler semaphor
 - Retention: every live job plus the newest 20 finished jobs; older ones are dropped. A server restart loses every job, and the poller sees 404.
 - `_reset_for_tests()` clears both dicts.
 
-`IncomeScanResult` has no aliases, `Decimal` or exclusions (`schemas/income.py`), so `model_dump(mode="json")` gives the same JSON as the sync endpoint's `response_model` serialisation. A parity test pins this (T1 test 3).
+**Serialisation parity.** The GET endpoint declares `response_model=IncomeScanJobView` (a new schema in `schemas/income.py`: the job fields plus `result: IncomeScanResult | None = None`). FastAPI serialises the stored model object through the same `response_model` path the sync endpoint uses, so the JSON is the same, including the corner the plan audit found (a non-finite float becomes `null` there but would stay NaN through `model_dump(mode="json")`). The POST 202 response uses the same model (with `result` None). A parity test pins this (T1 test 3).
 
 ### 3. Endpoints, in `routers/income.py`
 
@@ -84,10 +84,16 @@ New exported type `IncomeScanJob` mirrors the job view.
 
 ### 5. Page `frontend/app/(frame)/screener/step-1-income/page.tsx`
 
+**Result always matches the controls (plan audit round 1, G1; the bug is already on main).** Today the Mode select and the Beginner checkbox stay active during a scan, and `result` is never checked against them. A user who changes either during the 22–32 s scan, or after a result is on screen, sees one mode's put cards under another mode's label. The fix:
+- disable the select and the checkbox while `scanning`;
+- clear `result` (and `error`) whenever the mode or the Beginner setting changes;
+- render the result only when `result.mode === mode && result.beginner_only === beginnerOnly` (a second guard, in case a result arrives for settings no longer shown).
+
+Also:
 - Hold an `AbortController` in a ref, abort it on unmount, and pass its signal to `runIncomeScan`. An abort sets no error and no result, and leaves the page alone if it is unmounted.
 - While scanning, show one line under the controls: `The scan runs in the background and can take a minute.` It contains no numbers.
 
-Nothing else on the page changes: same result rendering, same Unvalidated label, no send.
+Apart from the result guard above, the page's result rendering, its Unvalidated label and its no-send state stay as they are.
 
 ## Tickets
 
@@ -114,7 +120,12 @@ Nothing else on the page changes: same result rendering, same Unvalidated label,
 5. POST 503 with a detail → rejects `API /api/income/scan-jobs → 503: <detail>`.
 6. Abort during the wait → rejects with an AbortError, and no further fetch is made.
 
-**Page test** (extend `app/(frame)/screener/__tests__/` with an Income page test, mocking `runIncomeScan`): the background line shows while scanning; an AbortError on unmount sets no error.
+**Page test** (extend `app/(frame)/screener/__tests__/` with an Income page test, mocking `runIncomeScan`):
+- the background line shows while scanning;
+- the select and the checkbox are disabled while scanning;
+- a result whose `mode` differs from the selected mode renders no put card (the mock resolves `mode: 'low_risk_weekly'` while the select shows `monthly_churn`);
+- changing the select after a result clears it;
+- an AbortError on unmount sets no error.
 
 ## Acceptance
 
