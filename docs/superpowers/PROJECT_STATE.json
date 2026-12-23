@@ -1145,7 +1145,9 @@
         "clean": true,
         "closed_by": "clean",
         "reviewer": "Fresh general-purpose auditor (Opus 5.5, gate-auditor brief; no gate-auditor type in cloud), code round 1, origin/main...56d13982 (whole phase): 0 gate findings. Sabotage: 18 breaks, 16 red; green: untrusted manual count 0 instead of null (result_unavailable still hides it) and null percent as 0% (shipped code prints a dash)."
-      }
+      },
+      "pr": 1081,
+      "merge": "waiting-merge: PR #1081, audited head 56d13982 (+ state records only); one-way door (messages to people); Kenneth merges."
     },
     {
       "id": "CHART-DRAWINGS-D8D9-S4",
