@@ -111,11 +111,13 @@ The fundamentals score on Options, Stocks, Analysis and Income cards is built fr
 | # | Ticket | Size |
 |---|---|---|
 | T1 | Anchor across revenue tags and net income; revenue priority and the three new revenue tags; ticker `.`→`-` lookup. Fixtures NEE, URI/ADM, CRWD, GS. | M |
-| T2 | Gross profit from cost of revenue, operating income from `CostsAndExpenses`, equity fallback. Fixtures ZTS, ADP/BMY, ADM/CAT, JPM. | M |
+| T2 | Gross profit from cost of revenue, operating income from `CostsAndExpenses`, equity fallback (joins the shared map and the equity anchor fallback; the quarterly parser does not read equity). Fixtures ZTS, ADP/BMY, ADM/CAT, JPM. | S |
 | T3 | Debt: lease-inclusive family, larger-of-families rule, combined fallback (long-term only; short-term tags never read). Fixtures ACN/APD, XOM, CMI, CVX, TMO, MAR/DPZ shapes. | M |
-| T4 | SIC fetch, `not_applicable` rule, predecessor-CIK override (YAML, verified CIKs), `sic` column migration. | M |
-| T5 | Store: reader version in `source`, version-aware lookup, failed-refetch keeps the old row, `sic` round-trip. | S |
-| T6 | Measurement script; before/after run on the S&P 500; docs (`docs/architecture.md` EDGAR row, the T4b note if any). | S |
+| T4 | Reader only: SIC fetch, `not_applicable` rule (JPM and boundary SICs), predecessor-CIK override (YAML, verified CIKs); new snapshot fields default so the store keeps working. | S |
+| T5 | Store: nullable `sic` column + Alembic migration and test; reader version in `source`, version-aware lookup, failed refetch keeps the old row, `sic` round-trip. | M |
+| T6 | Measurement script; before/after run on the S&P 500; docs (`docs/architecture.md` EDGAR row, the reader version and refresh rule). | S |
+
+Ticket breakdown approved by a fresh reviewer on the second pass (2026-12-23; the first reviewer moved the `sic` column from T4 to T5 so the column ships with its writer and reader).
 
 ## Acceptance (from the item, made checkable)
 
