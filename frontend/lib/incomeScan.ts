@@ -28,6 +28,8 @@ export type IncomeQuoteState = 'live' | 'one_sided' | 'session_closed' | 'stale'
 export type IncomeRsiTier = 'wait' | 'otm_put' | 'atm_put' | 'buy_shares' | 'long_call' | 'below_tiers';
 
 export type IncomeEntryTrigger = 'day_drop' | 'pullback';
+/** Gate 7 (T11): against the put's life; "not_checked" = no put to compare. */
+export type IncomeEarningsStatus = 'not_checked' | 'not_applicable' | 'inside' | 'clear' | 'unknown';
 
 export interface IncomeIvThresholds {
   min_iv_pct: number;
@@ -109,7 +111,7 @@ export interface IncomeCandidate {
   put_rank?: number | null;
   put_note?: string | null;
   /** Gate 7 (T11): against the put's life; "not_checked" = no put to compare. */
-  earnings_status?: 'not_checked' | 'not_applicable' | 'inside' | 'clear' | 'unknown';
+  earnings_status?: IncomeEarningsStatus;
   /** ISO date of the next report, null unless one was found. */
   earnings_date?: string | null;
   /** Whose report it is (the company behind a leveraged single-stock fund). */

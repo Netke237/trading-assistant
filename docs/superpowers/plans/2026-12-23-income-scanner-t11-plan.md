@@ -136,6 +136,10 @@ Frontend (`PutCard` / `page.test.tsx`):
 3. "Inside the put's life" includes a report on the expiry day itself and today.
 4. Unknown (lookup failed, or no date on file) is flagged on the card, never treated as clear and never dropped.
 
+## Review (one /pocock-code-review of origin/main...5017e1ce1)
+
+Standards: no hard violations. Spec: everything in sections 1-5 and tests 1-15 present. Fixed once: `docs/architecture.md` credited Gate 7 to T10 (now "T10 #928 for Gates 2-6; Gate 7 by T11 #929"); the Income empty state and page header still said the gates "arrive in later tickets" (now "No candidates: the scan returned no stocks."); `incomeScan.ts` gains a named `IncomeEarningsStatus` type like its other Literals. Logged, not fixed (below the gate): `lookup_next_earnings` calls the two `market` sources without the per-source deadline and retry `auto_trader._lookup_earnings_date` uses (Income may not import `auto_trader`), so a slow source slows the scan but cannot change a status to clear (slowness: #971); three unit tests also assert the call list; `earnings_date` / `earnings_symbol` have no frontend reader yet; `apply_earnings_gate` could split judging from dropping.
+
 ## Audit record
 
 - **Plan round 1** (fresh independent gate-auditor on Opus 5.5, plan at 962dc072c): **0 gate findings, clean.** Below-gate notes (not fixed, per `audit_rule`): the sources filter on the server's local date while Gate 7 compares on the ET date, so near midnight a report dated today can show `unknown` (never `clear`); a mapping value written in another case would fall back to the fund's own symbol (`unknown`, never `clear`).
