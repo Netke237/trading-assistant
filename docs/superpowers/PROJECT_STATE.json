@@ -1147,17 +1147,23 @@
       "branch": "board/mobile-income-a0ba0819",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 15,
+      "completion_pct": 25,
       "plan": "docs/superpowers/plans/2026-12-23-mobile-income-plan.md",
       "door": "one-way (messages to people: Income phone and scheduled runs send the existing Telegram notice and Web Push alert; Kenneth chose to keep them, in session 2026-12-23)",
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
-      "plan_audit_clean": false,
+      "plan_audit_clean": true,
       "verify": {
         "kind": "present",
         "path": "backend/app/services/income_saved_scan.py",
         "pattern": "def trusted",
         "note": "Expected absent until T2 lands. Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dfda3c94: 0 gate findings. Below-gate notes (is_stale needs a datetime for the desktop job's ISO finished_at; phone isEntry/isJob/fetchManualRun guards must accept income; /manual/income route order; Income label follows mode change; mode labels must match lib/incomeScan.ts) passed to the tickets as notes, plan unchanged."
       }
     }
   ],
