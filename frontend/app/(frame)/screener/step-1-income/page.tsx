@@ -3,8 +3,8 @@
 /*
  * Income / Wheel scanner screen (INCOME-SCANNER-T1, #915). Scan and display only.
  * No send dialog, no broker, no auto-trade: this screen cannot place an order.
- * T1 shows the empty result shape; later tickets fill candidates, paused, waiting and the
- * dropped list (each drop names the gate that dropped the stock).
+ * Shows the scan's candidates (with the put card), paused, waiting and the dropped list
+ * (each drop names the gate that dropped the stock).
  */
 
 import { useState, useCallback } from 'react';
@@ -114,7 +114,7 @@ export default function IncomeScanPage() {
       )}
 
       {result && empty && result.market_safety.verdict !== 'unsafe' && (
-        <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>
+        <Text size={12} tone="secondary">No candidates: the scan returned no stocks.</Text>
       )}
 
       {result && result.candidates.length > 0 && (
@@ -158,6 +158,7 @@ export default function IncomeScanPage() {
                     rank={c.put_rank ?? null}
                     atmIv={c.atm_iv_display ?? null}
                     earningsStatus={c.earnings_status ?? null}
+                    earningsText={c.earnings_text ?? null}
                     nothingSent={nothingSent}
                   />
                 )}

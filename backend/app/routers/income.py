@@ -2,7 +2,7 @@
 
 T3 evaluates Gate 1 (market safety) before returning candidates; T7 adds Gate 3 (trend);
 T8 adds Gates 4 and 5 (entry timing, weekly RSI tier); T9 adds Gate 6 (the put to sell);
-T10 runs Gates 2-6 for all four modes.
+T10 runs Gates 2-6 for all four modes; T11 adds Gate 7 (earnings).
 This router never imports an order, broker, exposure, daily-risk or auto-trade module
 (tests/test_income_never_reaches_orders.py).
 """
@@ -17,8 +17,8 @@ from app.schemas.income import (
     IncomeIvThresholds, IncomeScanRequest, IncomeScanResult, PausedStock, WaitingStock,
 )
 from app.services import (
-    income_chain, income_config, income_entry, income_market_safety, income_put_selection, income_swap,
-    income_trend, income_universe,
+    income_chain, income_config, income_earnings, income_entry, income_market_safety, income_put_selection,
+    income_swap, income_trend, income_universe,
 )
 
 logger = logging.getLogger(__name__)
@@ -108,8 +108,11 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         # Gate 6: the put to sell, from the same memoised chain rows (display only).
         candidates, put_dropped = income_put_selection.apply_put_selection(
             cfg, candidates, mode=body.mode, chain_fn=chain, spot_fn=spot)
+        # Gate 7: a report inside the picked put's life is flagged or dropped.
+        candidates, earnings_dropped = income_earnings.apply_earnings_gate(
+            cfg, candidates, lookup_fn=income_earnings.lookup_next_earnings, today_et=now.date())
         waiting = waiting + entry_waiting
-        dropped = dropped + trend_dropped + entry_dropped + put_dropped
+        dropped = dropped + trend_dropped + entry_dropped + put_dropped + earnings_dropped
     else:
         candidates, dropped = [], []
     return IncomeScanResult(
