@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p01-9b70732b",
       "claimed_at": "2026-12-22T22:30:55Z",
-      "expires_at": "2026-12-23T03:16:20Z",
+      "expires_at": "2026-12-23T04:46:33Z",
       "note": "#936 phone slice: figures on blocked slots + specific conflict message",
       "task": "TREND-VALIDATION-P01"
     },
