@@ -1,0 +1,61 @@
+{
+  "phases": [
+    {
+      "id": "CHART-DRAWINGS-D8D9-S1",
+      "name": "Chart drawings stage S1: drawings shared across intervals of the same stock (D8) + one hide button (#1030, #1031)",
+      "status": "shipped",
+      "tracking_issue": 1027,
+      "tickets": [
+        1030,
+        1031
+      ],
+      "branch": "board/chart-drawings-d8d9-s1-53c5afdc",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 100,
+      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
+      "plan_section": "4 (T1, T2)",
+      "door": "two-way",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
+      "review": "one /pocock-code-review of e99e94bed...72f0e6ae6: 0 hard standards violations; 6 spec findings (extended-hours date points, Clear all dialog edge cases, hide vs text draft, library pin, docstring), all fixed in 8beb7b984 before the audit.",
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/futureTime.ts",
+        "pattern": "containing candle",
+        "note": "Presence only (S1 snapping rule doc comment); not proof of behaviour, audit or merge."
+      },
+      "pr": 1046,
+      "merge": "Merged: PR #1046 (audited head 8ddce9ba2, code round 3 clean)."
+    },
+    {
+      "id": "CHART-DRAWINGS-D8D9-S2",
+      "name": "Chart drawings S2: Measure tool (#1032)",
+      "status": "shipped",
+      "tracking_issue": 1027,
+      "tickets": [
+        1032
+      ],
+      "branch": "board/chart-drawings-d8d9-s2-adc8d287",
+      "completion_pct": 100,
+      "door": "two-way",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/measure.ts",
+        "pattern": "export function measureSpanLine"
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean"
+      },
+      "pr": 1053,
+      "merge": "Merged: PR #1053 at d1ba8003a (code round 1 clean)."
+    }
+  ]
+}
