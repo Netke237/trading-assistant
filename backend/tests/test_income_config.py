@@ -35,6 +35,17 @@ def test_four_modes_with_their_bands(doc):
     assert (m["aggressive_assignment"]["dte_min"], m["aggressive_assignment"]["dte_max"]) == (7, 14)
 
 
+def test_shipped_mode_rules_for_the_other_three_modes(doc):
+    # T10 (#928): yield basis, breakeven ceiling and the optional ceilings.
+    m = doc["put_selection"]["modes"]
+    assert [m[k]["yield_basis"] for k in MODES] == ["period", "per_week", "period", "period"]
+    assert [m[k]["breakeven_buffer_is_ceiling"] for k in MODES] == [False, False, True, True]
+    assert m["set_and_forget"]["max_yield_pct"] == 30
+    assert m["set_and_forget"]["max_chance_of_profit_pct"] == 65
+    assert m["aggressive_assignment"]["max_chance_of_profit_pct"] == 60
+    assert "max_yield_pct" not in m["aggressive_assignment"]
+
+
 def test_ripster_periods_and_unverified_flags(doc):
     r = doc["ripster"]
     assert (r["cloud2"]["fast"], r["cloud2"]["slow"]) == (5, 12)
@@ -47,6 +58,14 @@ def test_ripster_periods_and_unverified_flags(doc):
 
 def test_credit_assumption_defaults_to_the_bid(doc):
     assert doc["put_selection"]["credit_fill_pct_between_bid_and_ask"] == 0
+
+
+def test_put_selection_contracts_and_reused_liquidity_limits(doc):
+    from app.scoring.contract_validator import hard_reject_liquidity_limits
+    assert doc["put_selection"]["contracts"] == 1
+    # Open interest and spread are read from contract_rules.yaml, never copied here.
+    assert hard_reject_liquidity_limits() == (200, 0.20)
+    assert "min_open_interest" not in str(doc["put_selection"])
 
 
 def test_thresholds_are_in_0_to_100_units(doc):
@@ -133,6 +152,26 @@ def test_empty_macro_list_is_reported_as_out_of_date():
     (lambda d: d["rsi_tiers"].update(period=51), "rsi_tiers.period"),
     (lambda d: d["entry_timing"].update(day_drop_min_pct=10), "day_drop_min_pct"),
     (lambda d: d["entry_timing"].update(pullback_min_pct=25), "pullback_min_pct"),
+    # T9 (#927): contracts for the card's collateral.
+    (lambda d: d["put_selection"].update(contracts=0), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=1.5), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=True), "put_selection.contracts"),
+    (lambda d: d["put_selection"].update(contracts=101), "put_selection.contracts"),
+    (lambda d: d["put_selection"].pop("contracts"), "put_selection.contracts"),
+    # T10 (#928): per-mode yield basis, ceilings and the hard maximum.
+    (lambda d: d["put_selection"]["modes"]["monthly_churn"].pop("yield_basis"), "yield_basis"),
+    (lambda d: d["put_selection"]["modes"]["low_risk_weekly"].update(yield_basis="weekly"), "yield_basis"),
+    (lambda d: d["put_selection"]["modes"]["monthly_churn"].pop("breakeven_buffer_is_ceiling"),
+     "breakeven_buffer_is_ceiling"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(breakeven_buffer_is_ceiling="yes"),
+     "breakeven_buffer_is_ceiling"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(max_yield_pct=9), "max_yield_pct"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(max_yield_pct=101), "max_yield_pct"),
+    (lambda d: d["put_selection"]["modes"]["aggressive_assignment"].update(max_chance_of_profit_pct=49),
+     "max_chance_of_profit_pct"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(dte_hard_max=89), "dte_hard_max"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(dte_hard_max=120.5), "dte_hard_max"),
+    (lambda d: d["put_selection"]["modes"]["set_and_forget"].update(dte_hard_max=True), "dte_hard_max"),
 ])
 def test_bad_values_are_errors(doc, mutate, needle):
     mutate(doc)

@@ -20,6 +20,7 @@ import AlertToast from '@/components/organisms/AlertToast';
 import ChartClickPopover from '@/components/molecules/ChartClickPopover';
 import TextInputPopover from '@/components/molecules/TextInputPopover';
 import DrawingEditBar from '@/components/molecules/DrawingEditBar';
+import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import type { SeriesConfig } from '@/components/organisms/ChartPane';
 import ChartPane from '@/components/organisms/ChartPane';
 import { mainSeriesId } from '@/lib/chart/mainSeriesId';
@@ -208,6 +209,11 @@ export default function ChartWorkspace() {
     saveTextDraft,
     cancelTextDraft,
     clearDrawings,
+    clearConfirm,
+    confirmClearDrawings,
+    cancelClearDrawings,
+    drawingsHidden,
+    toggleDrawingsHidden,
     filteredDrawings,
     selectedDrawing,
     updateSelectedDrawing,
@@ -215,6 +221,7 @@ export default function ChartWorkspace() {
     duplicateSelectedDrawing,
     deleteSelectedDrawing,
     toX: drawingToX,
+    measureLabel,
   } = useChartDrawings({
     chartApi,
     mainSeries,
@@ -536,7 +543,7 @@ export default function ChartWorkspace() {
       />
       {showIndicators && <IndicatorPanel onClose={() => setShowIndicators(false)} />}
       <div className={styles.body}>
-        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={clearDrawings} color={drawingColor} onColorChange={setDrawingColor} />
+        <DrawingToolbar active={drawingTool} onChange={setDrawingTool} onClear={clearDrawings} color={drawingColor} onColorChange={setDrawingColor} drawingsHidden={drawingsHidden} onToggleHidden={toggleDrawingsHidden} />
         <div className={styles.charts}>
           <div className={styles.mainPane}>
             <ChartPane
@@ -562,6 +569,7 @@ export default function ChartWorkspace() {
               drawings={filteredDrawings}
               selectedDrawing={selectedDrawing}
               toX={drawingToX}
+              measureLabel={measureLabel}
             />
             {selectedDrawing && (
               <DrawingEditBar
@@ -651,6 +659,14 @@ export default function ChartWorkspace() {
           initial={textDraftInitial}
           onSave={saveTextDraft}
           onCancel={cancelTextDraft}
+        />
+      )}
+      {clearConfirm && (
+        <ConfirmDialog
+          title={`Remove all ${clearConfirm.count} ${clearConfirm.count === 1 ? 'drawing' : 'drawings'} on ${clearConfirm.symbol}, on every interval?`}
+          confirmLabel="Remove all"
+          onConfirm={confirmClearDrawings}
+          onCancel={cancelClearDrawings}
         />
       )}
       <AlertToast />

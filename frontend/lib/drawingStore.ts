@@ -68,9 +68,9 @@ interface DrawingStoreState {
   drawings: Drawing[];
   addDrawing: (d: Drawing) => void;
   removeDrawing: (id: string) => void;
-  clearForSymbol: (symbol: string, interval: string) => void;
+  clearForSymbol: (symbol: string) => void;
   updateDrawing: (id: string, patch: Partial<Drawing>, opts?: UpdateDrawingOptions) => void;
-  syncFromBackend: (symbol: string, interval: string) => Promise<void>;
+  syncFromBackend: (symbol: string) => Promise<void>;
 }
 
 export function migrateDrawings(persistedState: unknown, _version: number): DrawingStoreState {
@@ -93,15 +93,9 @@ export const useDrawingStore = create<DrawingStoreState>()(
         enqueueMutation(id, () => deleteDrawingFromAPI(id));
       },
 
-      clearForSymbol: (symbol, interval) => {
-        const toDelete = get().drawings.filter(
-          (d) => d.symbol === symbol && d.interval === interval,
-        );
-        set((s) => ({
-          drawings: s.drawings.filter(
-            (d) => !(d.symbol === symbol && d.interval === interval),
-          ),
-        }));
+      clearForSymbol: (symbol) => {
+        const toDelete = get().drawings.filter((d) => d.symbol === symbol);
+        set((s) => ({ drawings: s.drawings.filter((d) => d.symbol !== symbol) }));
         toDelete.forEach((d) => enqueueMutation(d.id, () => deleteDrawingFromAPI(d.id)));
       },
 
@@ -114,14 +108,14 @@ export const useDrawingStore = create<DrawingStoreState>()(
         if (d) enqueueMutation(id, () => pushDrawingToAPI(d));
       },
 
-      syncFromBackend: async (symbol, interval) => {
+      syncFromBackend: async (symbol) => {
         try {
           await Promise.allSettled([...pendingById.values()]);
           const inFlightBeforeGet = new Set(pendingById.keys());
           const seqBeforeGet = new Map(mutationSeqById);
 
           const res = await fetch(
-            `${getApiBase()}/chart/drawings?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`,
+            `${getApiBase()}/chart/drawings?symbol=${encodeURIComponent(symbol)}`,
           );
           if (!res.ok) return;
           const rawDrawings: ServerDrawing[] = await res.json();
@@ -132,14 +126,10 @@ export const useDrawingStore = create<DrawingStoreState>()(
             inFlightBeforeGet.has(id) ||
             (mutationSeqById.get(id) ?? 0) !== (seqBeforeGet.get(id) ?? 0);
 
-          // Replace all drawings for this symbol+interval with the server set,
-          // preserving drawings for other symbols/intervals and any locally mutated ids.
-          const otherDrawings = localDrawings.filter(
-            (d) => !(d.symbol === symbol && d.interval === interval),
-          );
-          const localForScope = localDrawings.filter(
-            (d) => d.symbol === symbol && d.interval === interval,
-          );
+          // Replace all drawings for this symbol (every interval) with the server set,
+          // preserving drawings for other symbols and any locally mutated ids.
+          const otherDrawings = localDrawings.filter((d) => d.symbol !== symbol);
+          const localForScope = localDrawings.filter((d) => d.symbol === symbol);
           const localById = new Map(localForScope.map((d) => [d.id, d]));
 
           const mergedServer: Drawing[] = [];

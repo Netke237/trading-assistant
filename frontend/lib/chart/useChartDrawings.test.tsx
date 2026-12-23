@@ -1,10 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useChartDrawings } from './useChartDrawings';
-import { buildFutureSlots, utcWallToUnix } from './futureTime';
+import { buildFutureSlots, nyWallToUnix, timeToLogical, utcWallToUnix } from './futureTime';
 import { useDrawingStore } from '@/lib/drawingStore';
 import type { Interval } from '@/lib/chartStore';
 import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
+import type { Drawing } from '@/types/overlays';
 
 interface MockChartEnv {
   el: HTMLDivElement;
@@ -214,6 +215,32 @@ describe('useChartDrawings (D2 future placement, stable toX, rightOffset)', () =
       expect(created[0].points.map((p) => p.time)).toEqual([futureSlots[0], futureSlots[2]]);
     },
   );
+
+  it('places a measure with two clicks and labels it on the viewed grid', () => {
+    const env = createMockChartEnv(baseCandles);
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => { result.current.setDrawingTool('measure'); });
+    act(() => {
+      env.click({ point: { x: 0, y: 200 } as never, time: undefined });
+      env.click({ point: { x: 20, y: 180 } as never, time: undefined });
+    });
+
+    const created = useDrawingStore.getState().drawings;
+    expect(created).toHaveLength(1);
+    expect(created[0].kind).toBe('measure');
+    expect(created[0].points).toEqual([{ time: day0, price: 200 }, { time: day2, price: 220 }]);
+    expect(result.current.measureLabel(created[0])).toEqual(['+20.00 (+10.00%)', '2 candles, 2 days']);
+  });
 
   it('commits a future-placed path when switching back to cursor', () => {
     const env = createMockChartEnv(baseCandles);
@@ -1385,6 +1412,7 @@ describe('useChartDrawings (D7 Delete key, Undo/Redo, cross-symbol path cleanup,
 
     // Clear all -> undo restores it -> redo (Ctrl+Y) clears again
     act(() => { result.current.clearDrawings(); });
+    act(() => { result.current.confirmClearDrawings(); });
     expect(useDrawingStore.getState().drawings).toHaveLength(0);
     act(() => { dispatchKey(window, 'z', { ctrlKey: true }); });
     expect(useDrawingStore.getState().drawings).toHaveLength(1);
@@ -1527,5 +1555,484 @@ describe('useChartDrawings (D7 Delete key, Undo/Redo, cross-symbol path cleanup,
 
     act(() => { dispatchKey(window, 'z', { ctrlKey: true, shiftKey: true }); });
     expect(useDrawingStore.getState().drawings[0].points).toEqual(movedPoints);
+  });
+});
+
+describe('useChartDrawings (D8 drawings shared across intervals)', () => {
+  // Thu 2026-12-17 and Fri 2026-12-18 1h candles, 09:30 .. 15:30 ET (Friday's open is index 7)
+  const hourly = [17, 18].flatMap((d) => [9, 10, 11, 12, 13, 14, 15].map((h) => nyWallToUnix(2026, 12, d, h, 30)));
+  const day = utcWallToUnix(2026, 12, 18, 0, 0);
+  const make = (id: string, over: Partial<Drawing> = {}): Drawing => ({
+    id, symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: day, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', ...over,
+  });
+  const ids = () => useDrawingStore.getState().drawings.map((d) => d.id).sort();
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(hourly);
+    const hook = renderHook(
+      ({ interval }: { interval: Interval }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol: 'AAPL',
+          interval,
+          candleTimes: hourly,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { interval: '1h' as Interval } },
+    );
+    return { env, ...hook };
+  }
+
+  it('shows a 1D drawing on 1h, and no other stock', () => {
+    useDrawingStore.setState({ drawings: [make('day'), make('msft', { symbol: 'MSFT' })] });
+    const { result } = setup();
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['day']);
+  });
+
+  it('loads once per stock, not again on an interval change', async () => {
+    const { rerender } = setup();
+    rerender({ interval: '15min' });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect((global.fetch as jest.Mock).mock.calls).toHaveLength(1);
+  });
+
+  it('the eraser on 1h removes a 1D drawing', () => {
+    useDrawingStore.setState({ drawings: [make('day')] });
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(ids()).toEqual([]);
+  });
+
+  it('a 1D drawing can be selected on 1h', () => {
+    useDrawingStore.setState({ drawings: [make('day')] });
+    const { env, result } = setup();
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    expect(result.current.selectedDrawing?.id).toBe('day');
+  });
+
+  it('double-click and the text tool open a 1D note on 1h', () => {
+    useDrawingStore.setState({ drawings: [make('note', { kind: 'text', text: 'hi' })] });
+    const { env, result } = setup();
+    // the daily point sits on the first 1h candle of its day (index 7, x = 70)
+    act(() => {
+      env.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 72, clientY: 200 }));
+    });
+    expect(result.current.textDraft?.editId).toBe('note');
+    act(() => { result.current.cancelTextDraft(); });
+    act(() => { result.current.setDrawingTool('text'); });
+    act(() => { env.click({ point: { x: 72, y: 200 } as never }); });
+    expect(result.current.textDraft?.editId).toBe('note');
+  });
+
+  it('Clear all asks first; Cancel keeps everything, Confirm removes all intervals and Undo restores them', () => {
+    useDrawingStore.setState({
+      drawings: [make('a'), make('b', { interval: '1h' }), make('c', { interval: '15min' }), make('m', { symbol: 'MSFT' })],
+    });
+    const { result } = setup();
+
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm).toEqual({ count: 3, symbol: 'AAPL' });
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+    act(() => { result.current.cancelClearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+
+    act(() => { result.current.clearDrawings(); });
+    act(() => { result.current.confirmClearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['m']);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    });
+    expect(ids()).toEqual(['a', 'b', 'c', 'm']);
+  });
+
+  it('Clear all with no drawings on the stock opens no dialog', () => {
+    useDrawingStore.setState({ drawings: [make('m', { symbol: 'MSFT' })] });
+    const { result } = setup();
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(ids()).toEqual(['m']);
+  });
+});
+
+describe('useChartDrawings (hide all drawings on the stock)', () => {
+  const day0 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const candles = [day0, day1];
+  const make = (id: string, over: Partial<Drawing> = {}): Drawing => ({
+    id, symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: day1, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', ...over,
+  });
+  const ids = () => useDrawingStore.getState().drawings.map((d) => d.id).sort();
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [make('a')] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(candles);
+    const hook = renderHook(
+      ({ symbol, interval }: { symbol: string; interval: Interval }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol,
+          interval,
+          candleTimes: candles,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { symbol: 'AAPL', interval: '1D' as Interval } },
+    );
+    const hide = () => act(() => { hook.result.current.toggleDrawingsHidden(); });
+    const pointerClick = () => act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    const key = (k: string, opts: KeyboardEventInit = {}) => act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...opts }));
+    });
+    return { env, hide, pointerClick, key, ...hook };
+  }
+
+  it('hides every drawing and clears the selection; showing again brings them back', () => {
+    const { result, hide, pointerClick, key } = setup();
+    pointerClick();
+    expect(result.current.selectedDrawing?.id).toBe('a');
+    hide();
+    expect(result.current.drawingsHidden).toBe(true);
+    expect(result.current.filteredDrawings).toEqual([]);
+    expect(result.current.selectedId).toBeNull();
+    key('Delete');
+    expect(ids()).toEqual(['a']);
+    hide();
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('a hidden drawing cannot be selected, double-clicked or opened with a click', () => {
+    useDrawingStore.setState({ drawings: [make('note', { kind: 'text', text: 'hi' })] });
+    const { env, result, hide, pointerClick } = setup();
+    hide();
+    pointerClick();
+    expect(result.current.selectedId).toBeNull();
+    act(() => {
+      env.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 12, clientY: 200 }));
+    });
+    expect(result.current.textDraft).toBeNull();
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('an eraser that was already active erases nothing once drawings are hidden', () => {
+    const { env, result, hide } = setup();
+    act(() => { result.current.setDrawingTool('eraser'); });
+    hide();
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(ids()).toEqual(['a']);
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('a placement click with a tool that was already active shows drawings again', () => {
+    const { env, result, hide } = setup();
+    act(() => { result.current.setDrawingTool('text'); });
+    hide();
+    act(() => { env.click({ point: { x: 12, y: 200 } as never }); });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.textDraft?.editId).toBeUndefined();
+  });
+
+  it.each([
+    'eraser', 'trendline', 'hline', 'rect', 'arrow', 'arrow_up', 'arrow_down',
+    'circle', 'path', 'text', 'measure', 'fib',
+  ] as const)('picking %s while hidden shows drawings again', (tool) => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.setDrawingTool(tool); });
+    expect(result.current.drawingTool).toBe(tool);
+    expect(result.current.drawingsHidden).toBe(false);
+  });
+
+  it.each(['cursor', 'alert', 'buy'] as const)('picking %s leaves drawings hidden', (tool) => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.setDrawingTool(tool); });
+    expect(result.current.drawingsHidden).toBe(true);
+  });
+
+  it('Undo and Redo show drawings again', () => {
+    const { result, hide, key } = setup();
+    hide();
+    key('z', { ctrlKey: true });
+    expect(result.current.drawingsHidden).toBe(false);
+    hide();
+    key('y', { ctrlKey: true });
+    expect(result.current.drawingsHidden).toBe(false);
+  });
+
+  it('Clear all shows drawings again before asking', () => {
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('switching interval keeps drawings hidden; switching stock shows them, also on the way back', () => {
+    const { result, rerender, hide } = setup();
+    hide();
+    rerender({ symbol: 'AAPL', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(true);
+    expect(result.current.filteredDrawings).toEqual([]);
+    rerender({ symbol: 'MSFT', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(false);
+    rerender({ symbol: 'AAPL', interval: '1h' });
+    expect(result.current.drawingsHidden).toBe(false);
+    expect(result.current.filteredDrawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('hiding is not saved in the browser or sent to the backend', async () => {
+    const { result, hide } = setup();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const stored = localStorage.getItem('bamendjou:drawings');
+    const setItem = jest.spyOn(Storage.prototype, 'setItem');
+    (global.fetch as jest.Mock).mockClear();
+    hide();
+    expect(result.current.drawingsHidden).toBe(true);
+    hide();
+    hide();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem('bamendjou:drawings')).toBe(stored);
+  });
+});
+
+describe('useChartDrawings (1D drawing on 15min with extended-hours bars)', () => {
+  const ny = (day: number, h: number) => nyWallToUnix(2026, 12, day, h, 0);
+  const quarters = (day: number, fromH: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ny(day, fromH) + i * 900);
+  // Fri 12-18 04:00 is index 16 (x = 160); 00:00 UTC of that date is the Thursday 19:00 candle (x = 120).
+  // A text box spans x - 4 .. x + 120, so x = 260 hits the note only when it sits at x = 160.
+  const candles = [...quarters(17, 16, 16), ...quarters(18, 4, 4)];
+  const note: Drawing = {
+    id: 'note', symbol: 'AAPL', interval: '1D', kind: 'text', text: 'hi',
+    points: [{ time: utcWallToUnix(2026, 12, 18, 0, 0), price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [note] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(candles);
+    const hook = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'AAPL',
+        interval: '15min',
+        candleTimes: candles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+    return { env, ...hook };
+  }
+
+  it('is selected, double-clicked and opened by the text tool on the first candle of its date', () => {
+    const { env, result } = setup();
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 260, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 260, clientY: 200 });
+    });
+    expect(result.current.selectedId).toBe('note');
+    act(() => {
+      env.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 260, clientY: 200 }));
+    });
+    expect(result.current.textDraft?.editId).toBe('note');
+    act(() => { result.current.cancelTextDraft(); });
+    act(() => { result.current.setDrawingTool('text'); });
+    act(() => { env.click({ point: { x: 260, y: 200 } as never }); });
+    expect(result.current.textDraft?.editId).toBe('note');
+    expect(result.current.toX(note.points[0].time, '1D')).toBe(160);
+  });
+
+  it('is erased there', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 260, y: 200 } as never }); });
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+  });
+
+  it('dragged one candle right, it moves to the second candle of its date', () => {
+    const { env } = setup();
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 260, clientY: 200 });
+      dispatchPointer(window, 'pointermove', { clientX: 270, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 270, clientY: 200 });
+    });
+    expect(useDrawingStore.getState().drawings[0].points).toEqual([{ time: candles[17], price: 200 }]);
+  });
+});
+
+describe('useChartDrawings (Clear all and hide edge cases)', () => {
+  const candles = [utcWallToUnix(2026, 12, 17, 0, 0), utcWallToUnix(2026, 12, 18, 0, 0)];
+  const a: Drawing = {
+    id: 'a', symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: candles[1], price: 200 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [a] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup() {
+    const env = createMockChartEnv(candles);
+    const hook = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'AAPL',
+        interval: '1D',
+        candleTimes: candles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+    const hide = () => act(() => { hook.result.current.toggleDrawingsHidden(); });
+    const click = (x: number) => act(() => { env.click({ point: { x, y: 200 } as never }); });
+    return { env, hide, click, ...hook };
+  }
+
+  it('a confirmation whose drawings are all gone does not come back with the next drawing', () => {
+    const { result } = setup();
+    act(() => { result.current.clearDrawings(); });
+    act(() => { useDrawingStore.getState().removeDrawing('a'); });
+    expect(result.current.clearConfirm).toBeNull();
+    act(() => { useDrawingStore.getState().addDrawing({ ...a, id: 'b' }); });
+    expect(result.current.clearConfirm).toBeNull();
+  });
+
+  it('Clear all with zero drawings leaves drawings hidden', () => {
+    useDrawingStore.setState({ drawings: [] });
+    const { result, hide } = setup();
+    hide();
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.drawingsHidden).toBe(true);
+    expect(result.current.clearConfirm).toBeNull();
+  });
+
+  it('hiding closes an open text draft', () => {
+    const { result, hide, click } = setup();
+    act(() => { result.current.setDrawingTool('text'); });
+    click(10);
+    expect(result.current.textDraft).not.toBeNull();
+    hide();
+    expect(result.current.textDraft).toBeNull();
+  });
+
+  it('hiding drops a pending first point and its preview', () => {
+    const { env, hide, click, result } = setup();
+    act(() => { result.current.setDrawingTool('trendline'); });
+    click(10);
+    hide();
+    expect(env.getPreview()?.state.kind).toBeNull();
+    click(30);
+    expect(useDrawingStore.getState().drawings.map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('hiding drops pending path points, so leaving the tool creates nothing', () => {
+    const { hide, click, result } = setup();
+    act(() => { result.current.setDrawingTool('path'); });
+    click(10);
+    click(30);
+    hide();
+    act(() => { result.current.setDrawingTool('cursor'); });
+    expect(useDrawingStore.getState().drawings.map((d) => d.id)).toEqual(['a']);
+  });
+});
+
+describe('useChartDrawings (edits never write an ambiguous 00:00 UTC time)', () => {
+  const ny = (day: number, h: number) => nyWallToUnix(2025, 1, day, h, 0);
+  const utcDay = (day: number) => utcWallToUnix(2025, 1, day, 0, 0);
+  // Extended hours 04:00 .. 19:45 ET on 01-06 .. 01-08; candle i sits at x = i * 10.
+  const quarters = [6, 7, 8].flatMap((d) => Array.from({ length: 64 }, (_, i) => ny(d, 4) + i * 900));
+  const daily = [6, 7, 8].map(utcDay);
+
+  const line = (interval: Interval, t0: number, t1: number, price0 = 200): Drawing => ({
+    id: 'line', symbol: 'AAPL', interval, kind: 'trendline',
+    points: [{ time: t0, price: price0 }, { time: t1, price: 200 }],
+    color: '#fff', width: 1, createdAt: '2025-01-08T00:00:00Z',
+  });
+
+  beforeEach(() => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function drag(drawing: Drawing, candles: number[], interval: Interval, from: [number, number], to: [number, number]) {
+    useDrawingStore.setState({ drawings: [drawing] });
+    const env = createMockChartEnv(candles);
+    renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'AAPL',
+        interval,
+        candleTimes: candles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: from[0], clientY: from[1] });
+      dispatchPointer(window, 'pointermove', { clientX: to[0], clientY: to[1] });
+      dispatchPointer(window, 'pointerup', { clientX: to[0], clientY: to[1] });
+    });
+    return useDrawingStore.getState().drawings[0].points;
+  }
+
+  it('handle drag of a 1D point on 15min onto the 19:00 ET candle stores one second past it', () => {
+    // p0 (01-07) sits on that day's first candle, x = 640.
+    const points = drag(line('1D', utcDay(7), utcDay(8)), quarters, '15min', [640, 200], [1240, 200]);
+    expect(points).toEqual([{ time: 1736294401, price: 200 }, { time: utcDay(8), price: 200 }]);
+    expect(timeToLogical(points[0].time, quarters, '15min', '1D')).toBe(124);
+  });
+
+  it('handle drag of a 15min point on 1D stores New York midnight of the dropped date', () => {
+    const points = drag(line('15min', ny(6, 10), ny(7, 10), 150), daily, '1D', [10, 200], [20, 200]);
+    expect(points[1]).toEqual({ time: ny(8, 0), price: 200 });
+    expect(timeToLogical(points[1].time, quarters, '15min', '15min')).toBe(128); // 01-08 04:00 ET
+    expect(timeToLogical(points[1].time, daily, '1D', '15min')).toBe(2);
+  });
+
+  it('a price-only drag of a 1D drawing on 15min keeps its stored times', () => {
+    const points = drag(line('1D', utcDay(7), utcDay(8)), quarters, '15min', [960, 200], [960, 190]);
+    expect(points).toEqual([{ time: utcDay(7), price: 210 }, { time: utcDay(8), price: 210 }]);
   });
 });

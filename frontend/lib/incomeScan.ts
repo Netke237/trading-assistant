@@ -28,12 +28,52 @@ export type IncomeQuoteState = 'live' | 'one_sided' | 'session_closed' | 'stale'
 export type IncomeRsiTier = 'wait' | 'otm_put' | 'atm_put' | 'buy_shares' | 'long_call' | 'below_tiers';
 
 export type IncomeEntryTrigger = 'day_drop' | 'pullback';
+/** Gate 7 (T11): against the put's life; "not_checked" = no put to compare. */
+export type IncomeEarningsStatus = 'not_checked' | 'not_applicable' | 'inside' | 'clear' | 'unknown';
 
 export interface IncomeIvThresholds {
   min_iv_pct: number;
   iv_sweet_spot_low_pct: number;
   iv_sweet_spot_high_pct: number;
   iv_flag_above_pct: number;
+}
+
+/**
+ * Gate 6 (T9 #927): the put picked to DISPLAY. Every number comes from the backend, already
+ * rounded (money to the cent, percents to 2 decimals); the screen computes none of them.
+ */
+export interface IncomePut {
+  option_symbol?: string | null;
+  strike: number;
+  expiry?: string | null;
+  dte?: number | null;
+  bid?: number | null;
+  ask?: number | null;
+  /** The bid, or credit_fill_pct of the way to the ask (0 = the bid). */
+  credit: number;
+  credit_fill_pct: number;
+  yield_pct: number;
+  /** yield_pct x 7 / dte (T10); shown for a per_week mode. */
+  yield_per_week_pct?: number | null;
+  yield_basis?: 'period' | 'per_week';
+  delta?: number | null;
+  /** 1 - |delta|: an approximation. */
+  chance_of_profit_pct: number;
+  /** strike - credit, also the breakeven at expiry. */
+  assigned_price: number;
+  breakeven_distance_pct: number;
+  collateral: number;
+  contracts: number;
+  buy_back_price: number;
+  profit_take_pct: number;
+  open_interest?: number | null;
+  spread_pct?: number | null;
+  /** The put's own mid IV (the candidate's IV line is the at-the-money IV). */
+  iv_pct?: number | null;
+  quote_state?: IncomeQuoteState | null;
+  quote_live: boolean;
+  bid_age_s?: number | null;
+  labels?: string[];
 }
 
 export interface IncomeCandidate {
@@ -66,6 +106,18 @@ export interface IncomeCandidate {
   weekly_rsi?: number | null;
   daily_rsi?: number | null;
   rsi_tier?: IncomeRsiTier | null;
+  /** Gate 6 (T9): the put to sell, its rank (1 = first; null = not ranked), or why none. */
+  put?: IncomePut | null;
+  put_rank?: number | null;
+  put_note?: string | null;
+  /** Gate 7 (T11): against the put's life; "not_checked" = no put to compare. */
+  earnings_status?: IncomeEarningsStatus;
+  /** ISO date of the next report, null unless one was found. */
+  earnings_date?: string | null;
+  /** Whose report it is (the company behind a leveraged single-stock fund). */
+  earnings_symbol?: string | null;
+  /** The card's earnings line, built by the backend. */
+  earnings_text?: string | null;
   fundamentals_flags?: string[];
 }
 

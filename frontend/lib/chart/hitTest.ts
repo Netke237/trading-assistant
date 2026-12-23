@@ -85,6 +85,13 @@ export function hitTestDrawing(
   if (x0 == null || y0 == null || x1 == null || y1 == null) return { hit: false, handle: null };
   if (near(x0, y0)) return { hit: true, handle: 'p0' };
   if (near(x1, y1)) return { hit: true, handle: 'p1' };
+  // measure: the whole shaded box is its body
+  if (d.kind === 'measure') {
+    const inBox =
+      px >= Math.min(x0, x1) - tol && px <= Math.max(x0, x1) + tol &&
+      py >= Math.min(y0, y1) - tol && py <= Math.max(y0, y1) + tol;
+    return { hit: inBox, handle: 'whole' };
+  }
   if (d.kind === 'trendline' || d.kind === 'arrow') {
     return { hit: distToSegment(px, py, x0, y0, x1, y1) <= tol, handle: 'whole' };
   }

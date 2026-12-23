@@ -149,3 +149,45 @@ async def test_text_drawing_round_trips_text_field():
         match = next((d for d in drawings if d['id'] == 't1'), None)
         assert match is not None
         assert match['text'] == 'hello'
+
+
+@pytest.mark.asyncio
+async def test_list_by_symbol_returns_every_interval():
+    """D8: the frontend loads a stock's drawings with `symbol` alone."""
+    app = await _make_app()
+    base = {'kind': 'hline', 'points': [{'time': 1, 'price': 100.0}], 'color': '#aaa',
+            'width': 1, 'createdAt': '2026-06-04T00:00:00Z'}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        for drawing_id, symbol, interval in (
+            ('e1', 'AAPL', '1D'), ('e2', 'AAPL', '1h'), ('e3', 'AAPL', '15min'), ('e4', 'TSLA', '1D'),
+        ):
+            resp = await client.post('/chart/drawings', json={**base, 'id': drawing_id, 'symbol': symbol, 'interval': interval})
+            assert resp.status_code in (200, 201), resp.text
+
+        resp = await client.get('/chart/drawings', params={'symbol': 'AAPL'})
+        assert resp.status_code == 200
+        assert sorted(d['id'] for d in resp.json()) == ['e1', 'e2', 'e3']
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('n_points, expected', [(1, 422), (2, 200), (3, 422)])
+async def test_measure_takes_exactly_two_points(n_points, expected):
+    app = await _make_app()
+    payload = {
+        'id': 'm1',
+        'symbol': 'AAPL',
+        'interval': '1D',
+        'kind': 'measure',
+        'points': [{'time': i, 'price': 100.0 + i} for i in range(n_points)],
+        'color': '#fff',
+        'width': 1,
+        'createdAt': '2026-12-22T00:00:00Z',
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=payload)
+        assert resp.status_code == expected, resp.text
+        if expected == 422:
+            assert f'measure requires exactly 2 points, got {n_points}' in resp.text
+            return
+        listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+        assert [(d['kind'], d['points']) for d in listed] == [('measure', payload['points'])]

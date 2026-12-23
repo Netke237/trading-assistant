@@ -1,5 +1,8 @@
 # backend/app/routers/chart_drawings.py
-"""Chart drawings CRUD endpoints — persist user-drawn annotations per symbol+interval."""
+"""Chart drawings CRUD endpoints — persist user-drawn annotations.
+
+Drawings are listed per symbol; `interval` records where a drawing was drawn.
+"""
 from __future__ import annotations
 
 import json
@@ -36,7 +39,7 @@ class DrawingIn(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure']
     points: list[DrawingPointIn] = Field(default_factory=list)
     color: str
     width: int = 1
@@ -47,7 +50,7 @@ class DrawingIn(BaseModel):
     def validate_point_count(self) -> 'DrawingIn':
         """Validate that point count matches the drawing kind."""
         ONE_POINT = {'hline', 'text', 'arrow_up', 'arrow_down'}
-        TWO_POINT = {'trendline', 'rect', 'arrow', 'circle'}
+        TWO_POINT = {'trendline', 'rect', 'arrow', 'circle', 'measure'}
         n = len(self.points)
 
         if self.kind in ONE_POINT and n != 1:
@@ -64,7 +67,7 @@ class DrawingOut(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure']
     points: list[DrawingPoint]
     color: str
     width: int

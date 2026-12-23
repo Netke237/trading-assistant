@@ -96,17 +96,35 @@ put_selection:
   # receives), 100 = the ask. Default 0. Credit is NEVER rebuilt from mid price and spread.
   credit_fill_pct_between_bid_and_ask: 0
   profit_take_pct: 50                # buy back at this share of the credit gone
+  # Contracts the card's collateral (strike x 100 x contracts) is shown for. PROPOSED: the
+  # note does not state it. Whole number 1-100.
+  contracts: 1
+  # Liquidity and spread limits are NOT here: the put filter reads min_open_interest and
+  # max_bid_ask_spread_pct from contract_rules.yaml hard_reject.
+  # Per mode:
+  #   yield_basis: period = credit / strike for the put's whole life; per_week = that x 7 / days
+  #     to expiry. The yield floor and ceiling, and the ranking, use this basis. PROPOSED reading.
+  #   breakeven_buffer_is_ceiling: true = breakeven_buffer_max_pct is enforced; false = it is only
+  #     the note's target and the minimum is a floor. PROPOSED.
+  #   max_yield_pct, max_chance_of_profit_pct (optional): inclusive ceilings where the note writes
+  #     a range. PROPOSED.
+  #   dte_hard_max (optional): only when no expiry lies in dte_min-dte_max, the listed expiry
+  #     nearest (dte_min + dte_hard_max) / 2 (90 with 60 and 120), up to this many days, is used and the card says it is beyond the band.
   modes:
     monthly_churn:
       dte_min: 25
       dte_max: 35
+      yield_basis: period
+      breakeven_buffer_is_ceiling: false
       min_yield_pct: 5
       min_chance_of_profit_pct: 70
-      breakeven_buffer_min_pct: 10
-      breakeven_buffer_max_pct: 15
+      breakeven_buffer_min_pct: 10     # a floor: the breakeven must sit at least this far below the price
+      breakeven_buffer_max_pct: 15     # the note's "15% or more" target; NOT a ceiling for this mode
     low_risk_weekly:
       dte_min: 7
       dte_max: 15
+      yield_basis: per_week
+      breakeven_buffer_is_ceiling: false
       min_yield_pct: 1               # per week
       min_chance_of_profit_pct: 85
       breakeven_buffer_min_pct: 15
@@ -115,6 +133,8 @@ put_selection:
       dte_min: 60
       dte_max: 90
       dte_hard_max: 120
+      yield_basis: period
+      breakeven_buffer_is_ceiling: true
       min_yield_pct: 10
       max_yield_pct: 30
       min_chance_of_profit_pct: 50
@@ -124,12 +144,17 @@ put_selection:
     aggressive_assignment:
       dte_min: 7
       dte_max: 14
+      yield_basis: period
+      breakeven_buffer_is_ceiling: true
       min_yield_pct: 8
       min_chance_of_profit_pct: 50
       max_chance_of_profit_pct: 60
       breakeven_buffer_min_pct: 0    # "narrow" in the note: PROPOSED 0-5, not stated
       breakeven_buffer_max_pct: 5
 
-# Gate 7: earnings inside the put's life.
+# Gate 7: earnings inside the put's life (a report from today to the expiry day, inclusive).
+#   flag = the stock keeps its rank and its card carries a caution; drop = it moves to Dropped.
+# A date that cannot be found (lookup failed or none on file) is shown as unknown, never dropped.
+# A leveraged single-stock fund (leveraged_mapping) uses its company's date; an ETF has none.
 earnings:
   action: flag                       # flag | drop

@@ -3,8 +3,8 @@
 /*
  * Income / Wheel scanner screen (INCOME-SCANNER-T1, #915). Scan and display only.
  * No send dialog, no broker, no auto-trade: this screen cannot place an order.
- * T1 shows the empty result shape; later tickets fill candidates, paused, waiting and the
- * dropped list (each drop names the gate that dropped the stock).
+ * Shows the scan's candidates (with the put card), paused, waiting and the dropped list
+ * (each drop names the gate that dropped the stock).
  */
 
 import { useState, useCallback } from 'react';
@@ -14,6 +14,7 @@ import {
   type IncomeCandidate, type IncomeIvThresholds, type IncomeMode, type IncomeRsiTier,
   type IncomeScanResult,
 } from '@/lib/incomeScan';
+import PutCard from './PutCard';
 import styles from './page.module.css';
 
 export default function IncomeScanPage() {
@@ -113,7 +114,7 @@ export default function IncomeScanPage() {
       )}
 
       {result && empty && result.market_safety.verdict !== 'unsafe' && (
-        <Text size={12} tone="secondary">No candidates yet. The scan gates arrive in later tickets.</Text>
+        <Text size={12} tone="secondary">No candidates: the scan returned no stocks.</Text>
       )}
 
       {result && result.candidates.length > 0 && (
@@ -140,6 +141,7 @@ export default function IncomeScanPage() {
               ...(entryText ? [`Entry: ${entryText}`] : []),
               ...(rsiText ? [`RSI: ${rsiText}`] : []),
               ...(c.mapped_from ? [`mapped from ${c.mapped_from}`] : []),
+              ...(!c.put && c.put_note ? [c.put_note] : []),
             ];
             return (
               <Row
@@ -148,7 +150,19 @@ export default function IncomeScanPage() {
                 tag={c.qualification ?? 'candidate'}
                 text={parts.join(' · ')}
                 flags={c.fundamentals_flags}
-              />
+              >
+                {c.put && (
+                  <PutCard
+                    symbol={c.symbol}
+                    put={c.put}
+                    rank={c.put_rank ?? null}
+                    atmIv={c.atm_iv_display ?? null}
+                    earningsStatus={c.earnings_status ?? null}
+                    earningsText={c.earnings_text ?? null}
+                    nothingSent={nothingSent}
+                  />
+                )}
+              </Row>
             );
           })}
         </Section>
@@ -272,7 +286,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: string; flags?: string[] }) {
+function Row({ symbol, tag, text, flags, children }: {
+  symbol: string; tag: string; text: string; flags?: string[]; children?: React.ReactNode;
+}) {
   return (
     <div className={styles.row}>
       <Data size={12}>{symbol}</Data>
@@ -288,6 +304,7 @@ function Row({ symbol, tag, text, flags }: { symbol: string; tag: string; text: 
             ))}
           </div>
         )}
+        {children}
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ interface Props {
   onClear: () => void;
   color: string;
   onColorChange: (c: string) => void;
+  drawingsHidden: boolean;
+  onToggleHidden: () => void;
 }
 
 const TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
@@ -28,12 +30,13 @@ const TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
   { id: 'circle',     label: 'Circle',           icon: '○' },
   { id: 'path',       label: 'Path',             icon: '∿' },
   { id: 'text',       label: 'Text',             icon: 'T' },
+  { id: 'measure',    label: 'Measure',          icon: '↕' },
   { id: 'alert',      label: 'Set alert',        icon: '🔔' },
   { id: 'buy',        label: 'Paper buy',        icon: '＄' },
   { id: 'eraser',     label: 'Eraser',           icon: '⌫' },
 ];
 
-export default function DrawingToolbar({ active, onChange, onClear, color, onColorChange }: Props) {
+export default function DrawingToolbar({ active, onChange, onClear, color, onColorChange, drawingsHidden, onToggleHidden }: Props) {
   return (
     <div className={styles.toolbar}>
       {TOOLS.map(t => (
@@ -55,6 +58,14 @@ export default function DrawingToolbar({ active, onChange, onClear, color, onCol
           className={styles.colorInput}
         />
       </label>
+      <button
+        className={`${styles.tool} ${drawingsHidden ? styles.crossedOut : ''}`}
+        title={drawingsHidden ? 'Show drawings' : 'Hide drawings'}
+        aria-pressed={drawingsHidden}
+        onClick={onToggleHidden}
+      >
+        👁
+      </button>
       <button className={styles.tool} title="Clear all drawings" onClick={onClear}>
         ✕
       </button>
