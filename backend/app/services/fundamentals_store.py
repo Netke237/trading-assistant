@@ -5,6 +5,9 @@ Public API:
 - prefetch_universe(symbols, staleness_days): Rate-limited background job; call from a thread.
 - get_prefetch_status()                     : Returns current prefetch job state dict.
 
+Only rows written by the current EDGAR reader (`source` == READER_VERSION) count as
+cached; older rows are kept and returned only when a refetch yields nothing.
+
 Rows are upserted on composite PK (symbol, fiscal_period_end) via session.merge(), so
 re-running prefetch is always safe and idempotent.
 """
@@ -42,9 +45,10 @@ def _row_to_snapshot(row: FundamentalsModel):
     directly from the DB columns where they were persisted at EDGAR fetch time.
     Margins, ratios, and FCF are recomputed from the stored raw fields because they
     are not stored as columns (they are always derivable from raw values).
+    `not_applicable` is rebuilt from the stored industry code.
     Prior-year raw values are not stored in the DB and remain None on cache hits.
     """
-    from app.data.edgar import FundamentalsSnapshot, _safe_div
+    from app.data.edgar import FundamentalsSnapshot, _safe_div, not_applicable_for_sic
 
     def _d(val) -> Decimal | None:
         """Cast a Numeric/Decimal column value to Decimal, or None."""
@@ -95,6 +99,8 @@ def _row_to_snapshot(row: FundamentalsModel):
         prev_revenue        = None,
         prev_eps_diluted    = None,
         prev_shares_diluted = None,
+        sic               = row.sic,
+        not_applicable    = not_applicable_for_sic(row.sic),
     )
 
 
@@ -102,6 +108,8 @@ def _row_to_snapshot(row: FundamentalsModel):
 
 def _snapshot_to_model(snap) -> FundamentalsModel:
     """Build a FundamentalsModel instance from a FundamentalsSnapshot for upsert."""
+    from app.data.edgar import READER_VERSION
+
     return FundamentalsModel(
         symbol            = snap.symbol,
         fiscal_period_end = snap.fiscal_period_end,
@@ -122,7 +130,8 @@ def _snapshot_to_model(snap) -> FundamentalsModel:
         revenue_growth_yoy  = snap.revenue_growth_yoy,
         eps_growth_yoy      = snap.eps_growth_yoy,
         share_growth_yoy    = snap.share_growth_yoy,
-        source              = "sec_edgar",
+        sic                 = snap.sic,
+        source              = READER_VERSION,
         fetched_at          = datetime.now(timezone.utc),
     )
 
@@ -133,32 +142,34 @@ async def get_fundamentals(symbol: str, staleness_days: int = 90, _session_maker
     """Return a FundamentalsSnapshot for `symbol`, using the DB as a cache.
 
     Algorithm:
-    1. Query DB for the most recent row (by fiscal_period_end DESC).
-    2. If row exists and fetched_at is within staleness_days → return from DB.
+    1. Query the DB rows written by the current reader version (fiscal_period_end DESC).
+    2. The first one fetched within staleness_days → return it.
     3. Otherwise fetch fresh data via edgar.get_snapshot(); upsert and return it.
-    4. Return None on any error or if EDGAR has no data for this symbol.
+    4. If that returns nothing → the newest stored row of any version (possibly old).
+    5. Return None on any error, or when there is neither EDGAR data nor a row.
 
     _session_maker: pass a thread-local async_sessionmaker when calling from a
     background thread to avoid asyncpg "Future attached to different loop" errors.
     Defaults to the main app's AsyncSessionLocal.
     """
-    from app.data.edgar import get_snapshot
+    from app.data.edgar import READER_VERSION, get_snapshot
 
     session_maker = _session_maker if _session_maker is not None else AsyncSessionLocal
     try:
         async with session_maker() as db:
-            # 1. Most recent row in DB
-            result = await db.execute(
+            newest_first = (
                 select(FundamentalsModel)
                 .where(FundamentalsModel.symbol == symbol)
                 .order_by(FundamentalsModel.fiscal_period_end.desc())
-                .limit(1)
             )
-            row = result.scalar_one_or_none()
 
-            # 2. Check freshness
-            if row is not None:
-                cutoff = datetime.now(timezone.utc) - timedelta(days=staleness_days)
+            # 1-2. Fresh row from the current reader. Not only the latest period: a
+            # refetch may land on an earlier one than a stale row holds.
+            result = await db.execute(
+                newest_first.where(FundamentalsModel.source == READER_VERSION)
+            )
+            cutoff = datetime.now(timezone.utc) - timedelta(days=staleness_days)
+            for row in result.scalars():
                 fetched_at = row.fetched_at
                 # Ensure tz-aware for comparison
                 if fetched_at is not None:
@@ -176,7 +187,9 @@ async def get_fundamentals(symbol: str, staleness_days: int = 90, _session_maker
             snap = await asyncio.to_thread(get_snapshot, symbol)
             if snap is None:
                 logger.debug("fundamentals_store: no EDGAR data for %s", symbol)
-                return None
+                # 4. Keep an old row readable rather than blanking the company.
+                old = (await db.execute(newest_first.limit(1))).scalar_one_or_none()
+                return _row_to_snapshot(old) if old is not None else None
 
             # Upsert via merge (handles composite PK naturally)
             model = _snapshot_to_model(snap)

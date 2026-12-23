@@ -24,6 +24,10 @@ _SEC_HEADERS = {
     "Accept-Encoding": "gzip",
 }
 
+# Written to the stored row's `source`. The store refetches rows without it, so bump
+# it when a reader change must replace what is already stored (String(20)).
+READER_VERSION = "sec_edgar:v2"
+
 
 # ---------------------------------------------------------------------------
 # FundamentalsSnapshot dataclass
