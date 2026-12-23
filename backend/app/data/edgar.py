@@ -143,7 +143,10 @@ _CONCEPT_MAP: dict[str, list[str]] = {
     "operating_income": ["OperatingIncomeLoss"],
     "op_cash_flow": ["NetCashProvidedByUsedInOperatingActivities"],
     "capex": ["PaymentsToAcquirePropertyPlantAndEquipment"],
-    "stockholders_eq": ["StockholdersEquity"],
+    "stockholders_eq": [
+        "StockholdersEquity",
+        "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    ],
     "current_assets": ["AssetsCurrent"],
     "current_liab": ["LiabilitiesCurrent"],
     "shares_diluted": [
@@ -155,6 +158,18 @@ _CONCEPT_MAP: dict[str, list[str]] = {
     # + LongTermDebtCurrent at exact target_end, compares a single component against a
     # larger aggregate LongTermDebt at target_end, and falls back to LongTermDebt.
 }
+
+# Subtracted from revenue when the filer has no gross profit / operating income line
+# (annual snapshot only). Kept out of _CONCEPT_MAP so the quarterly series never reads
+# a cost as a profit. `OperatingExpenses` is left out: it can exclude cost of sales.
+_COST_OF_REVENUE_TAGS = (
+    "CostOfRevenue",
+    "CostOfGoodsAndServicesSold",
+    "CostOfGoodsSold",
+    "CostOfServices",
+    "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+)
+_TOTAL_COST_TAGS = ("CostsAndExpenses",)
 
 
 def _us_gaap(facts: object) -> dict:
@@ -613,6 +628,20 @@ def _debt_annual_rows(gaap: dict, concept: str) -> list[dict]:
     return _pick_annual_values(vals)
 
 
+def _less_cost_at_end(
+    facts: dict, revenue: Decimal | None, cost_tags: tuple[str, ...], target_end: date
+) -> Decimal | None:
+    """Revenue minus the first of `cost_tags` with an FY row at exact `target_end`."""
+    if revenue is None:
+        return None
+    gaap = _us_gaap(facts)
+    for concept in cost_tags:
+        row = _row_at_end(_debt_annual_rows(gaap, concept), target_end)
+        if row is not None:
+            return revenue - _to_decimal(row.get("val"))
+    return None
+
+
 def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
     """Return total long-term debt matched strictly at `target_end`.
 
@@ -691,6 +720,10 @@ def _build_snapshot(symbol: str, cik: str, facts: dict) -> FundamentalsSnapshot 
     eps, eps_rows = get_at_end("eps_diluted")
     gross_profit, _ = get_at_end("gross_profit")
     op_income, _ = get_at_end("operating_income")
+    if gross_profit is None:
+        gross_profit = _less_cost_at_end(facts, rev, _COST_OF_REVENUE_TAGS, period_end)
+    if op_income is None:
+        op_income = _less_cost_at_end(facts, rev, _TOTAL_COST_TAGS, period_end)
     ocf, _ = get_at_end("op_cash_flow")
     capex, _ = get_at_end("capex")
     total_debt = _total_debt_at_end(facts, period_end)

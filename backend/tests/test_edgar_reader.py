@@ -78,3 +78,89 @@ def test_exact_ticker_match_wins_over_the_dash_form(monkeypatch):
     monkeypatch.setattr(edgar, "_load_cik_map",
                         lambda: {"AB.C": "0000000001", "AB-C": "0000000002"})
     assert edgar.ticker_to_cik("AB.C") == "0000000001"
+
+
+# ── gross profit, operating income and equity from the other tags ──────────
+
+
+def test_gross_profit_is_revenue_minus_cost_when_no_gross_profit_line():
+    # ZTS: no `GrossProfit`; 9,467M revenue - 2,666M cost of goods and services sold.
+    snap = _snap("zts_cost_of_sales.json")
+    assert snap.fiscal_period_end == date(2025, 12, 31)
+    assert snap.gross_profit == Decimal("6801000000")
+    assert snap.gross_margin == pytest.approx(6801 / 9467)
+    assert snap.operating_income is None     # ZTS reports neither input
+
+
+def test_operating_income_is_revenue_minus_costs_and_expenses():
+    # BMY: no `OperatingIncomeLoss`; 48,194M revenue - 38,866M costs and expenses.
+    snap = _snap("bmy_costs_and_expenses.json")
+    assert snap.fiscal_period_end == date(2025, 12, 31)
+    assert snap.operating_income == Decimal("9328000000")
+    assert snap.operating_margin == pytest.approx(9328 / 48194)
+    assert snap.gross_profit == Decimal("34258000000")     # 48,194M - 13,936M
+
+
+def test_equity_from_the_noncontrolling_interest_tag_and_cost_tag_order():
+    # CAT: only the incl.-noncontrolling-interest equity tag. `CostOfRevenue` (44,752M)
+    # comes before `CostOfGoodsAndServicesSold` (a 49M side line).
+    snap = _snap("cat_nci_equity.json")
+    assert snap.stockholders_eq == Decimal("21318000000")
+    assert snap.debt_to_equity is None       # the fixture carries no debt tag
+    assert snap.gross_profit == Decimal("22837000000")     # 67,589M - 44,752M
+    assert snap.operating_income == Decimal("11151000000")  # the reported line, as filed
+
+
+def test_bank_still_has_no_gross_profit_operating_income_or_current_assets():
+    snap = _snap("jpm_bank.json")
+    assert snap.revenue == Decimal("182447000000")
+    assert snap.stockholders_eq == Decimal("362438000000")
+    assert snap.gross_profit is None
+    assert snap.operating_income is None
+    assert snap.current_assets is None
+    assert snap.gross_margin is None
+    assert snap.operating_margin is None
+    assert snap.current_ratio is None
+
+
+def _facts(**tags: list[tuple[str, int]]) -> dict:
+    """Hand-made CompanyFacts: tag -> [(fiscal year end, value)], 10-K FY rows."""
+    return {"facts": {"us-gaap": {
+        tag: {"units": {"USD": [
+            {"end": end, "val": val, "form": "10-K", "fp": "FY", "filed": "2026-02-01"}
+            for end, val in rows
+        ]}}
+        for tag, rows in tags.items()
+    }}}
+
+
+FY25, FY24 = "2025-12-31", "2024-12-31"
+
+
+def test_a_cost_at_another_year_end_gives_no_gross_profit():
+    snap = _build_snapshot("TEST", "1", _facts(
+        Revenues=[(FY25, 1000)], CostOfRevenue=[(FY24, 400)]))
+    assert snap.gross_profit is None
+    assert snap.gross_margin is None
+
+
+def test_operating_expenses_alone_gives_no_operating_income():
+    snap = _build_snapshot("TEST", "1", _facts(
+        Revenues=[(FY25, 1000)], OperatingExpenses=[(FY25, 300)]))
+    assert snap.operating_income is None
+
+
+def test_reported_gross_profit_and_operating_income_win_over_the_computation():
+    snap = _build_snapshot("TEST", "1", _facts(
+        Revenues=[(FY25, 1000)],
+        GrossProfit=[(FY25, 550)], CostOfRevenue=[(FY25, 400)],
+        OperatingIncomeLoss=[(FY25, 120)], CostsAndExpenses=[(FY25, 800)]))
+    assert snap.gross_profit == Decimal("550")
+    assert snap.operating_income == Decimal("120")
+
+
+def test_a_filer_with_only_noncontrolling_interest_equity_still_anchors():
+    snap = _build_snapshot("TEST", "1", _facts(
+        StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest=[(FY25, 700)]))
+    assert snap.fiscal_period_end == date(2025, 12, 31)
+    assert snap.stockholders_eq == Decimal("700")
