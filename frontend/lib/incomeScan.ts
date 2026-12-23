@@ -1,7 +1,7 @@
 /**
  * Income / Wheel scanner client (INCOME-SCANNER-T1/T3, #915). Scan and display only:
- * this module calls one read-style scan endpoint and nothing else. It never imports a
- * broker, order, exposure, daily-risk or auto-trade module.
+ * this module starts and polls the Income scan job (INCOME-SCAN-JOB, #971) and calls nothing
+ * else. It never imports a broker, order, exposure, daily-risk or auto-trade module.
  */
 import { getApiBase } from '@/lib/apiBase';
 
@@ -157,25 +157,91 @@ export const INCOME_UNVALIDATED_LABEL = 'Unvalidated';
 export const INCOME_NOTHING_SENT_TEXT =
   'Nothing is sent anywhere. This screen shows numbers only; no order is placed and no broker is called.';
 
+/** INCOME-SCAN-JOB (#971): one background Income scan as GET /api/income/scan-jobs/{id} shows it. */
+export interface IncomeScanJob {
+  id: string;
+  status: 'running' | 'succeeded' | 'failed';
+  mode: IncomeMode;
+  beginner_only: boolean;
+  created_at: string;
+  finished_at: string | null;
+  elapsed_s: number | null;
+  error: 'config_unusable' | 'scan_failed' | null;
+  message: string | null;
+  result: IncomeScanResult | null;
+}
+
+const JOBS_PATH = '/api/income/scan-jobs';
+const DEFAULT_POLL_MS = 1500;
+export const INCOME_SCAN_LOST_TEXT = 'The Income scan was lost (the server may have restarted). Run it again.';
+export const INCOME_SCAN_OTHER_SETTINGS_TEXT =
+  'An Income scan with other settings is already running. Wait for it to finish, then run again.';
+
+function abortError(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('Aborted', 'AbortError');
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError(signal)); return; }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    function onAbort() { clearTimeout(timer); reject(abortError(signal as AbortSignal)); }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function readDetail(res: Response): Promise<unknown> {
+  try {
+    const j = await res.json();
+    return j?.detail;
+  } catch { return undefined; }
+}
+
+/**
+ * Runs one Income scan as a background job (#971): starts it, polls it every `pollMs`, and
+ * resolves to its result. A 409 joins the running job only when it has the same mode and
+ * Beginner setting; otherwise it rejects. `signal` aborts the wait and the fetches.
+ */
 export async function runIncomeScan(
   mode: IncomeMode,
   signal?: AbortSignal,
   beginnerOnly?: boolean,
+  opts?: { pollMs?: number },
 ): Promise<IncomeScanResult> {
-  const path = '/api/income/scan';
-  const res = await fetch(`${getApiBase()}${path}`, {
+  const beginner = Boolean(beginnerOnly);
+  const pollMs = opts?.pollMs ?? DEFAULT_POLL_MS;
+  const res = await fetch(`${getApiBase()}${JOBS_PATH}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, beginner_only: Boolean(beginnerOnly) }),
+    body: JSON.stringify({ mode, beginner_only: beginner }),
     signal,
   });
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const j = await res.json();
-      if (typeof j?.detail === 'string') detail = j.detail;
-    } catch { /* not JSON */ }
-    throw new Error(`API ${path} → ${res.status}${detail ? `: ${detail}` : ''}`);
+  let jobId: string;
+  if (res.ok) {
+    jobId = ((await res.json()) as IncomeScanJob).id;
+  } else if (res.status === 409) {
+    const detail = await readDetail(res) as { existing?: Partial<IncomeScanJob> } | undefined;
+    const existing = detail?.existing;
+    if (!existing || typeof existing.id !== 'string'
+        || existing.mode !== mode || existing.beginner_only !== beginner) {
+      throw new Error(INCOME_SCAN_OTHER_SETTINGS_TEXT);
+    }
+    jobId = existing.id;
+  } else {
+    const detail = await readDetail(res);
+    const text = typeof detail === 'string' ? detail : '';
+    throw new Error(`API ${JOBS_PATH} → ${res.status}${text ? `: ${text}` : ''}`);
   }
-  return (await res.json()) as IncomeScanResult;
+
+  for (;;) {
+    await wait(pollMs, signal);
+    const path = `${JOBS_PATH}/${encodeURIComponent(jobId)}`;
+    const r = await fetch(`${getApiBase()}${path}`, { signal });
+    if (r.status === 404) throw new Error(INCOME_SCAN_LOST_TEXT);
+    if (!r.ok) throw new Error(`API ${path} → ${r.status}`);
+    const job = (await r.json()) as IncomeScanJob;
+    if (job.status === 'succeeded' && job.result) return job.result;
+    if (job.status === 'failed') throw new Error(job.message ?? 'Income scan failed');
+    if (job.status !== 'running') throw new Error('Income scan failed');
+  }
 }
