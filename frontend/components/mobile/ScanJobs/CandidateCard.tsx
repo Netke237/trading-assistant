@@ -1,5 +1,6 @@
 import { Data, Text, type DataTone, type TextTone } from '@/components/primitives';
 import type { OrderHint, ScanCandidate } from '@/lib/mobile/scanJobs';
+import { Field } from './CardFields';
 import styles from './ScanJobs.module.css';
 
 const DASH = '—';
@@ -8,15 +9,6 @@ const DASH = '—';
 const show = (value: number | string | null | undefined): string => (value === null || value === undefined ? DASH : `${value}`);
 
 const TONE: Record<string, DataTone> = { PASS: 'pass', CAUTION: 'caution', REJECT: 'reject' };
-
-function Field({ label, value, tone }: { label: string; value: string; tone?: DataTone }) {
-  return (
-    <div className={styles.field}>
-      <Text size={13} tone="secondary">{label}</Text>
-      <Data size={13} weight={500} tone={tone} className={styles.value}>{value}</Data>
-    </div>
-  );
-}
 
 /** The phone's own line when the server sent no usable hint. */
 const NO_HINT = 'Order: open the card for the live check';
