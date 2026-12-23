@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "claude/practical-faraday-pl0zlu",
       "claimed_at": "2026-12-23T06:48:49Z",
-      "expires_at": "2026-12-23T10:03:21Z",
+      "expires_at": "2026-12-23T10:04:49Z",
       "note": "#971 measure Income scan time; background job only if too slow",
       "task": "INCOME-SCAN-JOB"
     }
