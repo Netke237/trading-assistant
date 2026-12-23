@@ -1031,7 +1031,9 @@
         "path": "frontend/lib/chart/fibRetracement.ts",
         "pattern": "export function fibLevelPrice",
         "note": "Presence only; not proof of behaviour, audit or merge."
-      }
+      },
+      "pr": 1071,
+      "merge": "SELF-MERGE PENDING, PR #1071, audited head 7093c4fab (code round 2 clean). Not merged yet."
     },
     {
       "id": "CLOSE-DRAWER-NO-QUOTE",
