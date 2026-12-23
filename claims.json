@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/936-desktop-block-5518d8c7",
       "claimed_at": "2026-12-23T19:05:02Z",
-      "expires_at": "2026-12-23T22:28:46Z",
+      "expires_at": "2026-12-23T22:37:05Z",
       "note": "resume #936 desktop-block slice (parts A+B built): review, audit, PR",
       "task": "936-DESKTOP-BLOCK"
     }
