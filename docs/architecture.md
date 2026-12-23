@@ -211,7 +211,7 @@ Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml`
 
 | Adapter | File | Notes |
 |---|---|---|
-| EDGAR | `edgar.py` | Pulls SEC XBRL fundamentals → `FundamentalsSnapshot`; nightly prefetch via `edgar_scheduler.py` |
+| EDGAR | `edgar.py` | Pulls SEC XBRL fundamentals → `FundamentalsSnapshot`; nightly prefetch via `edgar_scheduler.py`; reader rules and stored-row versioning under "EDGAR fundamentals" below |
 | Tradier | `tradier_paper.py`, `tradier_stream.py` | Paper trading + streaming quotes |
 | IBKR | `ibkr.py`, `ibkr_paper.py` | Client Portal API paper trading |
 | Alpaca | `alpaca.py`, `alpaca_paper_execution.py` | Paper trading |
@@ -219,6 +219,21 @@ Config: `scoring_rules.yaml` (scorer weights/thresholds), `strategy_params.yaml`
 | Tiingo | `tiingo.py` | EOD/intraday price data |
 
 Credentials stored via `credential_store.py`; broker routing via `broker_router.py`.
+
+### EDGAR fundamentals
+
+**Reader** (`app/data/edgar.py`, annual figures from 10-K FY rows):
+
+- *Fiscal year*: the newest FY end among all revenue tags and `NetIncomeLoss` (equity, then current assets, only when neither has one). Every number of a snapshot is read at that exact end.
+- *Revenue*, first tag with a row: `Revenues`, `RevenueFromContractWithCustomer{Excluding,Including}AssessedTax`, `SalesRevenueNet`, `SalesRevenueGoodsNet`, `RevenuesNetOfInterestExpense`. The quarterly valuation series reads the same list.
+- *Fallbacks* (annual snapshot only): gross profit = revenue − the first cost-of-revenue tag (`_COST_OF_REVENUE_TAGS`); operating income = revenue − `CostsAndExpenses` (never `OperatingExpenses`); equity including noncontrolling interest when there is no `StockholdersEquity`.
+- *Total debt* is long-term only: the plain and the lease-inclusive (finance leases, not operating leases) tag families are each summed and the larger one wins; with neither, `DebtLongtermAndShorttermCombinedAmount` (which includes short-term debt). `ShortTermBorrowings`, `CommercialPaper` and `DebtCurrent` are never read. Exact rule: `_total_debt_at_end`.
+- *Ticker*: exact match in the SEC ticker file, else `.` as `-` (`BRK.B`). A company whose own record has no fiscal year is read from `config/edgar_predecessor_ciks.yaml` (XOM, SYY); a failed fetch does not fall back.
+- *Industry code*: `sic` comes from the SEC submissions record (`None` if that fetch fails). `not_applicable_for_sic` sets `not_applicable` to gross margin + current ratio for SIC 6000-6599 and 6798 (banks, brokers, insurers, real estate, REITs) and to gross margin for 4900-4949 and 4991 (utilities). The values are still computed; no scorer, gate, API or screen reads the flag.
+
+**Stored rows** (`services/fundamentals_store.py`, table `fundamentals`). The reader version `sec_edgar:v2` (`edgar.READER_VERSION`) is written to `source`; bump it when a reader change must replace stored rows. A lookup is a cache hit only on a current-version row fetched within 90 days; otherwise it refetches, so the next nightly run replaces the old reader's rows. When the refetch yields nothing, the newest stored row of any version is returned (and fetched again on the next lookup); rows are never deleted. The `sic` column needs `alembic upgrade head` (from `backend/`) on an existing database.
+
+**Measuring gaps** (read-only, no database): from `backend/`, `python scripts/measure_fundamentals_gaps.py [--symbols-file F] [--cache-dir D] [--json OUT] [--as-of YYYY-MM-DD]`. Default symbols: the nightly prefetch universe (S&P 500, Nasdaq-100, Dow 30). It counts missing metrics, both margins missing, gross margin above 1.0 and fiscal years older than 18 months, per class (fin, reit, util, other; an unknown SIC counts as other). Exit code 2: the SEC ticker file could not be loaded. Other failed requests only print a warning, so check it before comparing numbers. To compare two readers, run both with the same `--symbols-file`, `--cache-dir` and `--as-of`; for the older one, copy the script into that checkout's `backend/scripts/`.
 
 **Index lists** (`app/data/index_lists.py`): the only code that reads or writes the S&P 500, Nasdaq-100 and Dow 30 member lists (columns `symbol,sector,liquidity,name,industry`). Runtime files live in `backend/data/index_lists/{sp500,ndx100,dow30}.csv` (git-ignored, with `retired.csv` for sectors of removed symbols); the committed seeds `app/data/{sp500,ndx100,dow30}.csv` are the fallback when a runtime file is missing or fails structural read validation (an error is logged, never a half-read). `universe_presets`, `sector_map` (order: sp500, ndx100, dow30, `retired.csv`, `sector_overrides.csv`; all in its mtime check), `routers/sectors.py`, `strategy_basket`, `sp500_update_service` and the scripts read through it; `NDX100` / `DOW30` are no longer constants. Tests never touch the real runtime directory (conftest pins it to an empty temp folder). `index_lists.member_name(symbol)` gives the list's company name, the fallback of the company-name lookups (`routers/symbols.py`, `data/market.py`) when `KNOWN_NAMES` has none.
 
