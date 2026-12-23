@@ -1,5 +1,6 @@
 """Admission refusal releases durable risk; ambiguous POST failure retains it."""
 import asyncio
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -14,6 +15,13 @@ from tests.test_daily_risk_integration import rig, amounts
 
 
 def route_adapter(monkeypatch, refused):
+    if refused:
+        # Freeze the governor's clock (its module-local `time` only, so the
+        # event loop keeps real time). The paper bucket refills 1 token/s, so
+        # with a real clock a slow runner could refill a token between the
+        # exhaustion below and the order, and the POST would go out.
+        frozen = time.monotonic()
+        monkeypatch.setattr(governor, 'time', SimpleNamespace(monotonic=lambda: frozen, sleep=time.sleep))
     gov = governor.build_default_governor()
     if refused:
         # Exhaust the actual production paper bucket, then require immediate
