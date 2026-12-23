@@ -1104,12 +1104,12 @@
     {
       "id": "INCOME-SCAN-JOB",
       "name": "Income scan as a background job (#971, follow-up to #915)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 971,
       "branch": "claude/practical-faraday-pl0zlu",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 90,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-23-income-scan-job-plan.md",
       "door": "two-way (in-memory jobs: no order, broker, deletion, schema or message)",
       "audit_rounds": 5,
@@ -1137,7 +1137,7 @@
         "reviewer": "code r1 (Opus): F1 test gap, fixed b550e18f; r2 clean, sabotage 3/3 red; r3 clean (state-archive commit 13782bf3 only). Details in the plan file."
       },
       "pr": 1062,
-      "merge": "SELF-MERGE PENDING, PR #1062, audited head 13782bf3 (not merged; the live PR state is authoritative)."
+      "merge": "merged via PR #1062 at 32082ae4 on 2026-12-23 (Kenneth asked in session; audited head 13782bf3, CI green on head 5f3d94f4)."
     }
   ],
   "already_shipped": [
