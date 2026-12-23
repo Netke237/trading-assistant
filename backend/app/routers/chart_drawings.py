@@ -51,8 +51,8 @@ def _validate_channel(points: list[DrawingPointIn], text: str | None) -> None:
     except (ValueError, RecursionError):
         switch = None
     if not (isinstance(switch, dict) and set(switch) == {'extendRight'}
-            and isinstance(switch['extendRight'], bool)):
-        raise ValueError('channel text must be null or {"extendRight": <bool>}')
+            and switch['extendRight'] is True):
+        raise ValueError('channel text must be null or {"extendRight": true}')
 
 
 class DrawingIn(BaseModel):

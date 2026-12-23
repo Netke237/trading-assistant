@@ -11,20 +11,20 @@ import { timeToLogical } from './futureTime';
 const SAME_X_PX = 0.25;
 
 /** The only shape a channel's `text` may have, or `null` for anything else. */
-export function parseChannelText(text: string): { extendRight: boolean } | null {
+export function parseChannelText(text: string): { extendRight: true } | null {
   try {
     const value: unknown = JSON.parse(text);
     if (typeof value !== 'object' || value === null) return null;
     const keys = Object.keys(value);
     const { extendRight } = value as { extendRight?: unknown };
-    return keys.length === 1 && typeof extendRight === 'boolean' ? { extendRight } : null;
+    return keys.length === 1 && extendRight === true ? { extendRight } : null;
   } catch {
     return null;
   }
 }
 
 export function channelExtendsRight(d: Drawing): boolean {
-  return d.text != null && parseChannelText(d.text)?.extendRight === true;
+  return d.text != null && parseChannelText(d.text) != null;
 }
 
 /** The `text` to store for the switch; off is stored as no text. */
