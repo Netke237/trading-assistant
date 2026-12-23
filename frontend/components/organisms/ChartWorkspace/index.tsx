@@ -221,6 +221,7 @@ export default function ChartWorkspace() {
     duplicateSelectedDrawing,
     deleteSelectedDrawing,
     toX: drawingToX,
+    measureLabel,
   } = useChartDrawings({
     chartApi,
     mainSeries,
@@ -568,6 +569,7 @@ export default function ChartWorkspace() {
               drawings={filteredDrawings}
               selectedDrawing={selectedDrawing}
               toX={drawingToX}
+              measureLabel={measureLabel}
             />
             {selectedDrawing && (
               <DrawingEditBar

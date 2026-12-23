@@ -30,6 +30,7 @@ const TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
   { id: 'circle',     label: 'Circle',           icon: '○' },
   { id: 'path',       label: 'Path',             icon: '∿' },
   { id: 'text',       label: 'Text',             icon: 'T' },
+  { id: 'measure',    label: 'Measure',          icon: '↕' },
   { id: 'alert',      label: 'Set alert',        icon: '🔔' },
   { id: 'buy',        label: 'Paper buy',        icon: '＄' },
   { id: 'eraser',     label: 'Eraser',           icon: '⌫' },

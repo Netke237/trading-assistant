@@ -29,6 +29,7 @@ import {
   type HistoryEntry,
   type HistoryState,
 } from '@/lib/chart/drawingHistory';
+import { measureLabel as buildMeasureLabel, type MeasureLabel } from '@/lib/chart/measure';
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
 
@@ -79,6 +80,8 @@ export interface UseChartDrawingsResult {
   duplicateSelectedDrawing: () => void;
   deleteSelectedDrawing: () => void;
   toX: (time: number, drawnOn?: Interval) => number | null;
+  /** The two label lines of a measure drawing on the viewed interval. */
+  measureLabel: (drawing: Drawing) => MeasureLabel | null;
 }
 
 interface EmptyClickState {
@@ -108,6 +111,7 @@ const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
   'circle',
   'path',
   'text',
+  'measure',
 ]);
 
 const DRAWING_RIGHT_OFFSET = 20;
@@ -218,6 +222,11 @@ export function useChartDrawings({
   const drawingToX = useCallback(
     (time: number, drawnOn?: Interval): number | null => getMapper()?.toX(time, drawnOn) ?? null,
     [getMapper],
+  );
+  const measureLabel = useCallback(
+    (d: Drawing): MeasureLabel | null =>
+      buildMeasureLabel(d.points, candleTimesRef.current, intervalRef.current, d.interval),
+    [],
   );
   const hitTest = useCallback(
     (d: Drawing, x: number, y: number, toY: (price: number) => number | null, tol: number) =>
@@ -638,7 +647,7 @@ export function useChartDrawings({
     const chart = chartApi;
     const series = mainSeries;
     if (!chart || !series) return;
-    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path') {
+    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path' && drawingTool !== 'measure') {
       pendingPtsRef.current = [];
       // Clear any leftover preview when switching away from a drawing tool
       previewRef.current?.setState({ kind: null, origin: null, cursor: null });
@@ -728,7 +737,7 @@ export function useChartDrawings({
           });
         } else {
           previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle';
+          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle' | 'measure';
           const created: Drawing = { id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
           addDrawing(created);
           recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
@@ -948,5 +957,6 @@ export function useChartDrawings({
     duplicateSelectedDrawing,
     deleteSelectedDrawing,
     toX: drawingToX,
+    measureLabel,
   };
 }

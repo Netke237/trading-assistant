@@ -1093,6 +1093,31 @@
       "merge": "SELF-MERGE PENDING, PR #1046, audited head 8ddce9ba2 (code round 3 clean). Not merged yet."
     },
     {
+      "id": "CHART-DRAWINGS-D8D9-S2",
+      "name": "Chart drawings S2: Measure tool (#1032)",
+      "status": "built",
+      "tracking_issue": 1027,
+      "tickets": [
+        1032
+      ],
+      "branch": "board/chart-drawings-d8d9-s2-adc8d287",
+      "completion_pct": 90,
+      "door": "two-way",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/measure.ts",
+        "pattern": "export function measureSpanLine"
+      },
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean"
+      }
+    },
+    {
       "id": "CLOSE-DRAWER-NO-QUOTE",
       "name": "Close drawer: no live quote must not prefill entry price as exit (fake $0 P&L) (#1038)",
       "branch": "claude/focused-mccarthy-a722db",
@@ -1162,13 +1187,7 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
       },
-      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
-      }
+      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit."
     },
     {
       "id": "INCOME-SCANNER-T11",
@@ -1197,24 +1216,18 @@
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 962dc072c: 0 gate findings (details in the plan file)."
       },
       "review": "one /pocock-code-review of origin/main...5017e1ce1: no hard violations, spec covered; fixes in 8d3c97f6b, logged items in the plan file.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), diff origin/main...8d3c97f6b, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
-      },
       "pr": 1057,
       "merge": "SELF-MERGE PENDING, PR #1057, audited head 8d3c97f6b (not merged; the live PR state is authoritative)."
     },
     {
       "id": "INCOME-SCAN-JOB",
       "name": "Income scan as a background job (#971, follow-up to #915)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 971,
       "branch": "claude/practical-faraday-pl0zlu",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 25,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-23-income-scan-job-plan.md",
       "door": "two-way (in-memory jobs: no order, broker, deletion, schema or message)",
       "audit_rounds": 2,
@@ -1226,13 +1239,15 @@
         "pattern": "def get",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
-      "measurement": "Offline governor-bound floor, origin/main 79aa267e: 80 Tradier calls / 32.5 s (all swap), 59 / 22.1 s (no swap); #971 comment 7983037871.",
+      "measurement": "Governor-bound floor (offline, real limiter): 80 Tradier calls / 32.5 s all-swap, 59 / 22.1 s no-swap; #971.",
       "plan_stage": {
         "rounds": 2,
         "clean": true,
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (Opus), plan ddf1404b: 1 gate finding (G1, fixed in 46ed13d5). Round 2 fresh auditor (Opus), diff ddf1404b..46ed13d5: 0 gate findings; verified response_model parity incl. non-finite floats."
-      }
+      },
+      "tickets": "#1060 (T1 backend, ccf06f69), #1061 (T2 frontend, 26faa97c)",
+      "review": "one /pocock-code-review of origin/main...26faa97c: no hard violations, no blocking spec gap; fixes in d3c1af9f, logged items in the plan file."
     }
   ],
   "already_shipped": [
@@ -1393,6 +1408,7 @@
     "archive/PROJECT_STATE-history-2026-12d.json",
     "archive/PROJECT_STATE-history-2026-12e.json",
     "archive/PROJECT_STATE-history-2026-12f.json",
-    "archive/PROJECT_STATE-history-2026-12g.json"
+    "archive/PROJECT_STATE-history-2026-12g.json",
+    "archive/PROJECT_STATE-history-2026-12h.json"
   ]
 }
