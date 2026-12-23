@@ -14,6 +14,7 @@ import type { JournalEntry, JournalEntryInput, JournalEntryFilters } from '@/typ
 import type { OptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
 import type { StockScanRequestBody } from '@/lib/resolveStockScanRequest';
 import type { ScoringHorizon, TunedHorizon } from '@/lib/horizonPresets';
+import type { IncomeMode } from '@/lib/incomeScan';
 
 // ── Part 3: profile-based scan schedule entries ────────────────────────────
 // Mirrors backend/app/schemas/scan_schedule.py's ScanScheduleEntry.
@@ -62,11 +63,12 @@ export interface FireAutoTradeResult {
 export interface ScanScheduleEntry {
   id: string;
   label: string;
-  mode: 'options' | 'stocks';
+  mode: 'options' | 'stocks' | 'income';
   profile_id: string;
   profile_name: string;
   profile_synced_at: string;
-  resolved_request: OptionsScanRequestBody | StockScanRequestBody;
+  resolved_request: OptionsScanRequestBody | StockScanRequestBody
+    | { mode: IncomeMode; beginner_only: boolean };
   pattern: 'fixed_time' | 'loop';
   enabled: boolean;
   days_of_week: number[];
@@ -81,7 +83,7 @@ export type ScanScheduleEntryInput = Omit<ScanScheduleEntry, 'id'>;
 export interface ScanScheduleRun {
   id: string;
   schedule_entry_id: string;
-  mode: 'options' | 'stocks';
+  mode: 'options' | 'stocks' | 'income';
   fired_at: string;
   status: 'success' | 'error';
   error: string | null;

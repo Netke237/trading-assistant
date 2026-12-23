@@ -1,0 +1,39 @@
+"""The saved Income scan (MOBILE-INCOME S1, #1073): a scan-schedule entry with mode "income".
+
+The shared schedule code calls into this module, never the other way. It never imports an
+order, broker, exposure, daily-risk or auto-trade module
+(tests/test_income_never_reaches_orders.py).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+
+from app.schemas.income import IncomeScanRequest
+from app.services import income_scan
+
+# The labels of INCOME_MODES in frontend/lib/incomeScan.ts.
+INCOME_MODE_LABELS = {
+    "monthly_churn": "Monthly churn",
+    "low_risk_weekly": "Low-risk weekly",
+    "set_and_forget": "Set-and-forget",
+    "aggressive_assignment": "Aggressive assignment",
+}
+
+
+async def run_for_request(req: IncomeScanRequest) -> dict:
+    """Run the Income scan in a worker thread and return the result as a JSON-safe dict:
+    `model_dump_json` writes a non-finite float as null. Every error propagates."""
+    result = await asyncio.to_thread(income_scan.run_income_scan, req)
+    return json.loads(result.model_dump_json())
+
+
+def summary_text(entry: dict) -> str:
+    """"Income · <mode label>", plus " · beginner"; plain "Income" for an unknown mode."""
+    req = entry.get("resolved_request")
+    req = req if isinstance(req, dict) else {}
+    mode = req.get("mode")
+    label = INCOME_MODE_LABELS.get(mode) if isinstance(mode, str) else None
+    if label is None:
+        return "Income"
+    return f"Income · {label}" + (" · beginner" if req.get("beginner_only") is True else "")

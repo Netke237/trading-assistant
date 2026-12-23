@@ -415,7 +415,8 @@ async function resyncScheduleEntriesForProfile(profileId: string): Promise<void>
     return; // backend unreachable — nothing to re-sync; the local save already succeeded
   }
   if (!Array.isArray(entries)) return;
-  const referencing = entries.filter((e) => e.profile_id === profileId);
+  // An Income entry carries no saved profile: a re-sync never writes it.
+  const referencing = entries.filter((e) => e.mode !== 'income' && e.profile_id === profileId);
   if (referencing.length === 0) return;
 
   const profile = useSearchProfilesStore.getState().profiles.find((p) => p.id === profileId);
