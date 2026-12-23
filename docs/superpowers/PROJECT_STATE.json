@@ -1150,7 +1150,9 @@
         "closed_by": "clean",
         "reviewer": "Fresh general-purpose auditor (Opus), code round 1, origin/main...182397aa (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the green one (isSavableDrawing removed from the drag refusal check) is still caught by the hook's updateDrawing check, a test gap below the gate."
       },
-      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles and /chart/drawings: 4/4 steps passed (POST kind channel 3 points p2.time==p0.time; extend-right text {\"extendRight\":true}; width drag changes only p2 price; drawn on 1W/1h). Full Jest 518/8999 green at 182397aa; typecheck clean."
+      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles and /chart/drawings: 4/4 steps passed (POST kind channel 3 points p2.time==p0.time; extend-right text {\"extendRight\":true}; width drag changes only p2 price; drawn on 1W/1h). Full Jest 518/8999 green at 182397aa; typecheck clean.",
+      "pr": 1078,
+      "merge": "waiting-merge: PR #1078, audited head 182397aa (+ evidence image and state records only); scheduled session, no self-merge; Kenneth merges."
     }
   ],
   "already_shipped": [
