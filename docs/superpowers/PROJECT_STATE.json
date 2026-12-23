@@ -971,7 +971,7 @@
       "branch": "board/chart-drawings-d8d9-3544e6ec",
       "size": "XL",
       "complexity": 4,
-      "completion_pct": 55,
+      "completion_pct": 65,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "door": "mixed: stages S1-S4 two-way; stage S5 CHART-DRAWINGS-LOCK one-way (database schema)",
       "audit_rounds": 3,
@@ -990,7 +990,7 @@
         "pattern": "locked\\?: boolean",
         "note": "Presence only: the whole spec counts as built when its last stage (S5 lock) lands; S1-S4 have their own entries. Not proof of behaviour, audit or merge."
       },
-      "note": "Plan audited clean 2026-12-22 (3 plan rounds); Q1 = A and both assumptions confirmed by Kenneth. Tickets #1030-#1035 under #1027; each stage takes its own claim and branch. S1 merged (PR #1046), S2 merged (PR #1053); S3 #1033 Fibonacci built.",
+      "note": "Plan audited clean 2026-12-22 (3 plan rounds); Q1 = A and both assumptions confirmed by Kenneth. Tickets #1030-#1035 under #1027; each stage takes its own claim and branch. S1 merged (PR #1046), S2 merged (PR #1053); S3 merged (PR #1071); next S4 #1034 Channel.",
       "tickets": {
         "T1 D8 (S1)": 1030,
         "T2 Hide (S1)": 1031,
@@ -1003,7 +1003,7 @@
     {
       "id": "CHART-DRAWINGS-D8D9-S3",
       "name": "Chart drawings S3: Fibonacci retracement tool (#1033)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 1027,
       "tickets": [
         1033
@@ -1011,7 +1011,7 @@
       "branch": "board/chart-drawings-d8d9-s3-f2385371",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 90,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "6.1 (T4)",
       "door": "two-way",
@@ -1033,7 +1033,7 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "pr": 1071,
-      "merge": "SELF-MERGE PENDING, PR #1071, audited head 7093c4fab (code round 2 clean). Not merged yet."
+      "merge": "Merged: PR #1071 at 33cda2443 (audited head dd271f0e2, code round 2 clean; Kenneth approved the merge command in chat)."
     },
     {
       "id": "CLOSE-DRAWER-NO-QUOTE",
