@@ -1015,16 +1015,16 @@
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "6.1 (T4)",
       "door": "two-way",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": true,
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
       "review": "one /pocock-code-review of c86e8956...2ea136392: Standards 0 hard violations (fixed once: storage key added to CODING_STANDARDS list, 50/61.8 zone named once, 811d7f5a2); Spec clean.",
       "code_stage": {
-        "rounds": 1,
+        "rounds": 2,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027."
+        "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027. Code round 2: fresh gate-auditor on 811d7f5a2..7093c4fab (state record + git merge origin/main whose add/add conflict was in archive -12i besides PROJECT_STATE.json): no hand-resolved code, S3 files unchanged, no state history lost, typecheck + 141 drawing tests green: 0 gate findings."
       },
       "verify": {
         "kind": "present",
