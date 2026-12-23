@@ -1187,13 +1187,7 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
       },
-      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
-      }
+      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit."
     },
     {
       "id": "INCOME-SCANNER-T11",
@@ -1222,12 +1216,6 @@
         "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 962dc072c: 0 gate findings (details in the plan file)."
       },
       "review": "one /pocock-code-review of origin/main...5017e1ce1: no hard violations, spec covered; fixes in 8d3c97f6b, logged items in the plan file.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh gate-auditor (Opus 5.5), diff origin/main...8d3c97f6b, whole target: 0 gate findings. Sabotage 9/9 red (details in the plan file)."
-      },
       "pr": 1057,
       "merge": "SELF-MERGE PENDING, PR #1057, audited head 8d3c97f6b (not merged; the live PR state is authoritative)."
     }
@@ -1390,6 +1378,7 @@
     "archive/PROJECT_STATE-history-2026-12d.json",
     "archive/PROJECT_STATE-history-2026-12e.json",
     "archive/PROJECT_STATE-history-2026-12f.json",
-    "archive/PROJECT_STATE-history-2026-12g.json"
+    "archive/PROJECT_STATE-history-2026-12g.json",
+    "archive/PROJECT_STATE-history-2026-12h.json"
   ]
 }
