@@ -64,6 +64,36 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 
 **Unverified contract** — A contract with nothing left to check its **contract identity** against: saved before the check existed, or its saved report was later replaced. It stays visible but cannot be quoted, tracked or ordered until a fresh scan. Avoid: "stale contract", "legacy contract".
 
+## Income (option selling)
+
+**Income mode** — The fourth screener mode: it looks for cash-secured puts to sell. Scan and display only; no order is placed. Its four variants are Monthly churn, Low-risk weekly, Set-and-forget and Aggressive assignment.
+
+**Cash-secured put** — A put you sell while holding the cash to buy the shares at the strike if you are assigned.
+
+**The wheel** — Sell cash-secured puts until assigned, then sell calls on the shares until they are called away. Bamendjou's Income mode covers the put side only.
+
+**Credit** — The premium received for selling the put: the bid by default, or the configured share of the way from bid to ask.
+
+**Yield on collateral** — Credit divided by strike for the put's whole life. **Per week** is that yield x 7 / days to expiry; Low-risk weekly judges and ranks by it.
+
+**Chance of profit** — 1 minus the size of the put's delta. An approximation, not a measured probability.
+
+**Price if assigned** — Strike minus credit: what the shares would cost you, and the breakeven at expiry.
+
+**Breakeven distance** — How far the price if assigned sits below the current stock price, in percent.
+
+**Collateral** — The cash held against the put: strike x 100 x contracts.
+
+**Buy-back price** — The price to buy the put back at to keep the configured share of the credit (`profit_take_pct`).
+
+**Leveraged partner (swap)** — The leveraged fund that replaces a stock whose implied volatility is under the minimum (NVDA to NVDL). The card shows the partner's numbers and `mapped from` the original.
+
+**Paused list / Waiting list** — Stocks not offered today: paused when the weekly trend is red; waiting when the daily trend is red, there is no red day or pullback yet, or weekly RSI is too high.
+
+**Earnings inside the put's life** — A company report from today to the put's expiry day. It is flagged or dropped per `earnings.action`; a leveraged single-stock fund uses its company's date and an ETF has none.
+
+**Unvalidated (Income)** — Every Income result carries this label: the rules come from a YouTuber's method and Bamendjou has not tested them.
+
 ## Phone paper orders
 
 **Order check** — The read-only run of the paper-order gates that says whether a phone trade card can be ordered now and why not: ready, needs your OK (REJECT), only another contract on the card passes, or blocked. It drafts, saves and sends nothing; the review runs every gate again. Avoid: "pre-check" (it is the same gates, not a lighter copy).

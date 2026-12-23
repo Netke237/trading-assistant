@@ -158,6 +158,7 @@ export default function IncomeScanPage() {
                     rank={c.put_rank ?? null}
                     atmIv={c.atm_iv_display ?? null}
                     earningsStatus={c.earnings_status ?? null}
+                    earningsText={c.earnings_text ?? null}
                     nothingSent={nothingSent}
                   />
                 )}
