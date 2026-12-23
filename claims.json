@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/income-stage1-close-e4cdef28",
+      "claimed_at": "2026-12-23T21:04:37Z",
+      "expires_at": "2026-12-24T00:04:37Z",
+      "note": "network check; blocking (official schedule sites unreachable)",
+      "task": "INCOME-STAGE1-CLOSE"
+    }
+  ]
 }
