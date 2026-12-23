@@ -15,8 +15,10 @@ Read-only: it compares the ORIGINAL stored bytes of both copies with
 `option_identity.read_linked_option_identity` and works on a private deep copy
 of the trusted result. It never writes a row.
 
+* First, every slot the copy itself flags as refused by the producer is blanked,
+  whether or not a report is compared with it below.
 * Unlinked (no `report_run_id`, or `report_persistence` is not "saved"): no
-  cross-copy evidence; the copy reads exactly as before.
+  cross-copy evidence; nothing more is blanked.
 * Linked, report row gone (pruned by a newer completed Options scan, or never
   written): contracts are still shown, but the copy carries
   `IDENTITY_UNVERIFIED: True` with cause "replaced"; `phone_order.order_hint` blocks and
@@ -40,17 +42,25 @@ cause "unchecked" (which wins over "replaced"). The stamp only adds a block.
 "Blanked" means the identity values and every figure computed for that contract
 are removed and `<key>_unavailable: true` is set, which the phone card shows as
 a dash and which makes `phone_order.select_contract` refuse with `no_contract`
-(it reads `strike` / `expiry` / `right` directly). Stock-level fields stay.
+(it reads `strike` / `expiry` / `right` directly). Stock-level fields stay, and
+so do the option's quoted price (`mid`, `bid`, `ask`) and `dte` (Kenneth
+2026-12-22, decision 2: "Mid, bid, ask + DTE").
+
+A blanked slot also carries a plain reason (`contractBlockedReason` on the card,
+`blockedReason` on an alternative; `blocked_reason`) naming the part that
+conflicted when known: from this read's verdict, else from the parts the
+producer saved in the trusted copy. It only describes. A stored copy can never
+pre-set it.
 """
 from __future__ import annotations
 
 import copy
-from collections.abc import Iterable
+from collections.abc import Mapping
 from typing import Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.data.option_identity import read_linked_option_identity
+from app.data.option_identity import PARTS, ordered_parts, read_linked_option_identity
 from app.services import scan_job_store, scan_reports
 from app.services import scheduled_run_view as run_view
 
@@ -62,22 +72,84 @@ CAUSE_UNCHECKED = "unchecked"           # saved before contracts were checked
 
 # The identity values and contract-derived figures removed from a disputed slot.
 # Every option-contract number `phone_trade_card.options_card_view` or
-# `scheduled_run_view.compact_candidate` renders should be here;
-# test_a_disputed_slot_renders_no_option_contract_figure renders a fully populated
-# disputed candidate and fails on any option-contract number that survives.
+# `scheduled_run_view.compact_candidate` renders should be here, except the
+# quoted price (`mid`, `bid`, `ask`) and `dte`, which stay as stored (decision 2,
+# "Mid, bid, ask + DTE"). test_a_disputed_slot_renders_no_option_contract_figure
+# renders a fully populated disputed candidate and fails on any other one.
 PRIMARY_FIGURES = ("contract", "contractScore", "rrRatio", "netDebitCredit", "maxProfit", "maxLoss",
                    "breakeven", "stopCostPct")
-DETAIL_FIELDS = ("strike", "expiry", "right", "mid", "bid", "ask", "spread", "delta", "gamma", "theta",
-                 "vega", "iv", "ivRank", "ivPercentile", "dte", "openInterest", "volume")
+DETAIL_FIELDS = ("strike", "expiry", "right", "spread", "delta", "gamma", "theta", "vega", "iv",
+                 "ivRank", "ivPercentile", "openInterest", "volume")
 ENTRY_FIGURES = ("limit", "maxFill")
-EXIT_FIGURES = ("premiumStop",)
+EXIT_FIGURES = ("premiumStop", "stockStopLoss", "stockStopLossAt")
 TARGET_FIGURES = ("estimatedOptionPrice",)
-ALTERNATIVE_FIELDS = ("strike", "expiry", "right", "dte", "mid", "bid", "ask", "spread", "delta", "gamma",
-                      "theta", "vega", "iv", "ivRank", "ivPercentile", "score", "rrRatio", "openInterest",
-                      "volume")
-LEG_FIELDS = ("strike", "expiry", "right", "qty", "action", "bid", "ask", "mid", "delta")
+ALTERNATIVE_FIELDS = ("strike", "expiry", "right", "spread", "delta", "gamma", "theta", "vega", "iv",
+                      "ivRank", "ivPercentile", "score", "rrRatio", "openInterest", "volume")
+LEG_FIELDS = ("strike", "expiry", "right", "qty", "action", "delta")
 # Whole blocks describing the contract (its score breakdown and explanation text).
 CONTRACT_BLOCKS = ("contractBreakdown", "contractExplanation")
+
+
+_PART_WORDS = {"symbol": "symbol", "strike": "strike", "expiry": "expiry", "right": "call/put"}
+
+
+def blocked_reason(parts) -> str:
+    """Why a slot is blocked, in words. It names parts, never a value."""
+    words = [_PART_WORDS[part] for part in ordered_parts(parts)]
+    if words:
+        named = words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+        what = f"{named} did not match its other saved details"
+    else:
+        what = "saved details could not be checked"
+    return f"This contract's {what}, so it cannot be quoted, tracked or ordered. Run a new scan."
+
+
+def known_parts(value) -> tuple:
+    """A saved parts list, or () when it is anything but known part words."""
+    if isinstance(value, list) and all(isinstance(v, str) and v in PARTS for v in value):
+        return ordered_parts(value)
+    return ()
+
+
+def strip_stored_block_markers(card: dict) -> tuple[tuple, list[tuple]]:
+    """Drop every reason and part marker a stored card carries, so it can never
+    pre-set one; return the saved parts (primary, per alternative position)."""
+    card.pop("contractBlockedReason", None)
+    primary = known_parts(card.pop("contractIdentityParts", None))
+    alternatives = []
+    for alt in _rows(card, "alternatives"):
+        parts = ()
+        if isinstance(alt, dict):
+            alt.pop("blockedReason", None)
+            parts = known_parts(alt.pop("identityParts", None))
+        alternatives.append(parts)
+    return primary, alternatives
+
+
+def _flagged(record, *keys) -> bool:
+    return isinstance(record, dict) and any(record.get(k + "_unavailable") is True for k in keys)
+
+
+def _refused_legs(record) -> bool:
+    """A leg the saved copy flags, or one it could not keep at all (`{}`)."""
+    return any(leg == {} or _flagged(leg, *LEG_FIELDS) for leg in _rows(record, "legs"))
+
+
+def blank_producer_refused(card: dict, saved: tuple[tuple, list[tuple]]) -> None:
+    """Blank every slot the saved copy itself already flags as refused by the
+    producer (`scan_report_lifecycle`), whether or not a report is compared
+    with it. `saved` is the card's `strip_stored_block_markers`. A flagged leg
+    of the card is a refused spread: primary and every leg."""
+    saved_primary, saved_alternatives = saved
+    identity = ("strike", "expiry", "right")
+    spread = _refused_legs(card)
+    alternatives = {
+        i: saved_alternatives[i] for i, alt in enumerate(_rows(card, "alternatives"))
+        if alt == {} or _flagged(alt, *identity) or _refused_legs(alt)}
+    primary = (_flagged(card, "contract", "contractDetails")
+               or _flagged(card.get("contractDetails"), *identity))
+    blank_refused_slots(card, primary=primary, spread=spread, alternatives=alternatives,
+                        primary_parts=saved_primary)
 
 
 def identity_unverified(result) -> bool:
@@ -113,7 +185,8 @@ def blank_legs(record) -> None:
         _blank(leg, LEG_FIELDS)
 
 
-def blank_primary(card: dict) -> None:
+def blank_primary(card: dict, parts=()) -> None:
+    card["contractBlockedReason"] = blocked_reason(parts)
     _blank(card, PRIMARY_FIGURES + CONTRACT_BLOCKS)
     _blank(card.get("contractDetails"), DETAIL_FIELDS)
     _blank(card.get("entry"), ENTRY_FIGURES)
@@ -123,8 +196,9 @@ def blank_primary(card: dict) -> None:
         _blank(target, TARGET_FIGURES)
 
 
-def blank_alternative(alt) -> None:
+def blank_alternative(alt, parts=()) -> None:
     if isinstance(alt, dict):
+        alt["blockedReason"] = blocked_reason(parts)
         _blank(alt, ALTERNATIVE_FIELDS + CONTRACT_BLOCKS)
         blank_legs(alt)
 
@@ -136,17 +210,19 @@ def blank_everything(card: dict) -> None:
         blank_alternative(alt)
 
 
-def blank_refused_slots(card: dict, *, primary: bool, spread: bool, alternatives: Iterable[int]) -> None:
+def blank_refused_slots(card: dict, *, primary: bool, spread: bool, alternatives: Mapping[int, tuple],
+                        primary_parts=()) -> None:
     """Blank a card's refused slots, each at its own position (no compaction).
-    A refused spread takes the primary and every leg; `spreadType` stays."""
+    A refused spread takes the primary and every leg; `spreadType` stays.
+    `alternatives` maps each refused position to its conflicting parts."""
     if primary or spread:
-        blank_primary(card)
+        blank_primary(card, primary_parts)
     if spread:
         blank_legs(card)
     rows = _rows(card, "alternatives")
-    for index in alternatives:
+    for index, parts in alternatives.items():
         if index < len(rows):
-            blank_alternative(rows[index])
+            blank_alternative(rows[index], parts)
 
 
 def _disputed(verdict) -> bool:
@@ -154,8 +230,13 @@ def _disputed(verdict) -> bool:
     return verdict is not None and verdict.reason is not None
 
 
-def _apply(result: dict, verdict) -> None:
-    """Blank the disputed slots of `result` (a private copy) per the linked verdict."""
+def _slot_parts(*verdicts) -> tuple:
+    return ordered_parts(*(v.parts for v in verdicts if v is not None))
+
+
+def _apply(result: dict, verdict, saved: list) -> None:
+    """Blank the disputed slots of `result` (a private copy) per the linked verdict.
+    `saved` holds each card's `strip_stored_block_markers`, used when the verdict names no part."""
     cards = _rows(result, "candidates")
     if verdict.reason is not None:
         for card in cards:
@@ -166,13 +247,19 @@ def _apply(result: dict, verdict) -> None:
         card = cards[row.index] if row.index < len(cards) else None
         if not isinstance(card, dict):
             continue
+        saved_primary, saved_alternatives = saved[row.index]
+
+        def saved_alternative(index):
+            return saved_alternatives[index] if index < len(saved_alternatives) else ()
+
         if row.alternatives_reason is not None:
-            refused = range(len(_rows(card, "alternatives")))
+            refused = {i: saved_alternative(i) for i in range(len(_rows(card, "alternatives")))}
         else:
-            refused = [slot.index for slot in row.alternatives
-                       if _disputed(slot) or _disputed(slot.spread)]
+            refused = {slot.index: _slot_parts(slot, slot.spread) or saved_alternative(slot.index)
+                       for slot in row.alternatives if _disputed(slot) or _disputed(slot.spread)}
         blank_refused_slots(card, primary=_disputed(row.selected), spread=_disputed(row.spread),
-                            alternatives=refused)
+                            alternatives=refused,
+                            primary_parts=_slot_parts(row.selected, row.spread) or saved_primary)
 
 
 def _whole_refusal(result: dict) -> dict:
@@ -182,7 +269,7 @@ def _whole_refusal(result: dict) -> dict:
     return result
 
 
-async def _compare_with_report(db: AsyncSession, source, result: dict) -> dict:
+async def _compare_with_report(db: AsyncSession, source, result: dict, saved: list) -> dict:
     """`result` (a private Options copy) blanked or marked per its saved report."""
     run_id = result.get("report_run_id")
     if run_id is None or result.get("report_persistence") != "saved":
@@ -201,7 +288,7 @@ async def _compare_with_report(db: AsyncSession, source, result: dict) -> dict:
     generation = result.get("report_generation")
     verdict = read_linked_option_identity(source, envelope, run_id=run_id,
                                           generation=generation if type(generation) is int else 0)
-    _apply(result, verdict)
+    _apply(result, verdict, saved)
     return result
 
 
@@ -215,9 +302,16 @@ async def check(db: AsyncSession, source, trusted: dict | None, mode: str) -> di
         return None
     result = copy.deepcopy(trusted)
     clear_markers(result)
+    # One entry per card position, read before any decision.
+    cards = _rows(result, "candidates")
+    saved = [strip_stored_block_markers(card) if isinstance(card, dict) else ((), [])
+             for card in cards]
     if mode != "options":
         return result
-    result = await _compare_with_report(db, source, result)
+    for card, markers in zip(cards, saved):
+        if isinstance(card, dict):
+            blank_producer_refused(card, markers)       # compared below or not
+    result = await _compare_with_report(db, source, result, saved)
     if result.get("identity_checked") is not True:
         mark_unverified(result, CAUSE_UNCHECKED)        # saved before the check
     return result

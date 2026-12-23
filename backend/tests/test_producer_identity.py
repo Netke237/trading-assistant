@@ -147,7 +147,7 @@ def check(**change):
             del original[key]
         else:
             original[key] = value
-    return option_identity.check_chain_row(original, symbol="UPS", right="C")
+    return option_identity.check_chain_row(original, symbol="UPS", right="C").reason
 
 
 @pytest.mark.parametrize("change", [{}, {"symbol": ...}, {"id": ...}],
@@ -172,7 +172,7 @@ def test_a_defective_row_gives_its_reason(change, reason):
 
 
 def test_a_non_dict_row_is_malformed():
-    assert option_identity.check_chain_row(["UPS"], symbol="UPS", right="C") == "malformed"
+    assert option_identity.check_chain_row(["UPS"], symbol="UPS", right="C").reason == "malformed"
 
 
 @pytest.mark.parametrize("change, reason", [
@@ -183,7 +183,7 @@ def test_a_non_dict_row_is_malformed():
 def test_spread_leg_checks(change, reason):
     leg = SpreadLeg(**{"right": "C", "strike": 115, "expiry": EXP, "action": "SELL", "qty": 1,
                        "bid": 1.0, "ask": 1.2, **change})
-    assert option_identity.check_spread_leg(leg, right="C") == reason
+    assert option_identity.check_spread_leg(leg, right="C").reason == reason
 
 
 # ── 2. the producer ──────────────────────────────────────────────────────────
@@ -203,8 +203,8 @@ def test_a_coherent_run_is_checked_and_the_desktop_output_carries_the_status(cli
     link = {k: desktop[k] for k in ("report_run_id", "report_generation", "report_persistence")}
     assert desktop == {**result.model_dump(mode="json"), **link}
     assert desktop["identity_checked"] is True
-    assert shown["contractIdentity"] == {"primary": None, "legs": [], "alternatives": [
-        {"summary": None, "legs": []}, {"summary": None, "legs": []}]}
+    assert shown["contractIdentity"] == {"primary": None, "legs": [], "primaryParts": [], "alternatives": [
+        {"summary": None, "legs": [], "summaryParts": []}, {"summary": None, "legs": [], "summaryParts": []}]}
 
     async def stored():
         async with _TestSession() as db:
@@ -285,7 +285,7 @@ def test_an_unknown_spread_type_refuses_every_leg(right):
     legs = [SpreadLeg(right=right, strike=strike, expiry=EXP, action=action, qty=1, bid=1.0, ask=1.2)
             for strike, action in ((25, "SELL"), (30, "BUY"))]
     spread = SimpleNamespace(spread_type="iron_condor", legs=legs)
-    assert scan_module._leg_verdicts(spread) == ("conflict", "conflict")
+    assert scan_module._leg_identity(spread)[0] == ("conflict", "conflict")
 
 
 def test_a_runner_up_without_an_expiry_is_refused_at_its_own_position(client):
@@ -605,3 +605,99 @@ async def test_a_row_already_saved_with_a_blank_scan_id_stays_refused(client, en
         await db.commit()
     assert await choose(env, "phone", saved.id, "auto") == "no_contract"
     assert await choose(env, "phone", saved.id, 0) == "no_contract"
+
+
+# ── #936 phone slice: the parts a scan-caught conflict is about ──────────────
+
+def parts_of(**change):
+    original = row("UPS", 110.125)
+    original.update(change)
+    return option_identity.check_chain_row(original, symbol="UPS", right="C")
+
+
+@pytest.mark.parametrize("change, parts", [
+    ({}, ()), ({"right": "P"}, ("right",)), ({"symbol": "MSFT"}, ("symbol",)),
+    ({"symbol": "MSFT", "right": "P"}, ("symbol", "right")),
+    ({"id": f"UPS|111|{EXP}|C"}, ("strike",)), ({"id": f"UPS|110.125|{EXP_2}|C"}, ("expiry",)),
+    ({"id": f"IBM|110.125|{EXP}|P"}, ("symbol", "right")),
+    ({"id": "UPS|110.125|C"}, ()), ({"right": "P", "id": 7}, ("right",)),
+    ({"strike": "110"}, ()), ({"expiry": None}, ()),
+], ids=repr)
+def test_a_chain_row_conflict_names_its_parts(change, parts):
+    assert parts_of(**change).parts == parts
+
+
+def test_a_spread_leg_conflict_names_call_put():
+    leg = SpreadLeg(right="P", strike=115, expiry=EXP, action="SELL", qty=1, bid=1.0, ask=1.2)
+    assert option_identity.check_spread_leg(leg, right="C").parts == ("right",)
+
+
+def wrong_right_leg(*args, **kwargs):
+    spread = build_bear_call(*args, **kwargs)
+    spread.legs[0].right = "P"
+    return spread
+
+
+@pytest.mark.parametrize("change, parts", [
+    ({"right": "P"}, ["right"]), ({"id": f"UPS|110.125|{EXP_2}|C"}, ["expiry"]),
+    ({"id": "UPS|110.125|C"}, []),
+], ids=repr)
+def test_the_producer_keeps_the_primary_parts(client, change, parts):
+    result, desktop = produce(client, broken_primary(**change))
+    identity = card_of(result).contractIdentity
+    assert (identity.primary, identity.primaryParts) == ("conflict", parts)
+    assert desktop["candidates"][0]["contractIdentity"]["primaryParts"] == parts
+    assert [a.summaryParts for a in identity.alternatives] == [[], []]
+
+
+def test_the_producer_keeps_a_spread_legs_part(client):
+    result, _ = produce(client, {"BRK.B": brk_chains()}, direction="Bearish", price=23.0,
+                        extra=(patch("app.routers.scan.build_bear_call", wrong_right_leg),))
+    identity = card_of(result, "BRK.B").contractIdentity
+    assert identity.legs == ["conflict", None] and identity.primaryParts == ["right"]
+
+
+def test_an_identity_block_saved_without_parts_still_validates():
+    from app.schemas import ContractIdentity
+    old = ContractIdentity.model_validate({"primary": "conflict", "legs": [],
+                                           "alternatives": [{"summary": None, "legs": []}]})
+    assert old.primaryParts == [] and old.alternatives[0].summaryParts == []
+
+
+async def test_saved_copies_carry_the_parts_and_the_phone_says_them(client, env, monkeypatch):
+    chain = ups_chain()
+    chain[0]["right"] = "P"
+    chain[2]["id"] = f"UPS|120|{EXP}|C"                  # its expiry is EXP_2
+    result, _ = await asyncio.to_thread(produce, client, {"UPS": chain})
+    tail = ("did not match its other saved details, so it cannot be quoted, tracked or ordered. "
+            "Run a new scan.")
+    for origin in ("phone", "schedule"):
+        saved = await persist(env, monkeypatch, result, origin)
+        for copy_ in (saved.stored, saved.report):
+            card = copy_["candidates"][0]
+            assert card["contractIdentityParts"] == ["right"]
+            assert [a.get("identityParts") for a in card["alternatives"]] == [None, ["expiry"]]
+        before = await rows_snapshot(env)
+        shown = (await env.client.get(saved.url + "/card/UPS")).json()["card"]
+        assert shown["contractBlockedReason"] == f"This contract's call/put {tail}"
+        assert [a["blockedReason"] for a in shown["alternatives"]] == [None, f"This contract's expiry {tail}"]
+        assert shown["contractDetails"]["mid"] == 4.5 and shown["contractDetails"]["dte"] == 178
+        assert await rows_snapshot(env) == before
+
+
+def test_no_parts_are_saved_when_the_identity_block_does_not_fit(client):
+    result, _ = produce(client, broken_primary(right="P"))
+    card_of(result).contractIdentity.alternatives.pop()
+    stored = lifecycle.persisted_result(result, mode="options")["candidates"][0]
+    assert stored["contract_unavailable"] is True and "contractIdentityParts" not in stored
+    assert not any("identityParts" in a for a in stored["alternatives"])
+
+
+def test_the_saved_copy_keeps_only_the_fixed_part_words():
+    words = ["value", "2027-06-18", "right", "symbol"]
+    stored = lifecycle.persisted_result(
+        {"candidates": [{"symbol": "UPS", "contractIdentityParts": words,
+                         "alternatives": [{"symbol": "UPS", "identityParts": words}]}]}, mode="options")
+    card = stored["candidates"][0]
+    assert card["contractIdentityParts"] == ["right", "symbol"]
+    assert card["alternatives"][0]["identityParts"] == ["right", "symbol"]

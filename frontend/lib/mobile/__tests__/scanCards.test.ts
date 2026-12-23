@@ -2,6 +2,7 @@ import { setApiBase } from '@/lib/apiBase';
 import { resetLockState } from '../lockState';
 import { fetchCard, fetchManualRun, fetchManualRuns } from '../scanJobs';
 import type { CardSource } from '../scanJobs';
+import { orderableAlternatives } from '@/components/mobile/Order/orderView';
 import { JOB_ID, RUN_ID, job } from '../../../__mocks__/mobileScanFakes';
 
 const API = 'https://api.example.test';
@@ -35,8 +36,9 @@ const optionsCard = () => ({
   earningsHold: true, earningsReason: 'You will hold through earnings',
   alternatives: [{
     strike: 190, expiry: '2027-01-15', right: 'C', dte: 45, mid: 9.1, delta: 0.67, score: 70, contractConfidence: 'PASS',
-    rrRatio: 1.8, reason: 'Higher delta',
+    rrRatio: 1.8, reason: 'Higher delta', blockedReason: null,
   }],
+  contractBlockedReason: null,
   status: 'PASS', stockConfidence: 'PASS', contractConfidence: 'CAUTION', spreadType: 'single', stopCostStatus: 'PASS',
   contractDetails: { strike: 195, mid: 3.2, delta: 0.4, theta: -0.05, ivRank: 40, iv: 0.3, ivPercentile: 45, dte: 30, expiry: null, right: 'C' },
   entry: { limit: 3.2, maxFill: 3.3, orderType: 'LIMIT' },
@@ -184,6 +186,24 @@ describe('fetchCard answers', () => {
     expect(card?.alternatives?.map((a) => [a.strike, a.expiry])).toEqual([[190, '2027-01-15'], [205, null]]);
     expect(card?.exit?.finalStop).toEqual(sent.exit.finalStop);
     expect(JSON.stringify(r)).not.toContain('SECRET');
+  });
+
+  it('keeps the blocked reasons the server sends and drops anything that is not text', async () => {
+    const sent = optionsCard();
+    const blocked = { ...sent.alternatives[0], strike: null, expiry: null, right: null, blockedReason: 'Server words for one.' };
+    reply = { status: 200, body: body('options', {
+      ...sent, contractBlockedReason: 'Server words.', alternatives: [blocked, { ...sent.alternatives[0], blockedReason: 7 }],
+    }) };
+    const r = await fetchCard(src);
+    const card = r.status === 'ok' && r.data.mode === 'options' ? r.data.card : null;
+    expect(card?.contractBlockedReason).toBe('Server words.');
+    expect(card?.alternatives?.map((a) => a.blockedReason)).toEqual(['Server words for one.', null]);
+    // A blocked alternative keeps its figures and is never offered for an order.
+    expect(card?.alternatives?.[0].mid).toBe(9.1);
+    expect(card && orderableAlternatives(card).map((a) => a.index)).toEqual([1]);
+    reply = { status: 200, body: body('options', { ...sent, contractBlockedReason: { text: 'x' } }) };
+    const s = await fetchCard(src);
+    expect(s.status === 'ok' && s.data.mode === 'options' && s.data.card.contractBlockedReason).toBeNull();
   });
 
   it('rejects an alternative or a final stop of the wrong shape', async () => {

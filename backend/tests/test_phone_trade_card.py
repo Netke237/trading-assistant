@@ -82,7 +82,7 @@ def _walk(value):
 FORBIDDEN = ("cell_grant", "backtest_artifact_id", "backtest_artifact_status", "regimeGate", "evidence_ref",
              "grant", "artifact", "fundamentals", "explanation")
 ALTERNATIVE_KEYS = {"strike", "expiry", "right", "dte", "mid", "delta", "score", "contractConfidence", "rrRatio",
-                    "reason"}
+                    "reason", "blockedReason"}
 
 
 def _assert_clean(view):
@@ -215,7 +215,8 @@ def _alternative(**changes) -> AlternativeContract:
 
 
 ALTERNATIVE_VIEW = {"strike": 205, "expiry": "2027-02-19", "right": "C", "dte": 70, "mid": 5.1, "delta": 0.41,
-                    "score": 61, "contractConfidence": "PASS", "rrRatio": 2.1, "reason": "longer DTE"}
+                    "score": 61, "contractConfidence": "PASS", "rrRatio": 2.1, "reason": "longer DTE",
+                    "blockedReason": None}
 
 
 def _order_card() -> TradeCardData:

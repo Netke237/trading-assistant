@@ -106,6 +106,8 @@ export interface CardSentiment { conviction_pct: N; state: T; conviction_label: 
 
 export interface OptionsAlternative {
   strike: N; expiry: T; right: T; dte: N; mid: N; delta: N; score: N; contractConfidence: T; rrRatio: N; reason: T;
+  /** The server's sentence when this contract is blocked. */
+  blockedReason: T;
 }
 
 export interface OptionsCard {
@@ -116,6 +118,8 @@ export interface OptionsCard {
   earningsVeto: B; earningsUnknown: B; isEtf: B; noLiveQuote: B;
   /** The position would be held through earnings (yellow), and the server's sentence for red or yellow. */
   earningsHold: B; earningsReason: T;
+  /** The server's sentence when the card's own contract is blocked. */
+  contractBlockedReason: T;
   status: T; stockConfidence: T; contractConfidence: T; spreadType: T; stopCostStatus: T;
   contractDetails: {
     strike: N; mid: N; delta: N; theta: N; ivRank: N; iv: N; ivPercentile: N; dte: N; expiry: T; right: T;
@@ -358,6 +362,9 @@ function list<R>(v: Record<string, unknown>, key: string, each: (x: unknown) => 
 
 const SENTIMENT: Spec = { n: ['conviction_pct'], t: ['state', 'conviction_label', 'interpretation'] };
 
+/** A server sentence: anything that is not text is dropped, the card is still shown. */
+const sentence = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
 function optionsCard(c: unknown): OptionsCard {
   const top = pick(c, {
     n: ['price', 'stockScore', 'contractScore', 'rrRatio', 'nextEventDays', 'earningsDays', 'netDebitCredit',
@@ -381,13 +388,17 @@ function optionsCard(c: unknown): OptionsCard {
   }
   return {
     ...top,
+    contractBlockedReason: sentence(r.contractBlockedReason),
     contractDetails: sub(r, 'contractDetails', {
       n: ['strike', 'mid', 'delta', 'theta', 'ivRank', 'iv', 'ivPercentile', 'dte'], t: ['expiry', 'right'],
     }),
     entry: sub(r, 'entry', { n: ['limit', 'maxFill'], t: ['orderType'] }),
     exit: ex,
-    alternatives: list(r, 'alternatives', (a) => pick(a, {
-      n: ['strike', 'dte', 'mid', 'delta', 'score', 'rrRatio'], t: ['expiry', 'right', 'reason', 'contractConfidence'],
+    alternatives: list(r, 'alternatives', (a) => ({
+      ...pick(a, {
+        n: ['strike', 'dte', 'mid', 'delta', 'score', 'rrRatio'], t: ['expiry', 'right', 'reason', 'contractConfidence'],
+      }),
+      blockedReason: sentence((a as Record<string, unknown>).blockedReason),
     })),
     legs: list(r, 'legs', (l) => pick(l, { n: ['strike', 'qty', 'bid', 'ask'], t: ['right', 'expiry', 'action'] })),
     sentiment: sub(r, 'sentiment', SENTIMENT),

@@ -96,6 +96,24 @@ describe('an options card', () => {
     for (const part of ['66', '11', '12', '13', '14', '15', '21', '22', '23', '24', '25']) expect(section('Score breakdown').textContent).toContain(part);
   });
 
+  it('prints the server text on a blocked contract, with its mid and days to expiry', async () => {
+    const sentence = 'Server words about the blocked strike.';
+    answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire({
+      contract: null, contractBlockedReason: sentence,
+      contractDetails: { strike: null, mid: 3.2, delta: null, theta: null, ivRank: null, iv: null, ivPercentile: null, dte: 30, expiry: null, right: null },
+    })) };
+    await open();
+    const contract = within(section('Contract'));
+    expect(contract.getByText('Blocked').nextElementSibling?.textContent).toBe(sentence);
+    expect(contract.getByText('Mid').nextElementSibling?.textContent).toBe('3.2');
+    expect(contract.getByText('Days to expiry').nextElementSibling?.textContent).toBe('30');
+  });
+
+  it('has no Blocked line when the server sends none', async () => {
+    await open();
+    expect(screen.queryByText('Blocked')).toBeNull();
+  });
+
   it('shows the flags, with the earnings veto, no live quote and the unvalidated reason', async () => {
     await open();
     const flags = section('Flags');
@@ -181,6 +199,18 @@ describe('an options card', () => {
     cleanup();
     answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire({ contract: null })) };
     await open();
+    expect(page()).not.toContain('Contract name not stored for background runs');
+  });
+
+  it('gives no background-run cause for a blank name when the server says the contract is blocked', async () => {
+    answers[`GET /api/scan-jobs/${JOB_ID}/card/AAPL`] = {
+      status: 200,
+      body: cardBody('options', optionsCardWire({ contract: null, contractBlockedReason: 'Server words about the block.' }), {
+        origin: 'phone', id: JOB_ID, scan_id: null,
+      }),
+    };
+    await open({ kind: 'job', jobId: JOB_ID, symbol: 'AAPL' });
+    expect(value('Blocked')).toBe('Server words about the block.');
     expect(page()).not.toContain('Contract name not stored for background runs');
   });
 

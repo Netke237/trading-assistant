@@ -233,20 +233,24 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
             "bearish", "Bearish setups are not validated yet, so no opening order is placed for them.")
     if card.get("spreadType") not in (None, "", "single"):
         raise PhoneOrderRefused("spread_card", "Only a single call option can be ordered from the phone.")
-    missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
-    alternative = None
+    listed = phone_trade_card._items(card, "alternatives") or []
     if choice == "auto":
-        details = _dict(card.get("contractDetails"))
+        slot, reason_key, alternative = card, "contractBlockedReason", None
+        details, unusable = _dict(card.get("contractDetails")), False
     else:
-        # The same list, in the same order, as the phone's card shows.
-        listed = phone_trade_card._items(card, "alternatives") or []
-        if not 0 <= choice < len(listed):
-            raise missing
-        details = alternative = listed[choice]
-        if details.get("legs") or details.get("spreadType") not in (None, "", "single"):
-            raise missing
-        if details.get("symbol") not in (None, "", card.get("symbol")):
-            raise missing
+        # `listed` is the same list, in the same order, as the phone's card shows.
+        slot = alternative = listed[choice] if 0 <= choice < len(listed) else None
+        reason_key, details = "blockedReason", _dict(slot)
+        unusable = (slot is None or bool(details.get("legs"))
+                    or details.get("spreadType") not in (None, "", "single")
+                    or details.get("symbol") not in (None, "", card.get("symbol")))
+    # A blocked slot carries the checked read's own reason (linked_reads).
+    blocked = _dict(slot).get(reason_key)
+    missing = PhoneOrderRefused(
+        "no_contract", blocked if isinstance(blocked, str) and blocked
+        else "This card has no usable option contract.")
+    if unusable:
+        raise missing
     right = details.get("right")
     if right and right != "C":
         raise PhoneOrderRefused("put_contract", "Puts cannot be ordered from the phone.")
