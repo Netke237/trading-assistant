@@ -1387,11 +1387,14 @@
         "slices": [
           {
             "id": "936-desktop-block",
-            "branch": "claude/fervent-curie-7ua3hr",
+            "branch": "board/936-desktop-block-5518d8c7 (taken over 2026-12-23 from claude/fervent-curie-7ua3hr)",
             "plan": "docs/search-profiles/redesign/P01-936-desktop-block-plan.md",
             "decisions": "Kenneth 2026-12-23 in chat on the Q23 screenshots: 'even is blocked still show its name and strike etc. Beside it all good go ahead' (desktop keeps the blocked contract's identity visible; Final Status BLOCKED; a different live Step 6 row stays pickable). ADR 0007 amended.",
             "plan_audit": "round 1 (fresh auditor, Opus) at dc680ffb: 7 gate findings (G1 own-contract test on stored pick id; G2 Check structure quoting; G3 checklist rail; G4 spread legs after a pick; G5 Step 6 snapshot; G6 Step 4 STOP; G7 Step 5 IV), fixed in the plan at 97234e0e; round 2 (fresh auditor, Opus) on dc680ffb..97234e0e: 0 gate findings -- plan stage clean",
-            "status": "plan clean; implementation next"
+            "status": "built; code audit clean; PR into integration/trend-validation-875 waits for Kenneth (door: one-way, broker orders)",
+            "build": "part A 9b7edc21 (gate + refusals), part B 92e6b763 (display); one /pocock-code-review fixed once in bd40a272 (own CSS, store notes, shared helper, Step 6 preselect, rail Score gate on stock score)",
+            "code_audit": "round 1 (fresh auditor, Opus 5.5) on origin/integration/trend-validation-875..bd40a272: 0 gate findings, sabotage 17/20 red (3 green breaks are second guards behind a tested first guard, unreachable alone) -- code stage clean",
+            "audit_clean": true
           }
         ]
       }
