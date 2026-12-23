@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { sanitizeHoldDays } from '@/lib/horizonPresets';
 import { buildGrading, gradingToCtx } from '@/lib/contractGrading';
 import { gatedCardContract, missingCardContracts, withCardContract } from '@/lib/step6CardContract';
+import { scanIdentityFor } from '@/lib/contractIdentityGate';
 import { useScanStore } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { contractLabel, type ContractGrading, type OptionContract, type TradeCardData } from '@/types/domain';
@@ -346,7 +347,10 @@ export default function Step6Page() {
             const isOpen     = expanded === candidate.symbol;
             const badge      = spreadBadge(candidate);
             const isSpread   = badge !== null;
-            const netDC      = candidate.netDebitCredit;
+            // #936 — a conflicting spread primary: none of its four figures.
+            const slot        = scanIdentityFor(scanResult?.identity_checked, candidate).primary;
+            const blockedReason = slot.status === 'conflicting' ? slot.reason : null;
+            const netDC      = blockedReason ? null : candidate.netDebitCredit;
             const sign       = netDC != null ? (netDC >= 0 ? '+' : '−') : null;
 
             // Recommended is always the highest-score contract regardless of active sort column.
@@ -453,14 +457,15 @@ export default function Step6Page() {
                           Net D/C: <Data size={11}>{netDC != null ? `${sign}$${Math.abs(netDC).toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Max Gain: <Data size={11}>{candidate.maxProfit != null ? `$${candidate.maxProfit.toFixed(2)}` : '—'}</Data>
+                          Max Gain: <Data size={11}>{candidate.maxProfit != null && !blockedReason ? `$${candidate.maxProfit.toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Max Loss: <Data size={11}>{candidate.maxLoss != null ? `$${candidate.maxLoss.toFixed(2)}` : '—'}</Data>
+                          Max Loss: <Data size={11}>{candidate.maxLoss != null && !blockedReason ? `$${candidate.maxLoss.toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Breakeven: <Data size={11}>{candidate.breakeven != null ? `$${candidate.breakeven.toFixed(2)}` : '—'}</Data>
+                          Breakeven: <Data size={11}>{candidate.breakeven != null && !blockedReason ? `$${candidate.breakeven.toFixed(2)}` : '—'}</Data>
                         </Text>
+                        {blockedReason && <Text size={11} tone="reject">{blockedReason}</Text>}
                       </div>
                     )}
 

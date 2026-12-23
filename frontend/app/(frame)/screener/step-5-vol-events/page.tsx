@@ -34,6 +34,7 @@ import {
   useIvThresholdsStore, getIvPassMax, getIvCautionMax, effectiveIvThresholds, ivOverrideFor,
 } from '@/lib/ivThresholdsStore';
 import { resolveIv, ivColumnLabel, type IvBasis } from '@/lib/ivBasis';
+import { scanIdentityFor } from '@/lib/contractIdentityGate';
 import {
   useEventThresholdsStore, getEventWindow, type ThresholdHorizon,
 } from '@/lib/eventThresholdsStore';
@@ -121,9 +122,16 @@ export default function Step5Page() {
     : 'loading';
   const availError = ivStatus === 'failed' ? ivError : evStatus === 'failed' ? evError : null;
   const watchlist = useMemo(() => candidates.map(cardToRow), [candidates]);
+  const identityChecked = useScanStore((s) => s.scanResult?.identity_checked);
+  // #936 — a conflicting primary has no IV reading: removed here, so the gate,
+  // the IV and percentile cells, the tooltip and the details all read none.
   const candidateMap = useMemo(
-    () => Object.fromEntries(candidates.map((c) => [c.symbol, c])),
-    [candidates],
+    () => Object.fromEntries(candidates.map((c) => [c.symbol,
+      c.contractDetails && scanIdentityFor(identityChecked, c).primary.status === 'conflicting'
+        ? { ...c, contractDetails: { ...c.contractDetails, ivRank: null, iv: null, ivPercentile: null } }
+        : c,
+    ])),
+    [candidates, identityChecked],
   );
 
   const horizonKey: ThresholdHorizon = context?.horizon?.startsWith('Intraday') ? 'Intraday'

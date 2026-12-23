@@ -23,6 +23,7 @@ import { isValidUniverse } from '@/lib/universeResolution';
 import { StepNavBar } from '@/components/organisms/StepNavBar';
 import { ScreenerStepGate } from '@/components/organisms/ScreenerStepGate';
 import { NewerScanNotice } from '@/components/organisms/NewerScanNotice';
+import { UnverifiedScanNotice } from '@/components/organisms/UnverifiedScanNotice';
 import styles from './screenerLayout.module.css';
 
 export default function ScreenerLayout({ children }: { children: React.ReactNode }) {
@@ -69,6 +70,7 @@ export default function ScreenerLayout({ children }: { children: React.ReactNode
       </div>
       <div className={styles.scroll}>
         <NewerScanNotice />
+        <UnverifiedScanNotice />
         <ScreenerStepGate>{children}</ScreenerStepGate>
       </div>
       <StepNavBar />

@@ -272,3 +272,31 @@ describe('Step 6 always lists the card\'s own contract', () => {
     expect(selectedRow()).not.toMatch(/190C/);
   });
 });
+
+describe('Step 6 candidate spread snapshot (#936)', () => {
+  beforeEach(() => { getContracts.mockReset(); getContracts.mockResolvedValue([OTHER, CARD_ROW]); });
+
+  const spread = {
+    ...CARD, spreadType: 'bear_call', netDebitCredit: -4.17, maxProfit: 583.25, maxLoss: 417.75, breakeven: 154.17,
+  } as TradeCardData;
+  const snapshot = () => screen.getByText(/Candidate spread snapshot/).parentElement!;
+  const FIGURES = /4\.17|583\.25|417\.75|154\.17/;
+
+  it('dashes the four figures of a conflicting spread primary and says why', async () => {
+    setup({}, { card: blockedCard(spread) });
+    render(<Step6Page />);
+    await screen.findByText(/Candidate spread snapshot/);
+    expect(snapshot()).not.toHaveTextContent(FIGURES);
+    for (const label of ['Net D/C', 'Max Gain', 'Max Loss', 'Breakeven']) {
+      expect(snapshot()).toHaveTextContent(`${label}: —`);
+    }
+    expect(snapshot()).toHaveTextContent("This contract's expiry did not match its other saved details");
+  });
+
+  it('keeps them on an unverified scan', async () => {
+    setup({}, { card: spread, checked: false });
+    render(<Step6Page />);
+    await screen.findByText(/Candidate spread snapshot/);
+    expect(snapshot()).toHaveTextContent('$583.25');
+  });
+});

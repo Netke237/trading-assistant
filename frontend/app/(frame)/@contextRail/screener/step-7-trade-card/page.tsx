@@ -30,6 +30,7 @@ import {
 } from '@/lib/ivThresholdsStore';
 import type { ThresholdHorizon } from '@/lib/eventThresholdsStore';
 import { resolveIv, formatIv } from '@/lib/ivBasis';
+import type { IdentitySlot } from '@/lib/contractIdentityGate';
 import { ScreenerStepGate } from '@/components/organisms/ScreenerStepGate';
 import type { TradeCardData, WatchlistRow } from '@/types/domain';
 import type { Status } from '@/lib/status';
@@ -43,6 +44,22 @@ interface Gate {
   detail: string;
   /** Printed under the row: the earnings sentence Step 7 shows. */
   note?: string;
+}
+
+/** The gates computed from the contract's own figures. */
+const CONTRACT_GATES = new Set(['IV acceptable', 'Score ≥ 55', 'R:R ≥ 2.0', 'Spread < 5% of price']);
+
+/** #936 — a contract that is not clear is not graded: the reason replaces the
+ *  figure. Stock gates are unchanged. */
+function withIdentity(gates: Gate[], identity: IdentitySlot | undefined): Gate[] {
+  if (!identity || identity.status === 'clear') return gates;
+  const blocked = identity.status === 'conflicting';
+  return gates.map((g) => !CONTRACT_GATES.has(g.label) ? g : {
+    label: g.label,
+    status: blocked ? 'REJECT' : 'CAUTION',
+    detail: identity.reason!,
+    note: `${blocked ? 'BLOCKED' : 'UNVERIFIED'} — ${identity.reason}`,
+  });
 }
 
 function buildChecklist(
@@ -284,7 +301,7 @@ export default function TradeCardContextRail() {
       }
     : undefined;
 
-  const gates = candidate ? buildChecklist(
+  const gates = candidate ? withIdentity(buildChecklist(
     candidate, wlRow, regime, horizonKey, ivThresholds, published?.rrPending ?? false,
     ivOverrideFor(horizonKey, ivFetched, ivOverrides),
     eventWindow,
@@ -292,7 +309,7 @@ export default function TradeCardContextRail() {
     published?.rrStale ?? false,
     scanVetoDays(eventWindow, scanContext),
     scanHoldCautionDays(eventWindow, scanContext),
-  ) : [];
+  ), published?.identity) : [];
 
   return (
     <ScreenerStepGate>

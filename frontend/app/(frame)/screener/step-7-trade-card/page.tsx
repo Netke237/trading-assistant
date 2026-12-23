@@ -739,9 +739,13 @@ export default function Step7Page() {
   }, [rrIdentity]);
   const rrStale = rrStaleState.key === rrIdentity && rrStaleState.stale;
   const setRailCard = useTradeCardUiStore((s) => s.setActiveCard);
+  const { status: identityStatus, reason: identityNote } = identity.shown;
   useEffect(() => {
-    setRailCard(effectiveCard ? { card: effectiveCard, rrPending: !planReady, rrStale } : null);
-  }, [effectiveCard, planReady, rrStale, setRailCard]);
+    setRailCard(effectiveCard ? {
+      card: effectiveCard, rrPending: !planReady, rrStale,
+      identity: { status: identityStatus, reason: identityNote },
+    } : null);
+  }, [effectiveCard, planReady, rrStale, identityStatus, identityNote, setRailCard]);
   // Cleared on unmount, so a later visit never shows the previous visit's
   // contract before its first publish.
   useEffect(() => () => setRailCard(null), [setRailCard]);
@@ -2034,6 +2038,7 @@ export default function Step7Page() {
               data={cardForDisplay ?? effectiveCard}
               recId={recIdMap[effectiveCard.symbol]}
               contractBlockedReason={identity.actions.canQuote ? null : identity.shown.reason}
+              identity={identity}
               onSendToBroker={() => identity.actions.canTrack && !basketEmpty && !basketPlansPending && setDialogOpen(true)}
               sendLabel={sendLabel}
               sendDisabled={!identity.actions.canTrack || basketEmpty || basketPlansPending || !riskReady}

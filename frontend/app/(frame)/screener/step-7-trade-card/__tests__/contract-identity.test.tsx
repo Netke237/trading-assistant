@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import Step7TradeCardPage from '../page';
+import TradeCardContextRail from '../../../@contextRail/screener/step-7-trade-card/page';
 import { useScanStore } from '@/lib/scanStore';
 import { emptyCardEdits } from '@/lib/cardEdits';
 import { usePortfolioStore } from '@/lib/portfolioStore';
@@ -22,6 +23,13 @@ import { blockedCard, checkedCard } from '../../../../../test-utils/identityFixt
  * because a disabled button is not the only guard.
  */
 
+// The context rail is rendered beside the page in the rail tests; its hydration
+// gate and quick-look cards are not what they are about.
+jest.mock('@/components/organisms/ScreenerStepGate', () => ({
+  ScreenerStepGate: ({ children }: { children: unknown }) => children,
+}));
+jest.mock('@/components/organisms/ContextRail/QuickLook', () => ({ RailQuickLook: () => null }));
+
 jest.mock('@/lib/api', () => ({
   api: {
     getStockQuote: jest.fn(),
@@ -36,6 +44,7 @@ jest.mock('@/lib/api', () => ({
     getExitPlan: jest.fn(),
     getFirstPassageEstimate: jest.fn(),
     getStructuralStop: jest.fn(),
+    getIvThresholds: jest.fn(() => Promise.reject(new Error('offline'))),
   },
 }));
 
@@ -317,5 +326,194 @@ describe('step 7 — a conflicting primary contract', () => {
     await waitFor(() => expect(api.getContractQuote).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: /^track basket/i })).toBeInTheDocument());
     await expectAllRefused(CONFLICT);
+  });
+});
+
+/* ── Display (#936 part B). The figures below are sentinels: each appears on a
+ * clear card and nowhere on a blocked one. ──────────────────────────────── */
+
+const ALT = {
+  symbol: 'AAA', strike: 145, expiry: '2026-05-15', right: 'C', dte: 31, mid: 3.1,
+  delta: 0.58, theta: -0.17, ivRank: 71, score: 63, contractConfidence: 'PASS',
+  contractBreakdown: { dteFit: 80, delta: 65, ivAttractiveness: 55, liquidity: 75, spread: 60 },
+  rrRatio: 1.7, rrModel: 'Heston repriced', reason: 'Cheaper premium',
+};
+
+function figures(extra: Partial<TradeCardData> = {}): TradeCardData {
+  return makeCard('AAA', {
+    contractDetails: { strike: 150, expiry: '2026-05-15', right: 'C', mid: 2.5, delta: 0.47, theta: -0.13, ivRank: 67, dte: 24 },
+    entry: { limit: 2.61, maxFill: 2.74, orderType: 'Limit' },
+    exit: {
+      invalidation: 140, premiumStop: 1.57, timeStopDays: 10, target: 160,
+      rrRiskBasis: 'full_premium',
+      targets: [{ id: 'tp1', stockPrice: 160, targetPrice: 160, estimatedOptionPrice: 3.79, rrContribution: 1.23, contractsToSell: 1 }],
+      exitPlan: {
+        computedAt: '2026-05-01T10:00:00.000Z', atr: 2,
+        stop: {
+          price: 138.5, source: 'structural', contractPrice: 0.97, rrModel: 'Heston repriced',
+          structuralSource: null, structuralConfidence: null, structuralPrice: null,
+          atrFloorPrice: 137, distanceDollar: null,
+        },
+        targets: [],
+      },
+    } as never,
+    alternatives: [ALT] as never,
+    ...extra,
+  });
+}
+
+const blockedAlt = <T extends TradeCardData>(card: T): T => {
+  const id = checkedCard(card).contractIdentity!;
+  return {
+    ...card,
+    contractIdentity: { ...id, alternatives: [{ summary: 'conflict', legs: [], summaryParts: ['expiry'] }] },
+  };
+};
+
+const cardRoot = () => document.querySelector('[data-presentation="options-v2"]') as HTMLElement;
+const finalStatus = () => cardRoot().querySelector('[data-identity="final-status"]') as HTMLElement;
+const details = () => within(screen.getByRole('region', { name: 'Contract Details' }));
+const cell = (label: string) => details().getByText(label).nextElementSibling!.textContent;
+/** The value beside a key/value label, anywhere in `root`. */
+const kv = (label: string | RegExp, root: HTMLElement = cardRoot()) =>
+  within(root).getAllByText(label)[0]!.nextElementSibling!.textContent;
+
+// `$1.50` is the premium stop as a clear card shows it (global 60% of the live
+// mid); a blocked card has no quote, so its own would be the scan's `1.57`.
+const SENTINELS = ['0.47', '0.13', '2.61', '2.74', '3.79', '0.97', '1.2x', '$250'];
+
+describe('step 7 — what a conflicting contract shows', () => {
+  it('control: the clear card prints the sentinel figures', async () => {
+    mount([checkedCard(figures())]);
+    await settle();
+    const text = cardRoot().textContent!;
+    for (const figure of [...SENTINELS, '$1.50']) expect(text).toContain(figure);
+    expect(finalStatus()).toHaveTextContent('PASS');
+    expect(screen.queryByText('Contract blocked')).not.toBeInTheDocument();
+    expect(text).not.toMatch(/BLOCKED|UNVERIFIED/);
+  });
+
+  it('keeps the saved identity, Mid and DTE, shows BLOCKED and dashes every contract figure', async () => {
+    mount([blockedCard(figures())]);
+    await settle();
+    expect(screen.getByText('Contract blocked')).toBeInTheDocument();
+    expect(screen.getByText('$150 Call')).toBeInTheDocument();
+    expect(screen.getByText('Expires 15 May 2026')).toBeInTheDocument();
+    expect(screen.getByText('24 days to expiry · Option mid $2.50 / share')).toBeInTheDocument();
+    expect(finalStatus()).toHaveTextContent('BLOCKED');
+    expect(finalStatus()).not.toHaveTextContent(/PASS|CAUTION|REJECT/);
+    expect(screen.getAllByText(`BLOCKED — ${CONFLICT}`).length).toBeGreaterThan(0);
+    expect([cell('Strike'), cell('Expiry'), cell('Right'), cell('Mid'), cell('DTE')])
+      .toEqual(['$150', '2026-05-15', 'Call', '$2.50', '24d']);
+    expect(details().getByText('AAA 150C 05/15')).toBeInTheDocument();
+    expect([cell('Delta'), cell('Theta / day'), cell('IV rank'), cell('Capital at risk')])
+      .toEqual(['—', '—', '—', '—']);
+    expect(kv('Premium stop')).toBe('—');
+    expect(screen.getByText('Loss: —')).toBeInTheDocument();
+    expect(screen.getByText('Remaining: —')).toBeInTheDocument();
+    expect(kv('Limit')).toBe('—');
+    expect(screen.getByText('Order type Limit · Max fill —')).toBeInTheDocument();
+    expect(kv('Full-premium exposure')).toBe('—');
+    expect(cardRoot()).not.toHaveTextContent('70/100');
+    // Stock-level figures stay.
+    expect(screen.getByRole('button', { name: 'Edit Invalidation' })).toHaveTextContent('$140.00');
+    const ladder = screen.getByRole('table', { name: 'Ladder targets', hidden: true });
+    const row = ladder.querySelector('[data-target-row]')!;
+    expect(row.querySelector('[data-field="stock"]')).toHaveTextContent('$160.00');
+    for (const field of ['option', 'outcome', 'outcome-rung']) {
+      expect(row.querySelector(`[data-field="${field}"]`)!.textContent).toMatch(/^—/);
+    }
+    expect(cardRoot().querySelector('[data-field="rr"]')!.textContent).toBe('—');
+    for (const figure of [...SENTINELS, '1.57', '1.50']) expect(cardRoot().textContent).not.toContain(figure);
+  });
+
+  it('a blocked alternative keeps its name, DTE and Mid, and loses score, Δ, θ, IV, R/R and note', async () => {
+    mount([blockedAlt(figures())]);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /alternative contracts/i }));
+    const row = screen.getByText('AAA 145C 2026-05-15').closest('[data-alternative]') as HTMLElement;
+    expect(row).toHaveTextContent('DTE 31');
+    expect(kv('Mid', row)).toBe('$3.10');
+    expect(within(row).getByText('BLOCKED')).toBeInTheDocument();
+    expect(within(row).getByText(CONFLICT)).toBeInTheDocument();
+    for (const label of ['Δ', 'θ', 'IV rank', 'R/R']) expect(kv(label, row)).toBe('—');
+    expect(row).not.toHaveTextContent(/63|PASS|Cheaper premium/);
+  });
+
+  it('a clear alternative on a blocked card stays as it is', async () => {
+    mount([blockedCard(figures())]);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /alternative contracts/i }));
+    const row = screen.getByText('AAA 145C 2026-05-15').closest('[data-alternative]') as HTMLElement;
+    expect(kv('Δ', row)).toBe('0.58');
+    expect(row).toHaveTextContent('Cheaper premium');
+    expect(row).not.toHaveTextContent('BLOCKED');
+  });
+
+  it('an unverified card stays fully visible, with its badge and an amber note', async () => {
+    mount([figures()], { checked: false });
+    await settle();
+    expect(finalStatus()).toHaveTextContent('PASS');
+    expect(screen.getAllByText(`UNVERIFIED — ${UNVERIFIED_REASON}`).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Contract blocked')).not.toBeInTheDocument();
+    const text = cardRoot().textContent!;
+    expect(text).not.toContain('BLOCKED');
+    for (const figure of SENTINELS) expect(text).toContain(figure);
+  });
+
+  const SPREAD_FIGURES = {
+    ...(SPREAD as object), netDebitCredit: -4.17, maxProfit: 583.25, maxLoss: 417.75, breakeven: 154.17,
+  } as Partial<TradeCardData>;
+  const spreadPanel = () => screen.getByText(/^Spread Legs —/).closest('section') as HTMLElement;
+  const SUMMARY = ['Net debit / credit', 'Max profit', 'Max loss', 'Breakeven'];
+
+  it('a pick on a blocked spread card leaves the legs BLOCKED and the four spread figures dashed', async () => {
+    mount([blockedCard(makeCard('AAA', SPREAD_FIGURES))], { pickedContracts: { AAA: OTHER_ID }, rows: { AAA: [otherRow] } });
+    await waitFor(() => expect(cardRoot()).not.toBeNull());
+    await settle();
+    expect(finalStatus()).not.toHaveTextContent('BLOCKED');
+    expect(within(spreadPanel()).getAllByText('BLOCKED')).toHaveLength(2);
+    expect(within(spreadPanel()).getByText(CONFLICT)).toBeInTheDocument();
+    expect(SUMMARY.map((l) => kv(l, spreadPanel()))).toEqual(['—', '—', '—', '—']);
+    expect(spreadPanel()).toHaveTextContent('$160');
+    expect(cardRoot()).not.toHaveTextContent(/4\.17|583\.25|417\.75|154\.17/);
+  });
+
+  it('an unverified spread keeps its legs and figures', async () => {
+    mount([makeCard('AAA', SPREAD_FIGURES)], { checked: false });
+    await settle();
+    expect(spreadPanel()).not.toHaveTextContent('BLOCKED');
+    expect(SUMMARY.map((l) => kv(l, spreadPanel()))).toEqual(['−$4.17', '$583.25', '$417.75', '$154.17']);
+  });
+});
+
+describe('step 7 — the pre-trade checklist of a contract that is not clear', () => {
+  const CONTRACT_GATES = ['IV acceptable', 'Score ≥ 55', 'R:R ≥ 2.0', 'Spread < 5% of price'];
+  const gate = (label: string) => document.querySelector(`[data-gate-label="${label}"]`) as HTMLElement;
+
+  const withRail = async (card: TradeCardData, checked = true) => {
+    mount([card], { checked });
+    render(<TradeCardContextRail />);
+    await settle();
+  };
+
+  it.each([
+    ['conflicting', () => blockedCard(figures()), true, 'REJECT', `BLOCKED — ${CONFLICT}`, CONFLICT],
+    ['unverified', () => figures(), false, 'CAUTION', `UNVERIFIED — ${UNVERIFIED_REASON}`, UNVERIFIED_REASON],
+  ])('%s: the contract gates carry the reason and no figure', async (_n, card, checked, status, note, reason) => {
+    await withRail(card(), checked);
+    for (const label of CONTRACT_GATES) {
+      expect(gate(label)).toHaveAttribute('data-status', status);
+      // Dot tooltip, label and note: the reason, and no figure.
+      expect(gate(label).textContent).toBe(`${reason}${label}${note}`);
+    }
+  });
+
+  it('control: a clear card is graded on its figures', async () => {
+    await withRail(checkedCard(figures()));
+    for (const label of CONTRACT_GATES) {
+      expect(gate(label)).not.toHaveTextContent(/BLOCKED|UNVERIFIED/);
+    }
+    expect(gate('R:R ≥ 2.0')).toHaveTextContent('2.0×');
   });
 });
