@@ -421,6 +421,17 @@ describe('fundamentalScoreTooltip — the stricter 65/40 band', () => {
   });
 });
 
+describe('fundamentalScoreTooltip — withheld scores', () => {
+  it.each([
+    ['overall', 'Overall fundamental health, 0–100 — withheld: a growth, quality or risk group has no usable filing data, or equity is negative.'],
+    ['growth',  'Growth sub-score, 0–100 — withheld: not enough filing data.'],
+    ['quality', 'Quality sub-score, 0–100 — withheld: not enough filing data.'],
+    ['risk',    'Risk sub-score, 0–100 — withheld: not enough filing data.'],
+  ] as const)('%s', (kind, expected) => {
+    expect(fundamentalScoreTooltip(kind, null)).toBe(expected);
+  });
+});
+
 /* ── RiskPanel ────────────────────────────────────────────────────────── */
 
 describe('riskStatusTooltip — per-band comparators, as riskStore.computeMetrics applies them', () => {
@@ -540,6 +551,14 @@ describe('ruleContributionTooltip — the branches this file owns', () => {
   it('fundamentals', () => {
     expect(ruleContributionTooltip('fundamentals', 'REJECT', {}))
       .toBe('Fundamentals gate — demotes status for weak (or, when Bearish, unexpectedly strong) company financials.');
+  });
+  it('fundamentals: a withheld score is incomplete data, not weak financials', () => {
+    expect(ruleContributionTooltip('fundamentals', 'CAUTION', { score_withheld: true }))
+      .toBe('Fundamentals gate — score withheld because the filing data is incomplete or equity is negative, so the status is capped at CAUTION.');
+  });
+  it('fundamentals: a withheld score on a safety-flag REJECT does not claim a CAUTION cap', () => {
+    expect(ruleContributionTooltip('fundamentals', 'REJECT', { score_withheld: true }))
+      .toBe('Fundamentals gate — score withheld because the filing data is incomplete or equity is negative. A balance-sheet safety flag rejects the setup.');
   });
   it('an unknown rule falls back to the generic sentence for ITS status', () => {
     expect(ruleContributionTooltip('momentum', 'CAUTION', {})).toBe(GENERIC.CAUTION);

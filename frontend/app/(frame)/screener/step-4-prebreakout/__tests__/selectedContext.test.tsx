@@ -148,3 +148,12 @@ test('the analysis request carries the hold captured with the scan, not the curr
  render(<Page/>);await act(async()=>select());
  expect(api.analyzeStock).toHaveBeenCalledWith(expect.objectContaining({hold_max_days:105}));
 });
+
+const withheldFundamentals={score:null,quality_label:null,risk_label:null,growth_score:null,quality_score:null,risk_score:null,safety_flags:[],detail:{}};
+test.each([['all labels withheld',withheldFundamentals],['an unrecognised label',{...withheldFundamentals,quality_label:'Other'}]])('withheld fundamentals never print null: %s',(_name,fundamentals)=>{
+ const data={...analysis(),fundamentals} as unknown as StockAnalysis;
+ render(<SelectedSentimentFundamentals context={{row:rows()[0],mode:'prebreakout',snapshot,reason:'',live:{request:{symbol:'AAA',direction:'Bearish',horizon:'Position',strategy:'pullback_ema'},data,fetchedAt:'now'}}}/>);
+ const card=screen.getByText('Fundamental Health · AAA').parentElement!.cloneNode(true) as HTMLElement;
+ card.querySelectorAll('details').forEach(d=>{if(d.textContent?.startsWith('Raw data'))d.remove();});
+ expect(card).toHaveTextContent('Not enough data');expect(card).toHaveTextContent('not rated');expect(card).not.toHaveTextContent(/null/);
+});
