@@ -28,7 +28,7 @@
       "agent": "claude",
       "branch": "board/mobile-income-a0ba0819",
       "claimed_at": "2026-12-23T09:04:07Z",
-      "expires_at": "2026-12-23T12:41:09Z",
+      "expires_at": "2026-12-23T12:43:29Z",
       "note": "#972 Income mode on the phone (ADR 0006): plan, audit, build",
       "task": "MOBILE-INCOME"
     }
