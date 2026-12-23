@@ -1,14 +1,18 @@
 """MOBILE-INCOME S1 (#1073): a saved Income scan is a schedule entry that runs."""
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
+import threading
 from pathlib import Path
 
 import pytest
 
 from app.schemas.income import IncomeCandidate, IncomeScanRequest, IncomeScanResult, MarketSafety
+from app.services.income_config import IncomeConfigError
+from tests.test_scan_job_runner import _wait_status, env  # noqa: F401  (env is a fixture)
 
 
 def _income_body(**overrides) -> dict:
@@ -185,3 +189,97 @@ async def test_a_failed_scheduled_income_run_records_only_the_fixed_code(schedul
     assert [(r.mode, r.status, r.error, r.result_json) for r in rows] == [("income", "error", "scan_failed", None)]
     assert telegram == ["Scan entry 'Income · Low-risk weekly' failed: scan_failed"]
     assert len(pushed) == 1 and "secret" not in pushed[0][0]
+
+
+# ── Phone job (MOBILE-INCOME S2, #1074) ──────────────────────────────────────
+
+@pytest.fixture
+def pushed(monkeypatch):
+    """Web Push recorded, never sent (the `env` fixture records Telegram)."""
+    from app.services import push
+    out: list = []
+
+    async def _push(subject, plain, job_id):
+        out.append(plain)
+
+    monkeypatch.setattr(push, "send_to_all", _push)
+    return out
+
+
+async def _finished_job(env, job_id):
+    """The job's row once its task (finish, notices, retention) is done."""
+    from app.services import scan_job_runner as runner
+    task = runner._tasks.get(job_id)
+    if task is not None:
+        await asyncio.wait({task}, timeout=5)
+    return await _wait_status(env.factory, job_id, {"succeeded", "failed", "cancelled"})
+
+
+def _add_income_entry(env, entry_id):
+    body = _income_body()
+    body.pop("label")
+    return env.add_entry(entry_id=entry_id, label="Income · Low-risk weekly", **body)
+
+
+async def test_a_phone_income_job_succeeds_with_no_status_counts_or_regime(env, pushed, monkeypatch):
+    calls = _patch_scan(monkeypatch)
+    eid = _add_income_entry(env, "inc-job-ok")
+
+    r = await env.client.post("/api/scan-jobs", json={"entry_id": eid})
+    assert r.status_code == 202, r.text
+    assert r.json()["mode"] == "income"
+    job = await _finished_job(env, r.json()["id"])
+
+    assert [(c.mode, c.beginner_only) for c in calls] == [("low_risk_weekly", True)]
+    assert (job["status"], job["candidate_count"], job["status_counts"], job["regime"]) == ("succeeded", 2, None, None)
+    text = "Scan done: 2 candidates, Income · Low-risk weekly · beginner"
+    assert [plain for _, plain, _ in env.sent] == [text]
+    assert pushed == [text]
+
+
+@pytest.mark.parametrize("exc", [IncomeConfigError("secret"), RuntimeError("secret")])
+async def test_a_failed_phone_income_job_carries_only_the_fixed_code(env, pushed, monkeypatch, exc):
+    calls = _patch_scan(monkeypatch, exc=exc)
+    eid = _add_income_entry(env, "inc-job-err")
+
+    r = await env.client.post("/api/scan-jobs", json={"entry_id": eid})
+    assert r.status_code == 202, r.text
+    jid = r.json()["id"]
+    job = await _finished_job(env, jid)
+
+    assert len(calls) == 1
+    assert (job["status"], job["error"]) == ("failed", "scan_failed")
+    for path in ("/api/scan-jobs", f"/api/scan-jobs/{jid}", "/api/scan-jobs/entries"):
+        assert "secret" not in (await env.client.get(path)).text
+    assert [plain for _, plain, _ in env.sent] == ["Scan failed: Scan failed."]
+    assert pushed == ["Scan failed: Scan failed."]
+
+
+async def test_cancelling_a_running_income_job_stays_cancelled_when_the_thread_returns(env, pushed, monkeypatch):
+    from app.services import income_scan
+
+    started, release, returned = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(req):
+        started.set()
+        release.wait(5)
+        returned.set()
+        return _result(req)
+
+    monkeypatch.setattr(income_scan, "run_income_scan", slow)
+    eid = _add_income_entry(env, "inc-job-cancel")
+    try:
+        r = await env.client.post("/api/scan-jobs", json={"entry_id": eid})
+        assert r.status_code == 202, r.text
+        jid = r.json()["id"]
+        assert await asyncio.to_thread(started.wait, 5)
+        c = await env.client.post(f"/api/scan-jobs/{jid}/cancel")
+        assert c.status_code == 200 and (c.json()["status"], c.json()["error"]) == ("cancelled", "cancelled")
+        assert not returned.is_set()          # the worker thread is still running
+    finally:
+        release.set()
+    assert await asyncio.to_thread(returned.wait, 5)
+    await asyncio.sleep(0.1)
+
+    assert (await _finished_job(env, jid))["status"] == "cancelled"
+    assert env.sent == [] and pushed == []

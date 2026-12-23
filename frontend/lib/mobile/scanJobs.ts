@@ -10,17 +10,20 @@
  * D3): `runsByEntry` arrives already ordered, newest first.
  */
 import { getApiBase } from '@/lib/apiBase';
+import type { IncomeScanResult } from '@/lib/incomeScan';
 import { reportUnauthorized } from './lockState';
 import { FETCH_TIMEOUT_MS } from './mobileData';
 
 export type ScanMode = 'options' | 'stocks';
+/** What a saved scan or a run can be. Income has no trade card, so `CardSource` stays `ScanMode`. */
+export type RunMode = ScanMode | 'income';
 /** queued | running | succeeded | failed | cancelled | interrupted */
 export type JobStatus = string;
 
 export interface ScanEntry {
   id: string;
   label: string | null;
-  mode: ScanMode;
+  mode: RunMode;
   profile_name: string | null;
   direction: string | null;
   horizon: string | null;
@@ -40,7 +43,7 @@ export interface ScanJob {
   /** null only for a manual run on the PC (it belongs to no saved scan). */
   entry_id: string | null;
   profile_name: string | null;
-  mode: ScanMode;
+  mode: RunMode;
   status: JobStatus;
   created_at: string | null;
   started_at: string | null;
@@ -164,7 +167,11 @@ export type TradeCardView = {
   finished_at: string | null;
 } & ({ mode: 'options'; card: OptionsCard } | { mode: 'stocks'; card: StockCard });
 
-export interface ScanJobDetail extends ScanJob { candidates: ScanCandidate[] }
+export interface ScanJobDetail extends ScanJob {
+  candidates: ScanCandidate[];
+  /** An Income run only (its `candidates` is []): null when the result is not shown. */
+  income?: IncomeScanResult | null;
+}
 export interface ScanJobList {
   jobs: ScanJob[];
   lastByEntry: Record<string, ScanJob>;
@@ -242,14 +249,15 @@ async function request(suffix: string, write?: { body?: unknown }): Promise<Repl
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === 'string'
-  && (v.mode === 'options' || v.mode === 'stocks');
+const isRunMode = (v: unknown): v is RunMode => v === 'options' || v === 'stocks' || v === 'income';
+
+const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === 'string' && isRunMode(v.mode);
 
 const isJob = (v: unknown): v is ScanJob => isRecord(v) && typeof v.id === 'string'
   // Only a manual run on the PC has no saved scan.
   && (typeof v.entry_id === 'string' || (v.entry_id === null && v.origin === 'manual'))
   && typeof v.status === 'string'
-  && (v.mode === 'options' || v.mode === 'stocks')
+  && isRunMode(v.mode)
   && (v.origin === 'phone' || v.origin === 'schedule' || v.origin === 'manual')
   // A missing flag must never be read as a trusted result (plan D5).
   && typeof v.result_unavailable === 'boolean';

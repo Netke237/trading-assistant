@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.services import income_saved_scan
 from app.services import scan_job_runner as runner
 from app.services import scan_job_store as store
 from app.services import manual_run_view as manual
@@ -50,7 +51,7 @@ compact_candidate = run_view.compact_candidate
 def _listed_entries() -> list[dict]:
     """The stored scan-schedule entries the phone lists: a dict with an id and a known mode."""
     return [e for e in scan_schedule_store.list()
-            if isinstance(e, dict) and e.get("mode") in ("options", "stocks") and e.get("id")]
+            if isinstance(e, dict) and e.get("mode") in ("options", "stocks", "income") and e.get("id")]
 
 
 @router.get("/entries")
@@ -59,6 +60,8 @@ async def list_entries() -> list[dict]:
     out = []
     for e in _listed_entries():
         req = e.get("resolved_request") if isinstance(e.get("resolved_request"), dict) else {}
+        if e["mode"] == "income":
+            req = {}                                       # no direction and no horizon
         out.append({
             "id": e["id"], "label": e.get("label"), "mode": e["mode"], "profile_name": e.get("profile_name"),
             "direction": req.get("direction"), "horizon": req.get("horizon"),
@@ -158,6 +161,8 @@ async def get_scheduled_card(run_id: str, symbol: str, db: AsyncSession = Depend
     row = await get_scheduled_scan_run(db, run_id) if _RUN_ID.fullmatch(run_id) else None
     entry = scan_schedule_store.get(row.schedule_entry_id) if row is not None else None
     summary = run_view.run_summary(row, entry) if isinstance(entry, dict) else None
+    if summary is not None and summary["mode"] == "income":
+        raise HTTPException(404, "Trade card not available")
     if summary is None or summary["status"] != "succeeded" or summary["result_unavailable"]:
         raise HTTPException(404, "Run not found")
     result = run_view.trusted_result(row.result_json, summary["mode"])
@@ -167,6 +172,8 @@ async def get_scheduled_card(run_id: str, symbol: str, db: AsyncSession = Depend
 @router.get("/{job_id}/card/{symbol}")
 async def get_job_card(job_id: str, symbol: str, db: AsyncSession = Depends(get_db)) -> dict:
     job = await store.get_job(db, job_id, include_result=True) if _ID.fullmatch(job_id) else None
+    if job is not None and job["mode"] == "income":
+        raise HTTPException(404, "Trade card not available")
     result = run_view.trusted_parsed(job.get("result"), job["mode"])         if job is not None and job["status"] == "succeeded" else None
     if result is None:
         raise HTTPException(404, "Job not found")
@@ -189,6 +196,11 @@ async def get_job(job_id: str, db: AsyncSession = Depends(get_db)) -> dict:
     if job is None:
         raise HTTPException(404, "Job not found")
     result = job.pop("result", None)
+    if job["mode"] == "income":
+        # Returns before order_hint: an Income run never reaches the order path.
+        job["candidates"] = []
+        job["income"] = income_saved_scan.trusted(result) if job["status"] == "succeeded" else None
+        return job
     cards = result.get("candidates") if isinstance(result, dict) else None
     # The order hint only for a result the order path trusts (phone_order._load_result).
     trusted = run_view.trusted_parsed(result, job["mode"]) if job["status"] == "succeeded" else None

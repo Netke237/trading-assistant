@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
 import { cancelJob, fetchJob, isLive } from '@/lib/mobile/scanJobs';
+import { IncomeResult } from './IncomeResult';
 import { ScanProblem } from './Notices';
 import { Candidates, Summary } from './RunDetail';
 import { useScanData } from './useScanData';
@@ -43,7 +44,9 @@ export function ScanJobScreen({ jobId }: { jobId: string }) {
           {isLive(job.status) && (
             <button type="button" className={styles.button} disabled={busy} onClick={() => { void cancel(); }}>Cancel</button>
           )}
-          <Candidates job={job} cardSource={(symbol) => ({ kind: 'job', jobId, symbol })} />
+          {job.mode === 'income'
+            ? <IncomeResult job={job} />
+            : <Candidates job={job} cardSource={(symbol) => ({ kind: 'job', jobId, symbol })} />}
         </>
       )}
     </ScreenFrame>

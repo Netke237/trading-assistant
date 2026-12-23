@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from sqlalchemy import update
 
 from app.models.scan_job import LIVE_STATUSES, ScanJob
+from app.services import income_saved_scan
 from app.services import scan_job_store as store
 from app.services import scan_schedule_scheduler as sss
 from app.services.scan_report_lifecycle import persisted_result, run_reported_scan
@@ -45,6 +46,8 @@ def _session():
 
 
 def summary_text(entry: dict) -> str:
+    if entry.get("mode") == "income":
+        return income_saved_scan.summary_text(entry)
     req = entry.get("resolved_request") if isinstance(entry.get("resolved_request"), dict) else {}
     parts = [str(req[k]) for k in ("direction", "horizon") if isinstance(req.get(k), str) and req.get(k)]
     return " ".join(parts) or str(entry.get("label") or "")
@@ -57,7 +60,7 @@ async def start(entry_id: str) -> dict:
     if entry is None:
         raise EntryNotFound(entry_id)
     mode = entry.get("mode")
-    if mode not in ("options", "stocks"):
+    if mode not in ("options", "stocks", "income"):
         raise ValueError(f"unsupported mode {mode!r}")
     async with _session() as db:
         job = await store.create_job(
@@ -73,6 +76,8 @@ async def _execute(entry: dict):
     """Run the core exactly as the scheduler does; returns the candidate-bearing result."""
     mode = entry["mode"]
     req = sss.build_request_from_entry(entry)
+    if mode == "income":
+        return await income_saved_scan.run_for_request(req)
     async with _session() as db:
         if mode == "options":
             from app.routers.scan import _execute_scan_core

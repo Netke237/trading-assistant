@@ -514,6 +514,15 @@ orders"). The writes are `POST /api/scan-jobs` (Start), `POST
   need a connection, and the screen says so when offline.
 - Pre-Breakout scans, stock orders and editing profiles are not on the phone.
 
+**Income scans on the phone.** An Income scan is a saved scan like any other:
+make an Income entry on the PC (Settings > Scheduled scans > **+ Add Income
+entry**), then start or cancel it on `/m`, or let it run on its schedule. Its
+results (the puts, the market verdict and the paused, waiting and dropped
+stocks) are **Unvalidated**, nothing is sent to a broker, and there is no order
+or trade-card link. A finished or failed run sends the same Telegram and Web Push
+notices as other scans. Cancel marks the job cancelled at once; the scan already
+running on the mini PC finishes in the background and its result is dropped.
+
 **Scheduled runs.** Each saved scan also shows its latest run by the PC's scan
 schedule (a timed run or **Run now** on the PC), next to its last phone job:
 

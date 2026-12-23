@@ -1,0 +1,152 @@
+"""MOBILE-INCOME S2 (#1074): the phone's read views of Income runs.
+
+Plan `2026-12-23-mobile-income-plan.md`, D5: the list row is the usual summary
+with no status counts or regime; a detail has `candidates: []` plus `income`
+(the validated stored result, or null); no order hint and no trade card.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from app.schemas.income import IncomeCandidate, IncomeScanResult, MarketSafety
+from app.services import scan_job_store as store
+from tests.test_scheduled_run_view import (  # noqa: F401  (env is a fixture)
+    NOW, STK_CARD, _persisted_options, env,
+)
+
+INCOME_REQUEST = {"mode": "low_risk_weekly", "beginner_only": True}
+
+
+def _stored() -> dict:
+    """A stored Income result, exactly as `run_for_request` writes it."""
+    result = IncomeScanResult(
+        mode="low_risk_weekly", beginner_only=True, label="Unvalidated", nothing_sent_text="nothing sent",
+        market_safety=MarketSafety(verdict="safe"),
+        candidates=[IncomeCandidate(symbol="AAA"), IncomeCandidate(symbol="BBB")],
+    )
+    return json.loads(result.model_dump_json())
+
+
+def _damaged() -> dict:
+    result = _stored()
+    del result["market_safety"]
+    return result
+
+
+def _income_entry(env, entry_id):
+    return env.add_entry(entry_id=entry_id, mode="income", label="Income · Low-risk weekly",
+                         profile_id="income:low_risk_weekly", profile_name="Low-risk weekly (beginner)",
+                         resolved_request=INCOME_REQUEST)
+
+
+async def _job(env, entry_id, *, mode="income", result=None, status="succeeded"):
+    async with env.factory() as db:
+        job = await store.create_job(db, entry_id=entry_id, profile_id="p", profile_name="n", mode=mode)
+        await store.finish_job(db, job["id"], status=status, now=NOW,
+                               result=result if status == "succeeded" else None,
+                               error=None if status == "succeeded" else "scan_failed")
+    return job["id"]
+
+
+async def _run(env, entry_id, result: dict):
+    return await env.add_run(entry_id=entry_id, mode="income", result_json=json.dumps(result))
+
+
+@pytest.fixture
+def no_order_hint(monkeypatch):
+    from app.services import phone_order
+
+    def boom(*a, **k):
+        raise AssertionError("an Income run must never reach the order hint")
+
+    monkeypatch.setattr(phone_order, "order_hint", boom)
+
+
+async def test_entries_list_an_income_entry(env):
+    eid = _income_entry(env, "inc-view-entry")
+
+    rows = [r for r in (await env.client.get("/api/scan-jobs/entries")).json() if r["id"] == eid]
+
+    assert rows == [{
+        "id": eid, "label": "Income · Low-risk weekly", "mode": "income",
+        "profile_name": "Low-risk weekly (beginner)", "direction": None, "horizon": None,
+        "summary": "Income · Low-risk weekly · beginner",
+    }]
+
+
+async def test_a_succeeded_income_job_has_the_stored_result_and_no_order_hint(env, no_order_hint):
+    jid = await _job(env, "inc-view-job", result=_stored())
+
+    r = await env.client.get(f"/api/scan-jobs/{jid}")
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["mode"], body["candidate_count"], body["status_counts"], body["regime"]) == ("income", 2, None, None)
+    assert body["candidates"] == [] and body["income"] == _stored()
+    assert "order_hint" not in r.text and "result" not in body
+
+
+async def test_a_failed_income_job_has_no_result(env, no_order_hint):
+    jid = await _job(env, "inc-view-failed", status="failed")
+
+    body = (await env.client.get(f"/api/scan-jobs/{jid}")).json()
+
+    assert (body["status"], body["candidates"], body["income"]) == ("failed", [], None)
+
+
+async def test_a_stored_income_result_that_no_longer_validates_is_not_shown(env, no_order_hint):
+    eid = _income_entry(env, "inc-view-damaged")
+    jid = await _job(env, eid, result=_damaged())
+    rid = await _run(env, eid, _damaged())
+
+    job = (await env.client.get(f"/api/scan-jobs/{jid}")).json()
+    run = (await env.client.get(f"/api/scan-jobs/scheduled/{rid}")).json()
+
+    assert (job["candidates"], job["income"]) == ([], None)
+    assert (run["result_unavailable"], run["candidate_count"], run["income"]) == (True, None, None)
+    assert run["candidates"] == []
+
+
+async def test_a_scheduled_income_run_is_listed_and_opened(env, no_order_hint):
+    eid = _income_entry(env, "inc-view-sched")
+    rid = await _run(env, eid, _stored())
+
+    r = await env.client.get(f"/api/scan-jobs/scheduled/{rid}")
+    listed = (await env.client.get("/api/scan-jobs")).json()["runsByEntry"][eid]
+
+    assert r.status_code == 200, r.text
+    detail = r.json()
+    assert detail.pop("income") == _stored() and detail.pop("candidates") == []
+    assert [detail] == listed
+    assert {k: detail[k] for k in ("id", "origin", "mode", "status", "candidate_count", "status_counts",
+                                   "regime", "summary", "result_unavailable")} == {
+        "id": rid, "origin": "schedule", "mode": "income", "status": "succeeded", "candidate_count": 2,
+        "status_counts": None, "regime": None, "summary": "Income · Low-risk weekly · beginner",
+        "result_unavailable": False,
+    }
+    assert "order_hint" not in r.text
+
+
+async def test_an_income_run_has_no_trade_card(env, no_order_hint):
+    eid = _income_entry(env, "inc-view-card")
+    jid = await _job(env, eid, result=_stored())
+    rid = await _run(env, eid, _stored())
+
+    for path in (f"/api/scan-jobs/{jid}/card/AAA", f"/api/scan-jobs/scheduled/{rid}/card/AAA"):
+        r = await env.client.get(path)
+        assert (r.status_code, r.json()) == (404, {"detail": "Trade card not available"}), path
+    r = await env.client.get("/api/scan-jobs/manual/income/20261202-ab12cd34/card/AAA")
+    assert r.status_code == 404
+
+
+async def test_options_and_stocks_details_gain_no_income_key(env):
+    stocks = {"candidates": [STK_CARD], "fields_unavailable": []}
+    for mode, result in (("options", json.loads(_persisted_options(3))), ("stocks", stocks)):
+        eid = env.add_entry(entry_id=f"inc-view-{mode}", mode=mode)
+        jid = await _job(env, eid, mode=mode, result=result)
+        rid = await env.add_run(entry_id=eid, mode=mode, result_json=json.dumps(result))
+        for path in (f"/api/scan-jobs/{jid}", f"/api/scan-jobs/scheduled/{rid}"):
+            body = (await env.client.get(path)).json()
+            assert body["candidates"] and "income" not in body, path

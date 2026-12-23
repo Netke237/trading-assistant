@@ -113,10 +113,12 @@ async def finish_job(db: AsyncSession, job_id: str, *, status: str, error: str |
     if status == "succeeded":
         result = result if result is not None else {}
         job.result_json = json.dumps(result, allow_nan=False)
-        counts = candidate_status_counts(result, job.mode)
-        job.status_counts_json = json.dumps(counts)
         job.candidate_count = len([c for c in (result.get("candidates") or []) if isinstance(c, dict)])
-        job.regime = derive_regime(result)
+        # An Income candidate has no PASS/CAUTION/REJECT and no sentiment: counts of zero
+        # would be a wrong number on screen.
+        if job.mode != "income":
+            job.status_counts_json = json.dumps(candidate_status_counts(result, job.mode))
+            job.regime = derive_regime(result)
     job.status = status
     job.error = error
     job.finished_at = now or _now()

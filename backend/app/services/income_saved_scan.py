@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from app.schemas.income import IncomeScanRequest
+from app.schemas.income import IncomeScanRequest, IncomeScanResult
 from app.services import income_scan
 
 # The labels of INCOME_MODES in frontend/lib/incomeScan.ts.
@@ -37,3 +37,27 @@ def summary_text(entry: dict) -> str:
     if label is None:
         return "Income"
     return f"Income · {label}" + (" · beginner" if req.get("beginner_only") is True else "")
+
+
+def trusted(result) -> dict | None:
+    """A parsed stored result when it still matches today's schema (non-finite floats as
+    null), else None: "result unavailable", never partly shown."""
+    try:
+        return json.loads(IncomeScanResult.model_validate(result).model_dump_json())
+    except (ValueError, TypeError):          # pydantic's ValidationError is a ValueError
+        return None
+
+
+def trusted_json(result_json) -> dict | None:
+    """`trusted` for the stored JSON text."""
+    if not isinstance(result_json, (str, bytes)):
+        return None
+    try:
+        result = json.loads(result_json)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    return trusted(result)
+
+
+def candidate_count(trusted_result: dict) -> int:
+    return len(trusted_result["candidates"])

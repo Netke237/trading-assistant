@@ -22,7 +22,7 @@ import { useMobileData } from '@/lib/mobile/useMobileData';
 import { orderListHash, scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
   cancelJob, fetchEntries, fetchJobs, fetchManualRuns, isLive, startJob,
-  type ManualRuns, type ScanEntry, type ScanMode, type ScanJob, type ScanResult, type WriteResult,
+  type ManualRuns, type RunMode, type ScanEntry, type ScanMode, type ScanJob, type ScanResult, type WriteResult,
 } from '@/lib/mobile/scanJobs';
 import { ScanProblem } from './Notices';
 import {
@@ -39,11 +39,12 @@ const writeProblem = (result: WriteResult, did: string): string | null => {
 };
 
 const runHash = (run: ScanJob): string => {
-  if (run.origin === 'manual') return scanManualHash(run.mode);
+  // A manual run is options or stocks only: `fetchManualRuns` accepts no other.
+  if (run.origin === 'manual') return scanManualHash(run.mode as ScanMode);
   return run.origin === 'schedule' ? scanRunHash(run.id) : scanJobHash(run.id);
 };
 
-const MODE_LABEL: Record<ScanMode, string> = { options: 'Options', stocks: 'Stocks' };
+const MODE_LABEL: Record<RunMode, string> = { options: 'Options', stocks: 'Stocks', income: 'Income' };
 
 function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
   const origin = originLabel(job);
@@ -159,7 +160,7 @@ function EntryCard({ entry, job, runs, busy, onStart, onCancel }: CardProps) {
     <article className={styles.card} aria-label={name}>
       <div className={styles.head}>
         <Text size={14} weight={500}>{name}</Text>
-        <Text size={12} tone="secondary">{entry.mode === 'stocks' ? 'Stocks' : 'Options'}</Text>
+        <Text size={12} tone="secondary">{MODE_LABEL[entry.mode]}</Text>
       </div>
       {entry.summary && <Text size={12} tone="secondary">{entry.summary}</Text>}
       {runs.length === 0
