@@ -93,7 +93,7 @@ export interface OrderHint {
 }
 
 /** The PC's last manual run of each mode; null where none has run. */
-export interface ManualRuns { options: ScanJob | null; stocks: ScanJob | null }
+export interface ManualRuns { options: ScanJob | null; stocks: ScanJob | null; income: ScanJob | null }
 
 /** Where a trade card comes from (MOBILE-SCAN-RESULTS-812). */
 export type CardSource =
@@ -315,15 +315,15 @@ function readOrGone<T>(reply: Reply | null, parse: (body: unknown) => T | null):
 export async function fetchManualRuns(): Promise<ScanResult<ManualRuns>> {
   return read(await request('/manual'), (b) => {
     if (!isRecord(b)) return null;
-    const ok = (v: unknown, mode: ScanMode) => v === null || (isJob(v) && v.origin === 'manual' && v.mode === mode);
-    if (!ok(b.options, 'options') || !ok(b.stocks, 'stocks')) return null;
-    return { options: b.options as ScanJob | null, stocks: b.stocks as ScanJob | null };
+    const ok = (v: unknown, mode: RunMode) => v === null || (isJob(v) && v.origin === 'manual' && v.mode === mode);
+    if (!ok(b.options, 'options') || !ok(b.stocks, 'stocks') || !ok(b.income, 'income')) return null;
+    return { options: b.options as ScanJob | null, stocks: b.stocks as ScanJob | null, income: b.income as ScanJob | null };
   });
 }
 
 /** The PC's last manual run of one mode and its candidates (404 = none has run). */
-export async function fetchManualRun(mode: ScanMode): Promise<CardResult<ScanJobDetail>> {
-  if (mode !== 'options' && mode !== 'stocks') return { status: 'unavailable' };
+export async function fetchManualRun(mode: RunMode): Promise<CardResult<ScanJobDetail>> {
+  if (!isRunMode(mode)) return { status: 'unavailable' };
   return readOrGone(await request(`/manual/${mode}`), (b) => (
     isJobDetail(b) && b.origin === 'manual' && b.mode === mode ? b : null));
 }

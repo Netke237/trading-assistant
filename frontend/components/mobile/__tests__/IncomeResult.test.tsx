@@ -4,7 +4,8 @@ import { resetLockState } from '@/lib/mobile/lockState';
 import { ScanScreen } from '../ScanJobs/ScanScreen';
 import { ScanJobScreen } from '../ScanJobs/ScanJobScreen';
 import { ScanRunScreen } from '../ScanJobs/ScanRunScreen';
-import { ENTRY_ID, JOB_ID, RUN_ID, job, scheduledRun } from '../../../__mocks__/mobileScanFakes';
+import { ManualRunScreen } from '../ScanJobs/ManualRunScreen';
+import { ENTRY_ID, JOB_ID, RUN_ID, job, manualRun, manualRuns, scheduledRun } from '../../../__mocks__/mobileScanFakes';
 
 // MOBILE-INCOME S2 (#1074): Income runs on the phone.
 
@@ -162,4 +163,56 @@ it('a failed Income run shows the error only', async () => {
   await openJob(incomeDetail({ status: 'failed', error: 'scan_failed', candidate_count: 0, income: null }));
   expect(screen.getByText('The scan failed')).toBeInTheDocument();
   expect(text()).not.toMatch(/Result unavailable|Unvalidated|No candidates/);
+});
+
+// MOBILE-INCOME S3 (#1075): the PC's last manual Income run.
+
+const manualIncome = () => manualRun({ ...incomeRun, profile_name: null, summary: null });
+const openManual = async (detail?: unknown) => {
+  if (detail) answers['GET /api/scan-jobs/manual/income'] = { status: 200, body: detail };
+  render(<ManualRunScreen mode="income" />);
+  await settle();
+};
+const manualSection = async (income: unknown) => {
+  answers['GET /api/scan-jobs/entries'] = { status: 200, body: [] };
+  answers['GET /api/scan-jobs'] = { status: 200, body: { jobs: [], lastByEntry: {}, runsByEntry: {} } };
+  answers['GET /api/scan-jobs/manual'] = { status: 200, body: manualRuns({ options: null, income }) };
+  render(<ScanScreen />);
+  await settle();
+  return screen.getByRole('group', { name: 'Manual run on the PC income' });
+};
+
+it("the manual section shows the PC's last Income run, with a link to it", async () => {
+  const row = await manualSection(manualIncome());
+  expect(row.textContent).toMatch(/Income/);
+  expect(row.textContent).toMatch(/2 candidates/);
+  expect(row.textContent).not.toMatch(/Options|Stocks|PASS|Regime|null/);
+  expect(within(row).getByRole('link', { name: 'Open manual income results' }))
+    .toHaveAttribute('href', '#/scan/manual/income');
+});
+
+it('the manual Income row says "Never run" when the PC has none', async () => {
+  const row = await manualSection(null);
+  expect(row.textContent).toMatch(/Income.*Never run/);
+  expect(within(row).queryByRole('link')).toBeNull();
+});
+
+it('the manual run screen names an Income scan and shows its result', async () => {
+  await openManual({ ...manualIncome(), candidates: [], income: incomeResult() });
+  expect(screen.getByText('Income scan')).toBeInTheDocument();
+  expect(text()).toContain(SENT);
+  expect(value('XYZ', 'Strike')).toBe('50');
+  expect(screen.queryByText('No candidates')).toBeNull();
+  expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/scan']);
+});
+
+it('says "Result unavailable" for a manual Income run with no result', async () => {
+  await openManual({ ...manualIncome(), candidates: [], income: null });
+  expect(text()).toContain('Result unavailable');
+  expect(text()).not.toContain('No candidates');
+});
+
+it('says "No manual run yet" when the PC has no Income run', async () => {
+  await openManual();
+  expect(screen.getByText('No manual run yet')).toBeInTheDocument();
 });

@@ -67,27 +67,28 @@ const body = (mode: 'options' | 'stocks', card: unknown, extra: Record<string, u
 
 describe('manual runs', () => {
   it('GETs /manual and accepts a run or null for each mode, including a null entry_id', async () => {
-    reply = { status: 200, body: { options: manualJob(), stocks: null } };
+    reply = { status: 200, body: { options: manualJob(), stocks: null, income: null } };
     const r = await fetchManualRuns();
-    expect(r).toEqual({ status: 'ok', data: { options: manualJob(), stocks: null } });
+    expect(r).toEqual({ status: 'ok', data: { options: manualJob(), stocks: null, income: null } });
     expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${API}/api/scan-jobs/manual`]);
-    reply = { status: 200, body: { options: null, stocks: null } };
+    reply = { status: 200, body: { options: null, stocks: null, income: null } };
     expect((await fetchManualRuns()).status).toBe('ok');
   });
 
   it('rejects wrong shapes: missing keys, a wrong mode slot, a null entry_id on a non-manual job, wrong origin', async () => {
     for (const bad of [
-      { options: null }, [], 'x',
-      { options: manualJob('stocks'), stocks: null },
-      { options: { ...manualJob(), entry_id: 7 }, stocks: null },
-      { options: { ...manualJob(), origin: 'phone' }, stocks: null },
-      { options: { ...manualJob(), origin: 'weird' }, stocks: null },
-      { options: { ...manualJob(), result_unavailable: undefined }, stocks: null },
+      { options: null }, { options: null, stocks: null }, [], 'x',
+      { options: null, stocks: null, income: manualJob('stocks') },
+      { options: manualJob('stocks'), stocks: null, income: null },
+      { options: { ...manualJob(), entry_id: 7 }, stocks: null, income: null },
+      { options: { ...manualJob(), origin: 'phone' }, stocks: null, income: null },
+      { options: { ...manualJob(), origin: 'weird' }, stocks: null, income: null },
+      { options: { ...manualJob(), result_unavailable: undefined }, stocks: null, income: null },
     ]) {
       reply = { status: 200, body: bad };
       expect(await fetchManualRuns()).toEqual({ status: 'unavailable' });
     }
-    reply = { status: 200, body: { options: { ...job(), entry_id: null }, stocks: null } };
+    reply = { status: 200, body: { options: { ...job(), entry_id: null }, stocks: null, income: null } };
     expect(await fetchManualRuns()).toEqual({ status: 'unavailable' });
   });
 

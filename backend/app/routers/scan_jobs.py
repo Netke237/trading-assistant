@@ -11,7 +11,8 @@ scheduled run next to its last phone job (`runsByEntry`, newest first), and
 decides the order, the error code and whether a stored result may be shown.
 
 MOBILE-SCAN-RESULTS-812 T2 (all GET): the PC's last manual scans (`/manual`,
-`/manual/{mode}`; services/manual_run_view.py) and one whitelisted trade card
+`/manual/{mode}`; services/manual_run_view.py, and `/manual/income` from
+services/income_saved_scan.py) and one whitelisted trade card
 per candidate (`/manual/{mode}/{scan_id}/card/{symbol}`, `/{job_id}/card/{symbol}`,
 `/scheduled/{run_id}/card/{symbol}`; services/phone_trade_card.py). A card is
 served only from a trusted result; every error is a fixed message.
@@ -132,7 +133,18 @@ async def get_manual_runs() -> dict:
     for mode in manual.MODES:
         view = _manual_view(mode)
         out[mode] = view[0] if view is not None else None
+    income = income_saved_scan.manual_view()
+    out["income"] = income[0] if income is not None else None
     return out
+
+
+@router.get("/manual/income")                          # before "/manual/{mode}", which would take it
+async def get_manual_income_run() -> dict:
+    view = income_saved_scan.manual_view()
+    if view is None:
+        raise HTTPException(404, "No manual run")
+    summary, result = view
+    return {**summary, "candidates": [], "income": result}
 
 
 @router.get("/manual/{mode}")

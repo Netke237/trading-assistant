@@ -522,6 +522,8 @@ stocks) are **Unvalidated**, nothing is sent to a broker, and there is no order
 or trade-card link. A finished or failed run sends the same Telegram and Web Push
 notices as other scans. Cancel marks the job cancelled at once; the scan already
 running on the mini PC finishes in the background and its result is dropped.
+The last Income scan run on the PC's Income screen also shows under **Last runs
+on the PC**, until the backend restarts.
 
 **Scheduled runs.** Each saved scan also shows its latest run by the PC's scan
 schedule (a timed run or **Run now** on the PC), next to its last phone job:
