@@ -6,7 +6,7 @@ import { SHORTLIST_REASON_PREFIX } from './shortlistCap';
 export interface StockRejectedEntry {
   symbol: string;
   reason: string;
-  breakdown?: Record<string, number>;
+  breakdown?: Record<string, number | null>;
 }
 
 type Bucket = 'history' | 'score' | 'direction' | 'direction-unmeasured' | 'regime' | 'signal' | 'backtest' | 'shortlist' | 'other';
@@ -143,7 +143,7 @@ export function parseStockPipelineDiagnostics(
       const key = bucket === 'direction-unmeasured' ? 'direction' : bucket;
       const components = entry.breakdown ? ['trend', 'pullback', 'trigger', 'event', 'vol']
         .filter(k => Number.isFinite(entry.breakdown![k])).map(k => ({ key: k,
-          label: k[0].toUpperCase() + k.slice(1), score: entry.breakdown![k],
+          label: k[0].toUpperCase() + k.slice(1), score: entry.breakdown![k]!,
           placeholder: isPlaceholderScore(k, entry.breakdown![k]) })) : undefined;
       return { symbol, status: bucket === 'shortlist' ? 'TRIMMED' : 'REJECTED',
         stageName: defs.find(d => d.key === key)!.title,

@@ -123,13 +123,13 @@ const COMPONENT_LABELS: Record<string, string> = {
 /** The lowest-scoring weighted component; ties go to the earlier component.
  *  `excludeVol` for the pre-screen, which scores vol with no IV — a fixed
  *  placeholder, not a measurement. */
-export function weakestComponent(bd?: Record<string, number>, excludeVol = false): string | undefined {
+export function weakestComponent(bd?: Record<string, number | null>, excludeVol = false): string | undefined {
   if (!bd) return undefined;
   const keys = WEIGHTED_COMPONENTS.filter(
     (k) => Number.isFinite(bd[k]) && !(excludeVol && k === 'vol'),
   );
   if (keys.length === 0) return undefined;
-  return keys.reduce((best, k) => (bd[k] < bd[best] ? k : best));
+  return keys.reduce((best, k) => (bd[k]! < bd[best]! ? k : best));  // finite: filtered above
 }
 
 /** Scores the scorer also returns as an "unmeasured" placeholder, so the
@@ -138,8 +138,8 @@ export function weakestComponent(bd?: Record<string, number>, excludeVol = false
  *  from the relative-strength method with no benchmark, vol 50 with no IV. */
 const PLACEHOLDER_SCORES: Record<string, number[]> = { trend: [0, 50], pullback: [0], vol: [50] };
 
-export function isPlaceholderScore(component: string, score: number): boolean {
-  return (PLACEHOLDER_SCORES[component] ?? []).includes(score);
+export function isPlaceholderScore(component: string, score: number | null): boolean {
+  return score != null && (PLACEHOLDER_SCORES[component] ?? []).includes(score);
 }
 
 const AMBIGUOUS_COMPONENTS = ['trend', 'pullback'];
@@ -640,7 +640,7 @@ export function parsePipelineDiagnostics(
       detailedReason: item.reason || '(no reason recorded)',
       components: bd
         ? WEIGHTED_COMPONENTS.filter((k) => Number.isFinite(bd[k])).map((k) => ({
-            key: k, label: COMPONENT_LABELS[k], score: bd[k], placeholder: placeholderAware(k),
+            key: k, label: COMPONENT_LABELS[k], score: bd[k]!, placeholder: placeholderAware(k),
           }))
         : undefined,
       weakestComponent: (() => {

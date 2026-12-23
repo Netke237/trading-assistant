@@ -98,12 +98,13 @@ class SentimentData(BaseModel):
 # ── Fundamentals ─────────────────────────────────────────────────────────────
 
 class FundamentalsOut(BaseModel):
-    score: int
-    quality_label: str
-    risk_label: str
-    growth_score: int
-    quality_score: int
-    risk_score: int
+    # None = withheld for lack of filing data (fundamentals_scorer).
+    score: Optional[int]
+    quality_label: Optional[str]
+    risk_label: Optional[str]
+    growth_score: Optional[int]
+    quality_score: Optional[int]
+    risk_score: Optional[int]
     safety_flags: list[str] = Field(default_factory=list)
     detail: dict = Field(default_factory=dict)
 
@@ -1035,7 +1036,7 @@ class ScanRequest(BaseModel):
 class RejectedCandidate(BaseModel):
     symbol: str
     reason: str
-    breakdown: dict[str, int] | None = None
+    breakdown: dict[str, int | None] | None = None
 
 
 class OptionsPipeline(BaseModel):
