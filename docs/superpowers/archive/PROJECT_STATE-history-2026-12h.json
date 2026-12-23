@@ -1,0 +1,14 @@
+{
+  "entry_details": {
+    "phases": {
+      "INCOME-SCANNER-T10": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
+        }
+      }
+    }
+  }
+}

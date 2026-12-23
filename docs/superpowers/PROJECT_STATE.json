@@ -1116,14 +1116,15 @@
     },
     {
       "id": "FUNDAMENTALS-WITHHOLD",
-      "name": "Fundamentals scorer withholds score/labels when a whole group is empty or equity is negative; gate treats a withheld score as CAUTION (#1019)",
+      "name": "Fundamentals score withheld when a group is empty or equity is negative; gate CAUTION (#1019)",
       "branch": "board/fundamentals-withhold-283a5d8c",
       "tracking_issue": 1019,
+      "pr": 1056,
       "status": "built",
       "size": "M",
       "complexity": 4,
       "door": "one-way (safety rules: changes which Options/Stocks setups pass the fundamentals gate and can be armed); Kenneth merges",
-      "decision": "Kenneth in chat 2026-12-22: option A (withhold, CAUTION), then the milder rule after measurement (112 of 492 S&P 500 snapshots withheld, 67 Bullish PASS -> CAUTION; strict rule would be 309 / 214)",
+      "decision": "Kenneth in chat 2026-12-22: option A, milder rule (112 of 492 S&P 500 withheld, 67 Bullish PASS -> CAUTION)",
       "plan": "docs/superpowers/plans/2026-12-22-fundamentals-withhold-plan.md",
       "plan_audit_clean": true,
       "audit_rounds": 2,
@@ -1145,7 +1146,7 @@
         "rounds": 1,
         "clean": true,
         "closed_by": "clean",
-        "closure_evidence": "Code round 1: fresh gate-auditor agent (Opus) on git diff origin/main...d90b63c34, 0 gate findings. Sabotage: 50 fill-in restored -> 15 tests red; gate CAUTION branch removed -> red (and PASS variant -> 4 status tests red); FundamentalHealthCard null handling reverted -> 2 Jest red. Complete snapshot identical to origin/main. Non-blocking: saved scan report projection drops missing_metrics strings (shows [] next to score_withheld true)."
+        "closure_evidence": "Code round 1: fresh gate-auditor on origin/main...d90b63c34, 0 gate findings; sabotage red (50 fill-in, gate CAUTION branch, card null). Detail: PR #1056."
       }
     },
     {
@@ -1196,13 +1197,7 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (general-purpose on Opus), plan at ecb357437: 0 gate findings."
       },
-      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit.",
-      "code_stage": {
-        "rounds": 1,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 2 (code round 1) fresh auditor (general-purpose on Opus), diff origin/main...342c5a61, whole target: 0 gate findings. Sabotage 15/16 red; the green one (PutCard basis check written as !== period) has no reachable path."
-      }
+      "review": "one /pocock-code-review of 90aa5b33...389b4488: 0 spec defects; one standards finding (fallback-pick wording) and one stale architecture phrase, fixed in the docs(income) commit before the audit."
     }
   ],
   "already_shipped": [
@@ -1363,6 +1358,7 @@
     "archive/PROJECT_STATE-history-2026-12d.json",
     "archive/PROJECT_STATE-history-2026-12e.json",
     "archive/PROJECT_STATE-history-2026-12f.json",
-    "archive/PROJECT_STATE-history-2026-12g.json"
+    "archive/PROJECT_STATE-history-2026-12g.json",
+    "archive/PROJECT_STATE-history-2026-12h.json"
   ]
 }
