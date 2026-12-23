@@ -2,6 +2,7 @@
 
 import { Text } from '@/components/primitives';
 import type { Drawing } from '@/types/overlays';
+import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 import styles from './DrawingEditBar.module.css';
 
 const WIDTH_OPTIONS = [1, 2, 3, 4] as const;
@@ -13,6 +14,26 @@ export interface DrawingEditBarProps {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+}
+
+// One browser-wide setting, not a property of the selected drawing.
+function FibSwitches() {
+  const { fibExtraLevels, fibZoneHighlight, setFibExtraLevels, setFibZoneHighlight } = useDrawingPrefsStore();
+  const switches = [
+    { label: 'Extra levels (all Fibonacci)', checked: fibExtraLevels, onChange: setFibExtraLevels },
+    { label: '50–61.8% zone (all Fibonacci)', checked: fibZoneHighlight, onChange: setFibZoneHighlight },
+  ];
+  return (
+    <>
+      {switches.map((s) => (
+        <label key={s.label} className={styles.switchLabel}>
+          <input type="checkbox" checked={s.checked} onChange={(e) => s.onChange(e.target.checked)} />
+          <Text size={11} weight={400} tone="secondary">{s.label}</Text>
+        </label>
+      ))}
+      <div className={styles.divider} aria-hidden="true" />
+    </>
+  );
 }
 
 export default function DrawingEditBar({
@@ -55,6 +76,8 @@ export default function DrawingEditBar({
       </div>
 
       <div className={styles.divider} aria-hidden="true" />
+
+      {drawing.kind === 'fib' && <FibSwitches />}
 
       {drawing.kind === 'text' && (
         <button type="button" className={styles.actionBtn} onClick={onEditText}>

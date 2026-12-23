@@ -39,7 +39,7 @@ class DrawingIn(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib']
     points: list[DrawingPointIn] = Field(default_factory=list)
     color: str
     width: int = 1
@@ -50,7 +50,7 @@ class DrawingIn(BaseModel):
     def validate_point_count(self) -> 'DrawingIn':
         """Validate that point count matches the drawing kind."""
         ONE_POINT = {'hline', 'text', 'arrow_up', 'arrow_down'}
-        TWO_POINT = {'trendline', 'rect', 'arrow', 'circle', 'measure'}
+        TWO_POINT = {'trendline', 'rect', 'arrow', 'circle', 'measure', 'fib'}
         n = len(self.points)
 
         if self.kind in ONE_POINT and n != 1:
@@ -67,7 +67,7 @@ class DrawingOut(BaseModel):
     id: str
     symbol: str
     interval: str
-    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure']
+    kind: Literal['trendline', 'hline', 'rect', 'text', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'measure', 'fib']
     points: list[DrawingPoint]
     color: str
     width: int
