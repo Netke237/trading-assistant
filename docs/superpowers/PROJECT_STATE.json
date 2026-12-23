@@ -1065,7 +1065,7 @@
     {
       "id": "CHART-DRAWINGS-D8D9-S3",
       "name": "Chart drawings S3: Fibonacci retracement tool (#1033)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 1027,
       "tickets": [
         1033
@@ -1073,12 +1073,12 @@
       "branch": "board/chart-drawings-d8d9-s3-f2385371",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 5,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "6.1 (T4)",
       "door": "two-way",
-      "audit_rounds": 0,
-      "audit_clean": false,
+      "audit_rounds": 1,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
       "verify": {
@@ -1086,6 +1086,13 @@
         "path": "frontend/lib/chart/fibRetracement.ts",
         "pattern": "export function fibLevelPrice",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "review": "one /pocock-code-review of c86e8956...2ea136392: Standards 0 hard violations (fixed once: storage key added to CODING_STANDARDS list, 50/61.8 zone named once, 811d7f5a2); Spec clean.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027."
       }
     },
     {
