@@ -40,6 +40,7 @@ describe('a card field row', () => {
     expect(rule('.value')).toMatch(/overflow-wrap:\s*anywhere;/);
   });
 
+  // Regression guard: these rules predate the fix and must survive it.
   it('keeps a short value on the right, as before', () => {
     expect(rule('.field')).toMatch(/justify-content:\s*space-between;/);
     expect(rule('.value')).toMatch(/text-align:\s*right;/);
