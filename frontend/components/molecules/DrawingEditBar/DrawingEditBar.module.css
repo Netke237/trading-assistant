@@ -30,6 +30,14 @@
   cursor: pointer;
 }
 
+.switchLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 .group {
   display: flex;
   align-items: center;

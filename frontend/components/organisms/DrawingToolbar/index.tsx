@@ -31,6 +31,7 @@ const TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
   { id: 'path',       label: 'Path',             icon: '∿' },
   { id: 'text',       label: 'Text',             icon: 'T' },
   { id: 'measure',    label: 'Measure',          icon: '↕' },
+  { id: 'fib',        label: 'Fibonacci retracement', icon: '≡' },
   { id: 'alert',      label: 'Set alert',        icon: '🔔' },
   { id: 'buy',        label: 'Paper buy',        icon: '＄' },
   { id: 'eraser',     label: 'Eraser',           icon: '⌫' },

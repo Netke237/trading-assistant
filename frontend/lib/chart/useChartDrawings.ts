@@ -13,6 +13,7 @@ import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-
 import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
+import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 import { hitTestDrawing } from '@/lib/chart/hitTest';
 import { buildChartTimeMapper, storedTimeFor } from '@/lib/chart/futureTime';
 import {
@@ -112,6 +113,7 @@ const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
   'path',
   'text',
   'measure',
+  'fib',
 ]);
 
 const DRAWING_RIGHT_OFFSET = 20;
@@ -230,7 +232,7 @@ export function useChartDrawings({
   );
   const hitTest = useCallback(
     (d: Drawing, x: number, y: number, toY: (price: number) => number | null, tol: number) =>
-      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol),
+      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol, useDrawingPrefsStore.getState()),
     [drawingToX],
   );
 
@@ -647,7 +649,7 @@ export function useChartDrawings({
     const chart = chartApi;
     const series = mainSeries;
     if (!chart || !series) return;
-    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path' && drawingTool !== 'measure') {
+    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path' && drawingTool !== 'measure' && drawingTool !== 'fib') {
       pendingPtsRef.current = [];
       // Clear any leftover preview when switching away from a drawing tool
       previewRef.current?.setState({ kind: null, origin: null, cursor: null });
@@ -737,7 +739,7 @@ export function useChartDrawings({
           });
         } else {
           previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle' | 'measure';
+          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle' | 'measure' | 'fib';
           const created: Drawing = { id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
           addDrawing(created);
           recordHistory({ kind: 'create', drawing: cloneDrawing(created) });

@@ -170,7 +170,7 @@ class SelectionRenderer implements IPrimitivePaneRenderer {
             drawHandleDot(ctx, x1, y0, HANDLE_RADIUS);
           }
         }
-      } else if (this.d.kind === 'trendline' || this.d.kind === 'arrow') {
+      } else if (this.d.kind === 'trendline' || this.d.kind === 'arrow' || this.d.kind === 'fib') {
         const p1 = this.d.points[1];
         if (p1) {
           const x0 = toX(p0.time);
