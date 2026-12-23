@@ -424,8 +424,12 @@ def test_an_unusable_override_file_means_no_override_and_one_warning(
     tickers["XOM"] = XOM_NEW
     facts[XOM_NEW] = _load("xom_new_no_annual.json")
     facts[XOM_OLD] = _load("xom_mixed_families.json")
-    assert edgar.get_snapshot("XOM") is None
-    assert edgar.get_snapshot("XOM") is None
+    edgar._load_predecessor_ciks.cache_clear()
+    try:
+        assert edgar.get_snapshot("XOM") is None
+        assert edgar.get_snapshot("XOM") is None
+    finally:
+        edgar._load_predecessor_ciks.cache_clear()     # later tests read the shipped file
     assert len([r for r in caplog.records if "predecessor" in r.getMessage().lower()]) == 1
 
 

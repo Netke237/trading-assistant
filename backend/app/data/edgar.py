@@ -18,6 +18,8 @@ from typing import Optional
 import requests
 import yaml
 
+from app.services.config_health import config_health
+
 _log = logging.getLogger(__name__)
 _SEC_HEADERS = {
     "User-Agent": "Bamendjou/1.0 (lenetke@googlemail.com)",
@@ -497,21 +499,45 @@ PREDECESSOR_CIKS_PATH: Path = (
 )
 
 
-@lru_cache(maxsize=None)
-def _load_predecessor_ciks(path: Path) -> dict[str, str]:
-    """symbol -> predecessor CIK. Read once per path; any fault means no overrides."""
+def parse_predecessor_ciks(doc: object) -> dict[str, str]:
+    """symbol -> zero-padded CIK from the parsed file; raises on any fault."""
+    out: dict[str, str] = {}
+    for symbol, entry in doc.items():
+        cik = entry["cik"]
+        if not isinstance(cik, str) or not cik.isdigit():
+            raise ValueError(f"{symbol}: cik must be a quoted string of digits")
+        out[str(symbol).upper()] = cik.zfill(10)
+    return out
+
+
+def _predecessor_ciks_or_no_overrides(doc: object) -> dict[str, str]:
+    """What the loader holds for this document: any fault means no overrides."""
     try:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-        out: dict[str, str] = {}
-        for symbol, entry in doc.items():
-            cik = entry["cik"]
-            if not isinstance(cik, str) or not cik.isdigit():
-                raise ValueError(f"{symbol}: cik must be a quoted string of digits")
-            out[str(symbol).upper()] = cik.zfill(10)
-        return out
-    except Exception as exc:
-        _log.warning("predecessor CIK file %s unusable, no overrides: %s", path, exc)
+        return parse_predecessor_ciks(doc)
+    except Exception:
         return {}
+
+
+@lru_cache(maxsize=1)
+def _load_predecessor_ciks() -> dict[str, str]:
+    """symbol -> predecessor CIK. Read once; any fault means no overrides."""
+    try:
+        return parse_predecessor_ciks(
+            yaml.safe_load(PREDECESSOR_CIKS_PATH.read_text(encoding="utf-8")))
+    except Exception as exc:
+        _log.warning("predecessor CIK file %s unusable, no overrides: %s",
+                     PREDECESSOR_CIKS_PATH, exc)
+        return {}
+
+
+# The health poll compares this cache's live value with the file on disk.
+config_health.watch(
+    file="edgar_predecessor_ciks.yaml",
+    loader="edgar._load_predecessor_ciks",
+    fn=_load_predecessor_ciks,
+    project=_predecessor_ciks_or_no_overrides,
+    on_unreadable={},
+)
 
 
 # ---------------------------------------------------------------------------
@@ -879,7 +905,7 @@ def get_snapshot(symbol: str) -> FundamentalsSnapshot | None:
     try:
         snap = _build_snapshot(symbol, cik, facts)
         if snap is None:
-            old_cik = _load_predecessor_ciks(PREDECESSOR_CIKS_PATH).get(symbol.upper())
+            old_cik = _load_predecessor_ciks().get(symbol.upper())
             if old_cik is None:
                 return None
             cik, facts = old_cik, fetch_company_facts(old_cik)
