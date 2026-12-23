@@ -242,7 +242,7 @@
           "decisions": "Kenneth 2026-12-22 in chat: 'Mid, bid, ask + DTE' (figures kept on a blocked slot); 'All conflicts' (name the part for read-time and scan-caught conflicts; new runs save part names only)",
           "plan_audit": "round 1 (fresh gate-auditor) at 03d50a1d: 1 gate finding (G1: exit.stockStopLoss, a contract-derived stop cost, still shown on blocked slots; fixed in the plan by blanking stockStopLoss/stockStopLossAt); round 2 (fresh gate-auditor) on 03d50a1d..e875b036: 0 gate findings -- plan stage clean",
           "code_audit": "one /pocock-code-review (spec 3 findings incl. producer-refused slots on uncompared copies still showing contract figures; standards 0 rule breaks, 4 of 6 judgement calls fixed), findings fixed once (3bc148e3); code round 1 (fresh gate-auditor) on origin/integration/trend-validation-875..3bc148e3: 0 gate findings, sabotage 6/7 red (S7, the manual-run marker strip, unreachable: the held result drops unknown keys) -- code stage clean",
-          "status": "code audit clean; PR pending (door: one-way)"
+          "status": "PR #1058 into integration/trend-validation-875, door:one-way, waiting for Kenneth's merge"
         }
       ]
     },
