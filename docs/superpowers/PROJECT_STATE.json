@@ -1121,7 +1121,7 @@
     {
       "id": "CHART-DRAWINGS-D8D9-S4",
       "name": "Chart drawings S4: parallel channel tool (#1034)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 1027,
       "tickets": [
         1034
@@ -1129,7 +1129,7 @@
       "branch": "board/chart-drawings-d8d9-s4-254c756f",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 5,
+      "completion_pct": 50,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "6.2 (T5)",
       "door": "two-way",
@@ -1139,8 +1139,8 @@
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
       "verify": {
         "kind": "present",
-        "path": "frontend/lib/chart/drawingTools.ts",
-        "pattern": "isSavableDrawing",
+        "path": "frontend/lib/chart/channel.ts",
+        "pattern": "export function",
         "note": "Presence only; not proof of behaviour, audit or merge."
       }
     }
