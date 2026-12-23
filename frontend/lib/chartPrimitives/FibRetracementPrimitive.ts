@@ -8,7 +8,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Drawing } from '@/types/overlays';
-import { fibLabel, fibLevelPrice, fibLevels } from '@/lib/chart/fibRetracement';
+import { FIB_ZONE_HIGH, FIB_ZONE_LOW, fibLabel, fibLevelPrice, fibLevels } from '@/lib/chart/fibRetracement';
 import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 import type { UpdatablePrimitive } from './types';
 
@@ -45,8 +45,8 @@ class FibRetracementRenderer implements IPrimitivePaneRenderer {
       ctx.setLineDash([]);
 
       if (fibZoneHighlight) {
-        const y50 = toY(fibLevelPrice(start.price, end.price, 0.5));
-        const y618 = toY(fibLevelPrice(start.price, end.price, 0.618));
+        const y50 = toY(fibLevelPrice(start.price, end.price, FIB_ZONE_LOW));
+        const y618 = toY(fibLevelPrice(start.price, end.price, FIB_ZONE_HIGH));
         if (y50 != null && y618 != null) {
           ctx.globalAlpha = BAND_ALPHA;
           ctx.fillRect(left, Math.min(y50, y618), right - left, Math.abs(y618 - y50));
@@ -61,7 +61,7 @@ class FibRetracementRenderer implements IPrimitivePaneRenderer {
         const price = fibLevelPrice(start.price, end.price, level);
         const y = toY(price);
         if (y == null) continue;
-        ctx.lineWidth = level === 0.5 || level === 0.618 ? this.d.width + 1 : this.d.width;
+        ctx.lineWidth = level === FIB_ZONE_LOW || level === FIB_ZONE_HIGH ? this.d.width + 1 : this.d.width;
         ctx.beginPath();
         ctx.moveTo(left, y);
         ctx.lineTo(right, y);
