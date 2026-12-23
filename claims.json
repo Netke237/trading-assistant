@@ -2,35 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/chart-drawings-d8d9-s3-f2385371",
-      "claimed_at": "2026-12-23T07:35:06Z",
-      "expires_at": "2026-12-23T12:11:19Z",
-      "note": "#1033 Fibonacci retracement tool (stage S3 of #1027)",
-      "task": "CHART-DRAWINGS-D8D9-S3"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/fervent-curie-7ua3hr",
-      "claimed_at": "2026-12-23T08:23:00Z",
-      "expires_at": "2026-12-23T13:06:15Z",
-      "note": "#936 desktop-block slice: plan + screenshots to Kenneth before building",
-      "task": "936-DESKTOP-BLOCK"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/bold-fermat-9d8ybk",
-      "claimed_at": "2026-12-23T08:28:46Z",
-      "expires_at": "2026-12-23T13:04:55Z",
-      "note": "#1050 drop short-term debt from plan (Kenneth 12-23), plan round 5, then tickets+build",
+      "branch": "board/fundamentals-reader-coverage-a6f57539",
+      "claimed_at": "2026-12-23T15:04:55Z",
+      "expires_at": "2026-12-23T18:04:55Z",
+      "note": "resume #1050 at T5 (#1067)",
       "task": "FUNDAMENTALS-READER-COVERAGE"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/mobile-income-a0ba0819",
-      "claimed_at": "2026-12-23T09:04:07Z",
-      "expires_at": "2026-12-23T12:44:03Z",
-      "note": "#972 Income mode on the phone (ADR 0006): plan, audit, build",
-      "task": "MOBILE-INCOME"
     }
   ]
 }
