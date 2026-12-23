@@ -307,12 +307,13 @@ export interface AnalysisSentiment {
 }
 
 export interface AnalysisFundamentals {
-  score: number;
-  quality_label: string;
-  risk_label: string;
-  growth_score: number;
-  quality_score: number;
-  risk_score: number;
+  /** null on any score or label = withheld for lack of filing data. */
+  score: number | null;
+  quality_label: string | null;
+  risk_label: string | null;
+  growth_score: number | null;
+  quality_score: number | null;
+  risk_score: number | null;
   safety_flags: string[];
   detail: Record<string, unknown>;
 }
@@ -320,7 +321,8 @@ export interface AnalysisFundamentals {
 export interface RuleContribution {
   name: string;
   status: 'PASS' | 'CAUTION' | 'REJECT';
-  score: number;
+  /** null only on a withheld fundamentals rule. */
+  score: number | null;
   detail: Record<string, unknown>;
 }
 

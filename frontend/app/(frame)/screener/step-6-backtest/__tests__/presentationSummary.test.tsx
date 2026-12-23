@@ -207,6 +207,13 @@ it('prints each recorded gate in order', () => {
   expect(section.queryByText('Fundamentals unavailable')).not.toBeInTheDocument();
 });
 
+it('says a withheld fundamentals score is not enough data, not unavailable', () => {
+  load([candidate({ fundamentals: { score: null } as never })]);
+  const section = within(openSummary('AAPL'));
+  expect(section.getByText('Fundamentals: not enough data')).toBeInTheDocument();
+  expect(section.queryByText('Fundamentals unavailable')).not.toBeInTheDocument();
+});
+
 it('says threshold provenance is unavailable inside the quick summary when minimums are null', () => {
   load(
     [candidate()],

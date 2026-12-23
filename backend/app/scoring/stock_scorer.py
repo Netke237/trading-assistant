@@ -23,7 +23,8 @@ Direction = Literal["Bullish", "Bearish"]
 class RuleResult:
     name: str           # "trend" | "pullback" | "trigger" | "event" | "vol"
     status: Status
-    score: int          # 0–100 component score before weighting
+    score: int | None   # 0–100 component score before weighting; None only on a
+    #                     fundamentals gate rule whose score was withheld
     detail: dict        # arbitrary key-value pairs for UI explainability
     # False when the rule had nothing to measure (too few bars for its MA, no
     # benchmark series for relative strength) and `score` is a placeholder, not
@@ -1338,6 +1339,10 @@ def score_stock(
             if fundamentals.safety_flags:
                 final_status = _worse(final_status, "REJECT")
                 fund_status: Status = "REJECT"
+            # Withheld score: never a PASS on data that was not measured
+            elif health_score is None:
+                final_status = _worse(final_status, "CAUTION")
+                fund_status = "CAUTION"
             # Soft demote (Bullish only)
             elif direction in ("Bullish", "bullish"):
                 if health_score < reject_below:
@@ -1367,6 +1372,7 @@ def score_stock(
                 status=fund_status,
                 score=health_score,
                 detail=fundamentals.detail,
+                measured=health_score is not None,
             ))
             record_cap("fundamentals", fund_status, before,
                        {**fundamentals.detail, "score": health_score,
