@@ -240,6 +240,7 @@ export async function runIncomeScan(
     if (r.status === 404) throw new Error(INCOME_SCAN_LOST_TEXT);
     if (!r.ok) throw new Error(`API ${path} → ${r.status}`);
     const job = (await r.json()) as IncomeScanJob;
+    if (job.id !== jobId) throw new Error('Income scan failed');   // never another job's result
     if (job.status === 'succeeded' && job.result) return job.result;
     if (job.status === 'failed') throw new Error(job.message ?? 'Income scan failed');
     if (job.status !== 'running') throw new Error('Income scan failed');

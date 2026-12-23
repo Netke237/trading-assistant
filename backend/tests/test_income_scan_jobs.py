@@ -197,3 +197,36 @@ async def test_non_finite_numbers_serialise_like_the_synchronous_scan(client, mo
     assert done["status"] == "succeeded"
     assert done["result"]["market_safety"]["vix_latest"] is None
     assert done["result"] == sync.json()
+
+
+async def test_each_poll_returns_its_own_job_and_result(client, monkeypatch):
+    """Code audit round 1, F1: with several jobs held, GET /{id} returns that job's own record
+    and result, never another job's (same settings, so the page guard would not catch it)."""
+    from app.schemas.income import IncomeScanResult, MarketSafety
+    gate = {"n": 0, "block": None}
+
+    def _stamped(body):
+        gate["n"] += 1
+        n = gate["n"]
+        if gate["block"] is not None:
+            gate["block"].wait(5)
+        return IncomeScanResult(mode=body.mode, beginner_only=body.beginner_only, label=f"run-{n}",
+                                nothing_sent_text="N", market_safety=MarketSafety())
+
+    monkeypatch.setattr(income_scan, "run_income_scan", _stamped)
+    a = (await client.post("/api/income/scan-jobs", json={"mode": "monthly_churn"})).json()
+    assert (await _wait_done(client, a["id"]))["result"]["label"] == "run-1"
+
+    gate["block"] = threading.Event()
+    b = (await client.post("/api/income/scan-jobs", json={"mode": "monthly_churn"})).json()
+    assert b["id"] != a["id"]
+    ga = (await client.get(f"/api/income/scan-jobs/{a['id']}")).json()
+    gb = (await client.get(f"/api/income/scan-jobs/{b['id']}")).json()
+    assert ga["id"] == a["id"] and ga["status"] == "succeeded" and ga["result"]["label"] == "run-1"
+    assert gb["id"] == b["id"] and gb["status"] == "running" and gb["result"] is None
+
+    gate["block"].set()
+    done_b = await _wait_done(client, b["id"])
+    assert done_b["id"] == b["id"] and done_b["result"]["label"] == "run-2"
+    ga2 = (await client.get(f"/api/income/scan-jobs/{a['id']}")).json()
+    assert ga2["id"] == a["id"] and ga2["result"]["label"] == "run-1"

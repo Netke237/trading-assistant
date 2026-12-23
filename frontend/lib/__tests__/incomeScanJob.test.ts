@@ -103,3 +103,13 @@ test('abort during the wait rejects with an AbortError and stops polling', async
   await assertion;
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+test('a poll answered with another job id is rejected, never taken as this result', async () => {
+  fetchMock
+    .mockResolvedValueOnce(res(202, job('running')))
+    .mockResolvedValueOnce(res(200, job('succeeded', { id: 'b'.repeat(32), result: RESULT })));
+  const p = runIncomeScan('monthly_churn');
+  const assertion = expect(p).rejects.toThrow('Income scan failed');
+  await settle(p.catch(() => undefined));
+  await assertion;
+});
