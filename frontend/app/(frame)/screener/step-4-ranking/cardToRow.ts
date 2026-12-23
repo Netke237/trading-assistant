@@ -15,6 +15,8 @@ export function cardToRow(
   newRank: number,
   previousRun: ScanResult | null = null,
   contextHorizon: string | undefined = undefined,
+  /** #936 — the scan's contract is conflicting: no stop cost (not computed). */
+  contractBlocked: boolean = false,
 ): WatchlistRow {
   let rankDelta = 0;
   let scoreDelta = 0;
@@ -50,7 +52,7 @@ export function cardToRow(
     // "not computed" the backend sends for an unpriceable contract — the row
     // renders one state for both, because there is nothing a user could do
     // differently about them.
-    stopCostPct: c.stopCostPct ?? null,
-    stopCostStatus: c.stopCostStatus ?? null,
+    stopCostPct: contractBlocked ? null : c.stopCostPct ?? null,
+    stopCostStatus: contractBlocked ? null : c.stopCostStatus ?? null,
   };
 }

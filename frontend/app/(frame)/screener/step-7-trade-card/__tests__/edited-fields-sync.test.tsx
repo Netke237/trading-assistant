@@ -7,6 +7,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useRiskStore } from '@/lib/riskStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import type { TradeCardData, MethodPick } from '@/types/domain';
@@ -161,7 +162,7 @@ describe('step-7-trade-card — edited card fields reach the order', () => {
     localStorage.clear();
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
         // Phase G piece 5: the three edit caches this file exercises now live in
         // a SCAN-STAMPED slice on scanStore (lib/cardEdits.ts), so the fixture
         // has to carry the `scan_id` the real type has always declared required
@@ -269,11 +270,11 @@ describe('step-7-trade-card — edited card fields reach the order', () => {
     // only the stamp has moved.
     act(() => {
       useScanStore.setState({
-        scanResult: {
+        scanResult: checkedScan({
           scan_id: 'test-scan-2',
           timestamp: '2026-09-14T11:00:00',
           candidates: [makeCard('AAA'), makeCard('BBB')],
-        } as any,
+        }) as any,
       } as any);
     });
 
@@ -628,7 +629,7 @@ describe('spec §8 #8 — the two send paths cannot disagree', () => {
     localStorage.clear();
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
         // Phase G piece 5: the three edit caches this file exercises now live in
         // a SCAN-STAMPED slice on scanStore (lib/cardEdits.ts), so the fixture
         // has to carry the `scan_id` the real type has always declared required
@@ -709,7 +710,7 @@ describe('spec §8 #8 — the two send paths cannot disagree', () => {
     // premium-stop bounds. The quote is keyed to its contract now.
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
         // Both contracts USER-PICKED, which is what arms the dedup gate.
         // `pickedContracts` maps symbol -> contract ID and is resolved against
         // `contractsBySymbol`; the id must DIFFER from `card.contract` or

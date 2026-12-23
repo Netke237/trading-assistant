@@ -30,20 +30,11 @@ import {
 } from '@/lib/ivThresholdsStore';
 import type { ThresholdHorizon } from '@/lib/eventThresholdsStore';
 import { resolveIv, formatIv } from '@/lib/ivBasis';
+import { withIdentity, type Gate } from '@/lib/checklistIdentity';
 import { ScreenerStepGate } from '@/components/organisms/ScreenerStepGate';
 import type { TradeCardData, WatchlistRow } from '@/types/domain';
 import type { Status } from '@/lib/status';
 import styles from './page.module.css';
-
-interface Gate {
-  label:  string;
-  status: 'PASS' | 'CAUTION' | 'REJECT';
-  /** Non-redundant hover detail — the actual value behind the gate, not a
-   *  repeat of `label`. */
-  detail: string;
-  /** Printed under the row: the earnings sentence Step 7 shows. */
-  note?: string;
-}
 
 function buildChecklist(
   candidate: TradeCardData,
@@ -65,14 +56,14 @@ function buildChecklist(
 ): Gate[] {
   const gates: Gate[] = [];
   if (isBearishUnvalidated(candidate.direction)) {
-    gates.push({ label: 'Direction', status: 'REJECT', detail: BEARISH_UNVALIDATED_MESSAGE });
+    gates.push({ label: 'Direction', kind: 'stock', status: 'REJECT', detail: BEARISH_UNVALIDATED_MESSAGE });
   }
 
   // Regime — PENDING/NO_DATA means scan not run yet, show CAUTION not REJECT
   if (regime !== 'PENDING' && regime !== 'NO_DATA') {
     const regimeStatus: 'PASS' | 'CAUTION' | 'REJECT' =
       regime === 'PASS' ? 'PASS' : regime === 'CAUTION' ? 'CAUTION' : 'REJECT';
-    gates.push({ label: 'Regime PASS', status: regimeStatus, detail: `Current market regime: ${regime}.` });
+    gates.push({ label: 'Regime PASS', kind: 'stock', status: regimeStatus, detail: `Current market regime: ${regime}.` });
   }
 
   // IV acceptable — thresholds from ivThresholdsStore (fetched from backend).
@@ -92,19 +83,19 @@ function buildChecklist(
     && getIvPassMax(horizonKey, ivThresholds, iv.basis === 'none' ? 'absolute' : iv.basis) === null;
   if (ivThresholds === null) {
     gates.push({
-      label: 'IV acceptable',
+      label: 'IV acceptable', kind: 'contract',
       status: 'CAUTION',
       detail: 'IV thresholds could not be loaded from scoring_rules.yaml — the IV gate was not applied.',
     });
   } else if (gateDisabled) {
     gates.push({
-      label: 'IV acceptable',
+      label: 'IV acceptable', kind: 'contract',
       status: 'PASS',
       detail: `No IV gate for ${horizonKey}.`,
     });
   } else if (iv.basis === 'none') {
     gates.push({
-      label: 'IV acceptable',
+      label: 'IV acceptable', kind: 'contract',
       status: 'CAUTION',
       detail: 'No implied-volatility data for this contract — the IV gate could not be applied.',
     });
@@ -120,7 +111,7 @@ function buildChecklist(
       ivCautionMax !== null && ivValue <= ivCautionMax ? 'CAUTION' :
       'REJECT';
     gates.push({
-      label: 'IV acceptable',
+      label: 'IV acceptable', kind: 'contract',
       status: ivStatus,
       detail: ivPassMax === null
         ? `${noun} ${shown.text} — no IV gate for ${horizonKey}.`
@@ -149,19 +140,19 @@ function buildChecklist(
   });
   if (eg.passedSinceScan && !candidate.isEtf) {
     gates.push({
-      label: 'Earnings date',
+      label: 'Earnings date', kind: 'stock',
       status: 'CAUTION',
       detail: `Earnings were ${eg.daysAtScan}d out at the scan, ${eg.ageDays}d ago — the print may already have passed and the next date is unknown. Re-run the scan; auto-trade will not fire a single stock.`,
     });
   } else if (eg.unknown) {
     gates.push(candidate.isEtf
       ? {
-          label: 'Earnings date',
+          label: 'Earnings date', kind: 'stock',
           status: 'PASS',
           detail: 'ETF — no earnings date to check.',
         }
       : {
-          label: 'Earnings date',
+          label: 'Earnings date', kind: 'stock',
           status: 'CAUTION',
           detail: 'No earnings date on file — the card is capped at CAUTION and auto-trade will not fire a single stock. Check the calendar before sending.',
         });
@@ -191,13 +182,13 @@ function buildChecklist(
           ? `Earnings in ${days}d${aged} — veto <${veto}d (reject ${eventWindow.reject_days}d widened to the scan's hold), caution <${eventWindow.caution_days}d (this scan's window).`
           : `Earnings in ${days}d${aged} — reject <${eventWindow.reject_days}d, caution <${eventWindow.caution_days}d (this scan's window).`;
     }
-    gates.push({ label: 'Earnings outside reject window', status, detail, note: eg.reason ?? undefined });
+    gates.push({ label: 'Earnings outside reject window', kind: 'stock', status, detail, note: eg.reason ?? undefined });
   }
 
   // Score ≥ 55 (both stock and contract) — thresholds from statusForScore()
   const minScore = Math.min(candidate.stockScore, candidate.contractScore);
   gates.push({
-    label: 'Score ≥ 55',
+    label: 'Score ≥ 55', kind: 'contract',
     status: statusForScore(minScore) as 'PASS' | 'CAUTION' | 'REJECT',
     detail: `Lower of stock score (${candidate.stockScore}) and contract score (${candidate.contractScore}) = ${minScore}.`,
   });
@@ -207,12 +198,12 @@ function buildChecklist(
   // card's rrRatio is still the auto-pick's -- CAUTION, never that figure.
   if (rrPending) {
     gates.push({
-      label: 'R:R ≥ 2.0',
+      label: 'R:R ≥ 2.0', kind: 'contract',
       status: 'CAUTION',
       detail: 'R:R not yet recomputed for the contract picked in Step 6.',
     });
   } else if (rrStale) gates.push({
-    label: 'R:R ≥ 2.0', status: 'CAUTION',
+    label: 'R:R ≥ 2.0', kind: 'contract', status: 'CAUTION',
     detail: 'Stock stop moved since R/R was measured. Recompute the plan before using its ratio.',
   });
   // TRADING-REVIEW-PHASE-C-RR (review M7, D5): R/R now risks the full premium.
@@ -221,11 +212,11 @@ function buildChecklist(
   // Defence in depth: the scanStore v18 migration and the backend schema v3
   // refusal should already have discarded every such card.
   else if (candidate.exit.rrRiskBasis !== 'full_premium') gates.push({
-    label: 'R:R ≥ 2.0', status: 'CAUTION',
+    label: 'R:R ≥ 2.0', kind: 'contract', status: 'CAUTION',
     detail: 'R/R computed on an older basis: re-run the scan',
   });
   else gates.push({
-    label: 'R:R ≥ 2.0',
+    label: 'R:R ≥ 2.0', kind: 'contract',
     status: candidate.rrRatio >= 2.0 ? 'PASS' : candidate.rrRatio >= 1.5 ? 'CAUTION' : 'REJECT',
     detail: `Projected reward:risk is ${candidate.rrRatio.toFixed(1)}× to the target, risking the full premium (no protective stop order) — pass ≥2.0×, caution 1.5-2.0×.`,
   });
@@ -233,7 +224,7 @@ function buildChecklist(
   // Spread score ≥ 70 (higher = tighter spread)
   const spreadScore = candidate.contractBreakdown.spread;
   gates.push({
-    label: 'Spread < 5% of price',
+    label: 'Spread < 5% of price', kind: 'contract',
     status: spreadScore >= 70 ? 'PASS' : spreadScore >= 40 ? 'CAUTION' : 'REJECT',
     detail: `Spread quality sub-score ${spreadScore}/100 — pass ≥70, caution 40-69.`,
   });
@@ -284,7 +275,7 @@ export default function TradeCardContextRail() {
       }
     : undefined;
 
-  const gates = candidate ? buildChecklist(
+  const gates = candidate ? withIdentity(buildChecklist(
     candidate, wlRow, regime, horizonKey, ivThresholds, published?.rrPending ?? false,
     ivOverrideFor(horizonKey, ivFetched, ivOverrides),
     eventWindow,
@@ -292,7 +283,7 @@ export default function TradeCardContextRail() {
     published?.rrStale ?? false,
     scanVetoDays(eventWindow, scanContext),
     scanHoldCautionDays(eventWindow, scanContext),
-  ) : [];
+  ), published?.identity) : [];
 
   return (
     <ScreenerStepGate>

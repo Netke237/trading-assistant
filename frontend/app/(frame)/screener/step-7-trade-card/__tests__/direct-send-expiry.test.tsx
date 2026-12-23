@@ -7,6 +7,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
 import { useRiskStore } from '@/lib/riskStore';
@@ -114,7 +115,7 @@ const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeou
 function setup(card: TradeCardData, picks: Record<string, MethodPick>) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'expiry-scan', timestamp: '2026-09-14T10:00:00', candidates: [card] } as any,
+      scanResult: checkedScan({ scan_id: 'expiry-scan', timestamp: '2026-09-14T10:00:00', candidates: [card] }) as any,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'expiry-scan', picks },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as any);
@@ -238,7 +239,7 @@ describe('#612 — a review captured with an expiry cannot submit once the expir
     // The scan's contract loses its expiry while the review is open.
     act(() => {
       useScanStore.setState((s: any) => ({
-        scanResult: { ...s.scanResult, candidates: [withExpiry(gone)] },
+        scanResult: checkedScan({ ...s.scanResult, candidates: [withExpiry(gone)] }),
       }) as any);
     });
     await settle();

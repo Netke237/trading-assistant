@@ -16,6 +16,7 @@ import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthC
 import { InlineChartPanel } from '@/components/organisms/InlineChartPanel';
 import BarrierRaceCard from '@/components/organisms/BarrierRaceCard';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
+import type { CardIdentityGate } from '@/lib/contractIdentityGate';
 import { worstStatus } from '@/lib/status';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { LabeledStatusBadge } from '@/components/molecules/LabeledStatusBadge';
@@ -240,6 +241,12 @@ interface ExitPremiumValues {
 
 const UNAVAILABLE_AT_FILL = 'Unavailable — resolved against the fill';
 
+/** #936 — the Exit Plan's premium readout on a conflicting contract. */
+const BLOCKED_EXIT_PREMIUM: ExitPremiumValues = {
+  basis: '—', pct: '—', lossShare: '—', lossContract: '—', lossQuantity: '—',
+  remainingShare: '—', remainingContract: '—', remainingQuantity: '—',
+};
+
 function exitPremiumValues({
   readOnly, touched, showsGlobal, effectiveStop, pinnedStop, basis, basisSource, globalPct, contracts,
 }: {
@@ -332,6 +339,13 @@ interface TradeCardProps {
   onSendToBroker?: () => void;
   sendLabel?: string;
   sendDisabled?: boolean;
+  /** #936 — the shown card's identity verdict. For display, a conflicting
+   *  contract keeps its saved identity, Mid and DTE and dashes every
+   *  contract-derived figure; an unverified one only gets a note. A contract
+   *  that is not clear is also not quoted (Monte Carlo and the Arithmetic plan
+   *  are off, Check structure runs on the stock alone), and a refused Track
+   *  basket carries `blockReason` as its title. */
+  identity?: CardIdentityGate | null;
   contracts?: number;
   /** A flag in `meta.touched` is TRUE only once the user has actually edited
    *  that field on this card. The parent must cache a value only when its flag
@@ -580,6 +594,7 @@ export function TradeCard({
   onSendToBroker,
   sendLabel,
   sendDisabled,
+  identity = null,
   contracts: initialContracts = 1,
   onEditsChange,
   onRrStaleChange,
@@ -785,9 +800,18 @@ export function TradeCard({
   // actually run at, and a follow-up Estimate click would silently re-run at
   // different percentages than the numbers on screen.
   const [targetPct, setTargetPct] = useState(data.exit.firstPassageContext?.targetPct ?? defaultTargetPct);
-  const [firstPassage, setFirstPassage] = useState<FirstPassageEstimate | null | undefined>(
+  // #936 — display verdicts. Unverified is not blocked: nothing is dashed.
+  // The refusals: non-null when the shown contract cannot be quoted / sent.
+  const contractBlockedReason = identity?.shown.reason ?? null;
+  const sendBlockedReason = identity?.blockReason ?? null;
+  const blocked = identity?.shown.status === 'conflicting';
+  const spreadBlocked = !!identity?.scan.spreadLegsBlocked && identity.scan.primary.status === 'conflicting';
+  const [firstPassageState, setFirstPassage] = useState<FirstPassageEstimate | null | undefined>(
     data.exit.firstPassage,
   );
+  // A calculation restored onto a blocked card is priced off its contract:
+  // not shown. The parent's cache is still reported from the state.
+  const firstPassage = blocked ? undefined : firstPassageState;
   const [firstPassageLoading, setFirstPassageLoading] = useState(false);
   const [firstPassageError, setFirstPassageError] = useState(false);
   // The inputs estimateFirstPassage actually used — optionPrice in each
@@ -817,7 +841,8 @@ export function TradeCard({
   >(null);
   const firstPassageRequestRef = useRef<AbortController | null>(null);
 
-  const [exitPlan, setExitPlan] = useState<ExitPlan | null | undefined>(data.exit.exitPlan);
+  const [exitPlanState, setExitPlan] = useState<ExitPlan | null | undefined>(data.exit.exitPlan);
+  const exitPlan = blocked ? null : exitPlanState;
   const [exitPlanLoading, setExitPlanLoading] = useState(false);
   const [exitPlanError, setExitPlanError] = useState(false);
   // Same stale-response guard as structuralRequestRef/firstPassageRequestRef above.
@@ -967,8 +992,8 @@ export function TradeCard({
     onFirstPassageChangeRef.current = onFirstPassageChange;
   }, [onFirstPassageChange]);
   useEffect(() => {
-    onFirstPassageChangeRef.current?.(firstPassage, firstPassageContext);
-  }, [firstPassage, firstPassageContext]);
+    onFirstPassageChangeRef.current?.(firstPassageState, firstPassageContext);
+  }, [firstPassageState, firstPassageContext]);
 
   // Same two-effect discipline as above, for the exit-plan pipeline result.
   const onExitPlanChangeRef = useRef(onExitPlanChange);
@@ -976,8 +1001,8 @@ export function TradeCard({
     onExitPlanChangeRef.current = onExitPlanChange;
   }, [onExitPlanChange]);
   useEffect(() => {
-    onExitPlanChangeRef.current?.(exitPlan);
-  }, [exitPlan]);
+    onExitPlanChangeRef.current?.(exitPlanState);
+  }, [exitPlanState]);
 
   // The barrier race's repricing horizon falls back to a per-PRESET table when
   // the simulation itself produced no median days to a barrier, and the
@@ -1026,6 +1051,7 @@ export function TradeCard({
     : null;
 
   const computeExitPlan = useCallback(async () => {
+    if (contractBlockedReason) return;
     exitPlanRequestRef.current?.abort();
     const controller = new AbortController();
     exitPlanRequestRef.current = controller;
@@ -1092,7 +1118,7 @@ export function TradeCard({
       clearTimeout(deadline.timer);
       if (isRealFailure(controller, deadline)) setExitPlanLoading(false);
     }
-  }, [data.symbol, data.direction, data.price, data.contractDetails, data.stockBreakdown.trend, gateHorizon]);
+  }, [data.symbol, data.direction, data.price, data.contractDetails, data.stockBreakdown.trend, gateHorizon, contractBlockedReason]);
 
   // Piece 2 (stop-model unification) — the stop level shared by the
   // stop-vs-premium gate, structuralPairing, and (below) the Monte Carlo request's
@@ -1129,6 +1155,7 @@ export function TradeCard({
   }, [exitPlan, arithmeticLiveStockPrice, structuralStop, structuralStopStockPrice, data.price]);
 
   const estimateFirstPassage = useCallback(async () => {
+    if (contractBlockedReason) return;
     firstPassageRequestRef.current?.abort();
     const controller = new AbortController();
     firstPassageRequestRef.current = controller;
@@ -1469,7 +1496,7 @@ export function TradeCard({
     // identity moved with them — an unstated coincidence that would break
     // silently the moment that memo is narrowed. `data.contract` is stamped
     // into raceBarriers for the freshness check.
-  }, [data.symbol, data.direction, data.price, data.contract, data.contractDetails, data.stockBreakdown.trend, overlay.invalidation, structuralStop, exitPlan, arithmeticLiveStockPrice, targetPct, structuralLoading, overlay.premiumStop, horizonPreset, gateHorizon, holdMin, holdMax]);
+  }, [data.symbol, data.direction, data.price, data.contract, data.contractDetails, data.stockBreakdown.trend, overlay.invalidation, structuralStop, exitPlan, arithmeticLiveStockPrice, targetPct, structuralLoading, overlay.premiumStop, horizonPreset, gateHorizon, holdMin, holdMax, contractBlockedReason]);
 
   // R:R using the structural stop (order block / swing level) as the risk
   // basis instead of the original fixed "premium * 60%" assumption — only
@@ -1522,12 +1549,12 @@ export function TradeCard({
   // PASS: the whole point of the third state is that a contract with no verdict
   // must not read like an unremarkable one.
   const stopRisk = useMemo(() => {
-    if (!sharedStop) return null;
+    if (!sharedStop || blocked) return null;
     const block = sharedStop.source === 'exit_plan'
       ? exitPlan?.stop.stopCost
       : structuralStop?.stopCost;
     return stopPremiumRisk(block ?? null);
-  }, [sharedStop, exitPlan, structuralStop]);
+  }, [sharedStop, exitPlan, structuralStop, blocked]);
 
   // The freshness pairing behind the "Structural level found" row.
   //
@@ -1608,7 +1635,9 @@ export function TradeCard({
       // ordinary ITM contract outright once the spot rallied past the stale
       // mid's intrinsic. Same `.catch(() => null)` fallback to `cd.mid` as
       // computeExitPlan and estimateFirstPassage use.
-      const cd = data.contractDetails;
+      // #936 — stock-only on a refused contract: no option quote, and no
+      // strike/dte/premium, so no contract-priced stop cost comes back.
+      const cd = contractBlockedReason ? undefined : data.contractDetails;
       const [stockQuote, contractQuote] = await Promise.all([
         api.getStockQuote(data.symbol, controller.signal).catch(() => null),
         cd
@@ -1657,7 +1686,7 @@ export function TradeCard({
       clearTimeout(deadline.timer);
       if (isRealFailure(controller, deadline)) setStructuralLoading(false);
     }
-  }, [data.symbol, data.direction, data.price, data.contractDetails, gateHorizon]);
+  }, [data.symbol, data.direction, data.price, data.contractDetails, gateHorizon, contractBlockedReason]);
 
   useEffect(() => {
     setOverlay((prev) => ({ ...prev, contracts: initialContracts }));
@@ -1977,7 +2006,7 @@ export function TradeCard({
     : isPositiveNumber(data.contractDetails?.mid) ? 'scan mid'
     : isPositiveNumber(data.entry.limit) ? 'plan entry limit (no mid)'
     : null;
-  const exitPremium = exitPremiumValues({
+  const exitPremium = blocked ? BLOCKED_EXIT_PREMIUM : exitPremiumValues({
     readOnly: premiumStopReadOnly,
     touched: premiumStopTouched,
     showsGlobal: showsGlobalOnLiveMid,
@@ -2252,7 +2281,7 @@ export function TradeCard({
           displayPrice: price,
           rowStockPrice: price,
           rowOptionPrice: null,
-          displayOptionPrice: t.estimatedOptionPrice,
+          displayOptionPrice: blocked ? null : t.estimatedOptionPrice,
         };
       }),
     },
@@ -2324,7 +2353,7 @@ export function TradeCard({
         displayDays: o.daysTarget,
       })),
     },
-  ], [data.exit.targets, exitPlan, firstPassage, pickEstimateIsFresh, pickRaceIsShowable]);
+  ], [data.exit.targets, exitPlan, firstPassage, pickEstimateIsFresh, pickRaceIsShowable, blocked]);
 
   // Direct-call pattern, per the prop's doc comment: a pick is a synchronous
   // click, like the max-loss override and unlike the exit plan.
@@ -2503,7 +2532,8 @@ export function TradeCard({
   const chosenMc = methodPick?.method === 'monte_carlo' && estimateIsFresh && chosenIndex >= 0 ? firstPassage?.targets[chosenIndex] : null;
   const chosenRace = methodPick?.method === 'barrier_race' && raceIsShowable && chosenIndex >= 0 ? firstPassage?.race?.outcomes[chosenIndex] : null;
   const chosenLadder = methodPick?.method === 'ladder' && chosenIndex >= 0 ? data.exit.targets[chosenIndex] : null;
-  const chosenPremium = chosenArithmetic?.contractPrice ?? chosenMc?.optionPrice ?? chosenRace?.targetOptionPrice ?? chosenLadder?.estimatedOptionPrice;
+  const chosenPremium = blocked ? undefined
+    : chosenArithmetic?.contractPrice ?? chosenMc?.optionPrice ?? chosenRace?.targetOptionPrice ?? chosenLadder?.estimatedOptionPrice;
   const chosenDays = chosenArithmetic?.expectedDays ?? chosenMc?.expectedDays ?? chosenRace?.daysTarget;
   const chosenProbability = chosenArithmetic?.probability ?? chosenMc?.probability;
   // #581 — the chosen row's full-position estimated dollar outcome, by the
@@ -2512,7 +2542,7 @@ export function TradeCard({
   // premium, integer cents). Gross, before costs; never a fill. No other row
   // has a matched premium basis, so it says unavailable rather than invent one.
   const quantityValidForOutcome = Number.isFinite(overlay.contracts) && overlay.contracts >= 0;
-  const chosenOutcome: string = chosenArithmetic
+  const chosenOutcome: string = blocked ? '—' : chosenArithmetic
     ? arithmeticPremium == null ? 'Unavailable — calculation premium basis missing'
       : Number.isFinite(chosenArithmetic.contractPrice) && chosenArithmetic.contractPrice >= 0 && quantityValidForOutcome
         ? `$${((chosenArithmetic.contractPrice - arithmeticPremium) * overlay.contracts * 100).toFixed(2)}` : 'Unavailable'
@@ -2613,12 +2643,24 @@ export function TradeCard({
             {/* #608 (D10) — the final status belongs to the identity, not to a
                 results summary further down. */}
             <div className={styles.identityStatus} data-identity="final-status">
-              <LabeledStatusBadge
-                label="Final Status"
-                status={shownFinalStatus(data.finalStatus, earningsZone)}
-                tooltip={finalStatusTooltip(data.finalStatus, earningsZone, earningsReason)}
-              />
+              {blocked ? (
+                <>
+                  <Text size={12} tone="secondary">Final Status</Text>
+                  <StatusBadge status="REJECT" label="BLOCKED" tooltip={identity!.shown.reason!} />
+                </>
+              ) : (
+                <LabeledStatusBadge
+                  label="Final Status"
+                  status={shownFinalStatus(data.finalStatus, earningsZone)}
+                  tooltip={finalStatusTooltip(data.finalStatus, earningsZone, earningsReason)}
+                />
+              )}
             </div>
+            {identity && identity.shown.status !== 'clear' && (
+              <Text as="div" size={12} weight={500} tone={blocked ? 'reject' : 'caution'}>
+                {`${blocked ? 'BLOCKED' : 'UNVERIFIED'} — ${identity.shown.reason}`}
+              </Text>
+            )}
             {finalStatusNote}
           </div>
           {/* #577 — the contract, readable at a glance beside the symbol:
@@ -2627,6 +2669,7 @@ export function TradeCard({
               snapshot values stay in Contract Details and Spread Legs below. */}
           <div role="group" aria-label="Contract identity" className={styles.contractHeadline}>
             <Text size={10} tone="secondary">Selected contract</Text>
+            {blocked && <Text as="div" size={14} weight={600} tone="reject">Contract blocked</Text>}
             <div className={styles.contractHeadlineMain}>
               {data.contractDetails ? (
                 <>
@@ -2683,20 +2726,20 @@ export function TradeCard({
               <DetailCell label="Expiry" value={data.contractDetails.expiry} />
               <DetailCell label="Right" value={data.contractDetails.right === 'C' ? 'Call' : 'Put'} />
               <DetailCell label="Mid" value={`$${data.contractDetails.mid.toFixed(2)}`} />
-              <DetailCell label="Delta" title="Δ" value={data.contractDetails.delta.toFixed(2)} />
+              <DetailCell label="Delta" title="Δ" value={blocked ? '—' : data.contractDetails.delta.toFixed(2)} />
               {/* Display format only: the sign before the currency symbol
                   ("−$0.09"); the value is the same two-decimal theta. */}
-              <DetailCell label="Theta / day" title="Θ / day" value={`${data.contractDetails.theta < 0 ? '−' : ''}$${Math.abs(data.contractDetails.theta).toFixed(2)}`} />
+              <DetailCell label="Theta / day" title="Θ / day" value={blocked ? '—' : `${data.contractDetails.theta < 0 ? '−' : ''}$${Math.abs(data.contractDetails.theta).toFixed(2)}`} />
               {/* A percentile when a rank source answered, otherwise the
                   ABSOLUTE implied volatility — the label follows the figure,
                   because printing 45% IV as "IV rank 45" is the misreading
                   Phase A exists to end (PHASE-A-NULL-IVRANK-2026-09-06). */}
               <DetailCell
                 label={resolveIv(data.contractDetails).basis === 'rank' ? 'IV rank' : 'IV'}
-                value={formatIv(resolveIv(data.contractDetails), data.symbol).text}
+                value={blocked ? '—' : formatIv(resolveIv(data.contractDetails), data.symbol).text}
               />
               <DetailCell label="DTE" value={`${data.contractDetails.dte}d`} />
-              <DetailCell label="Capital at risk" title="CaR" value={`$${car.toFixed(0)}`} />
+              <DetailCell label="Capital at risk" title="CaR" value={blocked ? '—' : `$${car.toFixed(0)}`} />
             </div>
           </section>
         )}
@@ -2726,12 +2769,12 @@ export function TradeCard({
         {/* Both qualification panels stay together beneath Contract Details. */}
         <CollapsibleSection
           title="Contract Qualification"
-          meta={`${data.contractScore}/100 · ${data.contractConfidence}`}
+          meta={blocked ? '—' : `${data.contractScore}/100 · ${data.contractConfidence}`}
           storageKey="bamendjou:tradecard-contract-qualification-collapsed"
           defaultCollapsed
           keepMounted
         >
-          <ScoreCardPanel
+          {blocked ? <Text size={12} tone="secondary">—</Text> : <ScoreCardPanel
             title={`Contract — ${data.contract}`}
             qualification={{ card: data, kind: 'contract' }}
             bars={contractBars}
@@ -2739,7 +2782,7 @@ export function TradeCard({
             confidence={data.contractConfidence}
             statusTooltip="Overall contract quality verdict. Combines DTE fit, delta, IV attractiveness, liquidity, and spread. CAUTION means at least one component is borderline — try a different strike or expiry for a cleaner contract."
             statusTooltipAlignRight
-          />
+          />}
         </CollapsibleSection>
 
         {/* 5b. Spread legs panel — shown only for multi-leg spreads */}
@@ -2756,6 +2799,7 @@ export function TradeCard({
               <Text size={10} tone="secondary">RIGHT</Text>
               <Text size={10} tone="secondary">EXPIRY</Text>
             </div>
+            {spreadBlocked && <Text as="div" size={12} tone="reject">{identity!.scan.primary.reason}</Text>}
             {data.legs.map((leg, i) => (
               <div key={i} className={styles.legRow}>
                 <Data size={12} weight={500} tone={leg.action === 'BUY' ? 'pass' : 'caution'}>
@@ -2764,22 +2808,27 @@ export function TradeCard({
                 <Data size={12}>{leg.qty}</Data>
                 <Data size={12}>${leg.strike}</Data>
                 <Data size={12}>{leg.right === 'C' ? 'Call' : 'Put'}</Data>
-                <Data size={12}>{leg.expiry}</Data>
+                {spreadBlocked ? (
+                  <span>
+                    <Data size={12}>{leg.expiry}</Data>{' '}
+                    <Text size={11} weight={600} tone="reject">BLOCKED</Text>
+                  </span>
+                ) : <Data size={12}>{leg.expiry}</Data>}
               </div>
             ))}
             <div className={styles.spreadSummary}>
               <KV
                 label="Net debit / credit"
                 value={
-                  data.netDebitCredit != null
+                  data.netDebitCredit != null && !spreadBlocked
                     ? `${data.netDebitCredit >= 0 ? '+' : '−'}$${Math.abs(data.netDebitCredit).toFixed(2)}`
                     : '—'
                 }
                 mono
               />
-              <KV label="Max profit" value={data.maxProfit != null ? `$${data.maxProfit.toFixed(2)}` : '—'} mono />
-              <KV label="Max loss"   value={data.maxLoss   != null ? `$${data.maxLoss.toFixed(2)}`   : '—'} mono />
-              <KV label="Breakeven"  value={data.breakeven  != null ? `$${data.breakeven.toFixed(2)}`  : '—'} mono />
+              <KV label="Max profit" value={data.maxProfit != null && !spreadBlocked ? `$${data.maxProfit.toFixed(2)}` : '—'} mono />
+              <KV label="Max loss"   value={data.maxLoss   != null && !spreadBlocked ? `$${data.maxLoss.toFixed(2)}`   : '—'} mono />
+              <KV label="Breakeven"  value={data.breakeven  != null && !spreadBlocked ? `$${data.breakeven.toFixed(2)}`  : '—'} mono />
             </div>
           </section>
         )}
@@ -2825,7 +2874,12 @@ export function TradeCard({
                 )}
             </div>
             <div className={styles.exitColumn}>
-                {premiumStopReadOnly ? (
+                {blocked ? (
+                  <>
+                    <KV label="Premium stop" value="—" mono />
+                    {exitLossChip}
+                  </>
+                ) : premiumStopReadOnly ? (
                   // P2-24 / R3-2 / decision Q-P2-2: a stop the user already typed
                   // is KEPT and shown as pinned (and still sent); an untouched
                   // field says the global applies.
@@ -3239,8 +3293,9 @@ export function TradeCard({
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={estimateFirstPassage}
               disabled={
-                firstPassageLoading || structuralLoading || exitPlanLoading || !data.contractDetails
+                !!contractBlockedReason || firstPassageLoading || structuralLoading || exitPlanLoading || !data.contractDetails
               }
+              title={contractBlockedReason ?? undefined}
             >
               <Text size={12} weight={500}>
                 {firstPassageLoading ? 'Estimating…' : 'Run Monte Carlo Estimate'}
@@ -3435,7 +3490,7 @@ export function TradeCard({
             <div className={styles.arithmeticBasis}>
               <KV label="Selected strike / right" value={data.contractDetails ? `$${data.contractDetails.strike.toFixed(2)} ${data.contractDetails.right === 'C' ? 'Call' : 'Put'}` : 'Unavailable'} mono />
               <KV label="Scan stock reference" value={`$${data.price.toFixed(2)}`} mono />
-              <KV label="Editable order entry (separate basis)" value={`$${overlay.entryLimit.toFixed(2)}/share`} mono />
+              <KV label="Editable order entry (separate basis)" value={blocked ? '—' : `$${overlay.entryLimit.toFixed(2)}/share`} mono />
             </div>
             <Text size={12} tone="secondary">Stored Monte Carlo run stock entry: unavailable in the saved context. The scan reference above is not the run&apos;s stock-entry snapshot.</Text>
             {hasMcEcho && capturedMcValid && <Text size={12} tone="secondary">Captured request premium: ${capturedMcPremium}/share; dollar outcomes use the same-estimate echoed cent basis when matched.</Text>}
@@ -3508,7 +3563,7 @@ export function TradeCard({
                prose are unchanged but sit in default-closed disclosures. */}
           <div className={styles.methodSlot} data-slot="basis">
             <div className={styles.structuralStop}>
-              <button type="button" className={styles.btn} onClick={computeExitPlan} disabled={exitPlanLoading || !data.contractDetails}>
+              <button type="button" className={styles.btn} onClick={computeExitPlan} disabled={!!contractBlockedReason || exitPlanLoading || !data.contractDetails} title={contractBlockedReason ?? undefined}>
                 <Text size={12} weight={500}>{exitPlanLoading ? 'Computing arithmetic plan…' : 'Compute Arithmetic Plan'}</Text>
               </button>
               {exitPlanError && <Text size={12} tone="reject">Couldn&apos;t compute an arithmetic plan — try again.</Text>}
@@ -3649,7 +3704,7 @@ export function TradeCard({
           <div className={styles.methodSlot} data-slot="basis">
             <Text size={12}>Sell-to-Close Plan</Text>
             <div className={styles.arithmeticBasis}>
-              <KV label="Editable order entry (outcome and R:R basis)" value={`$${overlay.entryLimit.toFixed(2)}/share`} mono />
+              <KV label="Editable order entry (outcome and R:R basis)" value={blocked ? '—' : `$${overlay.entryLimit.toFixed(2)}/share`} mono />
             </div>
             <Text size={12}>R/R risk: full premium (no protective stop order).</Text>
           </div>
@@ -3710,6 +3765,7 @@ export function TradeCard({
                         patch({ targets: next });
                       }}
                       totalContracts={overlay.contracts}
+                      blocked={blocked}
                     />
                   ))}
                 </tbody>
@@ -3745,11 +3801,12 @@ export function TradeCard({
                           premiumStop: ladderRisk,
                           authoritativeRr: ladderAuthoritativeRr(t),
                           data,
+                          blocked,
                         });
                         return (
                           <tr key={t.id ?? i}>
                             <th scope="row"><Text size={12} weight={600}>{ladderTargetLabel(t, i)}</Text></th>
-                            <td data-field="rr"><Data size={12} tone={f.showRr && f.rr < 0 ? 'reject' : undefined}>{f.showRr ? `${f.rr.toFixed(1)}x` : 'Unavailable'}</Data></td>
+                            <td data-field="rr"><Data size={12} tone={f.showRr && f.rr < 0 ? 'reject' : undefined}>{f.showRr ? `${f.rr.toFixed(1)}x` : blocked ? '—' : 'Unavailable'}</Data></td>
                             <td data-field="contracts"><Data size={12}>{t.contractsToSell !== undefined ? `${t.contractsToSell}` : 'Unavailable'}</Data></td>
                             <td><Text size={11} tone="secondary">{f.isTargetEdited ? 'Edited target: local stock-move approximation' : 'Scan/restored plan target and stored option estimate'}</Text></td>
                             <td><Text size={11} tone="secondary">{t.pricingMethod ?? '—'}</Text></td>
@@ -3789,7 +3846,7 @@ export function TradeCard({
           <PanelHead title="Entry & position size" meta="Existing fields" />
           <div className={styles.entryColumns}>
             <section aria-label="Order Entry" className={styles.entryColumn}>
-                <EditableKV
+                {blocked ? <KV label="Limit" value="—" mono /> : <EditableKV
                   label="Limit"
                   value={overlay.entryLimit}
                   onChange={(v) => patch({ entryLimit: v })}
@@ -3798,9 +3855,9 @@ export function TradeCard({
                   min={entryLimitBounds.min}
                   max={entryLimitBounds.max}
                   mono
-                />
+                />}
 
-              <Text size={12}>Order type {data.entry.orderType} · Max fill ${data.entry.maxFill.toFixed(2)}</Text>
+              <Text size={12}>{`Order type ${data.entry.orderType} · Max fill ${blocked ? '—' : `$${data.entry.maxFill.toFixed(2)}`}`}</Text>
             </section>
             <div className={styles.entryColumn}>
                 <EditableKV
@@ -3815,7 +3872,7 @@ export function TradeCard({
 
               <KV
                 label={data.spreadType && data.spreadType !== 'single' ? 'Selected-contract premium exposure' : 'Full-premium exposure'}
-                value={data.contractDetails && Number.isFinite(data.contractDetails.mid) ? `$${car.toFixed(0)}` : '—'} mono
+                value={!blocked && data.contractDetails && Number.isFinite(data.contractDetails.mid) ? `$${car.toFixed(0)}` : '—'} mono
               />
             </div>
             <div className={styles.entryColumn}>
@@ -3969,12 +4026,12 @@ export function TradeCard({
               {reviewSource && <Text size={12} tone="secondary">{reviewSource}</Text>}
                   <div className={styles.reviewGrid}>
                     {methodPick && !recommendationUnavailable && <>
-                    <KV label="Recorded option target" value={methodPick.rowOptionPrice == null ? 'Not recorded by this choice' : summaryPrice(methodPick.rowOptionPrice, '/share')} mono />
+                    <KV label="Recorded option target" value={blocked ? '—' : methodPick.rowOptionPrice == null ? 'Not recorded by this choice' : summaryPrice(methodPick.rowOptionPrice, '/share')} mono />
                     <KV label="Judged on basis" value={methodPick.stopBasis === 'premium' ? 'Premium stop' : 'Stock stop'} />
                     <KV label="Decision timestamp" value={methodPick.pickedAt} mono />
                     </>}
                     {chosenRow && <>
-                    <KV label="Result pricing model" value={chosenModel || 'Unavailable — no result model evidence'} />
+                    <KV label="Result pricing model" value={blocked ? '—' : chosenModel || 'Unavailable — no result model evidence'} />
                     </>}
                     {chosenRace && <>
                       <KV label="Barrier Race edge per contract" value={chosenRace.edgePerContract != null ? `${money(chosenRace.edgePerContract)}${chosenRace.rrStockStop != null ? ` at ${chosenRace.rrStockStop.toFixed(2)}x` : ''}` : 'Unavailable'} mono />
@@ -3991,14 +4048,14 @@ export function TradeCard({
                 <div role="group" aria-label="Submitted settings" data-review-part="settings" className={styles.reviewGroup}>
                   <Text size={12} tone="secondary">Execution fields below are the current order inputs. Selection does not synchronize them. Stock-stop and premium-stop alerts remain independent.</Text>
                   <div className={styles.reviewGrid}>
-                    <KV label="Execution order / limit" value={`${data.entry.orderType} / ${summaryPrice(overlay.entryLimit, '/share')}`} mono />
+                    <KV label="Execution order / limit" value={`${data.entry.orderType} / ${blocked ? '—' : summaryPrice(overlay.entryLimit, '/share')}`} mono />
                     <KV label="Execution stock stop" value={summaryPrice(overlay.invalidation, 'stock')} mono />
                     {/* #581 — on the SAME basis the Exit Plan and the send paths use:
                         an untouched premium stop sends nothing, so the global applies
                         against the fill (also in the tiny-premium read-only case); a
                         touched one is the kept dollar amount. Never the display-only
                         live-mid or scan-seed dollar figure. */}
-                    <KV label="Execution premium stop" value={premiumStopTouched && overlay.premiumStop != null && overlay.premiumStop > 0
+                    <KV label="Execution premium stop" value={blocked ? '—' : premiumStopTouched && overlay.premiumStop != null && overlay.premiumStop > 0
                       ? `${summaryPrice(overlay.premiumStop, '/share')} · pinned`
                       : `Global ${Number((globalPremiumStopPct * 100).toFixed(2))}% — resolved against fill`} mono />
                     <KV label="Execution time exit" value={`${TIME_STOP_DTE} DTE`} mono />
@@ -4025,6 +4082,7 @@ export function TradeCard({
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={onSendToBroker}
               disabled={sendDisabled || !onSendToBroker}
+              title={sendBlockedReason ?? undefined}
             >
               <Text size={13} weight={500}>{sendLabel ?? 'Send to broker'}</Text>
             </button>
@@ -4053,7 +4111,7 @@ export function TradeCard({
             {altOpen && (
               <div className={styles.altList}>
                 {data.alternatives.map((alt, i) => (
-                  <AlternativeContractRow key={`${alt.strike}|${alt.expiry}|${alt.right ?? ''}`} alt={alt} rank={i + 1} />
+                  <AlternativeContractRow key={`${alt.strike}|${alt.expiry}|${alt.right ?? ''}`} alt={alt} rank={i + 1} identity={identity?.scan.alternatives[i]} />
                 ))}
               </div>
             )}
@@ -4110,6 +4168,7 @@ function EditableTargetRow({
   data,
   onStockPriceChange,
   totalContracts,
+  blocked,
 }: {
   target: TargetLevel;
   index: number;
@@ -4120,6 +4179,7 @@ function EditableTargetRow({
   data: TradeCardData;
   onStockPriceChange: (v: number) => void;
   totalContracts: number;
+  blocked: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(editedStockPrice ?? 0));
@@ -4146,10 +4206,11 @@ function EditableTargetRow({
   );
 
   const { isTargetEdited, estOptionPrice, premiumAvailable, rewardCents } = ladderTargetFigures({
-    target, editedStockPrice, entryLimit, premiumStop, authoritativeRr, data,
+    target, editedStockPrice, entryLimit, premiumStop, authoritativeRr, data, blocked,
   });
+  const unavailable = blocked ? '—' : 'Unavailable';
   const dollarOutcome = (quantity: number) => rewardCents != null && Number.isInteger(quantity) && quantity >= 0
-    ? `$${(rewardCents * quantity).toFixed(2)}` : 'Unavailable';
+    ? `$${(rewardCents * quantity).toFixed(2)}` : unavailable;
 
   const statusVal = target.status;
   const rowTone = statusVal === 'HIT' ? 'pass' : statusVal === 'MISSED' ? 'reject' : undefined;
@@ -4209,14 +4270,14 @@ function EditableTargetRow({
         )}
       </td>
       <td data-field="option">
-        <Data size={12} tone={rowTone}>{premiumAvailable ? `$${estOptionPrice.toFixed(2)}` : 'Unavailable'}</Data>
+        <Data size={12} tone={rowTone}>{premiumAvailable ? `$${estOptionPrice.toFixed(2)}` : unavailable}</Data>
       </td>
       <td data-field="probability"><Text size={12} tone="secondary">Not supplied</Text></td>
       <td data-field="time"><Text size={12} tone="secondary">Not supplied</Text></td>
       <td data-field="outcome"><Data size={12} tone={rowTone}>{dollarOutcome(totalContracts)}</Data></td>
       <td data-field="outcome-rung">
         <Data size={12} tone={rowTone}>
-          {target.contractsToSell !== undefined ? dollarOutcome(target.contractsToSell) : 'Unavailable · allocation unavailable'}
+          {target.contractsToSell !== undefined ? dollarOutcome(target.contractsToSell) : blocked ? '—' : 'Unavailable · allocation unavailable'}
         </Data>
         {target.contractsToSell !== undefined && (
           <Text size={11} tone="secondary">{`${target.contractsToSell} contracts × 100 shares`}</Text>
@@ -4249,6 +4310,7 @@ function ladderTargetFigures({
   premiumStop,
   authoritativeRr,
   data,
+  blocked,
 }: {
   target: TargetLevel;
   editedStockPrice: number;
@@ -4256,6 +4318,8 @@ function ladderTargetFigures({
   premiumStop: number;
   authoritativeRr?: number;
   data: TradeCardData;
+  /** #936 — conflicting contract: no option figure and nothing derived from one. */
+  blocked: boolean;
 }) {
   const originalStockPrice = target.targetPrice ?? target.stockPrice;
   const isTargetEdited = editedStockPrice !== originalStockPrice;
@@ -4265,7 +4329,7 @@ function ladderTargetFigures({
     : (target.estimatedOptionPrice ?? 0);
 
   // Use the same cents shown in this row, including local-edit estimates.
-  const premiumAvailable = Number.isFinite(estOptionPrice) && estOptionPrice >= 0
+  const premiumAvailable = !blocked && Number.isFinite(estOptionPrice) && estOptionPrice >= 0
     && (isTargetEdited ? data.contractDetails != null : target.estimatedOptionPrice != null);
   const entryAvailable = Number.isFinite(entryLimit) && entryLimit > 0;
   const rewardCents = premiumAvailable && entryAvailable
@@ -4273,7 +4337,7 @@ function ladderTargetFigures({
     : null;
 
   const rr = !isTargetEdited && authoritativeRr !== undefined ? authoritativeRr : rrContribution(estOptionPrice, entryLimit, premiumStop);
-  const showRr = estOptionPrice > 0 && entryLimit > 0 && premiumStop > 0;
+  const showRr = !blocked && estOptionPrice > 0 && entryLimit > 0 && premiumStop > 0;
   return { isTargetEdited, estOptionPrice, premiumAvailable, rewardCents, rr, showRr };
 }
 

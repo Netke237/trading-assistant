@@ -15,7 +15,8 @@ import { validateExplanation, getExplanationSummaryLine } from '@/lib/contractEx
 import { api } from '@/lib/api';
 import { sanitizeHoldDays } from '@/lib/horizonPresets';
 import { buildGrading, gradingToCtx } from '@/lib/contractGrading';
-import { missingCardContracts, withCardContract } from '@/lib/step6CardContract';
+import { gatedCardContract, missingCardContracts, withCardContract } from '@/lib/step6CardContract';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import { useScanStore } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { contractLabel, type ContractGrading, type OptionContract, type TradeCardData } from '@/types/domain';
@@ -221,7 +222,9 @@ export default function Step6Page() {
       // price / limit and is never chosen for them. No row: no stale id.
       const firstSymbol = candidates[0]?.symbol ?? '';
       const storedPick = pickedContracts[firstSymbol];
-      setPick(storedPick ?? rows[0]?.[0]?.id ?? '');
+      // #936 — a gated card's own contract is never chosen for the user.
+      const gatedId = gatedCardContract(candidates[0], scanResult?.identity_checked);
+      setPick(storedPick ?? rows[0]?.find((r) => r.id !== gatedId)?.id ?? '');
       if (candidates[0]) setExpanded(candidates[0].symbol);
       setRefreshing(false);
 
@@ -230,7 +233,7 @@ export default function Step6Page() {
       // grading as its table, and appended once the table is already on
       // screen. A failure leaves the table as fetched -- it is never what
       // makes Step 6 read as offline.
-      const missing = missingCardContracts(candidates, rows, right);
+      const missing = missingCardContracts(candidates, rows, right, scanResult?.identity_checked);
       if (missing.length === 0) return;
       const rescued = await Promise.all(missing.map((m) =>
         api.getContracts(candidates[m.index]!.symbol, right, {
@@ -258,7 +261,7 @@ export default function Step6Page() {
     } finally {
       if (!signal?.aborted) setRefreshing(false);
     }
-  }, [rawCandidates, candidates, context, contractRules, stockScoreBySymbol, maxContractsPerChain, maxContractPrice, pickedContracts]);
+  }, [rawCandidates, candidates, context, contractRules, stockScoreBySymbol, maxContractsPerChain, maxContractPrice, pickedContracts, scanResult?.identity_checked]);
 
   // Trigger on new scan results; abort any in-flight fetch (manual or auto) first.
   useEffect(() => {
@@ -344,7 +347,9 @@ export default function Step6Page() {
             const isOpen     = expanded === candidate.symbol;
             const badge      = spreadBadge(candidate);
             const isSpread   = badge !== null;
-            const netDC      = candidate.netDebitCredit;
+            // #936 — a conflicting spread primary: none of its four figures.
+            const blockedReason = conflictingPrimaryReason(scanResult?.identity_checked, candidate);
+            const netDC      = blockedReason ? null : candidate.netDebitCredit;
             const sign       = netDC != null ? (netDC >= 0 ? '+' : '−') : null;
 
             // Recommended is always the highest-score contract regardless of active sort column.
@@ -451,14 +456,15 @@ export default function Step6Page() {
                           Net D/C: <Data size={11}>{netDC != null ? `${sign}$${Math.abs(netDC).toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Max Gain: <Data size={11}>{candidate.maxProfit != null ? `$${candidate.maxProfit.toFixed(2)}` : '—'}</Data>
+                          Max Gain: <Data size={11}>{candidate.maxProfit != null && !blockedReason ? `$${candidate.maxProfit.toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Max Loss: <Data size={11}>{candidate.maxLoss != null ? `$${candidate.maxLoss.toFixed(2)}` : '—'}</Data>
+                          Max Loss: <Data size={11}>{candidate.maxLoss != null && !blockedReason ? `$${candidate.maxLoss.toFixed(2)}` : '—'}</Data>
                         </Text>
                         <Text size={11} tone="secondary">
-                          Breakeven: <Data size={11}>{candidate.breakeven != null ? `$${candidate.breakeven.toFixed(2)}` : '—'}</Data>
+                          Breakeven: <Data size={11}>{candidate.breakeven != null && !blockedReason ? `$${candidate.breakeven.toFixed(2)}` : '—'}</Data>
                         </Text>
+                        {blockedReason && <Text size={11} tone="reject">{blockedReason}</Text>}
                       </div>
                     )}
 
