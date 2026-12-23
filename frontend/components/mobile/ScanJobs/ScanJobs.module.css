@@ -68,7 +68,16 @@
   gap: var(--space-3);
 }
 
+/* The label keeps its own width on one line; a long value (the server's
+   "Blocked" sentence) wraps beside it instead of squeezing the label. */
+.fieldLabel {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .value {
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 
