@@ -7,14 +7,6 @@
       "expires_at": "2026-12-23T06:07:19Z",
       "note": "#929 Income T11 earnings flag and docs",
       "task": "INCOME-SCANNER-T11"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/option-chain-snapshot-93a27d84",
-      "claimed_at": "2026-12-23T05:07:07Z",
-      "expires_at": "2026-12-23T08:07:07Z",
-      "note": "#689 label fix: waiting on Kenneth's ticket ok",
-      "task": "OPTION-CHAIN-SNAPSHOT"
     }
   ]
 }
