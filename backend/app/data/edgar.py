@@ -153,10 +153,7 @@ _CONCEPT_MAP: dict[str, list[str]] = {
         "WeightedAverageNumberOfDilutedSharesOutstanding",
         "CommonStockSharesOutstanding",
     ],
-    # total_debt intentionally omitted — handled by _total_debt_at_end() (called from
-    # _build_snapshot; _compute_total_debt() delegates to it). Sums LongTermDebtNoncurrent
-    # + LongTermDebtCurrent at exact target_end, compares a single component against a
-    # larger aggregate LongTermDebt at target_end, and falls back to LongTermDebt.
+    # total_debt intentionally omitted — handled by _total_debt_at_end().
 }
 
 # Subtracted from revenue when the filer has no gross profit / operating income line
@@ -612,8 +609,22 @@ def prefetch_valuation_inputs(symbol: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Total-debt aggregator  (sums current + non-current components when present)
+# Total-debt aggregator  (long-term debt only)
 # ---------------------------------------------------------------------------
+
+# (non-current part, current part, aggregate). The lease-inclusive tags include finance
+# leases, not operating leases. Short-term borrowings, commercial paper and
+# `DebtCurrent` are never read: they double count for some filers.
+_DEBT_FAMILIES = (
+    ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt"),
+    (
+        "LongTermDebtAndCapitalLeaseObligations",
+        "LongTermDebtAndCapitalLeaseObligationsCurrent",
+        "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+    ),
+)
+# The filer's own total, includes short-term: read only when no long-term part is found.
+_COMBINED_DEBT_TAG = "DebtLongtermAndShorttermCombinedAmount"
 
 def _debt_annual_rows(gaap: dict, concept: str) -> list[dict]:
     entry = gaap.get(concept)
@@ -645,11 +656,11 @@ def _less_cost_at_end(
 def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
     """Return total long-term debt matched strictly at `target_end`.
 
-    - Both LongTermDebtNoncurrent and LongTermDebtCurrent present: return sum.
-    - One component present: compare with aggregate LongTermDebt at `target_end`;
-      return aggregate if larger, else the single component.
-    - Neither component present: return aggregate LongTermDebt at `target_end`
-      (or None).
+    A family of `_DEBT_FAMILIES` qualifies with a non-current part or an aggregate
+    (a current part alone never does). With an aggregate, its value is the larger of
+    the aggregate and its own parts' sum; without one, its non-current part plus its
+    own current part, else the other family's. The larger qualifying value wins.
+    No qualifying family: the combined-debt tag, else None.
     """
     gaap = _us_gaap(facts)
 
@@ -657,18 +668,18 @@ def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
         row = _row_at_end(_debt_annual_rows(gaap, concept), target_end)
         return _to_decimal(row.get("val")) if row is not None else None
 
-    noncurrent = _val_at("LongTermDebtNoncurrent")
-    current_lt = _val_at("LongTermDebtCurrent")
-    aggregate = _val_at("LongTermDebt")
-
-    if noncurrent is not None and current_lt is not None:
-        return noncurrent + current_lt
-    if noncurrent is not None or current_lt is not None:
-        single = noncurrent if noncurrent is not None else current_lt
-        if aggregate is not None and aggregate > single:
-            return aggregate
-        return single
-    return aggregate
+    plain, lease = ([_val_at(tag) for tag in family] for family in _DEBT_FAMILIES)
+    long_term: list[Decimal] = []
+    for (noncurrent, current, aggregate), other in ((plain, lease), (lease, plain)):
+        if aggregate is not None:
+            parts = sum(v for v in (noncurrent, current) if v is not None)
+            long_term.append(max(aggregate, parts))
+        elif noncurrent is not None:
+            borrowed = current if current is not None else other[1]
+            long_term.append(noncurrent + (borrowed if borrowed is not None else 0))
+    if long_term:
+        return max(long_term)
+    return _val_at(_COMBINED_DEBT_TAG)
 
 
 def _compute_total_debt(facts: dict, target_end: date | None = None) -> Decimal | None:
@@ -677,7 +688,7 @@ def _compute_total_debt(facts: dict, target_end: date | None = None) -> Decimal 
         return _total_debt_at_end(facts, target_end)
     gaap = _us_gaap(facts)
     newest_end: date | None = None
-    for concept in ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt"):
+    for concept in (*_DEBT_FAMILIES[0], *_DEBT_FAMILIES[1], _COMBINED_DEBT_TAG):
         rows = _debt_annual_rows(gaap, concept)
         if not rows:
             continue

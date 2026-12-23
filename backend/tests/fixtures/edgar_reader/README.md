@@ -15,3 +15,9 @@ them). Row fields and values are unchanged.
 | `bmy_costs_and_expenses.json` | Bristol-Myers Squibb Company (14272) | 0000014272-24-000044, 0000014272-25-000039, 0000014272-26-000004 |
 | `cat_nci_equity.json` | Caterpillar Inc. (18230) | 0000018230-24-000009, 0000018230-25-000008, 0000018230-26-000008 |
 | `jpm_bank.json` | JPMorgan Chase & Co. (19617) | 0000019617-24-000225, 0000019617-25-000270, 0001628280-26-008131 |
+| `apd_lease_aggregate.json` | Air Products and Chemicals, Inc. (2969) | 0000002969-25-000055, 0000002969-26-000050 |
+| `xom_mixed_families.json` | Exxon Mobil Corporation (34088) | 0000034088-25-000010, 0000034088-26-000045 |
+| `cmi_borrowed_current.json` | CUMMINS INC. (26172) | 0000026172-25-000007, 0000026172-26-000009 |
+| `cvx_lease_aggregate.json` | Chevron Corp (93410) | 0000093410-25-000009, 0000093410-26-000078 |
+| `tmo_plain_aggregate.json` | THERMO FISHER SCIENTIFIC INC. (97745) | 0000097745-25-000010, 0000097745-26-000018 |
+| `mar_lease_sum.json` | MARRIOTT INTERNATIONAL INC /MD/ (1048286) | 0001048286-26-000007, 0001628280-25-004818 |

@@ -373,7 +373,8 @@ def test_total_debt_at_end_combines_and_compares_at_exact_target_end():
             }
         }
     }
-    assert edgar._total_debt_at_end(wrong_date, target) == Decimal("300")
+    # the non-current part is from another year and a current part alone is not total debt
+    assert edgar._total_debt_at_end(wrong_date, target) is None
 
 
 @pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf"), True, False, None, "NaN", "Infinity"])

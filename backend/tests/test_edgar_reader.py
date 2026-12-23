@@ -164,3 +164,98 @@ def test_a_filer_with_only_noncontrolling_interest_equity_still_anchors():
         StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest=[(FY25, 700)]))
     assert snap.fiscal_period_end == date(2025, 12, 31)
     assert snap.stockholders_eq == Decimal("700")
+
+
+# ── total debt: long-term only, two tag families, the larger one ───────────
+
+
+@pytest.mark.parametrize("fixture, period_end, total_debt", [
+    # APD FY2026: no non-current part; lease aggregate 17,701.8M (its current part
+    # 921.7M sits inside it; short-term borrowings 77M are not read).
+    ("apd_lease_aggregate.json", date(2026, 9, 30), "17701800000"),
+    # XOM FY2025: lease non-current 34,241M + lease current 6,234M. Not the plain
+    # current 6,200M, not commercial paper 3,059M.
+    ("xom_mixed_families.json", date(2025, 12, 31), "40475000000"),
+    # CMI FY2025: lease non-current 6,792M + the plain current 94M (borrowed).
+    ("cmi_borrowed_current.json", date(2025, 12, 31), "6886000000"),
+    # CVX FY2025: lease aggregate 39,781M; plain current 2,345M is not added.
+    ("cvx_lease_aggregate.json", date(2025, 12, 31), "39781000000"),
+    # TMO FY2025: plain aggregate 39,172M beats lease non-current 35,852M.
+    ("tmo_plain_aggregate.json", date(2025, 12, 31), "39172000000"),
+    # MAR FY2025: lease 14,995M + 1,209M beats the plain aggregate 23M.
+    ("mar_lease_sum.json", date(2025, 12, 31), "16204000000"),
+])
+def test_total_debt_from_real_filing_shapes(fixture, period_end, total_debt):
+    snap = _snap(fixture)
+    assert snap.fiscal_period_end == period_end
+    assert snap.total_debt == Decimal(total_debt)
+
+
+NONCURRENT, CURRENT, AGGREGATE = (
+    "LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt")
+LEASE_NONCURRENT, LEASE_CURRENT, LEASE_AGGREGATE = (
+    "LongTermDebtAndCapitalLeaseObligations",
+    "LongTermDebtAndCapitalLeaseObligationsCurrent",
+    "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities")
+SHORT = "ShortTermBorrowings"
+COMBINED = "DebtLongtermAndShorttermCombinedAmount"
+
+
+def _debt(**values: int) -> Decimal | None:
+    """Total debt of a filer whose tags all carry one value at the FY2025 end."""
+    facts = _facts(Revenues=[(FY25, 1000)], **{t: [(FY25, v)] for t, v in values.items()})
+    return _build_snapshot("TEST", "1", facts).total_debt
+
+
+@pytest.mark.parametrize("tags, total_debt", [
+    # short-term tags never change a long-term part
+    ({NONCURRENT: 700, CURRENT: 100, SHORT: 50, "CommercialPaper": 40,
+      "DebtCurrent": 190}, 800),
+    ({LEASE_AGGREGATE: 900, SHORT: 50, "CommercialPaper": 40, "DebtCurrent": 190}, 900),
+    # one short-term line alone is never total debt; the combined tag is the fallback
+    ({SHORT: 50}, None),
+    ({"CommercialPaper": 40}, None),
+    ({"DebtCurrent": 190}, None),
+    ({SHORT: 50, COMBINED: 1200}, 1200),
+    # a long-term part wins over the combined tag
+    ({LEASE_NONCURRENT: 700, COMBINED: 1200}, 700),
+    # one part alone plus the aggregate of its family
+    ({LEASE_NONCURRENT: 700, LEASE_AGGREGATE: 850}, 850),
+    ({LEASE_CURRENT: 100, LEASE_AGGREGATE: 850}, 850),
+    # a current part alone never qualifies, in either family or both
+    ({CURRENT: 100, SHORT: 50}, None),
+    ({LEASE_CURRENT: 100, SHORT: 50}, None),
+    ({CURRENT: 100, LEASE_CURRENT: 120, SHORT: 50}, None),
+    ({CURRENT: 100, SHORT: 50, COMBINED: 1200}, 1200),
+    ({LEASE_CURRENT: 100, SHORT: 50, COMBINED: 1200}, 1200),
+    # both current parts are never summed: each family takes its own
+    ({NONCURRENT: 600, CURRENT: 100, LEASE_NONCURRENT: 700, LEASE_CURRENT: 120}, 820),
+    ({LEASE_NONCURRENT: 700, LEASE_CURRENT: 120, CURRENT: 100}, 820),
+    # a plain non-current part with no current part borrows the lease one
+    ({NONCURRENT: 700, LEASE_CURRENT: 120}, 820),
+    # a family with an aggregate never borrows
+    ({AGGREGATE: 900, LEASE_CURRENT: 120}, 900),
+    # operating leases are not debt
+    ({"OperatingLeaseLiabilityNoncurrent": 500, "OperatingLeaseLiability": 600}, None),
+])
+def test_total_debt_rule(tags, total_debt):
+    assert _debt(**tags) == (None if total_debt is None else Decimal(total_debt))
+
+
+@pytest.mark.parametrize("tag", [
+    NONCURRENT, AGGREGATE, LEASE_NONCURRENT, LEASE_AGGREGATE, COMBINED])
+def test_debt_at_another_year_end_is_ignored(tag):
+    facts = _facts(Revenues=[(FY25, 1000)], **{tag: [(FY24, 700)]})
+    assert _build_snapshot("TEST", "1", facts).total_debt is None
+
+
+def test_a_current_part_at_another_year_end_is_not_added():
+    facts = _facts(Revenues=[(FY25, 1000)], **{
+        LEASE_NONCURRENT: [(FY25, 700)], LEASE_CURRENT: [(FY24, 120)]})
+    assert _build_snapshot("TEST", "1", facts).total_debt == Decimal("700")
+
+
+@pytest.mark.parametrize("tag", [NONCURRENT, LEASE_NONCURRENT, LEASE_AGGREGATE, COMBINED])
+def test_compute_total_debt_without_an_end_finds_the_newest_end_of_any_read_tag(tag):
+    facts = _facts(**{tag: [(FY24, 500), (FY25, 700)]})
+    assert edgar._compute_total_debt(facts) == Decimal("700")
