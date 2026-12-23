@@ -141,3 +141,20 @@ Apart from the result guard above, the page's result rendering, its Unvalidated 
 - Progress percentages.
 - Phone Income (#972), which reuses `run_income_scan`.
 - Making the scan itself faster (parallel fetches would hit the same governor).
+
+## Review (one `/pocock-code-review` of `origin/main...26faa97c`)
+
+Standards: no hard violations. Spec: no blocking gap. Fixed once, before the audit:
+- The non-finite-float parity test the plan promised (T1 test 3) is added: `test_non_finite_numbers_serialise_like_the_synchronous_scan`.
+- The sync endpoint's 503 text now comes from `income_scan.CONFIG_UNUSABLE_MESSAGE` (shared with the job's `config_unusable` message), not from the job module.
+- The 422 test checks behaviour a caller can see (a following POST gets 202) instead of the private `_jobs` dict.
+- The page header documents the job and the result guard.
+
+Logged, not fixed (judgement calls, no gate impact):
+- the job record is a dict with a hidden `_t0` key, not a dataclass;
+- status and error-code strings are repeated in the schema Literals, the jobs module and the TS type;
+- `incomeScan.ts` hand-builds the `API … → status` error instead of sharing `lib/api.ts`'s unexported `apiError()`;
+- `runIncomeScan`'s positional optionals (`signal`, `beginnerOnly`) plus an `opts` used only by tests could become one options object;
+- the router imports `income_scan as income_scan_service` to avoid a clash with the endpoint function name;
+- a 409 with no `existing` shows the "other settings" text;
+- a job task cancelled without a restart would stay `running` (only shutdown cancels it).

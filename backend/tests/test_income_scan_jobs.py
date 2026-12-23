@@ -173,4 +173,27 @@ async def test_bad_body_is_422(client):
     assert (await client.post("/api/income/scan-jobs", json={"mode": "nope"})).status_code == 422
     r = await client.post("/api/income/scan-jobs", json={"mode": "monthly_churn", "extra": 1})
     assert r.status_code == 422
-    assert income_scan_jobs._jobs == {}
+    ok = await client.post("/api/income/scan-jobs", json={"mode": "monthly_churn"})
+    assert ok.status_code == 202          # a refused body started no job
+    await _wait_done(client, ok.json()["id"])
+
+
+async def test_non_finite_numbers_serialise_like_the_synchronous_scan(client, monkeypatch):
+    """Plan audit round 1: model_dump(mode="json") would keep NaN; both endpoints go through
+    response_model, which writes null, so the job JSON equals the sync JSON."""
+    from app.schemas.income import IncomeCandidate, IncomeScanResult, MarketSafety
+
+    def _nan(body):
+        return IncomeScanResult(
+            mode=body.mode, beginner_only=body.beginner_only, label="U", nothing_sent_text="N",
+            market_safety=MarketSafety(verdict="safe", vix_latest=float("nan"), vix_change_pct=float("inf")),
+            candidates=[IncomeCandidate(symbol="QQQ", qualification="beginner_etf", atm_iv_pct=float("nan"))])
+
+    monkeypatch.setattr(income_scan, "run_income_scan", _nan)
+    sync = await client.post("/api/income/scan", json={"mode": "monthly_churn"})
+    assert sync.status_code == 200
+    job = (await client.post("/api/income/scan-jobs", json={"mode": "monthly_churn"})).json()
+    done = await _wait_done(client, job["id"])
+    assert done["status"] == "succeeded"
+    assert done["result"]["market_safety"]["vix_latest"] is None
+    assert done["result"] == sync.json()

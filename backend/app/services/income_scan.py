@@ -21,6 +21,9 @@ from app.services import (
 )
 
 
+CONFIG_UNUSABLE_MESSAGE = "Income rules file is unusable; see /api/income/config-health"
+
+
 def _memo_candles():
     """One daily-candles fetch per symbol per scan, shared by Gates 3-5. Looks up
     income_trend.fetch_daily_candles at call time; a raised fetch is not cached."""

@@ -30,7 +30,7 @@ from app.services import income_config, income_scan
 logger = logging.getLogger(__name__)
 
 ERROR_MESSAGES = {
-    "config_unusable": "Income rules file is unusable; see /api/income/config-health",
+    "config_unusable": income_scan.CONFIG_UNUSABLE_MESSAGE,
     "scan_failed": "Income scan failed.",
 }
 KEEP_FINISHED = 20

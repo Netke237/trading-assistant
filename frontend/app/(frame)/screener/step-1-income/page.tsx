@@ -5,6 +5,9 @@
  * No send dialog, no broker, no auto-trade: this screen cannot place an order.
  * Shows the scan's candidates (with the put card), paused, waiting and the dropped list
  * (each drop names the gate that dropped the stock).
+ * INCOME-SCAN-JOB (#971): the scan runs as a background job that runIncomeScan starts and
+ * polls; Mode and Beginner are locked while it runs, changing either clears the result, and a
+ * result is shown only under the settings it was run with.
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';

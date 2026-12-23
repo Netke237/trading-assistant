@@ -33,7 +33,7 @@ def income_scan(body: IncomeScanRequest) -> IncomeScanResult:
         return income_scan_service.run_income_scan(body)
     except income_config.IncomeConfigError as exc:
         logger.error("income scan refused: %s", exc)
-        raise HTTPException(status_code=503, detail=income_scan_jobs.ERROR_MESSAGES["config_unusable"])
+        raise HTTPException(status_code=503, detail=income_scan_service.CONFIG_UNUSABLE_MESSAGE)
 
 
 @router.post("/scan-jobs", status_code=202, response_model=IncomeScanJobView)
