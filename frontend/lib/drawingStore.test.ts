@@ -52,6 +52,27 @@ describe('drawingStore', () => {
   });
 });
 
+describe('drawingStore — measure kind', () => {
+  it('round-trips a measure drawing through the POST body and syncFromBackend', async () => {
+    const measure: Drawing = {
+      ...d('m1'), kind: 'measure',
+      points: [{ time: 0, price: 325.5 }, { time: 86400, price: 347.24 }],
+    };
+    (global.fetch as jest.Mock).mockClear();
+    useDrawingStore.getState().addDrawing(measure);
+    await flushMicrotasks();
+    const posted = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+    expect(posted).toEqual(measure);
+
+    useDrawingStore.setState({ drawings: [] });
+    const { createdAt, ...rest } = posted;
+    (global.fetch as jest.Mock).mockImplementationOnce(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([{ ...rest, created_at: createdAt }]) }));
+    await useDrawingStore.getState().syncFromBackend('AAPL');
+    expect(useDrawingStore.getState().drawings).toEqual([measure]);
+  });
+});
+
 describe('drawingStore — migrate (T4)', () => {
   it('is currently a passthrough (version 1, no shape changes yet)', () => {
     const state = { drawings: [d('d1')] };
