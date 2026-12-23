@@ -1230,7 +1230,7 @@
       "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-23-income-scan-job-plan.md",
       "door": "two-way (in-memory jobs: no order, broker, deletion, schema or message)",
-      "audit_rounds": 2,
+      "audit_rounds": 3,
       "audit_clean": false,
       "plan_audit_clean": true,
       "verify": {
@@ -1247,7 +1247,12 @@
         "reviewer": "round 1 fresh auditor (Opus), plan ddf1404b: 1 gate finding (G1, fixed in 46ed13d5). Round 2 fresh auditor (Opus), diff ddf1404b..46ed13d5: 0 gate findings; verified response_model parity incl. non-finite floats."
       },
       "tickets": "#1060 (T1 backend, ccf06f69), #1061 (T2 frontend, 26faa97c)",
-      "review": "one /pocock-code-review of origin/main...26faa97c: no hard violations, no blocking spec gap; fixes in d3c1af9f, logged items in the plan file."
+      "review": "one /pocock-code-review of origin/main...26faa97c: no hard violations, no blocking spec gap; fixes in d3c1af9f, logged items in the plan file.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewer": "round 3 (code round 1) fresh auditor (Opus), diff origin/main...bebabf6a, whole target: 1 gate finding F1 (no test pinned that a poll returns its own job's result; code correct). Sabotage 7/14 red, S7/S8 green -> F1. Fixed in b550e18f."
+      }
     }
   ],
   "already_shipped": [
