@@ -107,6 +107,16 @@ export function scanIdentityFor(
   };
 }
 
+/** The reason when the scan card's primary is conflicting; otherwise null
+ *  (clear, or only unverified). Steps 4-6 hide figures on this. */
+export function conflictingPrimaryReason(
+  identityChecked: boolean | undefined,
+  card: TradeCardData,
+): string | null {
+  const { status, reason } = scanIdentityFor(identityChecked, card).primary;
+  return status === 'conflicting' ? reason : null;
+}
+
 const NO_CARD: CardIdentityGate = {
   shown: CLEAR,
   scan: { primary: CLEAR, alternatives: [], spreadLegsBlocked: false },

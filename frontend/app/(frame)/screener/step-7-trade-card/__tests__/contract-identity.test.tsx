@@ -488,7 +488,7 @@ describe('step 7 — what a conflicting contract shows', () => {
 });
 
 describe('step 7 — the pre-trade checklist of a contract that is not clear', () => {
-  const CONTRACT_GATES = ['IV acceptable', 'Score ≥ 55', 'R:R ≥ 2.0', 'Spread < 5% of price'];
+  const CONTRACT_GATES = ['IV acceptable', 'R:R ≥ 2.0', 'Spread < 5% of price'];
   const gate = (label: string) => document.querySelector(`[data-gate-label="${label}"]`) as HTMLElement;
 
   const withRail = async (card: TradeCardData, checked = true) => {
@@ -507,6 +507,19 @@ describe('step 7 — the pre-trade checklist of a contract that is not clear', (
       // Dot tooltip, label and note: the reason, and no figure.
       expect(gate(label).textContent).toBe(`${reason}${label}${note}`);
     }
+  });
+
+  it.each([
+    ['conflicting', (c: TradeCardData) => blockedCard(c), true, 'BLOCKED', CONFLICT],
+    ['unverified', (c: TradeCardData) => c, false, 'UNVERIFIED', UNVERIFIED_REASON],
+  ])('%s: the Score gate is graded on the stock score alone', async (_n, gated, checked, word, reason) => {
+    // A contract score low enough to REJECT the mixed gate if it still counted.
+    await withRail(gated({ ...figures(), stockScore: 83, contractScore: 12 }), checked);
+    const score = gate('Score ≥ 55');
+    expect(score).toHaveAttribute('data-status', 'PASS');
+    expect(score).toHaveTextContent('Stock score 83');
+    expect(score).toHaveTextContent(`Contract score ${word} — ${reason}`);
+    expect(score.textContent).not.toMatch(/12/);
   });
 
   it('control: a clear card is graded on its figures', async () => {

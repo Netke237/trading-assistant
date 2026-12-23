@@ -271,6 +271,14 @@ describe('Step 6 always lists the card\'s own contract', () => {
     await waitFor(() => expect(selectedRow()).toMatch(/185C/));
     expect(selectedRow()).not.toMatch(/190C/);
   });
+
+  it('a stored pick of a gated card contract is ignored: the first other row is selected', async () => {
+    getContracts.mockResolvedValue([CARD_ROW, OTHER]);
+    setup({ XOM: CARD_ID }, { card: blockedCard(CARD) });
+    render(<Step6Page />);
+    await waitFor(() => expect(selectedRow()).toMatch(/185C/));
+    expect(selectedRow()).not.toMatch(/190C/);
+  });
 });
 
 describe('Step 6 candidate spread snapshot (#936)', () => {

@@ -16,7 +16,7 @@ import { FundamentalHealthCard } from '@/components/molecules/FundamentalHealthC
 import { InlineChartPanel } from '@/components/organisms/InlineChartPanel';
 import BarrierRaceCard from '@/components/organisms/BarrierRaceCard';
 import { StatusBadge } from '@/components/atoms/StatusBadge';
-import type { CardIdentityGate } from '@/lib/contractIdentityGate';
+import { identityReason, type CardIdentityGate } from '@/lib/contractIdentityGate';
 import { worstStatus } from '@/lib/status';
 import { Tooltip } from '@/components/atoms/Tooltip';
 import { LabeledStatusBadge } from '@/components/molecules/LabeledStatusBadge';
@@ -2648,7 +2648,7 @@ export function TradeCard({
               {blocked ? (
                 <>
                   <Text size={12} tone="secondary">Final Status</Text>
-                  <StatusBadge status="REJECT" label="BLOCKED" tooltip={identity!.shown.reason!} />
+                  <StatusBadge status="REJECT" label="BLOCKED" tooltip={identity?.shown.reason ?? identityReason()} />
                 </>
               ) : (
                 <LabeledStatusBadge

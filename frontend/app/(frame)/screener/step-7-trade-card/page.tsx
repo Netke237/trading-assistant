@@ -1676,7 +1676,7 @@ export default function Step7Page() {
               onClick={placeLimitPaper}
               disabled={!identity.actions.canPlace || !riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated}
               title={
-                !identity.actions.canPlace ? identity.blockReason!
+                identity.blockReason ? identity.blockReason
                 : bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
                 : !riskReady ? RISK_UNAVAILABLE_MESSAGE
                 : earningsVeto ? EARNINGS_VETO_MESSAGE
@@ -1694,7 +1694,7 @@ export default function Step7Page() {
               disabled={!identity.actions.canPlace || !riskReady || limitPlacing || marketPlacing || !planReady || stopMissing || pickMissing || earningsVeto || bearishUnvalidated || marketBlocked != null}
               title={
                 // Identity, direction and broker refusals cannot be cured by filling a field.
-                !identity.actions.canPlace ? identity.blockReason!
+                identity.blockReason ? identity.blockReason
                 : bearishUnvalidated ? BEARISH_UNVALIDATED_MESSAGE
                 : marketBlocked != null ? marketBlocked
                 : !riskReady ? RISK_UNAVAILABLE_MESSAGE

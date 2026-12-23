@@ -119,7 +119,10 @@ export interface ScanResult {
   scan_id: string;
   timestamp: string;
   /** #936 — true when the producer checked every contract's identity. Absent
-   *  on a result saved before the check: its contracts are unverified. */
+   *  on a result saved before the check: its contracts are unverified.
+   *  No store `version` bump or `migrate()` branch: it is an optional key the
+   *  server sends inside the already-persisted `scanResult`, and absent means
+   *  unverified (decision 4), so there is nothing to fill in. */
   identity_checked?: boolean;
   candidates: TradeCardData[];
   rejected: RejectedEntry[];

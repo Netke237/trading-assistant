@@ -27,7 +27,7 @@ import { api } from '@/lib/api';
 import { exportToXlsx } from '@/lib/export';
 import { useScanStore } from '@/lib/scanStore';
 import { cardToRow } from './cardToRow';
-import { scanIdentityFor } from '@/lib/contractIdentityGate';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import { SavedScanReportInspector } from '@/components/organisms/SavedScanReportInspector';
 import { trendDetailText, pullbackDetailText, triggerDetailText, eventDetailText, volDetailText } from '@/components/organisms/TradeCard';
 import { Tooltip } from '@/components/atoms/Tooltip';
@@ -186,7 +186,7 @@ export default function Step4Page() {
 
   useEffect(() => {
     const list = candidates?.map((c, idx) => cardToRow(c, idx + 1, previousRun, context?.horizon,
-      scanIdentityFor(identityChecked, c).primary.status === 'conflicting')) ?? [];
+      conflictingPrimaryReason(identityChecked, c) !== null)) ?? [];
     setWatchlist(list);
     setCurrentPage(1);
     if (list.length > 0) {

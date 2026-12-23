@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
 import { sanitizeHoldDays } from '@/lib/horizonPresets';
 import { buildGrading, gradingToCtx } from '@/lib/contractGrading';
 import { gatedCardContract, missingCardContracts, withCardContract } from '@/lib/step6CardContract';
-import { scanIdentityFor } from '@/lib/contractIdentityGate';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import { useScanStore } from '@/lib/scanStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { contractLabel, type ContractGrading, type OptionContract, type TradeCardData } from '@/types/domain';
@@ -222,9 +222,11 @@ export default function Step6Page() {
       // price / limit and is never chosen for them. No row: no stale id.
       const firstSymbol = candidates[0]?.symbol ?? '';
       const storedPick = pickedContracts[firstSymbol];
-      // #936 — a gated card's own contract is never chosen for the user.
+      // #936 — a gated card's own contract is never preselected, not even from
+      // a stored pick.
       const gatedId = gatedCardContract(candidates[0], scanResult?.identity_checked);
-      setPick(storedPick ?? rows[0]?.find((r) => r.id !== gatedId)?.id ?? '');
+      const usablePick = storedPick === gatedId ? undefined : storedPick;
+      setPick(usablePick ?? rows[0]?.find((r) => r.id !== gatedId)?.id ?? '');
       if (candidates[0]) setExpanded(candidates[0].symbol);
       setRefreshing(false);
 
@@ -348,8 +350,7 @@ export default function Step6Page() {
             const badge      = spreadBadge(candidate);
             const isSpread   = badge !== null;
             // #936 — a conflicting spread primary: none of its four figures.
-            const slot        = scanIdentityFor(scanResult?.identity_checked, candidate).primary;
-            const blockedReason = slot.status === 'conflicting' ? slot.reason : null;
+            const blockedReason = conflictingPrimaryReason(scanResult?.identity_checked, candidate);
             const netDC      = blockedReason ? null : candidate.netDebitCredit;
             const sign       = netDC != null ? (netDC >= 0 ? '+' : '−') : null;
 

@@ -47,18 +47,33 @@ interface Gate {
 }
 
 /** The gates computed from the contract's own figures. */
-const CONTRACT_GATES = new Set(['IV acceptable', 'Score ≥ 55', 'R:R ≥ 2.0', 'Spread < 5% of price']);
+const CONTRACT_GATES = new Set(['IV acceptable', 'R:R ≥ 2.0', 'Spread < 5% of price']);
+/** Mixes the stock and the contract score. */
+const SCORE_GATE = 'Score ≥ 55';
 
 /** #936 — a contract that is not clear is not graded: the reason replaces the
- *  figure. Stock gates are unchanged. */
-function withIdentity(gates: Gate[], identity: IdentitySlot | undefined): Gate[] {
+ *  figure. The Score gate keeps its stock half; other stock gates are
+ *  unchanged. */
+function withIdentity(gates: Gate[], identity: IdentitySlot | undefined, stockScore: number): Gate[] {
   if (!identity || identity.status === 'clear') return gates;
   const blocked = identity.status === 'conflicting';
-  return gates.map((g) => !CONTRACT_GATES.has(g.label) ? g : {
-    label: g.label,
-    status: blocked ? 'REJECT' : 'CAUTION',
-    detail: identity.reason!,
-    note: `${blocked ? 'BLOCKED' : 'UNVERIFIED'} — ${identity.reason}`,
+  const word = blocked ? 'BLOCKED' : 'UNVERIFIED';
+  return gates.map((g) => {
+    if (g.label === SCORE_GATE) {
+      const note = `Contract score ${word} — ${identity.reason}`;
+      return {
+        label: g.label,
+        status: statusForScore(stockScore) as Gate['status'],
+        detail: `Stock score ${stockScore}. ${note}`,
+        note,
+      };
+    }
+    return !CONTRACT_GATES.has(g.label) ? g : {
+      label: g.label,
+      status: blocked ? 'REJECT' : 'CAUTION',
+      detail: identity.reason!,
+      note: `${word} — ${identity.reason}`,
+    };
   });
 }
 
@@ -214,7 +229,7 @@ function buildChecklist(
   // Score ≥ 55 (both stock and contract) — thresholds from statusForScore()
   const minScore = Math.min(candidate.stockScore, candidate.contractScore);
   gates.push({
-    label: 'Score ≥ 55',
+    label: SCORE_GATE,
     status: statusForScore(minScore) as 'PASS' | 'CAUTION' | 'REJECT',
     detail: `Lower of stock score (${candidate.stockScore}) and contract score (${candidate.contractScore}) = ${minScore}.`,
   });
@@ -309,7 +324,7 @@ export default function TradeCardContextRail() {
     published?.rrStale ?? false,
     scanVetoDays(eventWindow, scanContext),
     scanHoldCautionDays(eventWindow, scanContext),
-  ), published?.identity) : [];
+  ), published?.identity, candidate.stockScore) : [];
 
   return (
     <ScreenerStepGate>
