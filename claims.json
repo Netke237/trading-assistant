@@ -7,14 +7,6 @@
       "expires_at": "2026-12-23T22:40:47Z",
       "note": "resume #972 at S1 #1073 (implement)",
       "task": "MOBILE-INCOME"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/936-desktop-block-5518d8c7",
-      "claimed_at": "2026-12-23T19:05:02Z",
-      "expires_at": "2026-12-23T22:53:07Z",
-      "note": "resume #936 desktop-block slice (parts A+B built): review, audit, PR",
-      "task": "936-DESKTOP-BLOCK"
     }
   ]
 }
