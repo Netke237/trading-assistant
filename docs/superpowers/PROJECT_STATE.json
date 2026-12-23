@@ -1,7 +1,7 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-23 FUNDAMENTALS-WITHHOLD: code round 1 clean",
-  "updated_by": "gemini (NOTIFY-BANNER-UX)",
+  "updated": "2026-12-23 CHART-DRAWINGS-D8D9-S4: code round 1 clean",
+  "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/mobile-income-1f4a90f0",
   "active_phase": "MOBILE-INCOME",
@@ -1020,12 +1020,6 @@
       "plan_audit_clean": true,
       "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
       "review": "one /pocock-code-review of c86e8956...2ea136392: Standards 0 hard violations (fixed once: storage key added to CODING_STANDARDS list, 50/61.8 zone named once, 811d7f5a2); Spec clean.",
-      "code_stage": {
-        "rounds": 2,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027. Code round 2: fresh gate-auditor on 811d7f5a2..7093c4fab (state record + git merge origin/main whose add/add conflict was in archive -12i besides PROJECT_STATE.json): no hand-resolved code, S3 files unchanged, no state history lost, typecheck + 141 drawing tests green: 0 gate findings."
-      },
       "verify": {
         "kind": "present",
         "path": "frontend/lib/chart/fibRetracement.ts",
@@ -1121,12 +1115,12 @@
     {
       "id": "MOBILE-INCOME",
       "name": "Income mode on the phone (#972, ADR 0006)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 972,
-      "branch": "board/mobile-income-a0ba0819",
+      "branch": "board/mobile-income-1f4a90f0",
       "size": "L",
       "complexity": 3,
-      "completion_pct": 20,
+      "completion_pct": 70,
       "plan": "docs/superpowers/plans/2026-12-23-mobile-income-plan.md",
       "door": "one-way (messages to people: Income phone and scheduled runs send the existing Telegram notice and Web Push alert; Kenneth chose to keep them, in session 2026-12-23)",
       "audit_rounds": 1,
@@ -1136,7 +1130,7 @@
         "kind": "present",
         "path": "backend/app/services/income_saved_scan.py",
         "pattern": "def trusted",
-        "note": "Expected absent until T2 lands. Presence only; not proof of behaviour, audit or merge."
+        "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "plan_stage": {
         "rounds": 1,
@@ -1144,7 +1138,38 @@
         "closed_by": "clean",
         "reviewer": "round 1 fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dfda3c94: 0 gate findings. Below-gate notes (is_stale needs a datetime for the desktop job's ISO finished_at; phone isEntry/isJob/fetchManualRun guards must accept income; /manual/income route order; Income label follows mode change; mode labels must match lib/incomeScan.ts) passed to the tickets as notes, plan unchanged."
       },
-      "tickets": "#1073 (S1 PC entry + scheduled run), #1074 (S2 /m jobs and scheduled runs, blocked by #1073), #1075 (S3 /m manual Income run, blocked by #1074)"
+      "tickets": "#1073 S1 (aa49de5f), #1074 S2 (6a3938b0), #1075 S3 (c03c5827), all closed",
+      "review": "one /pocock-code-review of 9f51fa9e...c03c5827 (two fresh reviewers): Standards 0 hard violations (smells: repeated mode switches, duplicated mode labels, private _jobs read, inline request shape); Spec: phone Income job with an untrusted result showed its count, phone did not shape-check income. Fixed once in cb311ef8."
+    },
+    {
+      "id": "CHART-DRAWINGS-D8D9-S4",
+      "name": "Chart drawings S4: parallel channel tool (#1034)",
+      "status": "built",
+      "tracking_issue": 1027,
+      "tickets": [
+        1034
+      ],
+      "branch": "board/chart-drawings-d8d9-s4-254c756f",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
+      "plan_section": "6.2 (T5)",
+      "door": "two-way",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chart/channel.ts",
+        "pattern": "export function",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "review": "one /pocock-code-review of origin/main...c86542bb (two fresh reviewers): Standards 0 hard violations (smells only: JSON switch in text field, repeated kind switches inherited from fib/measure, data clump candleTimes/interval/drawnOn); Spec no blocking gap; fixed once in 067468e6 (channel text accepts only null or {\"extendRight\": true}, both sides, shared fixture).",
+      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles and /chart/drawings: 4/4 steps passed (POST kind channel 3 points p2.time==p0.time; extend-right text {\"extendRight\":true}; width drag changes only p2 price; drawn on 1W/1h). Full Jest 518/8999 green at 182397aa; typecheck clean.",
+      "pr": 1078,
+      "merge": "waiting-merge: PR #1078, audited head 182397aa (+ evidence image and state records only); scheduled session, no self-merge; Kenneth merges."
     }
   ],
   "already_shipped": [
@@ -1309,6 +1334,7 @@
     "archive/PROJECT_STATE-history-2026-12h.json",
     "archive/PROJECT_STATE-history-2026-12i.json",
     "archive/PROJECT_STATE-history-2026-12j.json",
-    "archive/PROJECT_STATE-history-2026-12k.json"
+    "archive/PROJECT_STATE-history-2026-12k.json",
+    "archive/PROJECT_STATE-history-2026-12l.json"
   ]
 }
