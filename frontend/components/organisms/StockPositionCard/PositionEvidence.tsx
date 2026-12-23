@@ -54,7 +54,7 @@ export function PositionEvidence({ card, pickMissing, earningsVeto, earningsHold
       <Text size={12}>Recorded backtest: {bt.passes_gate ? 'PASS' : 'REJECT'}</Text>
       <Text size={12}>Final stock verdict: {card.stock_status}</Text>
       <Text size={12}>Earnings: {earningsVeto ? 'VETO' : earningsHold ? EARNINGS_HOLD_TEXT : card.earnings_days == null ? 'Unknown' : 'No current veto'}</Text>
-      <Text size={12}>Fundamentals: {card.fundamentals ? `score ${card.fundamentals.score}` : 'Unavailable'}</Text>
+      <Text size={12}>Fundamentals: {!card.fundamentals ? 'Unavailable' : card.fundamentals.score == null ? 'not enough data' : `score ${card.fundamentals.score}`}</Text>
       <Text size={12}>Method: {pickMissing ? 'Pick required' : 'Selected'}</Text>
       <Text size={12}>Execution: Unvalidated — broker execution blocked</Text>
       <Text size={12}>Save/send ownership: {ownership ?? 'Not claimed'}</Text>

@@ -5,9 +5,12 @@
  * No send dialog, no broker, no auto-trade: this screen cannot place an order.
  * Shows the scan's candidates (with the put card), paused, waiting and the dropped list
  * (each drop names the gate that dropped the stock).
+ * INCOME-SCAN-JOB (#971): the scan runs as a background job that runIncomeScan starts and
+ * polls; Mode and Beginner are locked while it runs, changing either clears the result, and a
+ * result is shown only under the settings it was run with.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { Title, Text, Data } from '@/components/primitives';
 import {
   INCOME_MODES, INCOME_NOTHING_SENT_TEXT, INCOME_UNVALIDATED_LABEL, runIncomeScan,
@@ -21,21 +24,37 @@ export default function IncomeScanPage() {
   const [mode, setMode] = useState<IncomeMode>('monthly_churn');
   const [beginnerOnly, setBeginnerOnly] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [result, setResult] = useState<IncomeScanResult | null>(null);
+  const [scanResult, setScanResult] = useState<IncomeScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // INCOME-SCAN-JOB (#971): the scan is a background job polled by runIncomeScan; leaving the
+  // page aborts the polling (the job itself finishes on the server).
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const onRun = useCallback(async () => {
+    const ctl = new AbortController();
+    abortRef.current = ctl;
     setScanning(true);
     setError(null);
     try {
-      setResult(await runIncomeScan(mode, undefined, beginnerOnly));
+      const r = await runIncomeScan(mode, ctl.signal, beginnerOnly);
+      if (!ctl.signal.aborted) setScanResult(r);
     } catch (e) {
-      setResult(null);
+      if (ctl.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
+      setScanResult(null);
       setError(e instanceof Error ? e.message : 'Income scan failed');
     } finally {
-      setScanning(false);
+      if (!ctl.signal.aborted) setScanning(false);
     }
   }, [mode, beginnerOnly]);
+
+  // A result is shown only under the Mode and Beginner settings it was run with: changing
+  // either clears it, and a result for other settings is never rendered (plan audit G1).
+  const onModeChange = (m: IncomeMode) => { setMode(m); setScanResult(null); setError(null); };
+  const onBeginnerChange = (b: boolean) => { setBeginnerOnly(b); setScanResult(null); setError(null); };
+  const result = scanResult && scanResult.mode === mode && scanResult.beginner_only === beginnerOnly
+    ? scanResult : null;
 
   const label = result?.label ?? INCOME_UNVALIDATED_LABEL;
   const nothingSent = result?.nothing_sent_text ?? INCOME_NOTHING_SENT_TEXT;
@@ -61,7 +80,8 @@ export default function IncomeScanPage() {
             aria-label="Mode"
             className={styles.select}
             value={mode}
-            onChange={(e) => setMode(e.target.value as IncomeMode)}
+            disabled={scanning}
+            onChange={(e) => onModeChange(e.target.value as IncomeMode)}
           >
             {INCOME_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
@@ -70,7 +90,8 @@ export default function IncomeScanPage() {
           <input
             type="checkbox"
             checked={beginnerOnly}
-            onChange={(e) => setBeginnerOnly(e.target.checked)}
+            disabled={scanning}
+            onChange={(e) => onBeginnerChange(e.target.checked)}
           />
           <Text size={12} weight={400}>Beginner list (ETFs only)</Text>
         </label>
@@ -78,6 +99,10 @@ export default function IncomeScanPage() {
           {scanning ? 'Scanning…' : 'Run Income Scan'}
         </button>
       </div>
+
+      {scanning && (
+        <Text size={12} tone="secondary">The scan runs in the background and can take a minute.</Text>
+      )}
 
       {error && (
         <div role="alert" className={`${styles.notice} ${styles.error}`}>

@@ -86,12 +86,13 @@ export interface SpreadDetail {
 }
 
 export interface FundamentalsOut {
-  score: number;
-  quality_label: 'Strong' | 'Neutral' | 'Weak';
-  risk_label: 'Low' | 'Medium' | 'High';
-  growth_score: number;
-  quality_score: number;
-  risk_score: number;
+  /** null on any score or label = withheld for lack of filing data. */
+  score: number | null;
+  quality_label: 'Strong' | 'Neutral' | 'Weak' | null;
+  risk_label: 'Low' | 'Medium' | 'High' | null;
+  growth_score: number | null;
+  quality_score: number | null;
+  risk_score: number | null;
   safety_flags: string[];
   detail: Record<string, unknown>;
 }

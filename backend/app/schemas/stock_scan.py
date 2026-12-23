@@ -237,7 +237,7 @@ class RuleContribution(BaseModel):
     # Mirrors stock_scorer.RuleResult EXACTLY (name/status/score/detail).
     name: str
     status: str                  # 'PASS' | 'CAUTION' | 'REJECT'
-    score: int
+    score: Optional[int]         # None: a withheld fundamentals rule
     detail: dict = Field(default_factory=dict)
 
 
