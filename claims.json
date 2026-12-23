@@ -36,7 +36,7 @@
       "agent": "claude",
       "branch": "board/fundamentals-withhold-283a5d8c",
       "claimed_at": "2026-12-22T23:52:31Z",
-      "expires_at": "2026-12-23T02:52:31Z",
+      "expires_at": "2026-12-23T03:13:21Z",
       "note": "#1019 merge origin/main into PR #1056 (conflict after #1055)",
       "task": "FUNDAMENTALS-WITHHOLD"
     }
