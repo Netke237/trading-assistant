@@ -352,3 +352,78 @@ def test_linked_leg_conflict_preserves_matching_leg_and_both_positions(alternati
     assert (second.index, second.identity, second.reason) == (1, None, "conflict")
     if alternative:
         assert merged.alternatives[0].identity is None
+
+
+# ── #936 phone slice: a conflict names the parts that differ ─────────────────
+
+def test_differing_parts_names_every_differing_field_in_fixed_order():
+    from app.data.option_identity import Identity, differing_parts
+    a = Identity("UPS", 110, DATE, "C")
+    assert differing_parts(a, a) == ()
+    assert differing_parts(a, Identity("IBM", 111, "2027-07-16", "P")) == (
+        "symbol", "strike", "expiry", "right")
+    assert differing_parts(a, Identity("UPS", 110, "2027-07-16", "P")) == ("expiry", "right")
+
+
+@pytest.mark.parametrize("label,parts", [
+    ("UPS|111|2027-06-18|C", ("strike",)),
+    ("IBM|110|2027-06-18|C", ("symbol",)),
+    ("UPS|110|2027-06-19|P", ("expiry", "right")),
+])
+def test_a_conflicting_label_names_its_parts(label, parts):
+    selected = validate(card(contract=label)).candidates[0].selected
+    assert (selected.reason, selected.parts) == ("conflict", parts)
+
+
+def test_structure_and_alternative_conflicts_name_their_parts():
+    wrong_leg = dict(spread(), legs=[leg("BUY", 110, "P"), leg("SELL", 105, "C")])
+    row = validate(card(spreadType="bear_put", legs=wrong_leg["legs"],
+                        alternatives=[dict(spread(), symbol="IBM"), dict(spread(), strike=111),
+                                      dict(spread(), right="C"), wrong_leg,
+                                      dict(spread(), spreadType="single")])).candidates[0]
+    assert (row.spread.reason, row.spread.parts) == ("conflict", ("right",))
+    assert [(a.reason, a.parts) for a in row.alternatives] == [
+        ("conflict", ("symbol",)), ("conflict", ("strike",)), ("conflict", ("right",)),
+        ("conflict", ("right",)), ("conflict", ())]
+
+
+def test_a_non_conflict_reason_names_no_part():
+    row = validate(card(contractDetails=option(0), alternatives=[None])).candidates[0]
+    assert (row.selected.reason, row.selected.parts) == ("malformed", ())
+    assert (row.alternatives[0].reason, row.alternatives[0].parts) == ("malformed", ())
+
+
+def _linked_copies(change):
+    job, report = linked_pair()
+    for raw in [job, report["result"]]:
+        raw["candidates"][0].update(spreadType="bear_put", legs=spread()["legs"],
+                                    alternatives=[dict(symbol="UPS", **option(120)), spread()])
+    change(report["result"]["candidates"][0])
+    return linked(job, report).candidates[0]
+
+
+def test_two_copies_that_differ_name_the_differing_parts():
+    def strike(row):
+        row.update(contract="UPS|111|2027-06-18|C", contractDetails=option(111))
+        row["alternatives"][0]["strike"] = 121
+        row["legs"][0]["expiry"] = "2027-07-16"
+        row["legs"][1]["strike"] = 104
+        row["alternatives"][1]["legs"][1]["expiry"] = "2027-07-16"
+
+    row = _linked_copies(strike)
+    assert row.selected.parts == ("strike",)
+    assert (row.spread.reason, row.spread.parts) == ("conflict", ("strike", "expiry"))
+    assert [leg_.parts for leg_ in row.spread.legs] == [("expiry",), ("strike",)]
+    assert [a.parts for a in row.alternatives] == [("strike",), ("expiry",)]
+
+
+def test_a_quantity_difference_or_a_side_without_an_identity_names_no_part():
+    def change(row):
+        row["legs"][1]["qty"] = 3
+        row["contract"] = "UPS|111|2027-06-18|C"          # no identity on that side
+        row["alternatives"][1]["legs"][1]["qty"] = 3
+
+    row = _linked_copies(change)
+    assert (row.selected.reason, row.selected.parts) == ("conflict", ())
+    assert (row.spread.reason, row.spread.parts) == ("conflict", ())
+    assert (row.alternatives[1].reason, row.alternatives[1].parts) == ("conflict", ())

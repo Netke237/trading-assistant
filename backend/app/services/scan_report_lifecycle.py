@@ -67,6 +67,9 @@ _DOMAINS = {
     'targetSource': {'structural_snap', 'arithmetic', 'flat_fallback', 'capped'},
     'action': {'BUY', 'SELL'}, 'spreadType': {'single', 'bear_put', 'bear_call'},
     'stopCostStatus': {'PASS', 'CAUTION'},
+    # #936: which part of a refused contract conflicted (option_identity.PARTS).
+    'contractIdentityParts': {'symbol', 'strike', 'expiry', 'right'},
+    'identityParts': {'symbol', 'strike', 'expiry', 'right'},
 
     'trend': {'up', 'flat', 'down'},
     'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence'},
@@ -354,10 +357,14 @@ def _mark_refused_identities(raw, cards):
                               for a in alts])
         if verdict.primary:
             row['contract_unavailable'] = row['contractDetails_unavailable'] = True
+        if (verdict.primary or any(verdict.legs)) and verdict.primaryParts:
+            row['contractIdentityParts'] = list(verdict.primaryParts)
         mark_legs(row.get('legs'), verdict.legs)
         for alt, alt_verdict in zip(row.get('alternatives') or [], verdict.alternatives, strict=True):
             if not isinstance(alt, dict):
                 continue                             # projected to an empty slot
+            if (alt_verdict.summary or any(alt_verdict.legs)) and alt_verdict.summaryParts:
+                alt['identityParts'] = list(alt_verdict.summaryParts)
             if alt_verdict.summary:
                 for key in ('strike', 'expiry', 'right'):
                     alt[key + '_unavailable'] = True

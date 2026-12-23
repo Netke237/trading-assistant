@@ -233,13 +233,19 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
             "bearish", "Bearish setups are not validated yet, so no opening order is placed for them.")
     if card.get("spreadType") not in (None, "", "single"):
         raise PhoneOrderRefused("spread_card", "Only a single call option can be ordered from the phone.")
-    missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
+    listed = phone_trade_card._items(card, "alternatives") or []
+    # A blocked slot carries the checked read's own reason (linked_reads).
+    slot = card if choice == "auto" else listed[choice] if 0 <= choice < len(listed) else {}
+    blocked = slot.get("contractBlockedReason" if choice == "auto" else "blockedReason")
+    if isinstance(blocked, str) and blocked:
+        missing = PhoneOrderRefused("no_contract", blocked)
+    else:
+        missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
     alternative = None
     if choice == "auto":
         details = _dict(card.get("contractDetails"))
     else:
-        # The same list, in the same order, as the phone's card shows.
-        listed = phone_trade_card._items(card, "alternatives") or []
+        # `listed` is the same list, in the same order, as the phone's card shows.
         if not 0 <= choice < len(listed):
             raise missing
         details = alternative = listed[choice]

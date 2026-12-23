@@ -71,7 +71,9 @@ from app.models.black_scholes import bs_delta  # kept for other callers in this 
 from app.data.etfs import is_etf
 from app.data.augment import _augment, opt_float, opt_int
 from app.data.strike import canonical_strike, format_strike
-from app.data.option_identity import AltVerdict, ProducerVerdict, check_chain_row, check_spread_leg
+from app.data.option_identity import (
+    AltVerdict, ProducerVerdict, check_chain_row, check_spread_leg, ordered_parts,
+)
 from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache
@@ -607,9 +609,17 @@ def _observed_guard_cfg(symbol):
 _SPREAD_LEG_RIGHT = {"bear_call": "C", "bear_put": "P"}
 
 
-def _leg_verdicts(spread):
+def _leg_checks(spread):
     right = _SPREAD_LEG_RIGHT.get(spread.spread_type)
     return tuple(check_spread_leg(leg, right=right) for leg in spread.legs)
+
+
+def _leg_verdicts(spread):
+    return tuple(check.reason for check in _leg_checks(spread))
+
+
+def _leg_parts(spread):
+    return ordered_parts(*(check.parts for check in _leg_checks(spread)))
 
 
 async def _process_symbol(
@@ -1491,6 +1501,7 @@ async def _process_symbol(
     _right = "C" if direction == "Bullish" else "P"
 
     _primary_legs = () if _primary_sp is None else _leg_verdicts(_primary_sp)
+    _primary_leg_parts = () if _primary_sp is None else _leg_parts(_primary_sp)
     _alt_verdicts: list[AltVerdict] = []
 
     if _primary_sp is not None:
@@ -1549,7 +1560,8 @@ async def _process_symbol(
             premium_stop_pct=_rr["premium_stop_pct"],
             risk_fraction=alt_stop_fraction,
         )
-        _alt_verdicts.append(AltVerdict(check_chain_row(alt_c, symbol=symbol, right=_right)))
+        _alt_check = check_chain_row(alt_c, symbol=symbol, right=_right)
+        _alt_verdicts.append(AltVerdict(_alt_check.reason, summaryParts=_alt_check.parts))
         alts.append(AlternativeContract(
             symbol=symbol,
             strike=canonical_strike(alt_strike),
@@ -1595,7 +1607,7 @@ async def _process_symbol(
         )
         # Its summary fields are the first leg's, so that leg's verdict is theirs.
         _alt_legs = _leg_verdicts(_alt_sp)
-        _alt_verdicts.append(AltVerdict(_alt_legs[0], _alt_legs))
+        _alt_verdicts.append(AltVerdict(_alt_legs[0], _alt_legs, _leg_parts(_alt_sp)))
         alts.append(AlternativeContract(
             symbol=symbol,
             strike=canonical_strike(_alt_sp.legs[0].strike),
@@ -1645,8 +1657,10 @@ async def _process_symbol(
 
     trade_card.alternatives = alts
     trade_card.alternativesCount = len(alts)
+    _primary_check = check_chain_row(contract, symbol=symbol, right=_right)
     trade_card.contractIdentity = ContractIdentity.model_validate(asdict(ProducerVerdict(
-        check_chain_row(contract, symbol=symbol, right=_right), _primary_legs, tuple(_alt_verdicts))))
+        _primary_check.reason, _primary_legs, tuple(_alt_verdicts),
+        ordered_parts(_primary_check.parts, _primary_leg_parts))))
 
     log_event("trade_card_created", scan_id, {"symbol": symbol, "score": card.score})
     return trade_card

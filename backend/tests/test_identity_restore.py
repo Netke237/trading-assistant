@@ -96,8 +96,9 @@ def test_a_coherent_run_carries_the_stamp_and_clear_identities(client):
     result, desktop = produce(client, {"UPS": ups_chain()})
     card = card_of(result)
     assert result.identity_checked is True
-    clear = {"primary": None, "legs": [],
-             "alternatives": [{"summary": None, "legs": []}, {"summary": None, "legs": []}]}
+    clear = {"primary": None, "legs": [], "primaryParts": [],
+             "alternatives": [{"summary": None, "legs": [], "summaryParts": []},
+                              {"summary": None, "legs": [], "summaryParts": []}]}
     assert card.contractIdentity.model_dump() == clear
     assert desktop["identity_checked"] is True
     assert desktop["candidates"][0]["contractIdentity"] == clear
@@ -446,3 +447,43 @@ async def test_rejected_text_never_reaches_the_new_surfaces(client, env, caplog)
     seen.append("\n".join(caplog.handler.format(r) for r in records if r.name != "aiosqlite"))
     for blob in seen:
         assert "LEAK" not in blob, blob
+
+
+# ── #936 phone slice: the manual run's blocked slots ─────────────────────────
+
+TAIL = "so it cannot be quoted, tracked or ordered. Run a new scan."
+
+
+async def test_manual_keeps_the_quote_and_says_why(env, held):
+    chain = ups_chain()
+    chain[0]["right"] = "P"
+    del chain[2]["expiry"]
+    result = await held({"UPS": chain})
+    before = await rows_snapshot(env), await stored_blob()
+    _, shown = await manual_card(env)
+    view = shown["card"]
+    assert view["contractBlockedReason"] == f"This contract's call/put did not match its other saved details, {TAIL}"
+    assert (view["contractDetails"]["mid"], view["contractDetails"]["dte"]) == (4.5, 178)
+    assert view["contractDetails"]["strike"] is None and view["contractDetails"]["delta"] is None
+    first, second = view["alternatives"]
+    assert first["blockedReason"] is None
+    assert second["blockedReason"] == f"This contract's saved details could not be checked, {TAIL}"
+    assert (second["mid"], second["dte"], second["strike"], second["delta"]) == (4.5, 178, None, None)
+    ref = {"origin": "manual", "id": result.scan_id, "symbol": "UPS"}
+    async with env.factory() as db:
+        loaded = await phone_order.load_card(db, ref)
+    assert loaded.card["contractDetails"]["mid"] == 4.5 and "strike" not in loaded.card["contractDetails"]
+    for choice, text_ in (("auto", view["contractBlockedReason"]), (1, second["blockedReason"])):
+        with pytest.raises(phone_order.PhoneOrderRefused) as refused:
+            phone_order.select_contract(loaded, choice)
+        assert (refused.value.code, refused.value.message) == ("no_contract", text_)
+    assert (await rows_snapshot(env), await stored_blob()) == before
+
+
+async def test_manual_fails_closed_with_the_plain_reason(client, env):
+    result, _ = await asyncio.to_thread(produce, client, {"UPS": ups_chain()})
+    card_of(result).contractIdentity = None
+    _, shown = await manual_card(env)
+    plain = f"This contract's saved details could not be checked, {TAIL}"
+    assert shown["card"]["contractBlockedReason"] == plain
+    assert [a["blockedReason"] for a in shown["card"]["alternatives"]] == [plain, plain]

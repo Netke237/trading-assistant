@@ -12,6 +12,15 @@ from typing import Literal
 from app.data.strike import format_strike, parse_strike_text
 
 Reason = Literal["missing", "flagged", "malformed", "conflict", "unsupported"]
+# Which identity field a conflict is about. A name only, never a value; every
+# `parts` tuple is in this order and is set only with reason "conflict".
+Part = Literal["symbol", "strike", "expiry", "right"]
+PARTS: tuple[Part, ...] = ("symbol", "strike", "expiry", "right")
+
+
+def ordered_parts(*groups) -> tuple[Part, ...]:
+    """The union of `groups`, de-duplicated, in `PARTS` order."""
+    return tuple(part for part in PARTS if any(part in group for group in groups))
 
 
 @dataclass(frozen=True)
@@ -22,11 +31,17 @@ class Identity:
     right: str
 
 
+def differing_parts(a: Identity, b: Identity) -> tuple[Part, ...]:
+    """The fields whose values differ."""
+    return tuple(part for part in PARTS if getattr(a, part) != getattr(b, part))
+
+
 @dataclass(frozen=True)
 class Selection:
     identity: Identity | None = None
     label: str | None = None
     reason: Reason | None = None
+    parts: tuple[Part, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -36,6 +51,7 @@ class Leg:
     action: str | None = None
     qty: int | None = None
     reason: Reason | None = None
+    parts: tuple[Part, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,6 +59,7 @@ class Spread:
     kind: str | None = None
     legs: tuple[Leg, ...] = ()
     reason: Reason | None = None
+    parts: tuple[Part, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -51,6 +68,7 @@ class Alternative:
     identity: Identity | None = None
     spread: Spread | None = None
     reason: Reason | None = None
+    parts: tuple[Part, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,9 +87,17 @@ class Result:
 
 
 @dataclass(frozen=True)
+class Check:
+    """One producer check of an original row: its reason and the conflicting parts."""
+    reason: Reason | None = None
+    parts: tuple[Part, ...] = ()
+
+
+@dataclass(frozen=True)
 class AltVerdict:
     summary: Reason | None = None
     legs: tuple[Reason | None, ...] = ()
+    summaryParts: tuple[Part, ...] = ()     # of the summary and its legs
 
 
 @dataclass(frozen=True)
@@ -80,14 +106,16 @@ class ProducerVerdict:
     primary: Reason | None = None
     legs: tuple[Reason | None, ...] = ()
     alternatives: tuple[AltVerdict, ...] = ()
+    primaryParts: tuple[Part, ...] = ()     # of the primary and its legs
 
 
 class _Unavailable(Exception):
     """Stop at the nearest independently reportable slot."""
 
-    def __init__(self, reason: Reason):
+    def __init__(self, reason: Reason, parts: tuple[Part, ...] = ()):
         super().__init__(reason)
         self.reason = reason
+        self.parts = parts
 
 
 def _field(record, key, *, optional=False):
@@ -139,29 +167,42 @@ def _identity(record, symbol):
     return Identity(symbol, strike, expiry, right)
 
 
-def check_chain_row(row, *, symbol, right) -> Reason | None:
-    """A producer's original chain row, before any coercion or default."""
+def check_chain_row(row, *, symbol, right) -> Check:
+    """A producer's original chain row, before any coercion or default. Every
+    failing comparison adds its part; the reason stays `conflict`."""
     try:
         identity = _identity(row, symbol)
-        if identity.right != right or ("symbol" in row and row["symbol"] != symbol):
-            raise _Unavailable("conflict")
+        parts = []
+        if identity.right != right:
+            parts.append("right")
+        if "symbol" in row and row["symbol"] != symbol:
+            parts.append("symbol")
+        conflict = bool(parts)
         if "id" in row:
-            if type(row["id"]) is not str:
-                raise _Unavailable("malformed")
-            if row["id"] != f"{symbol}|{format_strike(identity.strike)}|{identity.expiry}|{right}":
-                raise _Unavailable("conflict")
+            label = row["id"]
+            if type(label) is not str:
+                if not conflict:
+                    raise _Unavailable("malformed")
+            elif label != f"{symbol}|{format_strike(identity.strike)}|{identity.expiry}|{right}":
+                conflict = True
+                pieces = label.split("|")
+                if len(pieces) == len(PARTS):
+                    expected = (symbol, format_strike(identity.strike), identity.expiry, right)
+                    parts += [part for part, got, want in zip(PARTS, pieces, expected) if got != want]
+        if conflict:
+            raise _Unavailable("conflict", ordered_parts(parts))
     except _Unavailable as error:
-        return error.reason
-    return None
+        return Check(error.reason, error.parts)
+    return Check()
 
 
-def check_spread_leg(leg, *, right) -> Reason | None:
+def check_spread_leg(leg, *, right) -> Check:
     """A producer's original `SpreadLeg`, before `OptionLeg` coerces it."""
     record = {key: getattr(leg, key) for key in ("strike", "expiry", "right", "action", "qty")}
     checked = _leg(0, record, None)
     if checked.reason:
-        return checked.reason
-    return None if checked.identity.right == right else "conflict"
+        return Check(checked.reason)
+    return Check() if checked.identity.right == right else Check("conflict", ("right",))
 
 
 def _selected(record, symbol):
@@ -177,11 +218,12 @@ def _selected(record, symbol):
             raise _Unavailable("malformed") from None
         if format_strike(strike) != text:
             raise _Unavailable("malformed")
-        if Identity(ticker, strike, expiry, right) != details:
-            raise _Unavailable("conflict")
+        named = Identity(ticker, strike, expiry, right)
+        if named != details:
+            raise _Unavailable("conflict", differing_parts(named, details))
         return Selection(details, label)
     except _Unavailable as error:
-        return Selection(reason=error.reason)
+        return Selection(reason=error.reason, parts=error.parts)
 
 
 def _leg(index, record, symbol):
@@ -222,29 +264,29 @@ def _spread(record, symbol):
             if leg.identity is None:
                 raise _Unavailable(leg.reason or "malformed")
             if leg.identity.right != expected:
-                raise _Unavailable("conflict")
+                raise _Unavailable("conflict", ("right",))
         return Spread(kind, legs)
     except _Unavailable as error:
-        return Spread(legs=legs, reason=error.reason)
+        return Spread(legs=legs, reason=error.reason, parts=error.parts)
 
 
 def _alternative(index, record, parent_symbol):
     try:
         if _symbol(record) != parent_symbol:
-            raise _Unavailable("conflict")
+            raise _Unavailable("conflict", ("symbol",))
     except _Unavailable as error:
-        return Alternative(index, reason=error.reason)
+        return Alternative(index, reason=error.reason, parts=error.parts)
 
     spread = _spread(record, parent_symbol)
     if spread.reason:
-        return Alternative(index, spread=spread, reason=spread.reason)
+        return Alternative(index, spread=spread, reason=spread.reason, parts=spread.parts)
     try:
         summary = _identity(record, parent_symbol)
         if spread.legs and spread.legs[0].identity != summary:
-            raise _Unavailable("conflict")
+            raise _Unavailable("conflict", differing_parts(spread.legs[0].identity, summary))
         return Alternative(index, summary, spread)
     except _Unavailable as error:
-        return Alternative(index, spread=spread, reason=error.reason)
+        return Alternative(index, spread=spread, reason=error.reason, parts=error.parts)
 
 
 def _candidate(index, record):
@@ -434,25 +476,37 @@ def _require(record, **expected):
             raise _Unavailable("conflict")
 
 
+def _differences(a: Identity | None, b: Identity | None) -> tuple[Part, ...]:
+    """What two copies' identities disagree about; a side without one names nothing."""
+    return () if a is None or b is None else differing_parts(a, b)
+
+
 def _agree_spread(left, right):
     if left == right:
         return left
     if left is None or right is None or len(left.legs) != len(right.legs):
         return Spread(reason="conflict")
-    legs = tuple(a if a == b else Leg(a.index, reason="conflict")
+    legs = tuple(a if a == b else Leg(a.index, reason="conflict",
+                                      parts=_differences(a.identity, b.identity))
                  for a, b in zip(left.legs, right.legs, strict=True))
-    return Spread(legs=legs, reason="conflict")
+    return Spread(legs=legs, reason="conflict",
+                  parts=ordered_parts(*(leg.parts for leg in legs)))
 
 
 def _agree_alternative(left, right):
     if left == right:
         return left
-    return Alternative(left.index, spread=_agree_spread(left.spread, right.spread),
-                       reason="conflict")
+    spread = _agree_spread(left.spread, right.spread)
+    return Alternative(left.index, spread=spread, reason="conflict",
+                       parts=ordered_parts(_differences(left.identity, right.identity),
+                                           spread.parts if spread else ()))
 
 
 def _agree(left, right):
-    selected = left.selected if left.selected == right.selected else Selection(reason="conflict")
+    selected = left.selected
+    if left.selected != right.selected:
+        selected = Selection(reason="conflict", parts=_differences(left.selected.identity,
+                                                                   right.selected.identity))
     spread = _agree_spread(left.spread, right.spread)
     if (left.alternatives_reason != right.alternatives_reason
             or len(left.alternatives) != len(right.alternatives)):

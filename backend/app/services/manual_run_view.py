@@ -69,7 +69,9 @@ def _blank_refused(card: dict, identity) -> None:
         return
     linked_reads.blank_refused_slots(
         card, primary=bool(identity["primary"]), spread=any(identity["legs"]),
-        alternatives=[i for i, v in enumerate(identity["alternatives"]) if v["summary"] or any(v["legs"])])
+        alternatives={i: linked_reads.known_parts(v.get("summaryParts"))
+                      for i, v in enumerate(identity["alternatives"]) if v["summary"] or any(v["legs"])},
+        primary_parts=linked_reads.known_parts(identity.get("primaryParts")))
 
 
 def _checked_identities(trusted: dict) -> dict:
@@ -79,6 +81,7 @@ def _checked_identities(trusted: dict) -> dict:
     checked = result.pop("identity_checked", None) is True
     for card in result["candidates"]:
         if isinstance(card, dict):
+            linked_reads.take_saved_reasons(card)       # a held copy can never pre-set one
             identity = card.pop("contractIdentity", None)
             if checked:
                 _blank_refused(card, identity)

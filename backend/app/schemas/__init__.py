@@ -9,7 +9,7 @@ from pydantic import (
     field_validator, model_validator,
 )
 
-from app.data.option_identity import Reason
+from app.data.option_identity import Part, Reason
 from app.data.strike import canonical_strike
 from app.schemas.scan import (
     ContinuousScanConfig,
@@ -794,15 +794,19 @@ class AlternativeIdentity(BaseModel):
     """#936: the producer's verdict on one alternative's original rows."""
     summary: Optional[Reason]
     legs: list[Optional[Reason]]
+    summaryParts: list[Part] = []
 
 
 class ContractIdentity(BaseModel):
     """#936: what the producer's ORIGINAL rows said, aligned with the card
     (`option_identity.ProducerVerdict`'s shape). A null reason is a clear slot.
-    No field has a default: a partial block is never read as clear."""
+    No verdict field has a default: a partial block is never read as clear. The
+    parts name what a conflict was about; they never clear or set a refusal, and
+    a block saved without them reads them as empty."""
     primary: Optional[Reason]
     legs: list[Optional[Reason]]
     alternatives: list[AlternativeIdentity]
+    primaryParts: list[Part] = []
 
 
 class TradeCardData(BaseModel):
