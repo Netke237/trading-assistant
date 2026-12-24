@@ -147,20 +147,8 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
     assert all(r["sector"] != "Unknown" for r in rows)
 
 
-# ── After the real run (2026-10-09): the committed sector_overrides.csv ─────
-
-# Symbols in the committed lists with no sector: NDX-only names the seed refresh of
-# 2026-12-24 (#1107) could not place, because Yahoo was not reachable.
-_UNMATCHED_UNKNOWN = {
-    "ALAB", "ANT", "ARM", "CCEP", "FER", "MDLN", "MSTR", "NBIS", "RKLB", "SHOP", "SPCX", "TRI",
-}
-
-# Override rows written while the symbol was in a list, and no longer in one. Rows the seed
-# refresh itself appends for removed symbols carry source "removed-from-seed".
-_FORMER_MEMBERS = {
-    "AES", "ARE", "AZN", "EA", "ENPH", "GFS", "JD", "KVUE", "LCID", "MOS", "MTCH", "NTES",
-    "RIVN", "SIRI", "TEAM", "TECH", "WBD", "ZM", "ZS",
-}
+# ── The committed lists and sector_overrides.csv ────────────────────────────
+# The quarterly seed refresh rewrites both, so no member is named here.
 
 
 def _universe() -> set[str]:
@@ -168,18 +156,23 @@ def _universe() -> set[str]:
     return {s.strip().upper() for s in index_lists.symbols("sp500")} | set(index_lists.symbols("ndx100"))
 
 
-def test_unknown_covers_no_symbol_of_sp500_csv_or_ndx100_except_the_unmatched():
-    from app.data import sector_map
+def test_only_a_few_nasdaq_only_names_have_no_sector():
+    """The refresh leaves a new Nasdaq-only name Unknown when Yahoo cannot place it. An S&P 500
+    name always has the sector of the S&P page."""
+    from app.data import index_lists, sector_map
     sector_map._symbol_to_raw_sector.cache_clear()
     try:
         missing = {s for s in _universe() if sector_map.sector_for_symbol(s)[0] in (None, "Unknown")}
     finally:
         sector_map._symbol_to_raw_sector.cache_clear()
-    assert missing == _UNMATCHED_UNKNOWN
+    assert not missing & set(index_lists.symbols("sp500"))
+    assert len(missing) <= len(index_lists.symbols("ndx100")) // 4, sorted(missing)
 
 
 def test_committed_overrides_are_canonical_and_never_unknown():
     import csv
+    from datetime import date
+    from app.data.index_lists import TICKER_RE
     from app.data.sector_map import _NAME_TO_ETF
     with (_BACKEND / "app" / "data" / "sector_overrides.csv").open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -189,6 +182,6 @@ def test_committed_overrides_are_canonical_and_never_unknown():
     assert len(syms) == len(set(syms))
     assert {r["sector"] for r in rows} <= set(_NAME_TO_ETF)
     assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance", "removed-from-seed"}
-    assert not set(syms) & _UNMATCHED_UNKNOWN
-    removed = {r["symbol"] for r in rows if r["source"] == "removed-from-seed"}
-    assert set(syms) <= _universe() | _FORMER_MEMBERS | removed
+    # a former member keeps its row, so membership is not required: only a real ticker and a date
+    assert all(TICKER_RE.fullmatch(s) for s in syms), syms
+    assert all(date.fromisoformat(r["as_of"]) for r in rows)

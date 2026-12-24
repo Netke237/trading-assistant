@@ -1,4 +1,5 @@
 from app.data.universe_presets import expand_universe, PresetUnavailableError
+from app.services.index_membership_service import ROW_RANGES
 import pytest
 
 def test_sp500_expands():
@@ -7,7 +8,8 @@ def test_sp500_expands():
 
 def test_ndx100_expands():
     result = expand_universe(["NDX100"])
-    assert len(result) == 101
+    lo, hi = ROW_RANGES["ndx100"]
+    assert lo <= len(result) <= hi
 
 def test_dow30_expands():
     result = expand_universe(["DOW30"])
