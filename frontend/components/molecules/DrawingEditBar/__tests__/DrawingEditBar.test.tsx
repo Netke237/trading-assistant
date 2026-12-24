@@ -39,6 +39,7 @@ describe('DrawingEditBar', () => {
         onEditText={jest.fn()}
         onDuplicate={jest.fn()}
         onDelete={jest.fn()}
+        onToggleLock={jest.fn()}
       />,
     );
 
@@ -68,6 +69,7 @@ describe('DrawingEditBar', () => {
         onEditText={onEditText}
         onDuplicate={onDuplicate}
         onDelete={onDelete}
+        onToggleLock={jest.fn()}
       />,
     );
 
@@ -91,7 +93,7 @@ describe('DrawingEditBar', () => {
 describe('DrawingEditBar Fibonacci switches', () => {
   const props = {
     onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
-    onDuplicate: jest.fn(), onDelete: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(), onToggleLock: jest.fn(),
   };
 
   beforeEach(() => {
@@ -121,7 +123,7 @@ describe('DrawingEditBar Fibonacci switches', () => {
 describe('DrawingEditBar channel switch', () => {
   const props = {
     onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
-    onDuplicate: jest.fn(), onDelete: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(), onToggleLock: jest.fn(),
   };
 
   it('reads and sets extend right for this channel', () => {

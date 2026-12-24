@@ -15,7 +15,7 @@ export interface DrawingEditBarProps {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onToggleLock?: () => void;
+  onToggleLock: () => void;
   onExtendRightChange?: (extendRight: boolean) => void;
 }
 

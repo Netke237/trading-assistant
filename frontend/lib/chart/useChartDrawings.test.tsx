@@ -2371,6 +2371,13 @@ describe('useChartDrawings (locked drawings, #1035)', () => {
     expect(stored().map((d) => d.id)).toEqual(['a']);
   });
 
+  it('the eraser removes nothing when its first hit is a locked drawing over an unlocked one', () => {
+    const { env, result } = setup([locked('a', 200), line('b', 200)]);
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(stored().map((d) => d.id)).toEqual(['a', 'b']);
+  });
+
   it.each(['Delete', 'Backspace'])('the %s key leaves a locked drawing selected and stored', (k) => {
     const { click, result } = setup([locked('a', 200)]);
     click(10, 200);

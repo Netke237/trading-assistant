@@ -730,8 +730,8 @@ export function useChartDrawings({
       }
       if (drawingTool === 'eraser') {
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const hit = hittableDrawings().find(d => !d.locked && hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
-        if (hit) {
+        const hit = hittableDrawings().find(d => hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
+        if (hit && !hit.locked) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
           setSelectedId((prev) => (prev === hit.id ? null : prev));
