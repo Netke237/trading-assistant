@@ -26,12 +26,18 @@ Binding (plan section 7, 9.1-9.3):
 Every member of the committed ``config/verdict_files.lock.json`` is hashed from the **blob at that commit**
 (``git show <commit>:backend/<path>``) with the very functions the live reader uses
 (``horizon_verdicts.member_hash``), and recorded per cell. Read and adopt recompute them from live files.
+A member whose file is not in the tree at that commit (the lock gained it later) is recorded as ``absent``:
+it never equals a live hash, so the cell reads stale until an audited rebind covers it (#736 S1).
 
-NOT built here (held, ticket T2-F): the real import of the 50 existing cells and ``--derive-universe``.
+``--rebind --audit <id>`` re-records members only on the cells a committed entry of
+``config/rebind_audits.yaml`` covers (its start commit and reports), and only when the repo is clean and the
+live lock's member set and every member equal the entry's end commit (#736 S1).
+
+NOT built here: ``--derive-universe`` (#736 S2).
 
     python backend/scripts/import_tuning_report.py --summary S --manifest M --pinned-commit PINNED_COMMIT.txt \\
         --repo . --report-path docs/superpowers/measurements/<run>/tuning_summary.json
-    python backend/scripts/import_tuning_report.py --rebind --audit-ref <audit-cited diff>   # Kenneth only
+    python backend/scripts/import_tuning_report.py --rebind --audit <id in config/rebind_audits.yaml>   # Kenneth only
 """
 from __future__ import annotations
 
@@ -169,11 +175,33 @@ def bind(header: dict, manifest: dict, manifest_bytes: bytes, pinned_text: str |
     return "pinned_commit"
 
 
-def member_hashes(lock: dict, read) -> dict[str, str]:
+# A lock member whose file is not in the tree at the pinned commit (the lock gained it later, as
+# app/data/index_lists.py). Recorded, never skipped and never hashed from another tree; it never equals a
+# live sha256, so such a cell reads stale_evidence until an audited rebind covers it (#736 S1).
+ABSENT = "absent"
+
+
+def _member_relpath(member: str) -> str:
+    return member.partition(":")[2].partition("::")[0]
+
+
+def file_exists_at(repo: Path, commit: str, prefix: str = "backend"):
+    def exists(rel: str) -> bool:
+        return _git(repo, "cat-file", "-e", f"{commit}:{prefix}/{rel}").returncode == 0
+    return exists
+
+
+def member_hashes(lock: dict, read, exists=None) -> dict[str, str]:
+    """Each member's hash from ``read``. With ``exists``, a member whose FILE is not in that tree is
+    recorded as ``ABSENT``; every other failure to hash (missing symbol, unparsable file, git error)
+    still refuses."""
     out: dict[str, str] = {}
     for member in hv.member_ids(lock):
         h = hv.member_hash(member, read)
         if h is None:
+            if exists is not None and not exists(_member_relpath(member)):
+                out[member] = ABSENT
+                continue
             raise ImportRefused(f"cannot hash verdict member {member} at the pinned commit")
         out[member] = h
     return out
@@ -194,7 +222,7 @@ def build_cells(summary_path: Path, manifest_path: Path, *, pinned_commit_file: 
     lock = hv.load_lock(Path(root))
     if lock is None:
         raise ImportRefused("config/verdict_files.lock.json or scripts/verdict_files.py is missing or invalid")
-    members = member_hashes(lock, blob_reader(Path(repo), commit))
+    members = member_hashes(lock, blob_reader(Path(repo), commit), file_exists_at(Path(repo), commit))
     prov = manifest["provenance"]
     when = evaluated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     cells = []
@@ -262,27 +290,131 @@ def write_cells(out: Path, new_cells: list[dict], *, replace: bool = False) -> N
     _write_atomic(out, doc)
 
 
-def rebind(out: Path, *, root: Path = BACKEND, audit_ref: str = "", now: str | None = None) -> int:
-    """Re-record every cell's member hashes from the LIVE tree. Only for a documented no-behaviour change,
-    with an explicit audit-cited diff and Kenneth's instruction; never run by a scan, scheduler or agent."""
-    if not audit_ref.strip():
-        raise ImportRefused("--rebind needs --audit-ref naming the audit-cited diff that justifies it")
-    lock = hv.load_lock(Path(root))
+# ── the scoped rebind (#736 S1) ──────────────────────────────────────────────
+
+AUDITS_RELPATH = "config/rebind_audits.yaml"
+_AUDIT_KEYS = ("id", "start_commit", "end_commit", "audit_ref", "plan", "member_ids", "reports")
+_HEX = set("0123456789abcdef")
+
+
+def _is_hex(value, n: int) -> bool:
+    return isinstance(value, str) and len(value) == n and set(value) <= _HEX
+
+
+def load_audit(root: Path, audit_id: str) -> dict:
+    """The committed audit entry ``audit_id`` from ``config/rebind_audits.yaml``, strictly parsed."""
+    path = Path(root) / AUDITS_RELPATH
+    try:
+        doc = yaml.safe_load(path.read_bytes().decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise ImportRefused(f"{AUDITS_RELPATH} is missing or unreadable ({exc})") from exc
+    if not isinstance(doc, dict) or set(doc) != {"schema_version", "audits"} or doc["schema_version"] != 1 \
+            or not isinstance(doc["audits"], list):
+        raise ImportRefused(f"{AUDITS_RELPATH} must be {{schema_version: 1, audits: [...]}}")
+    seen: set[str] = set()
+    for i, entry in enumerate(doc["audits"]):
+        if not isinstance(entry, dict):
+            raise ImportRefused(f"audit entry {i} is not a mapping")
+        unknown, missing = set(entry) - set(_AUDIT_KEYS), set(_AUDIT_KEYS) - set(entry)
+        if unknown:
+            raise ImportRefused(f"audit entry {i}: unknown key(s) {sorted(unknown)}")
+        if missing:
+            raise ImportRefused(f"audit entry {i}: missing key(s) {sorted(missing)}")
+        for key in ("id", "audit_ref", "plan"):
+            if not isinstance(entry[key], str) or not entry[key].strip():
+                raise ImportRefused(f"audit entry {i}: {key} must be a non-empty string")
+        for key in ("start_commit", "end_commit"):
+            if not _is_hex(entry[key], 40):
+                raise ImportRefused(f"audit entry {i}: {key} must be a full 40-character sha")
+        ids = entry["member_ids"]
+        if not isinstance(ids, list) or not ids or not all(isinstance(m, str) for m in ids) \
+                or len(set(ids)) != len(ids):
+            raise ImportRefused(f"audit entry {i}: member_ids must be a non-empty list of unique strings")
+        reps = entry["reports"]
+        if not isinstance(reps, list) or not reps or not all(
+                isinstance(r, dict) and set(r) == {"path", "sha256"} and isinstance(r["path"], str)
+                and _is_hex(r["sha256"], 64) for r in reps):
+            raise ImportRefused(f"audit entry {i}: reports must be a non-empty list of {{path, sha256}}")
+        if entry["id"] in seen:
+            raise ImportRefused(f"duplicate audit id {entry['id']!r}")
+        seen.add(entry["id"])
+    found = [e for e in doc["audits"] if e["id"] == audit_id]
+    if not found:
+        raise ImportRefused(f"no audit entry {audit_id!r} in {AUDITS_RELPATH}")
+    return found[0]
+
+
+def _check_entry_against_git(repo: Path, entry: dict) -> None:
+    """The entry must say what git says at its end commit: the lock's member set, and the sha256 of each
+    listed report as committed bytes (never working-tree bytes, so a CRLF checkout cannot pass or fail it)."""
+    end = entry["end_commit"]
+    if _git(repo, "cat-file", "-e", f"{end}^{{commit}}").returncode != 0:
+        raise ImportRefused(f"audited end commit {end} does not exist in {repo}")
+    try:
+        lock_at_end = json.loads(blob_reader(repo, end)(hv.LOCK_RELPATH).decode("utf-8"))
+        ids_at_end = hv.member_ids(lock_at_end)
+    except Exception as exc:  # noqa: BLE001
+        raise ImportRefused(f"cannot read the lock at the audited end commit ({exc})") from exc
+    if sorted(entry["member_ids"]) != ids_at_end:
+        raise ImportRefused("the entry's member_ids differ from the lock at its end commit")
+    for rep in entry["reports"]:
+        done = _git(repo, "show", f"{end}:{rep['path']}")
+        if done.returncode != 0 or _sha(done.stdout) != rep["sha256"]:
+            raise ImportRefused(f"the entry's reports: {rep['path']} at the end commit does not hash to the listed sha256")
+
+
+def rebind(out: Path, *, audit_id: str, root: Path = BACKEND, repo: Path | None = None,
+           now: str | None = None) -> tuple[int, list[tuple]]:
+    """Re-record member hashes, from the live tree, on exactly the cells a committed audit covered.
+
+    Only for a documented no-behaviour change: ``config/rebind_audits.yaml`` names the audited range
+    (start and end commit), the lock's member set at its end, and the reports the audit looked at. Refuses
+    unless the entry matches git, the repo is clean, the live member set equals the entry's, and every live
+    member equals its blob at the end commit. Rebinds only cells whose ``code_commit`` is the entry's start
+    and whose ``report_sha256`` is listed; every other cell is left as it is and returned. Never run by a
+    scan, scheduler or agent: Kenneth runs it."""
+    root = Path(root)
+    repo = Path(repo) if repo is not None else root.parent
+    entry = load_audit(root, audit_id)
+    _check_entry_against_git(repo, entry)
+    status = _git(repo, "status", "--porcelain")
+    if status.returncode != 0 or status.stdout.strip():
+        raise ImportRefused("the working tree is not clean; commit or remove every change before a rebind")
+    lock = hv.load_lock(root)
     if lock is None:
         raise ImportRefused("lock or generator script missing or invalid")
-    cells = _existing(out)
-    live = {}
-    for member in hv.member_ids(lock):
-        h = hv.member_hash(member, lambda rel: (Path(root) / rel).read_bytes())
-        if h is None:
-            raise ImportRefused(f"cannot hash live member {member}")
+    live_ids = hv.member_ids(lock)
+    if live_ids != sorted(entry["member_ids"]):
+        raise ImportRefused("the live lock's member set differs from the audited one; a new range needs its own audit")
+    at_end = blob_reader(repo, entry["end_commit"])
+    live: dict[str, str] = {}
+    for member in live_ids:
+        h = hv.member_hash(member, lambda rel: (root / rel).read_bytes())
+        if h is None or h != hv.member_hash(member, at_end):
+            raise ImportRefused(f"live member {member} differs from the audited end commit")
         live[member] = h
+    cells = _existing(out)
+    reports = {r["sha256"] for r in entry["reports"]}
     stamp = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    record = {"audit": entry["id"], "start_commit": entry["start_commit"], "end_commit": entry["end_commit"],
+              "audit_ref": entry["audit_ref"], "at": stamp}
+    left_out: list[tuple] = []
+    count = 0
     for cell in cells:
-        cell["evidence"]["members"] = dict(live)
-        cell["evidence"]["rebound"] = [*cell["evidence"].get("rebound", []), {"audit_ref": audit_ref, "at": stamp}]
-    _write_atomic(out, {"schema_version": hv.SCHEMA_VERSION, "cells": cells})
-    return len(cells)
+        ev = cell["evidence"]
+        if ev.get("code_commit") == entry["start_commit"] and ev.get("report_sha256") in reports:
+            ev["members"] = dict(live)
+            ev["rebound"] = [*ev.get("rebound", []), dict(record)]
+            count += 1
+        else:
+            left_out.append((cell["strategy"], cell["direction"], cell["horizon"]))
+    if count == 0:
+        raise ImportRefused("0 cells matched the audit's start commit and reports; nothing rebound "
+                            "(a CRLF checkout of the summaries changes their sha256)")
+    doc = {"schema_version": hv.SCHEMA_VERSION, "cells": cells}
+    hv.parse_verdict_doc(doc)
+    _write_atomic(out, doc)
+    return count, left_out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -297,14 +429,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None, help="default: <root>/config/horizon_verdicts.yaml")
     ap.add_argument("--replace", action="store_true")
     ap.add_argument("--evaluated-at", default=None)
-    ap.add_argument("--rebind", action="store_true", help="re-record member hashes from the live tree")
-    ap.add_argument("--audit-ref", default="")
+    ap.add_argument("--rebind", action="store_true",
+                    help="re-record member hashes from the live tree on the cells a committed audit covered")
+    ap.add_argument("--audit", default="", help="id of the entry in config/rebind_audits.yaml (with --rebind)")
     args = ap.parse_args(argv)
     out = args.out or args.root / hv.VERDICTS_RELPATH
     try:
         if args.rebind:
-            n = rebind(out, root=args.root, audit_ref=args.audit_ref)
+            if not args.audit.strip():
+                raise ImportRefused("--rebind needs --audit <id> naming an entry in config/rebind_audits.yaml")
+            n, left_out = rebind(out, audit_id=args.audit, root=args.root, repo=args.repo)
             print(f"re-bound {n} cells in {out}")
+            for key in left_out:
+                print(f"left as it is (not covered by audit {args.audit}): {key}")
             return 0
         if not (args.summary and args.manifest and args.report_path):
             raise ImportRefused("--summary, --manifest and --report-path are required")
