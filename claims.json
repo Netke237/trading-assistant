@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "claude/sharp-brown-pp2zso",
-      "claimed_at": "2026-12-24T10:20:12Z",
-      "expires_at": "2026-12-24T13:20:12Z",
-      "note": "escape decimal dots in negative text-query regexes (flaky TradeCard test seen on #1056)",
-      "task": "TEST-REGEX-DOTS"
-    }
-  ]
+  "claims": []
 }
