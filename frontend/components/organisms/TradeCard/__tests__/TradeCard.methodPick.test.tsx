@@ -527,7 +527,7 @@ describe('TC-UI-02 selected recommendation', () => {
     expect(recommendation().getByText('Matched result option premium').parentElement).toHaveTextContent('$6.24 /share');
     expect(recommendation().getByText('Independent target probability before expiry').parentElement).toHaveTextContent('40%');
     expect(recommendation().queryByText(/Armed stop|edge|target-first|target first/)).not.toBeInTheDocument();
-    expect(recommendation().queryByText(/7.25/)).not.toBeInTheDocument();
+    expect(recommendation().queryByText(/7\.25/)).not.toBeInTheDocument();
   });
 
   it('selected race shows its own premium, exclusive probability and edge only', async () => {
@@ -541,7 +541,7 @@ describe('TC-UI-02 selected recommendation', () => {
     expect(recommendation().getByText('Barrier Race edge per contract').parentElement).toHaveTextContent('$120.00 at 1.80x');
     // #608 — the armed barriers ($1.50 option / $179.64 stock) are the race's
     // run inputs, shown once in the Monte Carlo stop context, not repeated here.
-    expect(recommendation().queryByText(/6.24|40%|computed via: Monte Carlo/)).not.toBeInTheDocument();
+    expect(recommendation().queryByText(/6\.24|40%|computed via: Monte Carlo/)).not.toBeInTheDocument();
   });
 
   it('selected race labels target-first with the allocated weight, not the re-rounded raw share', async () => {
@@ -620,7 +620,7 @@ describe('TC-UI-02 selected recommendation', () => {
     if (method === 'barrier_race') {
       await waitFor(() => expect(onMethodPickChange).toHaveBeenCalledWith(null));
       expect(recommendation().getByText(/Selected method results unavailable/)).toBeVisible();
-      expect(recommendation().queryByText(/7.25|Armed stop|6.24/)).not.toBeInTheDocument();
+      expect(recommendation().queryByText(/7\.25|Armed stop|6\.24/)).not.toBeInTheDocument();
     } else {
       expect(onMethodPickChange).not.toHaveBeenCalledWith(null);
       expect(recommendation().getByText('Matched result option premium').parentElement).toHaveTextContent('$6.24 /share');
