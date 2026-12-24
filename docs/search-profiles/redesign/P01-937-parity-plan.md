@@ -2,7 +2,7 @@
 
 [claude · board-worker] Slice plan under #875 / #937, branch `board/trend-validation-p01-937-966fb677`, base `integration/trend-validation-875` at 49e4773e (#1029, #1044, #1054, #1058, #1072 and #1080 merged; #936 closed). Claim `TREND-VALIDATION-P01`. Door: **two-way**, because the slice changes only tests and docs: no screen, saved-data, order or authorization change. If the build ends up touching any file under `backend/app/`, `frontend/app/`, `frontend/components/` or `frontend/lib/`, the door becomes one-way and the PR waits for Kenneth. PR into `integration/trend-validation-875`.
 
-**Status: draft. Plan audit not yet run.**
+**Status: plan audit round 1 clean (0 gate findings, 196680c9).**
 
 ## Authority
 
@@ -189,12 +189,12 @@ cd frontend && npm run typecheck && npm run test -- --runInBand --testPathPatter
 
 This slice changes no application code, so every new test is expected to pass on its first run against the unchanged code. CODING_STANDARDS §6 "red before green" is met through the sabotage check instead. Each test counts only once the implementer has shown it red under a named, temporary mutation, reverted before commit and reported with its failing test names:
 
-- `linked_reads.DETAIL_FIELDS` gains `mid` (or `dte`) → T1-2/3, T2-3 red (phone loses Mid 12.3 / DTE 30).
-- `blank_primary` stops setting `contractBlockedReason` → T1-2, T2-3 red.
+- `linked_reads.DETAIL_FIELDS` gains `mid` (or `dte`) → T1-2/3 red (phone loses Mid 12.3 / DTE 30). (Record correction: not T2; the Jest tests render the golden and never call the backend.)
+- `blank_primary` stops setting `contractBlockedReason` → T1-2 red. (Record correction: not T2, for the same reason.)
 - `scan_jobs._unverified` returns `{}` → T1-4 red.
 - `select_contract` ignores `contractBlockedReason` → T1-5 red (generic message instead of R).
 - The fixture UPS `mid` changed to 8.45 in a scratch copy only (golden left at 8.4) → T1-2/3, T1-7b and T2-1 red. This proves the goldens are compared, not echoed.
-- `_rule_trigger` patched to 11 → T1-7a red (73).
+- `_rule_trigger` patched to 15 → T1-7a red (73). (Record correction: this said 11, which gives 71.8 and rounds to 72, so it stays green.)
 - The desktop `rightLabel` returns `C` / `P` → T2-1/2 red. The phone `show()` applies `toFixed(2)` → T2-1 red (`8.40`).
 - The desktop headline computes DTE from expiry and `Date.now()` → T2-7 red.
 - `cardIdentityGate` ignores `identity_checked` → T2-4 red.

@@ -202,7 +202,7 @@ it('a clear call (UPS): desktop and phone show the same strike, side, expiry, DT
   expect(d.detail('DTE')).toBe('184d');
   expect(d.detail('Mid')).toBe('$8.40');
   expect(d.detail('Capital at risk')).toBe('$840');
-  expect(d.stockMeta()).toContain('72/100 · CAUTION');
+  expect(d.stockMeta()).toBe('›Stock Qualification72/100 · CAUTION · backtested confidence 70%');
   expect(d.contractMeta()).toContain('59/100 · CAUTION');
   expect(d.headerBadge()).toBe('CAUTION');
   expect(d.finalStatus()).toBe('CAUTION');
@@ -285,7 +285,7 @@ it('a conflicting call (MSFT): both screens block it and keep its DTE and mid', 
   expect(d.detail('Delta')).toBe(DASH);
   expect(d.detail('Theta / day')).toBe(DASH);
   expect(d.detail('IV rank')).toBe(DASH);
-  expect(d.stockMeta()).toContain('81/100 · PASS');
+  expect(d.stockMeta()).toBe('›Stock Qualification81/100 · PASS · backtested confidence 70%');
   expect(d.contractMeta()).toBe(`›Contract Qualification${DASH}`);
   expect(d.headerBadge()).toBe('PASS');
   cleanup();

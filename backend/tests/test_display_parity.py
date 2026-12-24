@@ -92,6 +92,10 @@ def test_the_fixture_is_a_checked_options_result():
     result = ScanResult.model_validate(SCAN)
     assert result.identity_checked is True
     assert [c.symbol for c in result.candidates] == list(SYMBOLS)
+    # Each identity belongs to its own card: only MSFT conflicts, on its expiry.
+    assert {c.symbol: (c.contractIdentity.primary, list(c.contractIdentity.primaryParts))
+            for c in result.candidates} == {
+        "UPS": (None, []), "BRK.B": (None, []), "MSFT": ("conflict", ["expiry"])}
     for card in result.candidates:
         identity = card.contractIdentity
         assert len(identity.legs) == len(card.legs or []) == 0, card.symbol
