@@ -157,6 +157,21 @@ async def _bootstrap_mobile_auth_tables(engine, settings) -> bool:
     return True
 
 
+async def _ensure_drawings_locked_column(engine) -> None:
+    """CHART-DRAWINGS-LOCK: add `drawings.locked` to an existing SQLite development
+    database, where Alembic is not run. PostgreSQL gets it from Alembic. Idempotent;
+    existing rows read unlocked."""
+    if engine.dialect.name != 'sqlite':
+        return
+    async with engine.begin() as conn:
+        rows = await conn.exec_driver_sql("PRAGMA table_info(drawings)")
+        columns = {row[1] for row in rows}
+        if columns and 'locked' not in columns:
+            await conn.exec_driver_sql(
+                "ALTER TABLE drawings ADD COLUMN locked BOOLEAN NOT NULL DEFAULT 0"
+            )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _portfolio_monitor_task, _regime_monitor_task, _chart_alert_scheduler_task
@@ -173,6 +188,7 @@ async def lifespan(app: FastAPI):
             await conn.run_sync(ScanJobBase.metadata.create_all)
             await conn.run_sync(PushBase.metadata.create_all)
             await conn.run_sync(VerdictHistoryBase.metadata.create_all)
+    await _ensure_drawings_locked_column(engine)
     await _bootstrap_mobile_auth_tables(engine, get_settings())
     # ── Startup ──────────────────────────────────────────────────────────
     _web_concurrency = int(os.getenv("WEB_CONCURRENCY", "1"))

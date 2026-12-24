@@ -73,6 +73,11 @@ def _create_fundamentals(db):
         " PRIMARY KEY (symbol, fiscal_period_end))")
 
 
+def _create_drawings(db):
+    # Every real database has this table; `upgrade head` adds `locked` to it.
+    db.execute("CREATE TABLE drawings (id VARCHAR(64) NOT NULL PRIMARY KEY)")
+
+
 def _create_alert_action_tables(db):
     # The columns of portfolio_positions and position_alert_history that the
     # PORTFOLIO-ALERT-ACTION target_first_hit_at revision reads and alters.
@@ -139,6 +144,7 @@ def test_upgrade_from_main_head_adds_basis_columns(tmp_path):
         _create_closed_positions(db)
         _create_alert_action_tables(db)
         _create_fundamentals(db)
+        _create_drawings(db)
     alembic = _alembic_runner(path)
     alembic("stamp", MAIN_HEAD)
     alembic("upgrade", "head")

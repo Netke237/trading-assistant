@@ -62,5 +62,6 @@ export interface Drawing {
   color: string;
   width: number;
   text?: string;
+  locked?: boolean;         // cannot be moved, resized or removed (#1035)
   createdAt: string;
 }

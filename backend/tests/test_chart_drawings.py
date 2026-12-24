@@ -238,3 +238,41 @@ async def test_validator_on_shared_fixtures(case):
             assert [(d['kind'], d['points'], d['text']) for d in listed] == [
                 (case['drawing']['kind'], case['drawing']['points'], case['drawing']['text'])
             ]
+
+
+# ── Lock (#1035) ─────────────────────────────────────────────────────────────
+
+_LOCKABLE = {
+    'id': 'lk', 'symbol': 'AAPL', 'interval': '1D', 'kind': 'hline',
+    'points': [{'time': 0, 'price': 150.0}], 'color': '#fff', 'width': 1,
+    'createdAt': '2026-12-24T00:00:00Z',
+}
+
+
+@pytest.mark.asyncio
+async def test_upsert_without_locked_keeps_the_stored_lock():
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        async def stored():
+            return (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()[0]
+
+        await client.post('/chart/drawings', json={**_LOCKABLE, 'locked': True})
+        assert (await stored())['locked'] is True
+
+        # An older client does not send `locked`; null means the same.
+        for body in ({**_LOCKABLE, 'color': '#f00'}, {**_LOCKABLE, 'locked': None}):
+            resp = await client.post('/chart/drawings', json=body)
+            assert resp.json()['locked'] is True
+            assert (await stored())['locked'] is True
+
+        await client.post('/chart/drawings', json={**_LOCKABLE, 'locked': False})
+        assert (await stored())['locked'] is False
+
+
+@pytest.mark.asyncio
+async def test_a_new_drawing_without_locked_is_unlocked():
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=_LOCKABLE)
+        assert resp.json()['locked'] is False
+        assert (await client.get('/chart/drawings')).json()[0]['locked'] is False

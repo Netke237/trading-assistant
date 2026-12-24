@@ -580,6 +580,7 @@ export default function ChartWorkspace() {
                 onEditText={editSelectedText}
                 onDuplicate={duplicateSelectedDrawing}
                 onDelete={deleteSelectedDrawing}
+                onToggleLock={() => updateSelectedDrawing({ locked: !selectedDrawing.locked })}
                 onExtendRightChange={(on) => updateSelectedDrawing({ text: channelText(on) })}
               />
             )}
@@ -665,8 +666,8 @@ export default function ChartWorkspace() {
       )}
       {clearConfirm && (
         <ConfirmDialog
-          title={`Remove all ${clearConfirm.count} ${clearConfirm.count === 1 ? 'drawing' : 'drawings'} on ${clearConfirm.symbol}, on every interval?`}
-          confirmLabel="Remove all"
+          title={clearConfirm.title}
+          confirmLabel={clearConfirm.kept > 0 ? 'Remove' : 'Remove all'}
           onConfirm={confirmClearDrawings}
           onCancel={cancelClearDrawings}
         />

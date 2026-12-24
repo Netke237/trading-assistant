@@ -27,8 +27,8 @@ import {
 import {
   EMPTY_HISTORY,
   pushHistory,
-  redoHistory,
-  undoHistory,
+  samePoints,
+  stepHistory,
   type HistoryEntry,
   type HistoryState,
 } from '@/lib/chart/drawingHistory';
@@ -69,7 +69,7 @@ export interface UseChartDrawingsResult {
   /** Asks for confirmation; nothing is removed until `confirmClearDrawings`. */
   clearDrawings: () => void;
   /** Set while the Clear all confirmation is open. */
-  clearConfirm: { count: number; symbol: string } | null;
+  clearConfirm: { count: number; kept: number; symbol: string; title: string } | null;
   confirmClearDrawings: () => void;
   cancelClearDrawings: () => void;
   /** Hides every drawing of the current stock; not saved, and reset on a stock switch. */
@@ -92,6 +92,8 @@ interface EmptyClickState {
   startX: number;
   startY: number;
   wasDrag: boolean;
+  /** A locked drawing under the pointer: a click selects it, a drag pans. */
+  lockedId: string | null;
 }
 
 interface DragState {
@@ -130,8 +132,11 @@ function cloneDrawing(d: Drawing): Drawing {
   return { ...d, points: d.points.map((p) => ({ ...p })) };
 }
 
-function pointsEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.time === b[i].time && p.price === b[i].price);
+function clearTitle(count: number, kept: number, symbol: string): string {
+  const noun = (n: number) => (n === 1 ? 'drawing' : 'drawings');
+  if (kept === 0) return `Remove all ${count} ${noun(count)} on ${symbol}, on every interval?`;
+  return `Remove ${count} ${noun(count)} on ${symbol}, on every interval? ` +
+    `${kept} locked ${noun(kept)} ${kept === 1 ? 'is' : 'are'} kept.`;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -281,9 +286,9 @@ export function useChartDrawings({
 
   const replayUndo = useCallback(() => {
     showDrawings();
-    const { state, entry } = undoHistory(historyRef.current);
-    if (!entry) return;
+    const { state, entry } = stepHistory(historyRef.current, 'undo', useDrawingStore.getState().drawings);
     historyRef.current = state;
+    if (!entry) return;
     if (entry.kind === 'create') {
       removeDrawingRef.current(entry.drawing.id);
       setSelectedId((prev) => (prev === entry.drawing.id ? null : prev));
@@ -301,9 +306,9 @@ export function useChartDrawings({
 
   const replayRedo = useCallback(() => {
     showDrawings();
-    const { state, entry } = redoHistory(historyRef.current);
-    if (!entry) return;
+    const { state, entry } = stepHistory(historyRef.current, 'redo', useDrawingStore.getState().drawings);
     historyRef.current = state;
+    if (!entry) return;
     if (entry.kind === 'create') {
       addDrawingRef.current(cloneDrawing(entry.drawing));
     } else if (entry.kind === 'delete') {
@@ -378,6 +383,7 @@ export function useChartDrawings({
         const target = useDrawingStore.getState().drawings.find((d) => d.id === id);
         if (target) {
           e.preventDefault();
+          if (target.locked) return;
           removeDrawingRef.current(id);
           recordHistory({ kind: 'delete', drawing: cloneDrawing(target) });
           setSelectedId(null);
@@ -564,7 +570,7 @@ export function useChartDrawings({
         detachWindowListeners();
         emptyClickRef.current = null;
         if (!emptyClick.wasDrag) {
-          setSelectedId(null);
+          setSelectedId(emptyClick.lockedId);
         }
         return;
       }
@@ -585,7 +591,7 @@ export function useChartDrawings({
       const finalPoints = dropped && isRefused(drag, dropped) ? null : dropped ?? drag.lastValidPoints;
       if (finalPoints != null) {
         updateDrawingRef.current(drag.id, { points: finalPoints }, { persist: true });
-        if (!pointsEqual(drag.startDrawing.points, finalPoints)) {
+        if (!samePoints(drag.startDrawing.points, finalPoints)) {
           const before = cloneDrawing(drag.startDrawing);
           const after: Drawing = { ...before, points: finalPoints.map((p) => ({ ...p })) };
           recordHistory({ kind: 'update', before, after });
@@ -629,8 +635,10 @@ export function useChartDrawings({
           break;
         }
       }
-      if (!hit) {
+      // A locked drawing never starts a drag: the chart gets the press and pans.
+      if (!hit || hit.locked) {
         emptyClickRef.current = {
+          lockedId: hit?.id ?? null,
           pointerId: e.pointerId,
           startX: x,
           startY: y,
@@ -722,7 +730,7 @@ export function useChartDrawings({
       }
       if (drawingTool === 'eraser') {
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
-        const hit = hittableDrawings().find(d => hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
+        const hit = hittableDrawings().find(d => !d.locked && hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
         if (hit) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
@@ -870,7 +878,7 @@ export function useChartDrawings({
       if (!existing) return;
       const changed = (Object.keys(patch) as Array<keyof Drawing>).some((key) => {
         if (key === 'points' && patch.points) {
-          return !pointsEqual(existing.points, patch.points);
+          return !samePoints(existing.points, patch.points);
         }
         return patch[key] !== existing[key];
       });
@@ -907,6 +915,7 @@ export function useChartDrawings({
   const deleteSelectedDrawing = useCallback(() => {
     if (!selectedId) return;
     const existing = useDrawingStore.getState().drawings.find((d) => d.id === selectedId);
+    if (existing?.locked) return;
     if (existing) {
       recordHistory({ kind: 'delete', drawing: cloneDrawing(existing) });
     }
@@ -954,8 +963,12 @@ export function useChartDrawings({
   // Counted at render so the dialog stays right if a sync or a key changes the set.
   const clearConfirm = useMemo(() => {
     if (clearSymbol == null) return null;
-    const count = drawings.filter((d) => d.symbol === clearSymbol).length;
-    return count > 0 ? { count, symbol: clearSymbol } : null;
+    const all = drawings.filter((d) => d.symbol === clearSymbol);
+    const count = all.filter((d) => !d.locked).length;
+    const kept = all.length - count;
+    return count > 0
+      ? { count, kept, symbol: clearSymbol, title: clearTitle(count, kept, clearSymbol) }
+      : null;
   }, [drawings, clearSymbol]);
 
   // Forget a confirmation whose drawings are gone, or it would reappear with the next one.
@@ -964,7 +977,7 @@ export function useChartDrawings({
   }, [clearSymbol, clearConfirm]);
 
   const clearDrawings = useCallback(() => {
-    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol)) return;
+    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol && !d.locked)) return;
     showDrawings();
     setClearSymbol(symbol);
   }, [symbol, showDrawings]);
@@ -973,7 +986,7 @@ export function useChartDrawings({
     if (clearSymbol == null) return;
     const scopeDrawings = useDrawingStore
       .getState()
-      .drawings.filter((d) => d.symbol === clearSymbol)
+      .drawings.filter((d) => d.symbol === clearSymbol && !d.locked)
       .map(cloneDrawing);
     if (scopeDrawings.length > 0) {
       recordHistory({ kind: 'clear', drawings: scopeDrawings });

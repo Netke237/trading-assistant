@@ -15,6 +15,7 @@ export interface DrawingEditBarProps {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onToggleLock?: () => void;
   onExtendRightChange?: (extendRight: boolean) => void;
 }
 
@@ -45,6 +46,7 @@ export default function DrawingEditBar({
   onEditText,
   onDuplicate,
   onDelete,
+  onToggleLock,
   onExtendRightChange,
 }: DrawingEditBarProps) {
   return (
@@ -101,6 +103,9 @@ export default function DrawingEditBar({
           Edit
         </button>
       )}
+      <button type="button" className={styles.actionBtn} onClick={onToggleLock}>
+        {drawing.locked ? 'Unlock' : 'Lock'}
+      </button>
       <button type="button" className={styles.actionBtn} onClick={onDuplicate}>
         Duplicate
       </button>
@@ -108,6 +113,8 @@ export default function DrawingEditBar({
         type="button"
         className={`${styles.actionBtn} ${styles.deleteBtn}`}
         onClick={onDelete}
+        disabled={drawing.locked}
+        title={drawing.locked ? 'Unlock to delete' : undefined}
       >
         Delete
       </button>

@@ -8,7 +8,8 @@ async function pushDrawingToAPI(drawing: Drawing): Promise<void> {
     await fetch(`${getApiBase()}/chart/drawings`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(drawing),
+      // Always sent: the backend keeps its stored lock when it is missing.
+      body: JSON.stringify({ ...drawing, locked: drawing.locked === true }),
     });
   } catch { /* fire-and-forget */ }
 }
@@ -73,8 +74,12 @@ interface DrawingStoreState {
   syncFromBackend: (symbol: string) => Promise<void>;
 }
 
-export function migrateDrawings(persistedState: unknown, _version: number): DrawingStoreState {
+export function migrateDrawings(persistedState: unknown, version: number): DrawingStoreState {
   const prev = (persistedState as Partial<DrawingStoreState> | null) ?? {};
+  // v2 added `locked`; every drawing saved before it is unlocked.
+  if (version < 2 && Array.isArray(prev.drawings)) {
+    return { ...prev, drawings: prev.drawings.map((d) => ({ ...d, locked: false })) } as DrawingStoreState;
+  }
   return prev as DrawingStoreState;
 }
 
@@ -94,8 +99,10 @@ export const useDrawingStore = create<DrawingStoreState>()(
       },
 
       clearForSymbol: (symbol) => {
-        const toDelete = get().drawings.filter((d) => d.symbol === symbol);
-        set((s) => ({ drawings: s.drawings.filter((d) => d.symbol !== symbol) }));
+        // Locked drawings are kept.
+        const toDelete = get().drawings.filter((d) => d.symbol === symbol && !d.locked);
+        const ids = new Set(toDelete.map((d) => d.id));
+        set((s) => ({ drawings: s.drawings.filter((d) => !ids.has(d.id)) }));
         toDelete.forEach((d) => enqueueMutation(d.id, () => deleteDrawingFromAPI(d.id)));
       },
 
@@ -158,7 +165,7 @@ export const useDrawingStore = create<DrawingStoreState>()(
       }),
       skipHydration: true,
       partialize: (state) => ({ drawings: state.drawings }),
-      version: 1,
+      version: 2,
       migrate: migrateDrawings,
     },
   ),
