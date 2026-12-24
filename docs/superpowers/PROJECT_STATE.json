@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-24 STOCKS-HORIZON-T2-IMPORT: PR #1087 open, one-way, waiting for Kenneth",
+  "updated": "2026-12-24 STOCKS-HORIZON-T2-IMPORT: merged via PR #1087 at aabfb0cb (Kenneth merged)",
   "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/stocks-horizon-t2-import-dcb70ca8",
@@ -1025,12 +1025,12 @@
     {
       "id": "MOBILE-INCOME",
       "name": "Income mode on the phone (#972, ADR 0006)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 972,
       "branch": "board/mobile-income-1f4a90f0",
       "size": "L",
       "complexity": 3,
-      "completion_pct": 90,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-23-mobile-income-plan.md",
       "door": "one-way (messages to people: Income phone and scheduled runs send the existing Telegram notice and Web Push alert; Kenneth chose to keep them, in session 2026-12-23)",
       "audit_rounds": 2,
@@ -1057,17 +1057,17 @@
         "reviewer": "Fresh general-purpose auditor (Opus 5.5, gate-auditor brief; no gate-auditor type in cloud), code round 1, origin/main...56d13982 (whole phase): 0 gate findings. Sabotage: 18 breaks, 16 red; green: untrusted manual count 0 instead of null (result_unavailable still hides it) and null percent as 0% (shipped code prints a dash)."
       },
       "pr": 1081,
-      "merge": "waiting-merge: PR #1081, audited head 56d13982 (+ state records only); one-way door (messages to people); Kenneth merges."
+      "merge": "merged via PR #1081 at 0fc10191 (Kenneth merged, 2026-12-24); exact-head CI (backend, frontend, test) passed on 3da3ab65 (audited head 56d13982 + state and evidence-screenshot commits). #972 closed."
     },
     {
       "id": "STOCKS-HORIZON-T2-IMPORT",
       "name": "J1 import: check, then rebind; importer guards, --derive-universe, mini-PC commands (#736; unblocks #188)",
-      "status": "built",
+      "status": "shipped",
       "tracking_issue": 736,
       "branch": "board/stocks-horizon-t2-import-dcb70ca8",
       "size": "L",
       "complexity": 4,
-      "completion_pct": 95,
+      "completion_pct": 100,
       "plan": "docs/superpowers/plans/2026-12-24-stocks-horizon-t2-import-plan.md",
       "door": "one-way (the later import writes persisted verdict data that gates adoption; Kenneth merges and OKs the rebind)",
       "audit_rounds": 5,
@@ -1100,7 +1100,7 @@
       ],
       "code_audit": "round 5 (code round 1): fresh auditor (Opus), whole change e8978a57..b4edd395: 0 gate findings. Ran the real 12-report import (without --derive-universe) and the rebind in a scratch clone: 60 cells, then 19 passes_bar_not_adopted / 11 fails_bar / 30 bearish_blocked_p0b; J1 entry verified against git; sabotage (rebind report filter removed) caught by test_rebind_leaves_a_cell_from_an_unlisted_report_byte_identical.",
       "pr": 1087,
-      "merge": "waiting for Kenneth (one-way); then he runs IMPORT_RUNBOOK.md on the mini PC"
+      "merge": "merged via PR #1087 at aabfb0cb (Kenneth merged, 2026-12-24); exact-head CI (backend, frontend, test) passed on 03b68320. Tooling only: horizon_verdicts.yaml is still empty until Kenneth runs IMPORT_RUNBOOK.md on the mini PC and merges its PR (tracked in #736, which stays open)."
     }
   ],
   "already_shipped": [
