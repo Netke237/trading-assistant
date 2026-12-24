@@ -16,10 +16,13 @@ Scope is the body of #1101. This file says how.
   (not verified).
 - A PR opened with `GITHUB_TOKEN` gets its `pull_request` runs in an approval-required state
   (GitHub docs, found by web search; not tried here).
+- The cells of `config/horizon_verdicts.yaml` hash `app/data/sector_overrides.csv`
+  (`config/verdict_files.lock.json`): any edit of it turns all 60 verdicts stale. **Owner decision
+  (session chat, 2026-12-24): the seed refresh never edits that file.**
 
 ## 2. Script `backend/scripts/refresh_seed_lists.py`
 
-`refresh_seeds(*, fetch, yf_sector, force, today) -> {name: outcome}` plus a `main()`.
+`refresh_seeds(*, fetch, yf_sector, force) -> {name: outcome}` plus a `main()`.
 Reuses `ims.PAGE_URLS`, `PARSERS`, `validate_fetched`, `CHANGE_LIMITS`, `_merge_rows`, `_Ctx`,
 `_read_overrides`. No change to `index_membership_service` or `index_lists`.
 
@@ -37,31 +40,26 @@ Per list, independently:
 
 **Sector sync and removed symbols.** `sector_map` reads sp500, ndx100, dow30, then
 `sector_overrides.csv`; dropping a row hands the answer to the next of these, which may be older.
-Three rules, all comparing through `NORMALIZE`, all reported:
+`sector_overrides.csv` is read and never written (owner decision, section 1). Two rules, both
+comparing through `NORMALIZE`, both reported:
 
 1. **Sync.** Only in a run that writes at least one seed for a membership change, and whose S&P
-   page passed step 1: every symbol on that page gets the page's sector in (a) each seed row that
-   is being kept (also in a list whose membership did not change, which is then rewritten with only
-   those sectors changed) and (b) its existing `sector_overrides.csv` row (`source` =
-   `wikipedia-gics`, `as_of` = today). A `held` or `rejected` list keeps its rows,
-   order and every other column, but the `sector` cell of its existing rows is corrected too (when
-   its current seed is usable); its status and exit 1 stay. A run with no membership change
-   anywhere writes nothing.
+   page passed step 1: every symbol on that page gets the page's sector in each seed row that is
+   being kept (also in a list whose membership did not change, which is then rewritten with only
+   those sectors changed). A `held` or `rejected` list keeps its rows, order and every other column,
+   but the `sector` cell of its existing rows is corrected too (when its current seed is usable);
+   its status and exit 1 stay. A run with no membership change anywhere writes nothing.
 2. **Removed from sp500, still in ndx100 or dow30** (also when that list is `held` or `rejected`):
    the remaining row takes the dropped row's known sector, so the app's answer does not change.
-3. **In no seed any more:** if the dropped row had a known sector and `sector_overrides.csv` has
-   no row, append one (canonical sector, `source` = `removed-from-seed`, `as_of` = today). An
-   existing row is **kept**, never overwritten by the dropped seed sector (the seed can be the
-   older side; rule 1 keeps the override current while the symbol is a member); a disagreement is
-   listed in the report.
 
-Rows of the overrides file not named by rule 1 or 3 stay byte for byte. `sector_overrides.csv` is
-listed in `config/verdict_files.lock.json`: if a test of that fails, follow that file's own
-procedure, never weaken the check. `scripts/fill_sectors.py` gets a one-line docstring note that a
-re-run drops `removed-from-seed` rows.
+A symbol in no seed any more gets no override row. Where its dropped row had a known sector, the
+report lists it under the first list that dropped it: "without a sector" when the override file has
+none, or "differing override" when the file's sector is another one. The first is then answered as
+Unknown (unless the app's runtime `retired.csv` has it), the second with the override's sector.
 
 **Report** (`--report <path>`, always written): per list status, reason, added, removed, unplaced
-rows (sector `Unknown`), new S&P symbols without liquidity; source pages and date; a `Door:` line
+rows (sector `Unknown`), new S&P symbols without liquidity, the two removed-symbol lists above and
+why the override file is not edited; source pages and date; a `Door:` line
 and an `## Evidence` section so the file can be used as a PR body and passes
 `scripts/check_pr_evidence.py`. It also says how to start the checks (section 3).
 
@@ -103,17 +101,19 @@ companies that can join the S&P 500 and asserts that the override file holds som
 changed list → new seed, correct added/removed, header kept, liquidity kept · unchanged → file bytes
 identical, exit 0 · bad page → that membership untouched, others written, exit 1 · over the limit → held,
 and written with `force` · runtime files and `retired.csv` never read or written · sync updates kept
-seed rows and override rows from the S&P page (including a list with unchanged membership) · no
+seed rows from the S&P page (including a list with unchanged membership) · no
 membership change writes nothing, sectors included · symbol leaving sp500 but staying in ndx100 keeps
 its sector (ndx100 changed, unchanged and held) · a held list gets corrected sector cells, so a later
-forced run cannot bring an old sector back · fully removed symbol: missing override appended, an
-existing newer override survives · unrelated override rows unchanged · report passes `check_pr_evidence` ·
-workflow file: has the four months and `workflow_dispatch`, no merge command, no push to `main`.
+forced run cannot bring an old sector back · `sector_overrides.csv` bytes unchanged by a refresh with
+removals and sector corrections (owner decision) · removed symbols without a sector or with a
+differing override are reported · report says why the override file is not edited · report passes
+`check_pr_evidence` · workflow file: has the four months and `workflow_dispatch`, no merge command,
+no push to `main`.
 
 ## 6. Tickets
 
 1. Script, report and tests.
-2. One-time refresh of the seeds (and overrides), seed-dependent tests (blocked by 1).
+2. One-time refresh of the seeds, seed-dependent tests (blocked by 1).
 3. Workflow, its test, and `docs/architecture.md` "Index lists" (blocked by 1).
 
 ## 7. Door and what stays open after the merge

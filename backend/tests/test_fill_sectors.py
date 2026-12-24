@@ -187,7 +187,7 @@ def test_committed_overrides_are_canonical_and_never_unknown():
     syms = [r["symbol"] for r in rows]
     assert len(syms) == len(set(syms))
     assert {r["sector"] for r in rows} <= set(_NAME_TO_ETF)
-    assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance", "removed-from-seed"}
+    assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance"}
     # a former member keeps its row, so membership is not required: only a real ticker and a date
     assert all(TICKER_RE.fullmatch(s) for s in syms), syms
     assert all(date.fromisoformat(r["as_of"]) for r in rows)

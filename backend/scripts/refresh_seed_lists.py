@@ -5,8 +5,11 @@ Plan docs/superpowers/plans/2026-12-24-index-seed-refresh-plan.md, section 2. Th
 that service's parsers, checks and change limits. Runtime files and retired.csv are not touched.
 
 Each list is independent: a rejected or held list keeps its members. In a run that writes a
-membership change, sectors are also brought up to date in the kept rows and in
-sector_overrides.csv, so that dropping a row never brings an older sector back.
+membership change, sectors are also brought up to date in the kept rows.
+
+sector_overrides.csv is read but never written: config/horizon_verdicts.yaml cells hash it
+(config/verdict_files.lock.json), so any edit turns the stored verdicts stale. The report names the
+removed symbols whose sector this changes.
 
 Run from repo root (needs internet):
     python backend/scripts/refresh_seed_lists.py --report report.md [--force]
@@ -19,8 +22,6 @@ Exit code 0: every list updated or unchanged. 1: at least one list held or rejec
 from __future__ import annotations
 
 import argparse
-import csv
-import io
 import logging
 import sys
 from dataclasses import dataclass, field
@@ -40,7 +41,6 @@ logger = logging.getLogger(__name__)
 
 # Not the app's User-Agent (ims.get_user_agent): that one names the owner's account.
 USER_AGENT = "index-seed-refresh/1.0"
-OVERRIDE_COLUMNS = ["symbol", "sector", "source", "as_of"]
 DOOR_LINE = "Door: one-way (removes symbols from the committed lists; Kenneth merges)"
 
 
@@ -49,9 +49,9 @@ class SeedOutcome(ims.ListOutcome):
     """``status`` is updated, unchanged, held or rejected."""
     unplaced: list[str] = field(default_factory=list)         # written rows with sector Unknown
     no_liquidity: list[str] = field(default_factory=list)     # new S&P symbols
-    sector_notes: list[str] = field(default_factory=list)     # corrected sectors, seed and overrides
-    overrides_added: list[str] = field(default_factory=list)
-    disagreements: list[str] = field(default_factory=list)
+    sector_notes: list[str] = field(default_factory=list)     # corrected sectors in kept seed rows
+    sector_lost: list[str] = field(default_factory=list)      # removed, no sector anywhere now
+    override_differs: list[str] = field(default_factory=list) # removed, its override says otherwise
 
 
 def fetch_page(url: str) -> str:
@@ -72,77 +72,12 @@ def _known(sector: str) -> bool:
     return sector.strip() not in ("", "Unknown")
 
 
-# ── sector_overrides.csv: edited line by line, so other rows stay byte for byte ──
-
-def _csv_line(values: list[str], end: str) -> str:
-    out = io.StringIO()
-    csv.writer(out, lineterminator=end).writerow(values)
-    return out.getvalue()
-
-
-def _read_override_lines() -> list[str]:
-    try:
-        with open(sector_map._OVERRIDES_CSV, newline="", encoding="utf-8") as f:
-            return f.read().splitlines(keepends=True)
-    except FileNotFoundError:
-        return [_csv_line(OVERRIDE_COLUMNS, "\n")]
-
-
-def _write_override_lines(lines: list[str]) -> None:
-    path = sector_map._OVERRIDES_CSV
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes("".join(lines).encode("utf-8"))
-    index_lists._replace(tmp, path)
-
-
-def _update_overrides(page_sector: dict[str, str], dropped: dict[str, tuple[str, str]],
-                      outcomes: dict[str, SeedOutcome], today: str) -> None:
-    """Rule 1 (rows of S&P page symbols) and rule 3 (``dropped``: symbol -> (list, sector) of
-    symbols now in no seed)."""
-    lines = _read_override_lines()
-    header = next(csv.reader([lines[0]]))
-    existing: dict[str, str] = {}
-    changed = False
-    for i in range(1, len(lines)):
-        body = lines[i].rstrip("\r\n")
-        if not body:
-            continue
-        row = dict(zip(header, next(csv.reader([body]))))
-        sym, sector = row.get("symbol", "").strip(), row.get("sector", "")
-        page = page_sector.get(sym)
-        if page and _differs(sector, page):
-            row.update(sector=page, source="wikipedia-gics", as_of=today)
-            lines[i] = _csv_line([row.get(c, "") for c in header], lines[i][len(body):])
-            outcomes["sp500"].sector_notes.append(f"{sym} (sector_overrides.csv): {sector} -> {page}")
-            sector, changed = page, True
-        existing[sym] = sector
-
-    for sym, (name, sector) in dropped.items():
-        sector = page_sector.get(sym) or _canonical(sector)
-        if sym in existing:
-            if _differs(existing[sym], sector):
-                outcomes[name].disagreements.append(
-                    f"{sym}: sector_overrides.csv says {existing[sym] or '(empty)'}, the dropped row said "
-                    f"{sector}; the override is kept")
-            continue
-        if not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += "\n"
-        values = {"symbol": sym, "sector": sector, "source": "removed-from-seed", "as_of": today}
-        lines.append(_csv_line([values.get(c, "") for c in header], "\n"))
-        outcomes[name].overrides_added.append(sym)
-        changed = True
-
-    if changed:
-        _write_override_lines(lines)
-
-
 # ── the refresh ──────────────────────────────────────────────────────────────
 
 def refresh_seeds(*, fetch: Optional[Callable[[str], str]] = None,
                   yf_sector: Optional[Callable[[str], Optional[str]]] = None,
-                  force: bool = False, today: Optional[date] = None) -> dict[str, SeedOutcome]:
+                  force: bool = False) -> dict[str, SeedOutcome]:
     fetch = fetch or fetch_page
-    stamp = (today or date.today()).isoformat()
     pages: dict[str, list[dict]] = {}
     seeds: dict[str, list[dict]] = {}
     headers: dict[str, list[str]] = {}
@@ -218,13 +153,21 @@ def refresh_seeds(*, fetch: Optional[Callable[[str], str]] = None,
                 if sector and _differs(r["sector"], sector):
                     r["sector"] = _canonical(sector)
 
-    # rule 3: symbols now in no seed (the first list with a known sector speaks for them)
+    # removed symbols now in no seed: the override file answers for them, unedited
     remaining = {r["symbol"] for rows in final.values() for r in rows}
-    dropped: dict[str, tuple[str, str]] = {}
+    seen: set[str] = set()
     for name in updated:
         for r in seeds[name]:
-            if r["symbol"] not in remaining and _known(r["sector"]):
-                dropped.setdefault(r["symbol"], (name, r["sector"]))
+            sym, sector = r["symbol"], r["sector"]
+            if sym in remaining or sym in seen or not _known(sector):
+                continue
+            seen.add(sym)
+            override = ctx.overrides.get(sym)
+            if override is None:
+                outcomes[name].sector_lost.append(f"{sym} ({_canonical(sector)})")
+            elif _differs(override, sector):
+                outcomes[name].override_differs.append(
+                    f"{sym} (seed {_canonical(sector)}, override {override})")
 
     for name, rows in final.items():
         out = outcomes[name]
@@ -240,7 +183,6 @@ def refresh_seeds(*, fetch: Optional[Callable[[str], str]] = None,
         if name in updated or notes:
             index_lists._atomic_write(index_lists.seed_path(name), headers[name], rows)
 
-    _update_overrides(page_sector, dropped, outcomes, stamp)
     return outcomes
 
 
@@ -274,6 +216,12 @@ def build_report(outcomes: dict[str, SeedOutcome], today: date, force: bool) -> 
         "",
         *[f"- {n}: {url}" for n, url in ims.PAGE_URLS.items()],
         "",
+        "## Sector overrides",
+        "",
+        "`sector_overrides.csv` is deliberately not edited: the cells of `config/horizon_verdicts.yaml` "
+        "hash it (`config/verdict_files.lock.json`), so any edit turns every stored verdict stale. A "
+        "removed symbol listed below as without a sector is answered as Unknown from now on.",
+        "",
         "## Lists",
     ]
     for name, out in outcomes.items():
@@ -285,9 +233,9 @@ def build_report(outcomes: dict[str, SeedOutcome], today: date, force: bool) -> 
         lines += _listing("Added", out.added) + _listing("Removed", out.removed)
         lines += _listing("Unplaced (sector Unknown)", out.unplaced)
         lines += _listing("New S&P symbols without liquidity", out.no_liquidity)
-        lines += _listing("Added to sector_overrides.csv", out.overrides_added)
+        lines += _listing("Removed, now without a sector", out.sector_lost)
+        lines += _listing("Removed, sector now from a differing override", out.override_differs)
         lines += [f"- Sector corrected: {note}" for note in out.sector_notes]
-        lines += [f"- Sector disagreement: {note}" for note in out.disagreements]
     return "\n".join(lines) + "\n"
 
 
@@ -298,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     today = date.today()
-    outcomes = refresh_seeds(force=args.force, today=today)
+    outcomes = refresh_seeds(force=args.force)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(build_report(outcomes, today, args.force), encoding="utf-8")
     for name, out in outcomes.items():

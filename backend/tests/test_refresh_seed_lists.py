@@ -108,7 +108,7 @@ class World:
         return self.yf_answers.get(symbol)
 
     def run(self, **kw):
-        return rsl.refresh_seeds(fetch=self.fetch, yf_sector=self.yf, today=TODAY, **kw)
+        return rsl.refresh_seeds(fetch=self.fetch, yf_sector=self.yf, **kw)
 
     # ── reading back ──
     def seed(self, name: str) -> dict[str, dict]:
@@ -227,7 +227,7 @@ def test_runtime_files_and_retired_csv_are_never_read_or_written(world):
 
 # ── sector sync ──────────────────────────────────────────────────────────────
 
-def test_sync_updates_kept_seed_rows_and_override_rows_from_the_sp500_page(world):
+def test_sync_updates_kept_seed_rows_from_the_sp500_page(world):
     world.both("sp500", "SHRD", "Energy", drop="SAAZ")
     world.both("dow30", "SHRD", "Energy", drop="DAAB")
     world.overrides = ["SHRD,Energy,yfinance,2026-10-09", "ZZZ,Utilities,yfinance,2026-10-09"]
@@ -242,9 +242,7 @@ def test_sync_updates_kept_seed_rows_and_override_rows_from_the_sp500_page(world
     assert world.seed("dow30")["SHRD"]["sector"] == "Technology"
     assert world.seed("sp500")["SHRD"] == {"symbol": "SHRD", "sector": "Technology", "liquidity": "7.5"}
     assert list(world.seed("sp500")) == list(world.sp)       # order kept
-    assert world.override_lines() == ["SHRD,Technology,wikipedia-gics,2027-01-08",
-                                      "ZZZ,Utilities,yfinance,2026-10-09",
-                                      "NAAB,Technology,removed-from-seed,2027-01-08"]
+    assert world.override_lines() == world.overrides         # never edited
     assert any("SHRD" in c for c in res["dow30"].sector_notes)
 
 
@@ -303,7 +301,8 @@ def test_symbol_leaving_sp500_but_staying_in_ndx100_keeps_its_sector(world, ndx_
     assert res["ndx100"].status == {"changed": "updated", "unchanged": "unchanged", "held": "held"}[ndx_case]
     assert "MOVE" not in world.seed("sp500")
     assert world.seed("ndx100")["MOVE"]["sector"] == "Health Care"
-    assert not any(line.startswith("MOVE,") for line in world.override_lines())
+    assert world.override_lines() == world.overrides
+    assert not any("MOVE" in x for o in res.values() for x in o.sector_lost + o.override_differs)
 
 
 def test_a_held_list_gets_corrected_sector_cells_so_a_forced_run_cannot_restore_the_old_one(world):
@@ -332,35 +331,54 @@ def test_a_held_list_gets_corrected_sector_cells_so_a_forced_run_cannot_restore_
     assert world.seed("ndx100")["SHRD"]["sector"] == "Utilities"
 
 
-def test_fully_removed_symbol_gets_an_override_and_an_existing_one_survives(world):
+# ── sector_overrides.csv is never edited: the stored verdicts hash it ────────
+
+def test_a_refresh_leaves_the_overrides_file_bytes_unchanged(world):
     world.both("sp500", "GONE", "Healthcare", drop="SAAZ")
-    world.both("sp500", "KEPT", "Energy", drop="SAAY")
-    world.overrides = ["KEPT,Utilities,wikipedia-gics,2026-12-01", "ZZZ,Utilities,yfinance,2026-10-09"]
-    world.page_swap("sp500", "GONE", "NEWA")
-    world.page_swap("sp500", "KEPT", "NEWB")
+    world.both("sp500", "SHRD", "Energy", drop="SAAY")
+    world.overrides = ["SHRD,Energy,yfinance,2026-10-09", "ZZZ,Utilities,yfinance,2026-10-09"]
+    world.page["sp500"]["SHRD"] = "Utilities"                # a sector correction
+    world.page_swap("sp500", "GONE", "NEWA")                 # and a removal
+    for i in range(3):
+        world.page_swap("dow30", world.page["dow30"][i], f"NEW{'ABC'[i]}")
+    world.commit()
+    path = sector_map._OVERRIDES_CSV
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n").rstrip())   # odd endings survive too
+    before = path.read_bytes()
+
+    res = world.run(force=True)
+
+    assert res["sp500"].status == "updated" and res["dow30"].status == "updated"
+    assert path.read_bytes() == before
+    assert not path.with_name(path.name + ".tmp").exists()
+
+
+def test_removed_symbols_left_without_or_with_another_sector_are_reported(world):
+    for i, (sym, sector) in enumerate([("LOST", "Healthcare"), ("DIFF", "Energy"),
+                                       ("SAME", "Health Care"), ("NONE", "Unknown")]):
+        world.both("sp500", sym, sector, drop=f"SAA{'ZYXW'[i]}")
+        world.page["sp500"][sym] = "Materials"
+    world.overrides = ["DIFF,Utilities,wikipedia-gics,2026-12-01", "SAME,Healthcare,yfinance,2026-10-09"]
+    for sym in ("LOST", "DIFF", "SAME", "NONE"):
+        world.page_swap("sp500", sym, f"NEW{sym[0]}")
     world.commit()
 
     res = world.run()
 
-    assert world.override_lines() == ["KEPT,Utilities,wikipedia-gics,2026-12-01",
-                                      "ZZZ,Utilities,yfinance,2026-10-09",
-                                      "GONE,Health Care,removed-from-seed,2027-01-08"]
-    assert res["sp500"].overrides_added == ["GONE"]
-    assert len(res["sp500"].disagreements) == 1 and "KEPT" in res["sp500"].disagreements[0]
+    assert res["sp500"].sector_lost == ["LOST (Health Care)"]
+    assert res["sp500"].override_differs == ["DIFF (seed Energy, override Utilities)"]
+    report = rsl.build_report(res, TODAY, False)
+    assert "Removed, now without a sector (1): LOST (Health Care)" in report
+    assert "Removed, sector now from a differing override (1): DIFF (seed Energy, override Utilities)" in report
 
 
-def test_appended_override_of_a_symbol_on_the_sp500_page_takes_the_page_sector(world):
-    world.both("ndx100", "JOIN", "Technology", drop="NAAZ")
-    world.page_swap("ndx100", "JOIN", "NEWN")
-    for i in range(11):                                      # sp500 is held: 22 changes, limit 20
-        world.page_swap("sp500", list(world.page["sp500"])[0], f"NEW{chr(65 + i)}")
-    world.page_swap("sp500", "SAAZ", "JOIN", "Utilities")
+def test_report_says_the_overrides_file_is_not_edited_and_why(world):
     world.commit()
 
-    res = world.run()
+    report = rsl.build_report(world.run(), TODAY, False)
 
-    assert res["sp500"].status == "held"
-    assert "JOIN,Utilities,removed-from-seed,2027-01-08" in world.override_lines()
+    assert "`sector_overrides.csv` is deliberately not edited" in report
+    assert "verdict" in report
 
 
 # ── report and command line ──────────────────────────────────────────────────
@@ -410,7 +428,7 @@ def test_default_fetch_sends_a_generic_user_agent(world):
         route = mock.get(url__startswith="https://en.wikipedia.org/").mock(
             side_effect=lambda req: httpx.Response(200, text=world.fetch(str(req.url))))
 
-        res = rsl.refresh_seeds(yf_sector=world.yf, today=TODAY)
+        res = rsl.refresh_seeds(yf_sector=world.yf)
 
     assert [c.request.headers["user-agent"] for c in route.calls] == ["index-seed-refresh/1.0"] * 3
     assert {o.status for o in res.values()} == {"unchanged"}

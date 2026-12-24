@@ -14,8 +14,7 @@ canonical is an error naming it. A symbol neither source resolves is printed as
 unmatched and never written as "Unknown".
 
 sector_map.sector_for_symbol reads this file last, only where no list file and no
-retired.csv row has a sector; the daily liquidity updater never writes it. Re-running is a manual refresh;
-it drops the "removed-from-seed" rows that refresh_seed_lists.py appends.
+retired.csv row has a sector; the daily liquidity updater never writes it. Re-running is a manual refresh.
 
 Run from repo root (needs internet):
     python backend/scripts/fill_sectors.py [--dry-run]
