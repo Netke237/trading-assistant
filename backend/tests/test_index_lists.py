@@ -53,13 +53,13 @@ def _seed_all(seed: Path) -> None:
 
 # ── the real files ───────────────────────────────────────────────────────────
 
-def test_todays_517_row_file_loads_as_the_runtime_file(dirs):
+def test_todays_503_row_file_loads_as_the_runtime_file(dirs):
     seed, runtime = dirs
     runtime.mkdir()
     shutil.copyfile(REAL_SEED_DIR / "sp500.csv", runtime / "sp500.csv")
     # seed dir is empty: only the runtime file can answer
     rows = index_lists.load_rows("sp500")
-    assert len(rows) == 517
+    assert len(rows) == 503
     assert index_lists.source_path("sp500") == runtime / "sp500.csv"
     mmm = next(r for r in rows if r["symbol"] == "MMM")
     assert mmm["sector"] == "Industrials" and float(mmm["liquidity"]) > 0
@@ -67,16 +67,16 @@ def test_todays_517_row_file_loads_as_the_runtime_file(dirs):
 
 
 def test_committed_seeds_load_with_the_expected_sizes():
-    assert len(index_lists.seed_rows("sp500")) == 517
+    assert len(index_lists.seed_rows("sp500")) == 503
     assert len(index_lists.seed_rows("ndx100")) == 101
     assert len(index_lists.seed_rows("dow30")) == 30
     assert index_lists.symbols("dow30") == [
-        "AAPL", "AMGN", "AXP", "BA", "CAT", "CRM", "CSCO", "CVX", "DIS", "DOW",
-        "GS", "HD", "HON", "IBM", "INTC", "JNJ", "JPM", "KO", "MCD", "MMM",
-        "MRK", "MSFT", "NKE", "PG", "TRV", "UNH", "V", "VZ", "WBA", "WMT",
+        "MMM", "GOOGL", "AXP", "AMGN", "AMZN", "AAPL", "BA", "CAT", "CVX", "CSCO",
+        "KO", "DIS", "GS", "HD", "HON", "IBM", "JNJ", "JPM", "MCD", "MRK",
+        "MSFT", "NKE", "NVDA", "PG", "CRM", "SHW", "TRV", "UNH", "V", "WMT",
     ]
     ndx = index_lists.symbols("ndx100")
-    assert ndx[:3] == ["AAPL", "MSFT", "NVDA"] and ndx[-2:] == ["ADI", "CMCSA"]
+    assert ndx[:3] == ["ADBE", "AMD", "ABNB"] and ndx[-2:] == ["WDAY", "XEL"]
 
 
 # ── read rule and read validation ────────────────────────────────────────────
@@ -304,7 +304,7 @@ def test_a_removed_symbol_keeps_its_sector_through_retired_csv(dirs, tmp_path):
 
 
 def test_a_nasdaq_only_member_has_its_sector_on_real_data():
-    for sym in ("ASML", "DDOG", "WDAY", "PDD"):
+    for sym in ("ASML", "PDD"):   # non-US: cannot join the S&P 500
         assert sym not in index_lists.symbols("sp500")
         assert sector_map.sector_for_symbol(sym)[0] is not None
 
@@ -334,16 +334,16 @@ def test_preset_unavailable_when_no_list_file_is_usable(dirs):
 
 
 def test_sector_universe_sizes_are_unchanged_for_todays_data():
-    # measured on origin/main 09b54994 before the loader existed
-    expected = {"XLK": 65, "XLC": 19, "XLY": 48, "XLI": 72, "XLF": 64, "XLP": 31,
-                "XLV": 62, "XLB": 22, "XLRE": 30, "XLU": 31, "XLE": 21}
+    # seeds of the 2026-12-24 refresh (#1107); the eleven add up to the 503 S&P 500 rows
+    expected = {"XLK": 76, "XLC": 22, "XLY": 48, "XLI": 83, "XLF": 77, "XLP": 33,
+                "XLV": 60, "XLB": 23, "XLRE": 29, "XLU": 30, "XLE": 22}
     assert {e: len(expand_universe([f"SECTOR:{e}"])) for e in SECTOR_ETF_TO_NAME} == expected
-    assert (len(expand_universe(["SP500"])), len(expand_universe(["NDX100"])), len(expand_universe(["DOW30"]))) == (517, 101, 30)
+    assert (len(expand_universe(["SP500"])), len(expand_universe(["NDX100"])), len(expand_universe(["DOW30"]))) == (503, 101, 30)
     from app.routers import sectors
     assert sectors._build_sector_counts() == {
-        "Industrials": 72, "Health Care": 62, "Technology": 65, "Utilities": 31, "Financials": 64,
-        "Materials": 22, "Consumer Discretionary": 48, "Real Estate": 30, "Comm. Services": 19,
-        "Consumer Staples": 31, "Energy": 21}
+        "Industrials": 83, "Health Care": 60, "Technology": 76, "Utilities": 30, "Financials": 77,
+        "Materials": 23, "Consumer Discretionary": 48, "Real Estate": 29, "Comm. Services": 22,
+        "Consumer Staples": 33, "Energy": 22}
 
 
 def test_sector_counts_cache_follows_a_rewritten_list(dirs):

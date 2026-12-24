@@ -149,16 +149,17 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
 
 # ── After the real run (2026-10-09): the committed sector_overrides.csv ─────
 
-# Listed by the script's real run as unmatched: in sp500.csv (or NDX100) but in
-# neither the current Wikipedia S&P 500 table nor (for NDX-only names) yfinance.
-# Mostly former S&P members still in sp500.csv; SGEN is NDX100 only (acquired).
-# sp500.csv's own sector for each of these is Unknown, so they stay without one.
+# Symbols in the committed lists with no sector: NDX-only names the seed refresh of
+# 2026-12-24 (#1107) could not place, because Yahoo was not reachable.
 _UNMATCHED_UNKNOWN = {
-    "AAL", "ALV", "AXL", "BCB", "BLDR", "BWA", "CE", "CTLT", "CTRA", "CTVA", "CZR",
-    "DAY", "DFS", "EMN", "EPAM", "ETSY", "FBHS", "FI", "FMC", "GT", "H", "ICLR",
-    "IPG", "JNPR", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
-    "MRO", "NWL", "OVV", "PAYC", "PKI", "POOL", "PRGO", "PTVE", "QRVO", "RS",
-    "SAIC", "SGEN", "SWN", "TAP", "VC", "VFC", "VIAV", "VWO", "WEX", "WHR", "WU",
+    "ALAB", "ANT", "ARM", "CCEP", "FER", "MDLN", "MSTR", "NBIS", "RKLB", "SHOP", "SPCX", "TRI",
+}
+
+# Override rows written while the symbol was in a list, and no longer in one. Rows the seed
+# refresh itself appends for removed symbols carry source "removed-from-seed".
+_FORMER_MEMBERS = {
+    "AES", "ARE", "AZN", "EA", "ENPH", "GFS", "JD", "KVUE", "LCID", "MOS", "MTCH", "NTES",
+    "RIVN", "SIRI", "TEAM", "TECH", "WBD", "ZM", "ZS",
 }
 
 
@@ -187,6 +188,7 @@ def test_committed_overrides_are_canonical_and_never_unknown():
     syms = [r["symbol"] for r in rows]
     assert len(syms) == len(set(syms))
     assert {r["sector"] for r in rows} <= set(_NAME_TO_ETF)
-    assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance"}
+    assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance", "removed-from-seed"}
     assert not set(syms) & _UNMATCHED_UNKNOWN
-    assert set(syms) <= _universe()
+    removed = {r["symbol"] for r in rows if r["source"] == "removed-from-seed"}
+    assert set(syms) <= _universe() | _FORMER_MEMBERS | removed

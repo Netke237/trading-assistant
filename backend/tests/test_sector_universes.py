@@ -50,7 +50,7 @@ def test_no_symbol_is_in_two_sectors():
 def test_non_sp500_override_names_never_enter_a_sector_universe():
     sp = {r["symbol"] for r in _rows("sp500.csv")}
     outside = {r["symbol"] for r in _rows("sector_overrides.csv")} - sp
-    assert {"ASML", "DDOG", "WDAY"} <= outside  # NDX-only names exist in the file
+    assert "ASML" in outside  # the file holds non-members; a Dutch company cannot join the S&P 500
     everything = {s for etf in SECTOR_ETF_TO_NAME for s in expand_universe([f"SECTOR:{etf}"])}
     assert not (everything & outside)
 
