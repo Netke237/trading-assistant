@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-24 CHART-DRAWINGS-LOCK: code round 1 clean, PR evidence recorded",
+  "updated": "2026-12-24 CHART-DRAWINGS-LOCK: PR #1091 waiting for Kenneth (one-way)",
   "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/chart-drawings-lock-49684697",
@@ -457,7 +457,7 @@
       "branch": "board/chart-drawings-lock-49684697",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 85,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
       "plan_section": "7 (T6)",
       "door": "one-way (database schema: drawings.locked column)",
@@ -480,7 +480,9 @@
         "reviewer": "Fresh independent auditor (Opus, general-purpose subagent with the gate-auditor brief; bmad-review-adversarial-general), round 1 on the whole diff origin/main...20c28511: 0 gate findings. Judged: undo/redo skip-and-drop, non-lock undo keeps current lock, clear replay trimmed, eraser first-hit, update-without-locked guard, every write path. Considered and rejected (not gate): store v1->v2 migrate sets locked:false rather than keeping a v1 locked:true written by an older tab; the next sync restores it from the server.",
         "sabotage": "6 breaks, each red: router guard removed (2 red), router bool(body.locked) (1 red), clearForSymbol without !locked (3 red), pointer-down drag guard off (3 red), Delete-key guard removed (2 red), eraser lock check removed (2 red); tree restored clean."
       },
-      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles (WebSocket history) and in-memory /chart/drawings: 9/9 steps passed (click selects locked line, bar offers Unlock; Delete disabled title 'Unlock to delete'; Delete key keeps it; drag sends no write and the line keeps its price; Clear all dialog 'Remove 2 drawings on AAPL, on every interval? 1 locked drawing is kept.'; Remove deletes only U1,U2; Unlock POSTs locked:false). Screens in docs/evidence-images/chart-lock-*.png. Jest 520/9056 green and typecheck clean at 20c28511; backend drawing/migration tests 777 passed (Python 3.11)."
+      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles (WebSocket history) and in-memory /chart/drawings: 9/9 steps passed (click selects locked line, bar offers Unlock; Delete disabled title 'Unlock to delete'; Delete key keeps it; drag sends no write and the line keeps its price; Clear all dialog 'Remove 2 drawings on AAPL, on every interval? 1 locked drawing is kept.'; Remove deletes only U1,U2; Unlock POSTs locked:false). Screens in docs/evidence-images/chart-lock-*.png. Jest 520/9056 green and typecheck clean at 20c28511; backend drawing/migration tests 777 passed (Python 3.11).",
+      "pr": 1091,
+      "merge": "WAITING FOR KENNETH: PR #1091, one-way door (database schema). Not merged; the live PR state is authoritative."
     }
   ],
   "already_shipped": [
