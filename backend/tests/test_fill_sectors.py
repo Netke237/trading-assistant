@@ -156,17 +156,23 @@ def _universe() -> set[str]:
     return {s.strip().upper() for s in index_lists.symbols("sp500")} | set(index_lists.symbols("ndx100"))
 
 
-def test_only_a_few_nasdaq_only_names_have_no_sector():
-    """The refresh leaves a new Nasdaq-only name Unknown when Yahoo cannot place it. An S&P 500
-    name always has the sector of the S&P page."""
+def test_a_name_is_unplaced_only_when_no_committed_file_has_its_sector():
+    """The refresh leaves a new Nasdaq-only name Unknown when Yahoo cannot place it, so how many
+    are unplaced is not fixed. An S&P 500 name always has the sector of the S&P page, and a sector
+    stored in any list or in the override file is never lost."""
+    import csv
     from app.data import index_lists, sector_map
+    stored = [r for n in index_lists.LIST_NAMES for r in index_lists.seed_rows(n)]
+    with (_BACKEND / "app" / "data" / "sector_overrides.csv").open(newline="", encoding="utf-8") as f:
+        stored += list(csv.DictReader(f))
+    known = {r["symbol"] for r in stored if r["sector"] not in ("", "Unknown")}
     sector_map._symbol_to_raw_sector.cache_clear()
     try:
         missing = {s for s in _universe() if sector_map.sector_for_symbol(s)[0] in (None, "Unknown")}
     finally:
         sector_map._symbol_to_raw_sector.cache_clear()
+    assert missing == _universe() - known
     assert not missing & set(index_lists.symbols("sp500"))
-    assert len(missing) <= len(index_lists.symbols("ndx100")) // 4, sorted(missing)
 
 
 def test_committed_overrides_are_canonical_and_never_unknown():
