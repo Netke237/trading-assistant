@@ -105,14 +105,15 @@ leveraged_mapping:
   IWM: TNA
   SMH: SOXL
 
-# Gate 3: trend. Cloud 1 is off. Cloud 2 (5/12) is stated in the videos; clouds 3 and 4 are not,
-# so they carry the commonly used pairs flagged unverified until Kenneth confirms (spec question 1).
+# Gate 3: trend. Cloud 1 is off. Cloud 2 (5/12) is stated in the videos; clouds 3 and 4 are not.
+# They carry the commonly used pairs, which Kenneth accepted on 2026-12-24 (spec question 1).
+# verified: false makes the Income screen and the config health check warn about that cloud.
 ripster:
   weekly_green_clouds_min: 2         # of clouds 2, 3, 4
   daily_green_clouds_min: 2
   cloud2: {fast: 5,  slow: 12, verified: true}
-  cloud3: {fast: 34, slow: 50, verified: false}
-  cloud4: {fast: 72, slow: 89, verified: false}
+  cloud3: {fast: 34, slow: 50, verified: true}
+  cloud4: {fast: 72, slow: 89, verified: true}
 
 # Gate 4: entry timing.
 entry_timing:

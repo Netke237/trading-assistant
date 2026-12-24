@@ -401,9 +401,20 @@ def test_scan_default_mode_is_monthly_churn(client):
     assert client.post("/api/income/scan", json={}).json()["mode"] == "monthly_churn"
 
 
-def test_unverified_ripster_periods_are_flagged_on_the_result(client):
+def test_shipped_ripster_periods_raise_no_warning_on_the_result(client):
     body = client.post("/api/income/scan", json={}).json()
-    assert body["unverified_ripster_clouds"] == ["cloud3", "cloud4"]
+    assert body["unverified_ripster_clouds"] == []
+    assert not any("ripster" in w for w in body["config_warnings"])
+
+
+def test_unverified_ripster_periods_are_flagged_on_the_result(client, monkeypatch):
+    import copy
+    from app.services import income_config
+    cfg = copy.deepcopy(income_config.load_income_rules())
+    cfg["ripster"]["cloud3"]["verified"] = False
+    monkeypatch.setattr(income_config, "load_income_rules", lambda: cfg)
+    body = client.post("/api/income/scan", json={}).json()
+    assert body["unverified_ripster_clouds"] == ["cloud3"]
 
 
 def test_unknown_mode_is_refused(client):
