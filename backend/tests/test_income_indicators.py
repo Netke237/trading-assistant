@@ -134,7 +134,11 @@ def test_ripster_polarity_uptrend_green_downtrend_red_flat_neutral():
     assert up["complete"] is True
     assert up["green_count"] == 3
     assert up["passed"] is True
-    assert up["unverified_clouds"] == ["cloud3", "cloud4"]
+    assert up["unverified_clouds"] == []
+    unconfirmed = {**cfg, "cloud4": {**cfg["cloud4"], "verified": False}}
+    flagged = income_indicators.evaluate_ripster_clouds(
+        _series([100.0 + i for i in range(120)]), unconfirmed, min_green=2)
+    assert flagged["unverified_clouds"] == ["cloud4"]
     assert all(up["clouds"][c]["state"] == "green" and up["clouds"][c]["green"] is True for c in ("cloud2", "cloud3", "cloud4"))
 
     down = income_indicators.evaluate_ripster_clouds(_series([250.0 - i for i in range(120)]), cfg, min_green=2)
