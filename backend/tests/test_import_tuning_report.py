@@ -503,9 +503,12 @@ def test_cli_exit_codes(env):
     assert mod.main(argv + ["--replace"]) == 0
 
 
-def test_shipped_verdict_file_is_empty_and_no_script_writes_active():
+def test_shipped_verdict_file_holds_no_adoption_and_no_script_writes_active():
+    # The verdict file records evidence only; adopting a cell is Adopt's job in strategy_params.yaml.
     doc = yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text())
-    assert doc == {"schema_version": 1, "cells": []}
+    assert set(doc) == {"schema_version", "cells"} and doc["schema_version"] == 1
+    assert len(hv.parse_verdict_doc(doc)) == len(doc["cells"])
+    assert not any({"active", "adopted"} & set(cell) for cell in doc["cells"])
     import ast
     tree = ast.parse((BACKEND / "scripts/import_tuning_report.py").read_text())
     strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
