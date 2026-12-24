@@ -539,9 +539,9 @@
       "audit_clean": false,
       "verify": {
         "kind": "present",
-        "path": "scripts/state.py",
-        "pattern": "def _load_record_files",
-        "note": "Presence only; the loader for per-phase record files (plan D3)."
+        "path": "scripts/state_split.py",
+        "pattern": "def main",
+        "note": "Presence only; the migration script of the last ticket (plan D6)."
       },
       "plan_audit_history": [
         {
