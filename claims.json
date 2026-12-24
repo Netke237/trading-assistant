@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-income-be669a8a",
       "claimed_at": "2026-12-24T06:22:43Z",
-      "expires_at": "2026-12-24T09:22:43Z",
+      "expires_at": "2026-12-24T09:23:21Z",
       "note": "Fix PR #1081 merge conflict (state file), on Kenneth's request",
       "task": "MOBILE-INCOME"
     }
