@@ -207,7 +207,9 @@ def derive(*, repo: Path, worktree: Path, pinned_commit: str, bars_dir: Path, ha
     check_worktree(Path(worktree), pinned_commit)
     available = verify_bars(Path(bars_dir), Path(hashes_csv), manifest_bytes, manifest)
     symbols_bytes = Path(symbols_file).read_bytes()
-    symbols = [s.strip().upper() for s in symbols_bytes.decode("utf-8-sig").splitlines() if s.strip()]
+    # The published J1 symbols.txt is one comma-separated line; one symbol per line is read the same way.
+    symbols = [s.strip().upper() for s in symbols_bytes.decode("utf-8-sig").replace(",", "\n").splitlines()
+               if s.strip()]
     backend = Path(worktree).resolve() / "backend"
     out = run_child(Path(code_root) if code_root else backend, backend,
                     {"symbols": symbols, "bars_dir": str(Path(bars_dir).resolve()), "available": available,

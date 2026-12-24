@@ -110,12 +110,51 @@ def test_yaml_section_hash_ignores_active_and_adopted_only():
 
 # ── cell states ──────────────────────────────────────────────────────────────
 
-def test_empty_default_file_means_everything_unvalidated():
-    doc = yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text())
-    assert hv.parse_verdict_doc(doc) == {}
+def test_an_empty_verdict_file_means_everything_unvalidated(tmp_path):
+    empty = tmp_path / "horizon_verdicts.yaml"
+    empty.write_text("schema_version: 1\ncells: []\n")
+    assert hv.parse_verdict_doc(yaml.safe_load(empty.read_text())) == {}
     for h in hv.TUNED_HORIZONS:
-        v = hv.cell_verdict("pullback_ema", "Bullish", h)
+        v = hv.cell_verdict("pullback_ema", "Bullish", h, verdicts_path=empty)
         assert (v.state, v.reason) == (hv.UNVALIDATED, hv.NO_EVIDENCE)
+
+
+def test_the_shipped_file_holds_the_j1_run_as_imported():
+    # Every shipped cell is the row of its own committed J1 report (IMPORT_RUNBOOK.md, #736), field by
+    # field, and every report row has its cell: 60 cells, 19 Bullish passes, 11 Bullish fails, 30 Bearish
+    # blocked by P0B. Stored fields only: whether a cell is stale is recomputed from live code and is not
+    # pinned here.
+    import hashlib
+    import json
+    repo = BACKEND.parent
+    cells = hv.parse_verdict_doc(yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text()))
+    rows = {}
+    for summary in sorted((repo / "docs/superpowers/measurements/2026-11-16-j1-run").glob("*/tuning_summary.json")):
+        for row in json.loads(summary.read_bytes())["cells"]:
+            key = hv.cell_key(row["strategy"], row["direction"], row["horizon"])
+            assert key not in rows
+            rows[key] = (summary, row)
+    assert len(rows) == 12 * 5 and set(cells) == set(rows)
+    for key, cell in cells.items():
+        summary, row = rows[key]
+        ev = cell["evidence"]
+        assert repo / ev["report_path"] == summary
+        assert ev["report_sha256"] == hashlib.sha256(summary.read_bytes()).hexdigest()
+        assert ev["code_commit"] == "d15620d8bcf47d130d6341667441ad6ad22e7c15"
+        assert [r["audit"] for r in ev["rebound"]] == ["j1-d15620d8-b25570c5"]
+        assert cell["passes_bar"] is row["passes_bar"]
+        assert cell["verdict_label"] == row["verdict"]
+        assert cell["failed_criteria"] == list(row["failed_criteria"])
+        assert cell["final_params"] == row["final_params"]
+        assert cell["final_params_hash"] == (None if row["final_params"] is None
+                                             else hv.final_params_hash(row["final_params"]))
+        assert cell["research_only"] is bool(row.get("research_only", False))
+    summary = {}
+    for (_, direction, _), cell in cells.items():
+        k = (direction, cell["passes_bar"], cell["verdict_label"])
+        summary[k] = summary.get(k, 0) + 1
+    assert summary == {("Bullish", True, "passes"): 19, ("Bullish", False, "fails"): 11,
+                       ("Bearish", False, "blocked (P0B)"): 30}
 
 
 def test_states_for_an_imported_run(world):

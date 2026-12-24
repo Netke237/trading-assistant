@@ -13,7 +13,7 @@ from app.services.notifications import channel_health as ch
 from app.services.notifications import dispatch as dp
 
 G = {'enabled': True, 'to': 'me@x.com', 'smtp_user': 'u@gmail.com', 'smtp_password': 'pw-SECRET'}
-T = {'enabled': True, 'bot_token': '123:TOKEN-SECRET', 'chat_id': '999'}
+T = {'enabled': True, 'bot_token': '123:TOKEN-SECRET', 'chat_id': 'CHAT-ID-SECRET'}
 CFG = {'gmail': G, 'telegram': T}
 
 
@@ -123,7 +123,7 @@ def test_no_secret_in_payload_or_failure_log(monkeypatch, caplog):
         _send('gmail', monkeypatch, smtplib.SMTPAuthenticationError(535, b'pw-SECRET'))
     blob = repr(ch.report(CFG, True)) + caplog.text
     assert 'TOKEN-SECRET' not in blob and 'pw-SECRET' not in blob
-    assert '999' not in repr(ch.report(CFG, True)) and 'me@x.com' not in repr(ch.report(CFG, True))
+    assert 'CHAT-ID-SECRET' not in repr(ch.report(CFG, True)) and 'me@x.com' not in repr(ch.report(CFG, True))
     assert all(r.exc_info is None for r in caplog.records if 'Alert notification failed' in r.getMessage())
 
 

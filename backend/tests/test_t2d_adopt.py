@@ -170,6 +170,25 @@ def test_stale_evidence_blocks_adopt_at_click_time(env, client):
     assert cfg.read_bytes() == before
 
 
+def test_a_cell_whose_params_a_scan_would_ignore_cannot_be_adopted(env, client):
+    # mean_reversion_multi is tuned with dotted keys ("mean_reversion_rsi.rsi_oversold"). Scans read
+    # variant_params only, so the baseline would run under the ADOPTED label.
+    world, cfg = env
+    p = world / hv.VERDICTS_RELPATH
+    doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+    cell = next(c for c in doc["cells"] if (c["strategy"], c["direction"], c["horizon"]) == CELL)
+    cell["final_params"] = {"min_confirmations": 2, "mean_reversion_rsi.rsi_oversold": 40}
+    cell["final_params_hash"] = hv.final_params_hash(cell["final_params"])
+    p.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    assert client.get(URL).json()["cell_verdict"]["reason"] == hv.PASSES_NOT_ADOPTED
+    before = cfg.read_bytes()
+    r = post(client, body_for(client))
+    assert (r.status_code, code(r)) == (409, "params_not_applied")
+    assert "mean_reversion_rsi.rsi_oversold" in r.json()["detail"]["message"]
+    assert cfg.read_bytes() == before
+    assert client.get(URL).json()["cell_verdict"]["state"] == hv.UNVALIDATED
+
+
 def test_a_cell_without_its_validated_params_cannot_be_adopted(env, client):
     world, cfg = env
     p = world / hv.VERDICTS_RELPATH
