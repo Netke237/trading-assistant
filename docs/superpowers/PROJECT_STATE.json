@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-24 STATE-PER-PHASE-FILES: plan round 1, 2 findings fixed",
+  "updated": "2026-12-24 STATE-PER-PHASE-FILES: plan round 2, 2 findings fixed",
   "updated_by": "claude (board-worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/state-per-phase-files-71f5a80a",
@@ -495,7 +495,7 @@
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md",
       "door": "one-way (safety rules: scripts/state.py runs the state-drift CI check and the audit bookkeeping)",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
       "verify": {
         "kind": "present",
@@ -511,6 +511,15 @@
           "reviewed": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md at 270d24ab",
           "findings": 2,
           "detail": "F1 D10 conflict recipe could drop ledger edits (script refused on existing record files; taking main's side lost updates) -> D6 compares inline vs record and refuses with a field diff, D10 written as an exact procedure with tests. F2 detached HEAD lost the branch-file pointer and turned an undercount drift into a warn -> D2 resolves via refs pointing at HEAD, otherwise COULD NOT RUN warning, never the unphased path; test pinned.",
+          "outstanding": 0
+        },
+        {
+          "round": 2,
+          "stage": "plan",
+          "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general",
+          "reviewed": "git diff 270d24ab..4a6bb750 of the plan",
+          "findings": 2,
+          "detail": "G1 an entry main archives during the migration window ends up in an archive and a record file, undetected (duplicate check ran before the archive merge) -> D3 checks duplicates after the merge across all sources; state_split compares record vs archive copy. G2 attached branch under another name lost the branch-file pointer (undercount drift became unphased warn) -> D2 resolves the branch file from branch files changed in base..HEAD first, name only as fallback; several unresolved -> COULD NOT RUN; tests pinned.",
           "outstanding": 0
         }
       ]
