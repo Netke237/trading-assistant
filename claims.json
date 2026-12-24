@@ -10,14 +10,6 @@
     },
     {
       "agent": "claude",
-      "branch": "claude/sharp-brown-pp2zso",
-      "claimed_at": "2026-12-24T12:37:02Z",
-      "expires_at": "2026-12-24T15:51:31Z",
-      "note": "#1052: ignore drawing clicks/drags in volume/RSI pane (frontend/lib/chart/useChartDrawings.ts)",
-      "task": "CHART-DRAWINGS-SUBPANE-CLICK"
-    },
-    {
-      "agent": "claude",
       "branch": "board/income-stage1-close-55ace21b",
       "claimed_at": "2026-12-24T12:38:43Z",
       "expires_at": "2026-12-24T15:42:41Z",
