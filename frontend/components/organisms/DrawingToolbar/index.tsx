@@ -6,7 +6,7 @@ export type DrawingTool =
   | 'arrow' | 'arrow_up' | 'arrow_down'
   | 'circle' | 'path'
   | 'alert' | 'buy'
-  | 'fib' | 'text' | 'measure' | 'zoom'
+  | 'fib' | 'text' | 'measure' | 'channel' | 'zoom'
   | 'eraser';
 
 interface Props {
@@ -31,6 +31,8 @@ const TOOLS: { id: DrawingTool; label: string; icon: string }[] = [
   { id: 'path',       label: 'Path',             icon: '∿' },
   { id: 'text',       label: 'Text',             icon: 'T' },
   { id: 'measure',    label: 'Measure',          icon: '↕' },
+  { id: 'fib',        label: 'Fibonacci retracement', icon: '≡' },
+  { id: 'channel',    label: 'Parallel channel', icon: '⫽' },
   { id: 'alert',      label: 'Set alert',        icon: '🔔' },
   { id: 'buy',        label: 'Paper buy',        icon: '＄' },
   { id: 'eraser',     label: 'Eraser',           icon: '⌫' },

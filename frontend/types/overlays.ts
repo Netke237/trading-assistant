@@ -49,7 +49,9 @@ export type DrawingKind =
   | 'arrow_down' // 1-point downward triangle marker
   | 'circle'     // 2-point: point[0]=centre, point[1]=perimeter
   | 'path'       // N-point polyline (≥2 points)
-  | 'measure';   // 2-point: point[0]=start, point[1]=end
+  | 'measure'    // 2-point: point[0]=start, point[1]=end
+  | 'fib'        // 2-point retracement: point[0]=100%, point[1]=0%
+  | 'channel';   // point[0..1]=main line, point[2]={point[0].time, point[0].price + width offset}
 export interface DrawingPoint { time: number; price: number; }
 export interface Drawing {
   id: string;

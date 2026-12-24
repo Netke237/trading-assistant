@@ -18,6 +18,8 @@ import { CirclePrimitive } from '@/lib/chartPrimitives/CirclePrimitive';
 import { PathPrimitive } from '@/lib/chartPrimitives/PathPrimitive';
 import { MeasurePrimitive } from '@/lib/chartPrimitives/MeasurePrimitive';
 import type { MeasureLabel } from '@/lib/chart/measure';
+import { FibRetracementPrimitive } from '@/lib/chartPrimitives/FibRetracementPrimitive';
+import { ChannelPrimitive } from '@/lib/chartPrimitives/ChannelPrimitive';
 import { SelectionPrimitive } from '@/lib/chartPrimitives/SelectionPrimitive';
 
 interface Props {
@@ -50,6 +52,8 @@ function makePrimitive(
     case 'circle':     return new CirclePrimitive(drawing, toX);
     case 'path':       return new PathPrimitive(drawing, toX);
     case 'measure':    return new MeasurePrimitive(drawing, toX, measureLabel);
+    case 'fib':        return new FibRetracementPrimitive(drawing, toX);
+    case 'channel':    return new ChannelPrimitive(drawing, toX);
     default: {
       const _exhaustive: never = drawing.kind;
       void _exhaustive;

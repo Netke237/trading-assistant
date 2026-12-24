@@ -1,0 +1,19 @@
+# SEC CIK to read while a company's new holding company has no annual report.
+# Used only when the ticker file's CIK yields no fiscal-year anchor, so an entry
+# switches itself off with the new company's first 10-K.
+# Quote the CIK: unquoted, a leading zero makes YAML read another number.
+#
+# Checked 2026-12-23 against SEC submissions and CompanyFacts records:
+#   XOM: 0000034088 "EXXON MOBIL CORP", 10-K FY ending 2025-12-31, Revenues
+#        332,238,000,000 (accession 0000034088-26-000045). The new CIK 0002115436
+#        "ExxonMobil Holdings Corp" has no 10-K FY row.
+#   SYY: 0000096021 "SYSCO CORP", 10-K FY ending 2026-06-27,
+#        RevenueFromContractWithCustomerExcludingAssessedTax 84,553,000,000
+#        (accession 0000096021-26-000033). The new CIK 0002134688
+#        "Sysco Holdings Corp" has no 10-K FY row.
+XOM:
+  cik: "0000034088"
+  reason: ExxonMobil Holdings Corp replaced Exxon Mobil Corp and has filed no 10-K yet.
+SYY:
+  cik: "0000096021"
+  reason: Sysco Holdings Corp replaced Sysco Corp and has filed no 10-K yet.
