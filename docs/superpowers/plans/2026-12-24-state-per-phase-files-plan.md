@@ -77,10 +77,10 @@ Consequences, each pinned by a test:
 - **Case 2: on any other branch cut before the migration, when it merges `main` after the migration landed.** The merge always conflicts in the shared file, because the lists are now empty there.
   1. Before merging, list the branch's own changes to the ledger, **entries included**: `git diff $(git merge-base HEAD origin/main) HEAD -- docs/superpowers/PROJECT_STATE.json docs/superpowers/archive`. Entries it did not change are not its business.
   2. `git merge --no-commit origin/main`. Take `main`'s file (same command as case 1) and re-apply the branch's edits outside the two lists, including its pointer.
-  3. **An existing entry the branch changed:** edit `main`'s record file. Write only the fields the branch changed. For a list both sides added to, keep the items of both; for a single value both sides changed, decide by hand.
-  4. **An entry the branch added:** put it inline in `phases` or `already_shipped` and run `state_split.py --write`.
-  5. **An entry the branch moved into an archive file:** take it out of that archive file again, apply step 3 to the record file, and set `"archived": true` there.
-  6. Run `state.py` (exit 0), check that every item of the step 1 list is in the result, then commit the merge.
+  3. **An existing entry the branch changed:** edit `main`'s record file. Write only the fields the branch changed. For a list both sides added to, keep the items of both; for a single value both sides changed, decide by hand. If `main` archived the entry and there is no record file, `main`'s copy stands: drop yours, or correct that archive entry if yours holds something new.
+  4. **An entry the branch moved into an archive file:** take it out of that archive file again, apply step 3 to the record file, and set `"archived": true` there.
+  5. **An entry the branch added:** put it inline in `phases` or `already_shipped` and run `state_split.py --write`.
+  6. Run `state.py`: it shows the same drift as before the merge, if there was any, and none that is new. Check that every item of the step 1 list is in the result, then commit the merge.
 - A forgotten step that leaves an entry in two places is STATE DRIFT (D3), never silent.
 - Pinned by tests on real temporary git repositories, following the steps exactly. Case 1: `main` updates Y, adds Z and archives W after the migration commit; the result holds all three, the branch's own entry and its `decisions` item, and `load_state()` equals `main`'s state plus the branch's own changes. Case 2: the branch edited E and added N while `main` updated Y's record; the result holds all of it and Y is `main`'s. In both, an undercount that was drift before the merge is still drift after it.
 
