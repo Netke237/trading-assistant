@@ -532,11 +532,11 @@
       "branch": "board/index-seed-refresh-e98e063c",
       "size": "M",
       "complexity": 2,
-      "completion_pct": 60,
+      "completion_pct": 90,
       "plan": "docs/superpowers/plans/2026-12-24-index-seed-refresh-plan.md",
       "door": "one-way (new workflow under .github/; removes rows from committed lists)",
-      "audit_rounds": 4,
-      "audit_clean": false,
+      "audit_rounds": 5,
+      "audit_clean": true,
       "plan_audit_clean": true,
       "plan_stages": [
         {
@@ -558,6 +558,15 @@
         "path": "backend/scripts/refresh_seed_lists.py",
         "pattern": "def refresh_seeds",
         "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "tickets": "#1106 b4726687, #1107 7e78b33e, #1108 3140485d+479e929d, #1111 42a89adc+73c2b25a; owner-decision change 3d7879ab",
+      "review": "one /pocock-code-review of origin/main...3d7879ab (two fresh reviewers): Spec: no wrong behaviour (PR must list symbols; held lists can get sector corrections, per plan). Standards: a misleading comment, a test copying the exit-code rule, stale working_branch. Fixed once in d28aa401.",
+      "code_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewed": "origin/main..d28aa401",
+        "reviewer": "round 5 (code round 1): fresh auditor (Opus, general-purpose with the gate-auditor brief): 0 gate findings. Sabotage: 18 of 19 mutations red; the green one (first validate_fetched call removed) is covered by the second check before a write."
       }
     }
   ],
