@@ -442,8 +442,8 @@ def rebind(out: Path, *, audit_id: str, root: Path = BACKEND, repo: Path | None 
     return count, left_out
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], allow_abbrev=False)
     ap.add_argument("--summary", type=Path)
     ap.add_argument("--manifest", type=Path)
     ap.add_argument("--pinned-commit", type=Path, default=None, help="PINNED_COMMIT.txt of the run")
@@ -465,7 +465,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--derivation-report", type=Path, default=None,
                     help="default: universe_derivation.json beside --summary")
     ap.add_argument("--audit", default="", help="id of the entry in config/rebind_audits.yaml (with --rebind)")
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     out = args.out or args.root / hv.VERDICTS_RELPATH
     try:
         if args.rebind:
