@@ -7,6 +7,14 @@
       "expires_at": "2026-12-24T14:06:23Z",
       "note": "S5 #1035 lock a drawing (one-way)",
       "task": "CHART-DRAWINGS-LOCK"
+    },
+    {
+      "agent": "claude",
+      "branch": "claude/sharp-brown-pp2zso",
+      "claimed_at": "2026-12-24T11:20:07Z",
+      "expires_at": "2026-12-24T14:20:07Z",
+      "note": "PR #1076: merge main, archive finished state entries",
+      "task": "STATE-ARCHIVE-1076"
     }
   ]
 }
