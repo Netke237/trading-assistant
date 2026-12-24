@@ -30,11 +30,13 @@ market_safety:
   # Kept by hand (spec question 2, Kenneth's answer 2026-12-23). One entry per event:
   #   - {name: FOMC, date: "2027-01-27"}      (name: FOMC | CPI | JOBS)
   # Refresh once a year, and whenever a source changes its schedule: add the new year's dates and
-  # move macro_events_valid_through. tests/test_income_config.py pins the dates, so it changes too.
+  # move macro_events_valid_through. Three tests pin this list and change with it: the dates in
+  # test_income_config.py, the count in test_income_market_safety.py and the warning date in
+  # test_income_scan_endpoint.py.
   # FOMC: the decision day (second day of each meeting). Read by an agent on 2026-12-24 from
   #   https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
   #   https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm
-  #   October 26-27 has no entry: it is a strategy meeting with no policy decision.
+  #   October 26-27 has no entry: it is a strategy meeting with no policy decision. No December meeting.
   #   The Fed calls each meeting date tentative until confirmed at the meeting before it.
   # JOBS and CPI: compared by Kenneth with the official BLS schedules on 2026-12-24
   #   https://www.bls.gov/schedule/news_release/empsit.htm
