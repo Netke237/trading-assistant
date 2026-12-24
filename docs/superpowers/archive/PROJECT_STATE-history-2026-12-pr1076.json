@@ -1,0 +1,724 @@
+{
+  "phases": [
+    {
+      "id": "NOTIFY-BANNER-UX",
+      "name": "Clear unverified banner after Gmail/Telegram test and keep banner collapsed by default (#1017)",
+      "status": "shipped",
+      "tracking_issue": 1017,
+      "branch": "board/notify-banner-ux-b85dd0cf",
+      "size": "S",
+      "complexity": 2,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-21-notify-banner-ux-plan.md",
+      "door": "one-way (messages to people: Telegram/Gmail alert delivery verification; Kenneth merges)",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh independent auditor (cfbda65a): 1 gate finding G1 (direct _dispatch sites in chart_alerts.py missing BAMENDJOU_GMAIL_TO/BAMENDJOU_TELEGRAM_CHAT_ID fallbacks), fixed in a80235a7; round 2 fresh independent auditor (b5b94ca8), diff 200c75c9..a80235a7: 0 gate findings.",
+        "reviewed": "200c75c9..a80235a7"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/routers/chart_alerts.py",
+        "pattern": "fp_from_cfg\\('gmail', current_saved\\)",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "owner": "agent",
+      "pr": 1022,
+      "merge": "merged: PR #1022 at d23b75f14 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "CHART-PANE-PROPORTIONS",
+      "name": "Fix squished Volume pane and persist proportions per pane count (#1016)",
+      "status": "shipped",
+      "tracking_issue": 1016,
+      "branch": "board/chart-pane-proportions-e0f73898",
+      "size": "S",
+      "complexity": 3,
+      "completion_pct": 95,
+      "plan": "docs/superpowers/plans/2026-12-21-chart-pane-proportions-plan.md",
+      "door": "two-way",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh independent auditor (d1180836): 0 gate findings (verified zustand migration chaining, useChartDrawings propagation, StoreHydration rehydrate, lightweight-charts v5 PaneSeparator/setStretchFactor/getStretchFactor internals).",
+        "reviewed": "plan at 0042dc03"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/chartStore.ts",
+        "pattern": "paneLayoutsByCount",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "owner": "agent",
+      "self_merge_note": "SELF-MERGE PENDING, PR #1021, audited head f0ed8cba889583baa549bd11c85bc0b19432d533, green CI head 01ba50fb7e6698e6af3e40e8278a967d71de908c (6/6 checks passed, MERGEABLE)",
+      "pr": 1021,
+      "merge": "merged: PR #1021 at ba6528320 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "INDEX-LISTS-AUTO-UPDATE",
+      "name": "Self-updating S&P 500, Nasdaq-100 and Dow lists with sectors and industries, flexible Berlin/New York schedule, run before the volume update (#865)",
+      "status": "shipped",
+      "tracking_issue": 865,
+      "branch": "claude/index-lists-auto-update",
+      "size": "XL",
+      "complexity": 4,
+      "completion_pct": 95,
+      "plan": "docs/superpowers/plans/2026-12-11-index-lists-auto-update-plan.md",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors abd25ea2c05d3341d (round 1, 6 findings, fixed), a9ffdc89d09f7d5e5 (round 2, 2 findings, fixed), ac7e9f9bf6ea5a94c (round 3, 0 findings)",
+        "reviewed": "round 1: whole plan at origin/main 09b54994; rounds 2 and 3: the fixes only"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/data/index_lists.py",
+        "pattern": "def load_rows",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "owner": "agent",
+      "pr": 879,
+      "merge": "merged: PR #879 at 3af020b1b (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "MOBILE-SCAN-RESULTS-812",
+      "name": "Phone: all last scans (manual PC options+stocks, phone jobs, scheduled runs) and a read-only trade card (#812)",
+      "status": "shipped",
+      "tracking_issue": 812,
+      "branch": "claude/mobile-scan-results-812-98f00d",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-09-mobile-scan-results-812-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "round_1": "fresh gate-auditor, whole plan af6ec773: 5 gate findings (F1 cell_grant reachable via raw GET /api/stock-scan/last, F2 stocks manual trust rule undefined, F3 phone-job card skipped trusted_result, F4 offline fallback pre-gate status vs finalStatus, F5 persisted_result blanks free text), all fixed in plan draft 2 (6df835c4)",
+        "round_2": "fresh gate-auditor, git diff af6ec773..6df835c4 (round-1 fixes only): 0 gate findings"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/phone_trade_card.py",
+        "pattern": "def options_card_view",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "tickets": {
+        "T1": 814,
+        "T2": 815,
+        "T3": 816,
+        "T4": 817,
+        "T5": 818,
+        "T6": 819
+      },
+      "pr": 838,
+      "merge": "merged: PR #838 at 9a0d157e1 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "OPTIONS-PROFILES-MEASURE",
+      "name": "Measure the 18 Options search profiles offline, free; finishes #187 (#712)",
+      "status": "shipped",
+      "tracking_issue": 712,
+      "branch": "board/options-profiles-measure-ba78ab79",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-11-28-options-profiles-measure-plan.md",
+      "audit_rounds": 5,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "closure_evidence": "Fresh gate-auditors: r1 aaa81367dab8fa496 (7 findings), r2 a5a70c497fea6ce05 (3), r3 a00e667e1f7ed1df1 on 97ec8eff..2cf33824: 0 gate findings; reports docs/superpowers/audits/OPTIONS-PROFILES-MEASURE/plan-r1.md, plan-r2.md, plan-r3.md"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/scripts/options_profiles_offline_study.py",
+        "pattern": "options_profiles_offline_study",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 718,
+      "merge": "merged: PR #718 at af4dbd61a (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "STRUCTURAL-LEVEL-LABEL",
+      "name": "Rename visible STRUCTURAL_STOP_BREACHED alert text to 'Structural level'",
+      "owner": "agent",
+      "status": "shipped",
+      "branch": "claude/structural-level-label",
+      "size": "XS",
+      "complexity": 1,
+      "completion_pct": 85,
+      "plan": null,
+      "plan_audit_clean": null,
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/notifications/alert_notifier.py",
+        "pattern": "'STRUCTURAL_STOP_BREACHED': 'Structural level hit'",
+        "note": "PRESENCE ONLY: label exists; not proof of behaviour."
+      },
+      "validation": "Backend 580 alert/notifier tests PASS (py3.11.9); tsc clean; Jest affected suites 538/540 - the 2 failures are pre-existing/env: referenceFlow '2,000' vs de-DE '2.000' (fails identically on origin/main), presentation 5s timeout under load (passes in isolation). | After merging main bbd87238: tsc clean, EditDrawer/alert suites 347/347; Step 7 position-card page tests 14/14 after b01dc351.",
+      "implementation_commit": "e2337050c57886cbcf66bf01e1b6db26b78d76cc",
+      "pr": 637,
+      "merge": "merged: PR #637 at 8e31820de (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "PORTFOLIO-HISTORY-INSIGHTS",
+      "name": "Portfolio History tab: trade statistics, return/hold/stop-check columns, filter/search/sort, journal link, remove confirm, stepped realized curve (#663)",
+      "status": "shipped",
+      "tracking_issue": 663,
+      "branch": "board/portfolio-history-insights-9e3de20c",
+      "size": "L",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-11-22-portfolio-history-insights-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/tradeStats.ts",
+        "pattern": "export function computeTradeStats",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor aa13853272a2ff328",
+        "reviewed": "plan @349ce49d"
+      },
+      "pr": 697,
+      "merge": "merged: PR #697 at 8e69cb82c (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "PORTFOLIO-SYNC-STATE",
+      "name": "Portfolio sync state: last-synced time, loading state, hidden-tab pause, stale P&L curve notice, tabs a11y, hydration #418 (#661)",
+      "status": "shipped",
+      "tracking_issue": 661,
+      "branch": "board/portfolio-sync-state-02708542",
+      "size": "M",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-11-21-portfolio-sync-state-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/app/(frame)/portfolio/page.tsx",
+        "pattern": "syncStatusView",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor subagents (round 1 af75a8a3, round 2 a8f38f54)"
+      },
+      "pr": 690,
+      "merge": "merged: PR #690 at 4831c5f02 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "PORTFOLIO-ALERT-ACTION",
+      "name": "Turn stop/target alerts into action: Action needed list, episode escalation for Telegram/email/in-app, target-then-loss History flag (#672, points 1-3; point 4 parked)",
+      "status": "shipped",
+      "tracking_issue": 672,
+      "branch": "board/portfolio-alert-action-255a4b3c",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-11-27-portfolio-alert-action-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/alert_episodes.py",
+        "pattern": "def split_episodes",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors aa44e11e52f7873a2 (round 1), aa5c6722303f8f02a (round 2), a206cf96e83981da7 (round 3)",
+        "reviewed": "plan @0db8aa82; git diff 0db8aa82..3065e327; git diff 3065e327..a6680435"
+      },
+      "pr": 711,
+      "merge": "merged: PR #711 at beb058f02 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "MOBILE-P0-SHARED-STATE",
+      "name": "Move browser-only stores (risk, watchlist, watched contracts, search profiles, alert delivery config) to the backend (#723)",
+      "status": "shipped",
+      "tracking_issue": 723,
+      "branch": "board/mobile-p0-shared-state-e815cc1c",
+      "size": "XL",
+      "complexity": 4,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-11-29-mobile-p0-shared-state-plan.md",
+      "audit_rounds": 9,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/riskStore.ts",
+        "pattern": "riskStatus",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stages": [
+        {
+          "rounds": 3,
+          "closed_by": "clean"
+        },
+        {
+          "rounds": 3,
+          "opened_by": "MOBILE-P0-ALERT-STAGE-2026-11-30",
+          "closed_by": "MOBILE-P0-ALERT-STAGE-2026-12-01"
+        },
+        {
+          "rounds": 1,
+          "opened_by": "MOBILE-P0-ALERT-STAGE-2026-12-01",
+          "closed_by": "clean"
+        }
+      ],
+      "pr": 746,
+      "merge": "merged: PR #746 at b59c1dc30 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "NOTIFY-DELIVERY-HEALTH",
+      "name": "Surface a failing Gmail/Telegram alert channel in the config-health banner and TopBar chip",
+      "status": "shipped",
+      "tracking_issue": null,
+      "branch": "claude/gmail-health-warning-3473b1",
+      "size": "M",
+      "complexity": 3,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-11-30-notify-delivery-health-plan-v2.md",
+      "audit_rounds": 7,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/notifications/channel_health.py",
+        "pattern": "def record",
+        "note": "2026-11-30. Stage 1 (complex plan: test-button recording + persisted file) hit the 3-round cap NOT clean (3, 2, 2 gate findings), recorded in docs/superpowers/plans/2026-11-30-notify-delivery-health-plan.md. Kenneth chose to simplify (decision NOTIFY-DELIVERY-HEALTH-SIMPLIFY-2026-11-30); the v2 plan is a new plan stage with its own cap. Plan stage 2: r1 1 finding (stale success before a settings change), r2 1 finding (in-flight send after reset; fixed by credential fingerprint), r3 zero. Code stage: round 1 zero gate findings. Known accepted limit: state is in memory, a fixed channel stays shown until the next real send, and every enabled channel is unverified after a restart. Unmerged: PR open, never merged by the agent.",
+        "plan_stage": {
+          "rounds": 3,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditors a1ea02d2edaba01e0 (r1), ada4010c4c925a311 (r2), ab3a128ef8f6a6e8c (r3)",
+          "reviewed": "plan v2 @d6494c73; git show e8d2e0d2; git show 6b7a0b13"
+        },
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "fresh gate-auditor af31ec3110fba3300 (round 1)",
+          "reviewed": "git diff 160f4561..d20e85f9 -- backend frontend"
+        }
+      },
+      "pr": 742,
+      "merge": "merged: PR #742 at aeaeaa938 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "SESSION-START-HOOK-PYTHON",
+      "name": "SessionStart hook reported false state drift on Windows (python3 is the Store stub)",
+      "status": "shipped",
+      "branch": "claude/stoic-bell-d299b1",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": ".claude/hooks/session-start.sh",
+        "pattern": "first_python\\(\\) \\{",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 782,
+      "merge": "merged: PR #782 at c6012e63e (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "TEST-DOTENV-ISOLATION",
+      "name": "Backend pytest reads no developer .env",
+      "status": "shipped",
+      "branch": "claude/adoring-northcutt-b849ef",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/tests/conftest.py",
+        "pattern": "os\\.environ\\[\"PYTHON_DOTENV_DISABLED\"\\] = \"1\"",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 783,
+      "merge": "merged: PR #783 at 6613d40a7 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "ALERTS-GET-SUSTAIN",
+      "name": "GET /api/alerts ignored positionSustainMinutes and recorded momentary touches",
+      "status": "shipped",
+      "branch": "claude/lucid-fermi-c578f2",
+      "size": "S",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-03-alerts-get-sustain-plan.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 3,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors: round 1 ac9f6db37f29438c6 (2 findings), round 2 ad7fdccb5ff051541 (1 finding), round 3 aa0c23bf02b3f62e5 (0 findings)",
+        "reviewed": "round 1: whole plan at eb7d63f4; round 2: git diff eb7d63f4 d605a820; round 3: git diff d605a820 cbf6f048",
+        "closure_evidence": "Round 1: clocks started by reads, or kept through a quote outage, could later fire on one touch. Round 2: the bounded-clock fix could drop a breached position from the daily summary. Final design: the GET reads the monitor's clocks and never starts or resets one. Round 3: 0 gate findings."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/alert_generator.py",
+        "pattern": "def position_sustain_minutes",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 777,
+      "merge": "merged: PR #777 at 547a3dd8b (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "ALERT-NOTIFY-SUSTAIN",
+      "name": "POST /api/alerts/notify (browser engine) ignored positionSustainMinutes and recorded and notified momentary touches",
+      "status": "shipped",
+      "branch": "claude/alert-notify-sustain",
+      "size": "S",
+      "complexity": 4,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-04-alert-notify-sustain-plan.md",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditor a023e317a45bdf021 (round 1, whole plan): 0 gate findings",
+        "reviewed": "plan file at 0d6c135e",
+        "closure_evidence": "0 gate findings. Checked the reproduction (14 failed / 11 passed on unfixed code), clock keys for all four gated types, gate placement, notifier and history effects, the store retry."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/routers/alerts.py",
+        "pattern": "not_sustained",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 779,
+      "merge": "merged: PR #779 at 2fe2ec3f0 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "ALERT-TOAST-SUSTAIN",
+      "name": "Desktop pop-up and sound waited for nothing: now held to positionSustainMinutes",
+      "status": "shipped",
+      "branch": "claude/alert-toast-sustain-070a74",
+      "size": "S",
+      "complexity": 3,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-05-alert-toast-sustain-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "fresh gate-auditors: a4a348602898202e2 (2 findings), a84db22f6052d03fe (0 findings)",
+        "reviewed": "round 1: whole plan, uncommitted; round 2: the two fixes",
+        "closure_evidence": "Found: position_not_found counted as acceptance; a held reminder froze price and episode. Both fixed. Second pass: 0."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/alertStore.ts",
+        "pattern": "not confirmed by the server",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 784,
+      "merge": "merged: PR #784 at e604de094 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "MOBILE-P2-SCAN-JOBS",
+      "name": "Phone: start a saved scan from the phone, background job, Telegram and Web Push notice, review results (#720)",
+      "status": "shipped",
+      "tracking_issue": 720,
+      "branch": "board/mobile-p2-scan-jobs-e031e5bc",
+      "size": "L",
+      "complexity": 3,
+      "completion_pct": 95,
+      "plan": "docs/superpowers/plans/2026-12-06-mobile-p2-scan-jobs-plan.md",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/mobile/pushSubscribe.ts",
+        "pattern": "export async function enablePush",
+        "note": "Presence only; not proof of behaviour."
+      },
+      "pr": 794,
+      "merge": "merged: PR #794 at 82c321602 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "HISTORY-WEEK-PCT-STOCK",
+      "name": "Weekly % return of closed stock trades was 100 times too small (#770)",
+      "status": "shipped",
+      "tracking_issue": 770,
+      "branch": "board/history-week-pct-stock-2558402a",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 85,
+      "plan": "docs/superpowers/plans/2026-12-03-history-week-pct-stock-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor a2f71e79d42099e9d (whole plan at c8853349): 1 gate finding (stock rows closed before b8819f38 hold dollars x100); round 2 fresh gate-auditor a5b170161a6a53cca (git diff c8853349..883ec5c3): 0 gate findings, confirmed no such row exists"
+      },
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/portfolioHistory.ts",
+        "pattern": "[|]STOCK",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 772,
+      "merge": "merged: PR #772 at 996866493 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "UNIVERSE-PICK-STATE",
+      "name": "The Step 2 universe pick is the universe that gets scanned",
+      "status": "shipped",
+      "branch": "claude/universe-pick-state-8c02e8",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/lib/universeSelection.ts",
+        "pattern": "selectUniversePick",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 839,
+      "merge": "merged: PR #839 at 40421770a (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "OPTIONS-CONFIDENCE-NIGHTLY",
+      "name": "Options confidence: 5-year history, nightly job, badge colours follow settings (#852)",
+      "status": "shipped",
+      "tracking_issue": 852,
+      "branch": "claude/options-confidence-852-5e1c",
+      "size": "L",
+      "complexity": 4,
+      "completion_pct": 95,
+      "plan": "docs/superpowers/plans/2026-12-11-options-confidence-nightly.md",
+      "audit_rounds": 4,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor a7ee5e29ce86d2b7a (whole plan at 05151a35): 4 gate findings, all fixed; round 2 fresh gate-auditor a23cb7a86e4ba522c (05151a35..ad4c4e23): 0 gate findings."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/confidence_job.py",
+        "pattern": "def start_if_idle",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 866,
+      "merge": "merged: PR #866 at a59aabce2 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "BOARD-IDLE-RESTART",
+      "name": "Board idle time: idle and stuck alerts, START/SKIP check for a scheduled restart (#895)",
+      "status": "shipped",
+      "tracking_issue": 895,
+      "branch": "spec/895-board-idle-restart",
+      "size": "M",
+      "complexity": 3,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-17-board-idle-restart-plan.md",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "stage 1 (3 fresh gate-auditors, 5 findings, all fixed) ended at the cap; Kenneth opened stage 2 in chat: round 1 fresh gate-auditor (whole plan at 56c20ef8) 1 finding, fixed; round 2 fresh gate-auditor (56c20ef8..a8eb47e3) 0 findings."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "scripts/board_start_check.py",
+        "pattern": "START: ",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 901,
+      "merge": "merged: PR #901 at 88958762f (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "STATE-ARCHIVE-STAGE-DETAILS",
+      "name": "Archive tool moves stage records of clean entries; per-field merge of entry_details",
+      "status": "shipped",
+      "branch": "claude/state-archive-stage-details-5728cbe4",
+      "size": "S",
+      "complexity": 2,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-18-state-archive-stage-details-plan.md",
+      "door": "one-way (audit records); Kenneth merges",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "scripts/state_archive.py",
+        "pattern": "\"code_stages\"",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (Opus 5.5), whole plan at 78d5a2de: 2 findings (F1 plan_stage moved off re-activatable entries; F2 merge winner unstated), fixed in e1b6a8e7; round 2 fresh gate-auditor (Opus 5.5) on 78d5a2de..c518c2a3: 0 gate findings."
+      },
+      "pr": 981,
+      "merge": "merged: PR #981 at af43d7ee5 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "ALERT-TEXT-HELD-PR",
+      "name": "Alert text for held-back PRs: stop claiming a self-merge condition failed (#974)",
+      "status": "shipped",
+      "tracking_issue": 974,
+      "branch": "board/alert-text-held-pr-c9a646ff",
+      "size": "S",
+      "complexity": 2,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-18-alert-text-held-pr-plan.md",
+      "door": "one-way (messages to people); Kenneth gave the ticket ok in chat 2026-12-18",
+      "audit_rounds": 3,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (Opus 5.5), whole plan at 66946229 checked against board_watch.py, test_board_watch.py, board-watch.md and spec #974: 0 gate findings."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "scripts/board_watch.py",
+        "pattern": "reason in the PR comment",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 980,
+      "merge": "merged: PR #980 at ff9d645d5 (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "PHONE-ORDER-CHECK-NO-ALTS",
+      "name": "Phone order check: card without an alternatives list answers its real reason, not a 500 (#985)",
+      "status": "shipped",
+      "tracking_issue": 985,
+      "branch": "board/phone-order-check-no-alts-a64ec9aa",
+      "size": "XS",
+      "complexity": 2,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-18-phone-order-check-no-alts-plan.md",
+      "door": "one-way (broker orders: select_contract on the order path gains the guard; when unsure, one-way)",
+      "audit_rounds": 2,
+      "audit_clean": true,
+      "plan_audit_clean": true,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/phone_order.py",
+        "pattern": "\"alternatives\"\\) or \\[\\]",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "plan_stage": {
+        "rounds": 1,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1 fresh gate-auditor (Opus 5.5), plan at 1752cfeb checked against phone_order.py, phone_trade_card.py, routers/phone_orders.py, the two test files and OrderCheckBox.tsx: 0 gate findings; confirmed _items has only the two callers named, run_gates/exit-methods/preview reach the list only through select_contract."
+      },
+      "review": "one /pocock-code-review: Standards 0 hard breaches (optional cleanups not taken: shared helper for the two `or []`, test helper reuse); Spec 0 blocking (select_contract guard is a documented plan extension; phone screen not checked on a device; order_hint wording for a card without alternatives logged as a side note).",
+      "pr": 987,
+      "merge": "merged: PR #987 at 2aee05b3d (verified via the GitHub API on 2026-12-24)."
+    },
+    {
+      "id": "CLOSE-DRAWER-NO-QUOTE",
+      "name": "Close drawer: no live quote must not prefill entry price as exit (fake $0 P&L) (#1038)",
+      "branch": "claude/focused-mccarthy-a722db",
+      "tracking_issue": 1038,
+      "status": "shipped",
+      "size": "XS",
+      "complexity": 2,
+      "door": "one-way (money: what a close books as realized P&L; when unsure, one-way); Kenneth merges",
+      "plan": "GitHub issue #1038 (single-component fix; the issue is the plan, no plan audit stage)",
+      "plan_audit_clean": null,
+      "review": "one /pocock-code-review of origin/main...527894c25: Standards 0 hard breaches (judgement calls: positionQuote.ts header said phone-only -> fixed; repeated null checks -> one nullable realized object; 0% on a 0 entry price predates the diff, logged). Spec 0 missing; gaps fixed in 4da929565: typed negative clamped to a $0 fill, drawer not keyed by row; withServerEntry resets a just-booked row's mark to entry until the next sync (pre-existing, outside the diff, logged as follow-up).",
+      "audit_rounds": 1,
+      "audit_clean": true,
+      "completion_pct": 85,
+      "verify": {
+        "kind": "present",
+        "path": "frontend/components/organisms/ClosePositionDrawer/index.tsx",
+        "pattern": "disabled=\\{exitPrice == null\\}",
+        "note": "Presence only; not proof of behaviour, audit or merge."
+      },
+      "pr": 1042,
+      "merge": "merged: PR #1042 at 5b69f331c (verified via the GitHub API on 2026-12-24)."
+    }
+  ],
+  "entry_details": {
+    "phases": {
+      "MOBILE-INCOME": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "Fresh general-purpose auditor (Opus 5.5, gate-auditor brief; no gate-auditor type in cloud), code round 1, origin/main...56d13982 (whole phase): 0 gate findings. Sabotage: 18 breaks, 16 red; green: untrusted manual count 0 instead of null (result_unavailable still hides it) and null percent as 0% (shipped code prints a dash)."
+        }
+      }
+    }
+  },
+  "decisions": [
+    {
+      "id": "STOCKS-HORIZON-T2-IMPORT-NEW-PLAN-STAGE-2026-12-24",
+      "q": "STOCKS-HORIZON-T2-IMPORT plan stage hit its 3-round cap (round 3: 2 rebind-guard findings, fixes 9c0e5453 unaudited). Q1 open a new plan stage, or Q2 re-run the 30 Bullish J1 cells?",
+      "a": "Kenneth, 2026-12-24 (chat): 'open a new plan stage for 736 ... we do not rerun the scan'. Open one new plan stage: plan rounds 4-6 for STOCKS-HORIZON-T2-IMPORT. Rebind path only; J1 is not re-run. No counter reset (rounds 1-3 ran on this branch). Not a merge approval.",
+      "by": "Kenneth 2026-12-24 (chat)"
+    }
+  ]
+}
