@@ -228,8 +228,10 @@ def test_real_live_file_is_small_and_keeps_what_the_gate_needs():
     assert live["audit_rule"].startswith("NOTHING counts as done")
     assert live["archive_files"]
     merged = _mod.load_state()
-    assert any(p["id"] == merged["active_phase"] for p in live["phases"]) or any(
-        i["name"] == merged["active_phase"] for i in live["already_shipped"])
+    # the entry may be inline or a record file, so look in the merged state
+    active = [e.get(ident) for pool, ident in (("phases", "id"), ("already_shipped", "name"))
+              for e in merged[pool] if e.get(ident) not in merged["_archived"][pool]]
+    assert merged["active_phase"] in active
 
 
 def test_real_archive_is_read_only_history_and_probes_cover_it():

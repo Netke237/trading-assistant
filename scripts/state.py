@@ -55,7 +55,10 @@ Usage:
 The live file PROJECT_STATE.json is read together with every file in its
 `archive_files` list (see `load_state`): probes and the audit-bookkeeping check
 run over the merged whole, so archiving a finished entry never switches its
-probe off. Only the rendering hides archived entries.
+probe off. Only the rendering hides archived entries. A `phases` /
+`already_shipped` entry may also be its own record file, `phases/<id>.json` or
+`shipped/<slug of name>.json`, next to the state file; `"archived": true` in
+one hides its row the same way.
 
 Stdlib only, so it runs before any venv exists.
 """
@@ -93,6 +96,76 @@ STATUS_STYLE = {
     "in_progress":        (YELLOW, "in progress"),
 }
 
+# One record file per entry, in folders next to the state file:
+# (pool in the state, folder, the entry's key field).
+_RECORD_POOLS = (("phases", "phases", "id"), ("already_shipped", "shipped", "name"))
+
+
+def _record_stem(pool: str, key: str) -> str:
+    """The file name (without `.json`) of one entry's record: a phase's id as it
+    is, an already-shipped entry's name reduced to a slug."""
+    if pool == "phases":
+        return key
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", key).strip("-")[:100]
+
+
+def _record_paths(live_path: Path, folder: str) -> list[Path]:
+    return sorted((live_path.parent / folder).glob("*.json"))
+
+
+def _record_drift(message: str) -> None:
+    print(f"STATE DRIFT: {message}")
+    raise SystemExit(1)
+
+
+def _load_record_files(live_path: Path, live: dict, archived: dict) -> None:
+    """Append every record file's entry to its pool in `live` (in place), after
+    the inline entries, ordered by `(seq, key)`. An entry marked
+    `"archived": true` joins the archived set, which only rendering reads.
+
+    A record the loader cannot trust is drift, never skipped: skipping one
+    would switch its probe off.
+    """
+    for pool, folder, ident in _RECORD_POOLS:
+        records = []
+        for path in _record_paths(live_path, folder):
+            rel = f"{folder}/{path.name}"
+            try:
+                entry = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                _record_drift(f"record file {rel} cannot be read: {exc}")
+            if not isinstance(entry, dict):
+                _record_drift(f"record file {rel} does not hold a JSON object")
+            key, seq = entry.get(ident), entry.get("seq")
+            if not isinstance(key, str) or not key:
+                _record_drift(f"record file {rel} has no `{ident}`")
+            if type(seq) is not int:
+                _record_drift(f"record file {rel} has no whole-number `seq`")
+            if path.stem != _record_stem(pool, key):
+                _record_drift(f"record file {rel} holds {key!r}, so it must be "
+                              f"named {folder}/{_record_stem(pool, key)}.json")
+            records.append((seq, key, entry))
+        if not records:
+            continue
+        records.sort(key=lambda r: r[:2])
+        live[pool] = live.get(pool, []) + [entry for _, _, entry in records]
+        archived[pool].update(key for _, key, entry in records if entry.get("archived") is True)
+
+
+def _check_unique_keys(state: dict) -> None:
+    """One entry per id/name, whichever of archive, inline or record file it
+    came from."""
+    for pool, _, ident in _RECORD_POOLS:
+        seen: set = set()
+        for entry in state.get(pool, []):
+            key = entry.get(ident)
+            if key is None:
+                continue
+            if key in seen:
+                _record_drift(f"{pool} holds {key!r} twice (archive file, state file "
+                              f"or record file): keep one")
+            seen.add(key)
+
 
 def probe(v: dict) -> tuple[bool, str]:
     """Run one verify probe. Returns (code_exists, detail), not proof of merge or audit."""
@@ -102,12 +175,16 @@ def probe(v: dict) -> tuple[bool, str]:
     text = path.read_text(encoding="utf-8", errors="ignore")
     if path == STATE:
         # A probe may check the state file's own records (ledger-reconciliation
-        # entries do). Text moved into an archive file is still part of it.
+        # entries do). Text moved into an archive or record file is still part
+        # of it.
         try:
             for rel in json.loads(text).get("archive_files", []) or []:
                 text += "\n" + (STATE.parent / rel).read_text(encoding="utf-8", errors="ignore")
         except (OSError, ValueError):
             pass
+        for _, folder, _ in _RECORD_POOLS:
+            for record in _record_paths(STATE, folder):
+                text += "\n" + record.read_text(encoding="utf-8", errors="ignore")
     found = re.search(v["pattern"], text, re.M) is not None
     where = f"{v['pattern']!r} in {v['path']}"
     if v["kind"] == "present":
@@ -1288,20 +1365,24 @@ def _reattach_details(state: dict) -> None:
 
 
 def load_state(path: Path | None = None) -> dict:
-    """Read the live state file and fold in every file named by its
-    `archive_files` (paths relative to the live file's folder).
+    """Read the live state file and fold in its record files (`phases/`,
+    `shipped/`) and every file named by its `archive_files` (all relative to
+    the live file's folder).
 
     Everything downstream (probes, audit bookkeeping, decisions lookups) sees
     ONE merged dict, so moving a finished entry into the archive never turns off
     its probe. The merged dict carries a transient `_archived` key (ids and
-    counts of what came from archives) used only for rendering.
+    counts of what came from archives, plus records marked archived) used only
+    for rendering.
 
-    A listed archive that is missing or unreadable is an error, not a clean
-    bill: exits 1 with a message.
+    A listed archive that is missing or unreadable, a record file that cannot be
+    trusted, or a key held twice is an error, not a clean bill: exits 1 with a
+    message.
     """
     live_path = path or STATE
     live = json.loads(live_path.read_text(encoding="utf-8"))
     archived: dict = {"phases": set(), "already_shipped": set(), "counts": {}}
+    _load_record_files(live_path, live, archived)
     for rel in live.get("archive_files", []) or []:
         try:
             archive = json.loads((live_path.parent / rel).read_text(encoding="utf-8"))
@@ -1311,6 +1392,7 @@ def load_state(path: Path | None = None) -> dict:
             raise SystemExit(1)
         _merge_archive(live, archive, archived)
     _reattach_details(live)
+    _check_unique_keys(live)
     live["_archived"] = archived
     return live
 
