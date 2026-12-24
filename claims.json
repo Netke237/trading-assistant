@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/chart-drawings-lock-49684697",
-      "claimed_at": "2026-12-24T11:05:21Z",
-      "expires_at": "2026-12-24T15:17:23Z",
-      "note": "S5 #1035 lock a drawing (one-way)",
-      "task": "CHART-DRAWINGS-LOCK"
-    }
-  ]
+  "claims": []
 }
