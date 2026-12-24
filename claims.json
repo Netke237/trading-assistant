@@ -7,14 +7,6 @@
       "expires_at": "2026-12-24T13:17:29Z",
       "note": "#736 new plan stage (rounds 4-6), rebind path, no re-run (Kenneth 2026-12-24)",
       "task": "STOCKS-HORIZON-T2-IMPORT"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/fervent-curie-7ua3hr",
-      "claimed_at": "2026-12-24T10:18:35Z",
-      "expires_at": "2026-12-24T13:18:35Z",
-      "note": "record #1080 merge and #936 close in PROJECT_STATE (Kenneth 2026-12-24)",
-      "task": "936-STATE-FIX"
     }
   ]
 }
