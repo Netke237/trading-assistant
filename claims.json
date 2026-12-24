@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/stocks-horizon-t2-import-dcb70ca8",
       "claimed_at": "2026-12-24T09:23:25Z",
-      "expires_at": "2026-12-24T12:33:07Z",
+      "expires_at": "2026-12-24T12:36:26Z",
       "note": "#736 J1 import: diff check, rebind or stop, --derive-universe, mini-PC commands (unblocks #188)",
       "task": "STOCKS-HORIZON-T2-IMPORT"
     }
