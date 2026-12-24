@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/stocks-horizon-t2-import-dcb70ca8",
-      "claimed_at": "2026-12-24T09:47:18Z",
-      "expires_at": "2026-12-24T13:27:20Z",
-      "note": "#736 new plan stage (rounds 4-6), rebind path, no re-run (Kenneth 2026-12-24)",
-      "task": "STOCKS-HORIZON-T2-IMPORT"
-    },
-    {
-      "agent": "claude",
       "branch": "claude/sharp-brown-pp2zso",
       "claimed_at": "2026-12-24T10:20:12Z",
       "expires_at": "2026-12-24T13:20:12Z",
