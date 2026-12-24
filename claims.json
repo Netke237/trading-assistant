@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/index-seed-refresh-e98e063c",
       "claimed_at": "2026-12-24T17:13:28Z",
-      "expires_at": "2026-12-25T02:04:25Z",
+      "expires_at": "2026-12-25T02:05:42Z",
       "note": "Board #1101: refresh S&P 500/Nasdaq-100/Dow 30 seed lists + quarterly auto refresh",
       "task": "INDEX-SEED-REFRESH"
     },
