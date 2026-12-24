@@ -110,12 +110,30 @@ def test_yaml_section_hash_ignores_active_and_adopted_only():
 
 # ── cell states ──────────────────────────────────────────────────────────────
 
-def test_empty_default_file_means_everything_unvalidated():
-    doc = yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text())
-    assert hv.parse_verdict_doc(doc) == {}
+def test_an_empty_verdict_file_means_everything_unvalidated(tmp_path):
+    empty = tmp_path / "horizon_verdicts.yaml"
+    empty.write_text("schema_version: 1\ncells: []\n")
+    assert hv.parse_verdict_doc(yaml.safe_load(empty.read_text())) == {}
     for h in hv.TUNED_HORIZONS:
-        v = hv.cell_verdict("pullback_ema", "Bullish", h)
+        v = hv.cell_verdict("pullback_ema", "Bullish", h, verdicts_path=empty)
         assert (v.state, v.reason) == (hv.UNVALIDATED, hv.NO_EVIDENCE)
+
+
+def test_the_shipped_file_holds_the_j1_run_as_imported():
+    # The recorded verdicts of the 12 J1 reports (IMPORT_RUNBOOK.md, #736): 60 cells, 19 Bullish
+    # passes, 11 Bullish fails, 30 Bearish blocked by P0B. Pins the stored fields only: whether a
+    # cell is stale is recomputed from live code on every read and is not pinned here.
+    cells = hv.parse_verdict_doc(yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text()))
+    assert len(cells) == 60
+    assert {k[2] for k in cells} == set(hv.TUNED_HORIZONS)
+    summary = {}
+    for (_, direction, _), cell in cells.items():
+        key = (direction, cell["passes_bar"], cell["verdict_label"])
+        summary[key] = summary.get(key, 0) + 1
+    assert summary == {("Bullish", True, "passes"): 19, ("Bullish", False, "fails"): 11,
+                       ("Bearish", False, "blocked (P0B)"): 30}
+    assert {c["evidence"]["code_commit"] for c in cells.values()} == {"d15620d8bcf47d130d6341667441ad6ad22e7c15"}
+    assert {tuple(r["audit"] for r in c["evidence"]["rebound"]) for c in cells.values()} == {("j1-d15620d8-b25570c5",)}
 
 
 def test_states_for_an_imported_run(world):
