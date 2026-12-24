@@ -9,7 +9,10 @@ import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import type { Drawing } from '@/types/overlays';
 
 interface MockChartEnv {
+  /** The price pane's row. */
   el: HTMLDivElement;
+  separator: HTMLDivElement;
+  subPane: HTMLDivElement;
   chartApi: IChartApi;
   mainSeries: ISeriesApi<'Candlestick'>;
   click: (param: Partial<MouseEventParams<Time>>) => void;
@@ -48,8 +51,10 @@ function createMockChartEnv(
   let priceNullWhen: ((y: number) => boolean) | null = null;
   let logicalNullWhen: ((x: number) => boolean) | null = null;
 
-  const el = document.createElement('div');
-  el.getBoundingClientRect = () =>
+  const chartElement = document.createElement('div');
+  const [el, separator, subPane] = [0, 1, 2].map(() => document.createElement('div'));
+  chartElement.append(el, separator, subPane);
+  chartElement.getBoundingClientRect = () =>
     ({ left: 0, top: 0, width: 800, height: 400, right: 800, bottom: 400, x: 0, y: 0, toJSON: () => {} }) as DOMRect;
 
   const applyOptionsSpy = jest.fn((opts: { rightOffset?: number }) => {
@@ -78,9 +83,10 @@ function createMockChartEnv(
   };
 
   const chartApi = {
-    chartElement: () => el,
+    chartElement: () => chartElement,
     timeScale: () => timeScale,
     applyOptions: jest.fn(),
+    panes: () => [{ getHTMLElement: () => el }, { getHTMLElement: () => subPane }],
     subscribeClick: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { clickCb = cb; }),
     unsubscribeClick: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { if (clickCb === cb) clickCb = null; }),
     subscribeCrosshairMove: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { crosshairCb = cb; }),
@@ -99,6 +105,8 @@ function createMockChartEnv(
 
   return {
     el,
+    separator,
+    subPane,
     chartApi,
     mainSeries,
     click: (param) => clickCb?.(param as MouseEventParams<Time>),
@@ -2521,5 +2529,159 @@ describe('useChartDrawings (locked drawings, #1035)', () => {
     expect(result.current.selectedDrawing?.locked).toBe(true);
     drag(10, 200, 10, 150);
     expect(byId('a')!.points).toEqual([{ time: day0, price: 200 }]);
+  });
+});
+
+describe('useChartDrawings (clicks in the volume/RSI pane, #1052)', () => {
+  const day0 = utcWallToUnix(2026, 12, 16, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day2 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const candles = [day0, day1, day2];
+
+  const at = (x: number, y: number, paneIndex: number) =>
+    ({ point: { x, y } as never, time: undefined, paneIndex });
+
+  function setup(drawings: Drawing[] = []) {
+    useDrawingStore.setState({ drawings });
+    const env = createMockChartEnv(candles);
+    const onToolPopover = jest.fn();
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: candles,
+        onToolPopover,
+      }),
+    );
+    return { env, result, onToolPopover };
+  }
+
+  function drawingAt(kind: 'hline' | 'text', price: number): Drawing {
+    return {
+      id: `d-${kind}`, symbol: 'SPY', interval: '1D', kind, points: [{ time: day1, price }],
+      color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', locked: false,
+      ...(kind === 'text' ? { text: 'note' } : {}),
+    };
+  }
+
+  beforeEach(() => {
+    global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+  });
+
+  afterEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    'trendline', 'hline', 'rect', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'text',
+    'measure', 'fib', 'channel',
+  ] as const)('%s: clicks in a sub-pane place nothing', (tool) => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool(tool); });
+    act(() => {
+      env.click(at(0, 60, 1));
+      env.click(at(10, 40, 1));
+      env.click(at(20, 20, 2));
+    });
+    expect(result.current.textDraft).toBeNull();
+    expect(env.getPreview()?.state.origin).toBeNull();
+    act(() => { result.current.setDrawingTool('cursor'); }); // a path is saved here
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+  });
+
+  it('keeps the first point when the second click misses into a sub-pane', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('measure'); });
+    act(() => {
+      env.click(at(0, 200, 0));
+      env.click(at(10, 40, 1));
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+    act(() => { env.click(at(20, 180, 0)); });
+    expect(useDrawingStore.getState().drawings.map((d) => d.points)).toEqual([
+      [{ time: day0, price: 200 }, { time: day2, price: 220 }],
+    ]);
+  });
+
+  it('hides the preview line while the crosshair is in a sub-pane', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('trendline'); });
+    act(() => { env.click(at(0, 200, 0)); });
+    act(() => { env.crosshairMove(at(10, 150, 0)); });
+    expect(env.getPreview()?.state.cursor).toEqual({ x: 10, y: 150 });
+    act(() => { env.crosshairMove(at(10, 40, 1)); });
+    expect(env.getPreview()?.state.cursor).toBeNull();
+    expect(env.getPreview()?.state.origin).toEqual({ x: 0, y: 200 });
+  });
+
+  it.each(['alert', 'buy'] as const)('%s: opens only for a click in the price pane', (tool) => {
+    const { env, result, onToolPopover } = setup();
+    act(() => { result.current.setDrawingTool(tool); });
+    act(() => { env.click(at(10, 40, 1)); });
+    expect(onToolPopover).not.toHaveBeenCalled();
+    act(() => { env.click(at(10, 200, 0)); });
+    expect(onToolPopover).toHaveBeenCalledWith({ kind: tool, price: 200, time: 0 });
+  });
+
+  it('eraser: a click in a sub-pane erases nothing', () => {
+    const line = drawingAt('hline', 200); // y = 200 in the price pane
+    const { env, result } = setup([line]);
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click(at(10, 200, 1)); });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+    act(() => { env.click(at(10, 200, 0)); });
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+  });
+
+  // Price 80 is y = 320: below the price pane, so the line itself is not visible there.
+  it('cursor: a press in a sub-pane does not grab a drawing that lies below the price pane', () => {
+    const line = drawingAt('hline', 80);
+    const { env, result } = setup([line]);
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointermove', { clientX: 10, clientY: 350 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 350 });
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 320 });
+    });
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  // The separator's grab strip overlaps the last pixels of the price pane.
+  it('cursor: resizing the panes does not move a drawing under the separator', () => {
+    const line = drawingAt('hline', 200);
+    const { env } = setup([line]);
+    act(() => {
+      dispatchPointer(env.separator, 'pointerdown', { clientX: 10, clientY: 199 });
+      dispatchPointer(window, 'pointermove', { clientX: 10, clientY: 140 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 140 });
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+  });
+
+  it('cursor: a click in a sub-pane still clears the selection', () => {
+    const { env, result } = setup([drawingAt('hline', 200)]);
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    expect(result.current.selectedId).toBe('d-hline');
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 320 });
+    });
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  it('cursor: a double-click in a sub-pane opens no text editor', () => {
+    const { env, result } = setup([drawingAt('text', 80)]);
+    act(() => { dispatchPointer(env.subPane, 'dblclick', { clientX: 10, clientY: 320 }); });
+    expect(result.current.textDraft).toBeNull();
   });
 });
