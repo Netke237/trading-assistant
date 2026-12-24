@@ -72,7 +72,7 @@ Latest year, debt-to-equity: one company crosses a scoring band (0.5 / 2.0): EMR
 
 ## 4. Known limits (deliberate: understate, never double count)
 
-- No proof, no addition: for example SCHW paper (1,900M, no `DebtCurrent`) and filers with custom current-debt tags (CNP).
+- No proof, no addition: for example SCHW paper (1,900M, no `DebtCurrent`) and current maturities under custom tags (CNP gets its 500M of borrowings, its current maturities stay missing).
 - CAT: today's `L` already lacks current maturities (tagged only by segment); borrowings are added, maturities stay missing.
 - **Found, not fixed (outside this item: it is #1050's long-term rule):** PPG and OTIS tag their *total* long-term debt as `LongTermDebtAndCapitalLeaseObligations` (the non-current tag), and today's code adds current maturities again: PPG 8,006M (balance sheet about 7,308M), OTIS 8,626M (about 7,956M). Put to Kenneth on #1082.
 
