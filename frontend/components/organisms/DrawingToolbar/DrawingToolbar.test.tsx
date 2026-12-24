@@ -32,3 +32,12 @@ describe('DrawingToolbar Fibonacci button', () => {
     expect(onChange).toHaveBeenCalledWith('fib');
   });
 });
+
+describe('DrawingToolbar Parallel channel button', () => {
+  it('picks the channel tool', () => {
+    const onChange = jest.fn();
+    render(<DrawingToolbar {...base} onChange={onChange} drawingsHidden={false} onToggleHidden={jest.fn()} />);
+    fireEvent.click(screen.getByTitle('Parallel channel'));
+    expect(onChange).toHaveBeenCalledWith('channel');
+  });
+});

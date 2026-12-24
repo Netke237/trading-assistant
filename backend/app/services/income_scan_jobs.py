@@ -107,6 +107,11 @@ def get(job_id: str) -> dict | None:
     return view(job) if job is not None else None
 
 
+def latest_succeeded_job() -> dict | None:
+    """The newest succeeded job's record, `result` as the model object, or None. Read only."""
+    return next((j for j in reversed(_jobs.values()) if j["status"] == "succeeded"), None)
+
+
 def _reset_for_tests() -> None:
     _jobs.clear()
     _tasks.clear()

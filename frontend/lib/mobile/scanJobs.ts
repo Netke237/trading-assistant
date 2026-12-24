@@ -10,17 +10,20 @@
  * D3): `runsByEntry` arrives already ordered, newest first.
  */
 import { getApiBase } from '@/lib/apiBase';
+import type { IncomeScanResult } from '@/lib/incomeScan';
 import { reportUnauthorized } from './lockState';
 import { FETCH_TIMEOUT_MS } from './mobileData';
 
 export type ScanMode = 'options' | 'stocks';
+/** What a saved scan or a run can be. Income has no trade card, so `CardSource` stays `ScanMode`. */
+export type RunMode = ScanMode | 'income';
 /** queued | running | succeeded | failed | cancelled | interrupted */
 export type JobStatus = string;
 
 export interface ScanEntry {
   id: string;
   label: string | null;
-  mode: ScanMode;
+  mode: RunMode;
   profile_name: string | null;
   direction: string | null;
   horizon: string | null;
@@ -40,7 +43,7 @@ export interface ScanJob {
   /** null only for a manual run on the PC (it belongs to no saved scan). */
   entry_id: string | null;
   profile_name: string | null;
-  mode: ScanMode;
+  mode: RunMode;
   status: JobStatus;
   created_at: string | null;
   started_at: string | null;
@@ -90,7 +93,7 @@ export interface OrderHint {
 }
 
 /** The PC's last manual run of each mode; null where none has run. */
-export interface ManualRuns { options: ScanJob | null; stocks: ScanJob | null }
+export interface ManualRuns { options: ScanJob | null; stocks: ScanJob | null; income: ScanJob | null }
 
 /** Where a trade card comes from (MOBILE-SCAN-RESULTS-812). */
 export type CardSource =
@@ -164,7 +167,11 @@ export type TradeCardView = {
   finished_at: string | null;
 } & ({ mode: 'options'; card: OptionsCard } | { mode: 'stocks'; card: StockCard });
 
-export interface ScanJobDetail extends ScanJob { candidates: ScanCandidate[] }
+export interface ScanJobDetail extends ScanJob {
+  candidates: ScanCandidate[];
+  /** An Income run only (its `candidates` is []): null when the result is not shown. */
+  income?: IncomeScanResult | null;
+}
 export interface ScanJobList {
   jobs: ScanJob[];
   lastByEntry: Record<string, ScanJob>;
@@ -242,20 +249,35 @@ async function request(suffix: string, write?: { body?: unknown }): Promise<Repl
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === 'string'
-  && (v.mode === 'options' || v.mode === 'stocks');
+const isRunMode = (v: unknown): v is RunMode => v === 'options' || v === 'stocks' || v === 'income';
+
+const isEntry = (v: unknown): v is ScanEntry => isRecord(v) && typeof v.id === 'string' && isRunMode(v.mode);
 
 const isJob = (v: unknown): v is ScanJob => isRecord(v) && typeof v.id === 'string'
   // Only a manual run on the PC has no saved scan.
   && (typeof v.entry_id === 'string' || (v.entry_id === null && v.origin === 'manual'))
   && typeof v.status === 'string'
-  && (v.mode === 'options' || v.mode === 'stocks')
+  && isRunMode(v.mode)
   && (v.origin === 'phone' || v.origin === 'schedule' || v.origin === 'manual')
   // A missing flag must never be read as a trusted result (plan D5).
   && typeof v.result_unavailable === 'boolean';
 
-const isJobDetail = (v: unknown): v is ScanJobDetail => isJob(v)
-  && Array.isArray((v as { candidates?: unknown }).candidates);
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const isRecords = (v: unknown): boolean => Array.isArray(v) && v.every(isRecord);
+
+/** The top-level parts of an Income result that IncomeResult walks; the values in them are not checked. */
+const isIncome = (v: unknown): boolean => isRecord(v)
+  && typeof v.label === 'string' && typeof v.nothing_sent_text === 'string'
+  && isRecord(v.market_safety) && isStrings(v.market_safety.reasons)
+  && isStrings(v.config_warnings)
+  && [v.candidates, v.paused, v.waiting, v.dropped].every(isRecords);
+
+/** A run with its candidates; a wrong-shaped `income` is null, which reads "Result unavailable". */
+function jobDetail(v: unknown): ScanJobDetail | null {
+  if (!isJob(v) || !Array.isArray((v as { candidates?: unknown }).candidates)) return null;
+  const detail = v as ScanJobDetail;
+  return detail.income && !isIncome(detail.income) ? { ...detail, income: null } : detail;
+}
 
 function read<T>(reply: Reply | null, parse: (body: unknown) => T | null): ScanResult<T> {
   if (!reply) return { status: 'offline' };
@@ -285,13 +307,13 @@ export async function fetchJobs(): Promise<ScanResult<ScanJobList>> {
 
 export async function fetchJob(id: string): Promise<ScanResult<ScanJobDetail>> {
   if (!JOB_ID.test(id)) return { status: 'unavailable' };
-  return read(await request(`/${id}`), (b) => (isJobDetail(b) ? b : null));
+  return read(await request(`/${id}`), jobDetail);
 }
 
 /** One scheduled run and its results (MOBILE-SCHEDULED-RESULTS): a GET, never a write. */
 export async function fetchScheduledRun(id: string): Promise<ScanResult<ScanJobDetail>> {
   if (!RUN_ID.test(id)) return { status: 'unavailable' };
-  return read(await request(`/scheduled/${id}`), (b) => (isJobDetail(b) ? b : null));
+  return read(await request(`/scheduled/${id}`), jobDetail);
 }
 
 /** Like `read`, but a 404 is "gone", with the server's detail text if it sent one. */
@@ -307,17 +329,19 @@ function readOrGone<T>(reply: Reply | null, parse: (body: unknown) => T | null):
 export async function fetchManualRuns(): Promise<ScanResult<ManualRuns>> {
   return read(await request('/manual'), (b) => {
     if (!isRecord(b)) return null;
-    const ok = (v: unknown, mode: ScanMode) => v === null || (isJob(v) && v.origin === 'manual' && v.mode === mode);
-    if (!ok(b.options, 'options') || !ok(b.stocks, 'stocks')) return null;
-    return { options: b.options as ScanJob | null, stocks: b.stocks as ScanJob | null };
+    const ok = (v: unknown, mode: RunMode) => v === null || (isJob(v) && v.origin === 'manual' && v.mode === mode);
+    if (!ok(b.options, 'options') || !ok(b.stocks, 'stocks') || !ok(b.income, 'income')) return null;
+    return { options: b.options as ScanJob | null, stocks: b.stocks as ScanJob | null, income: b.income as ScanJob | null };
   });
 }
 
 /** The PC's last manual run of one mode and its candidates (404 = none has run). */
-export async function fetchManualRun(mode: ScanMode): Promise<CardResult<ScanJobDetail>> {
-  if (mode !== 'options' && mode !== 'stocks') return { status: 'unavailable' };
-  return readOrGone(await request(`/manual/${mode}`), (b) => (
-    isJobDetail(b) && b.origin === 'manual' && b.mode === mode ? b : null));
+export async function fetchManualRun(mode: RunMode): Promise<CardResult<ScanJobDetail>> {
+  if (!isRunMode(mode)) return { status: 'unavailable' };
+  return readOrGone(await request(`/manual/${mode}`), (b) => {
+    const detail = jobDetail(b);
+    return detail && detail.origin === 'manual' && detail.mode === mode ? detail : null;
+  });
 }
 
 class BadShape extends Error {}

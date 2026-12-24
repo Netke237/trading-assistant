@@ -9,7 +9,8 @@
 
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
-import { fetchManualRun, type ScanJobDetail, type ScanMode, type ScanResult } from '@/lib/mobile/scanJobs';
+import { fetchManualRun, type ScanJobDetail, type RunMode, type ScanResult } from '@/lib/mobile/scanJobs';
+import { IncomeResult } from './IncomeResult';
 import { GoneNotice, ScanProblem } from './Notices';
 import { Candidates, Summary } from './RunDetail';
 import { useScanData } from './useScanData';
@@ -19,13 +20,13 @@ type Loaded = { gone: true } | { gone: false; run: ScanJobDetail };
 
 const neverLive = () => false;
 
-async function load(mode: ScanMode): Promise<ScanResult<Loaded>> {
+async function load(mode: RunMode): Promise<ScanResult<Loaded>> {
   const got = await fetchManualRun(mode);
   if (got.status === 'gone') return { status: 'ok', data: { gone: true } };
   return got.status === 'ok' ? { status: 'ok', data: { gone: false, run: got.data } } : got;
 }
 
-export function ManualRunScreen({ mode }: { mode: ScanMode }) {
+export function ManualRunScreen({ mode }: { mode: RunMode }) {
   const { result } = useScanData(() => load(mode), neverLive);
   const loaded = result?.status === 'ok' ? result.data : null;
   return (
@@ -37,7 +38,9 @@ export function ManualRunScreen({ mode }: { mode: ScanMode }) {
       {loaded && !loaded.gone && (
         <>
           <Summary job={loaded.run} />
-          <Candidates job={loaded.run} cardSource={(symbol) => ({ kind: 'manual', mode, scanId: loaded.run.id, symbol })} />
+          {mode === 'income'
+            ? <IncomeResult job={loaded.run} />
+            : <Candidates job={loaded.run} cardSource={(symbol) => ({ kind: 'manual', mode, scanId: loaded.run.id, symbol })} />}
         </>
       )}
     </ScreenFrame>

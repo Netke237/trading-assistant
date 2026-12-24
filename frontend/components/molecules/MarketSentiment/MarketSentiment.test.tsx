@@ -95,7 +95,7 @@ test.each([false, true])('candidate changes clear stale values and restore measu
   expect(screen.getByText('+27.4%')).toBeVisible();
   rerender(<MarketSentiment s={{ ...sentiment, insufficient_data: true }} compact={compact} />);
   expect(screen.getByText('Regime: Unmeasured')).toBeVisible();
-  expect(screen.queryByText(/State Bull|27.4%|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/State Bull|27\.4%|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
   rerender(<MarketSentiment s={{ ...sentiment, conviction_pct: 0 }} compact={compact} />);
   expect(screen.queryByText('Regime: Unmeasured')).not.toBeInTheDocument();
   expect(screen.getByText('0%')).toHaveClass('toneCaution');

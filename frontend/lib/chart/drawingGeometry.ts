@@ -1,5 +1,6 @@
 import type { Interval } from '@/lib/chartStore';
 import type { Drawing, DrawingPoint } from '@/types/overlays';
+import { channelThirdPoint, parseChannelText } from './channel';
 import {
   anchorTime,
   buildFutureSlots,
@@ -8,7 +9,7 @@ import {
   timeToLogical,
 } from './futureTime';
 
-export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | 'whole' | null;
+export type DrawingHandle = 'p0' | 'p1' | 'c01' | 'c10' | `vertex:${number}` | 'width' | 'whole' | null;
 
 /**
  * Shifts all drawing points by a single clamped logical bar delta so multi-point
@@ -107,6 +108,12 @@ export function updateDrawingHandlePoint(
 
   if (handle === 'p0') {
     if (points.length < 1) return null;
+    if (startDrawing.kind === 'channel') {
+      // `points[2]` follows `points[0]`'s time and keeps the offset.
+      const moved = { time: targetTime, price: targetPrice };
+      const offset = points[2].price - points[0].price;
+      return [moved, { ...points[1] }, channelThirdPoint(moved, offset)];
+    }
     return [{ time: targetTime, price: targetPrice }, ...points.slice(1).map((p) => ({ ...p }))];
   }
 
@@ -151,11 +158,32 @@ export function updateDrawingHandlePoint(
   return null;
 }
 
-function shiftPricesUp(points: readonly DrawingPoint[]): DrawingPoint[] {
+// `sharedDelta` moves every point by the first point's step, so a channel keeps its width.
+function shiftPricesUp(points: readonly DrawingPoint[], sharedDelta = false): DrawingPoint[] {
   return points.map((p) => {
-    const delta = Math.max(Math.abs(p.price) * 0.005, 0.01);
+    const delta = Math.max(Math.abs((sharedDelta ? points[0] : p).price) * 0.005, 0.01);
     return { time: p.time, price: Number((p.price + delta).toFixed(6)) };
   });
+}
+
+const POINT_COUNT: Record<Exclude<Drawing['kind'], 'path'>, number> = {
+  hline: 1, text: 1, arrow_up: 1, arrow_down: 1,
+  trendline: 2, rect: 2, arrow: 2, circle: 2, measure: 2, fib: 2,
+  channel: 3,
+};
+
+/**
+ * Whether the backend would accept this drawing: mirrors the validator of
+ * `DrawingIn` in `backend/app/routers/chart_drawings.py`. Every write of a drawing
+ * checks it first, so nothing the backend rejects is saved locally.
+ */
+export function isSavableDrawing(d: Drawing): boolean {
+  const { kind, points, text } = d;
+  if (kind === 'path' ? points.length < 2 : points.length !== POINT_COUNT[kind]) return false;
+  if (!points.every((p) => Number.isInteger(p.time) && Number.isFinite(p.price))) return false;
+  if (kind !== 'channel') return true;
+  const [p0, p1, p2] = points;
+  return p0.time !== p1.time && p2.time === p0.time && (text == null || parseChannelText(text) != null);
 }
 
 function timesEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boolean {
@@ -190,7 +218,7 @@ export function buildDuplicateDrawing(
       if (backward && !timesEqual(backward, drawing.points)) {
         nextPoints = backward;
       } else {
-        nextPoints = shiftPricesUp(drawing.points);
+        nextPoints = shiftPricesUp(drawing.points, drawing.kind === 'channel');
       }
     }
   }

@@ -160,14 +160,35 @@ def test_refuses_a_commit_that_does_not_exist_or_is_not_an_ancestor(env):
     assert "not an ancestor" in attempt(repo, write_run(tmp, side, pinned=side))
 
 
-def test_refuses_when_a_verdict_member_is_missing_at_the_pinned_commit(env):
-    repo, commit, tmp = env
+def add_member_after_the_pinned_commit(repo):
+    """The live lock lists a member whose file the pinned commit never had (as app/data/index_lists.py)."""
     (repo / "backend/app/helpers/new_member.py").write_text("Z = 1\n")
     core = repo / "backend/app/services/horizon_tuning/core.py"
     core.write_text(core.read_text() + "from app.helpers import new_member\n")
     from tests.verdict_fixtures import write_lock
-    write_lock(repo / "backend")           # the live lock now lists a member the pinned commit never had
-    assert "cannot hash verdict member" in attempt(repo, write_run(tmp, commit))
+    write_lock(repo / "backend")
+
+
+def test_a_member_whose_file_is_absent_at_the_pinned_commit_is_recorded_absent_and_reads_stale(env):
+    repo, commit, tmp = env
+    add_member_after_the_pinned_commit(repo)
+    out = import_run(repo, write_run(tmp, commit))
+    cell = cells_of(out)[("pullback_ema", "Bullish", "Swing")]
+    assert cell["evidence"]["members"]["file:app/helpers/new_member.py"] == importer().ABSENT
+    others = {m: h for m, h in cell["evidence"]["members"].items() if h == importer().ABSENT}
+    assert list(others) == ["file:app/helpers/new_member.py"]
+    root = repo / "backend"
+    assert hv.cell_verdict("pullback_ema", "Bullish", "Swing", root=root, verdicts_path=out).reason == hv.STALE_EVIDENCE
+    assert "file:app/helpers/new_member.py" in hv.stale_members(cell, root)
+
+
+def test_a_member_whose_file_exists_but_cannot_be_hashed_still_refuses(env):
+    repo, commit, tmp = env
+    lock_path = repo / "backend/config/verdict_files.lock.json"
+    lock = json.loads(lock_path.read_text())
+    lock["symbols"].setdefault("app/routers/big.py", []).append("_not_defined_anywhere")
+    lock_path.write_text(json.dumps(lock, indent=1, sort_keys=True))
+    assert "cannot hash verdict member sym:app/routers/big.py::_not_defined_anywhere" in attempt(repo, write_run(tmp, commit))
 
 
 def test_refuses_when_the_lock_or_generator_is_unusable(env):
@@ -264,31 +285,207 @@ def test_refuses_to_merge_into_an_invalid_existing_file(env):
     assert "invalid" in attempt(repo, write_run(tmp, commit), out=out)
 
 
-def test_rebind_is_refused_without_an_audit_ref(env):
-    repo, commit, tmp = env
-    out = import_run(repo, write_run(tmp, commit))
-    before = out.read_bytes()
-    mod = importer()
-    assert mod.main(["--rebind", "--out", str(out)]) == 2
-    with pytest.raises(mod.ImportRefused):
-        mod.rebind(out, root=repo / "backend", audit_ref="  ")
-    assert out.read_bytes() == before
+# ── the scoped rebind (#736 S1) ──────────────────────────────────────────────
+
+REPORT = "docs/run/tuning_summary.json"
 
 
-def test_rebind_rerecords_members_from_the_live_tree_with_an_audit_ref(env):
-    repo, commit, tmp = env
-    out = import_run(repo, write_run(tmp, commit))
+def commit_all(repo, msg):
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", msg)
+    return git(repo, "rev-parse", "HEAD")
+
+
+def put_report(repo, paths):
+    """The published summary, committed at the repo path the cells record."""
+    dest = repo / REPORT
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(paths["summary"].read_bytes())
+
+
+def audit_entry(repo, start, end, *, audit_id="a1", reports=None, member_ids=None, **over):
+    lock = json.loads(git(repo, "show", f"{end}:backend/config/verdict_files.lock.json"))
+    if reports is None:
+        reports = [{"path": REPORT, "sha256": hashlib.sha256((repo / REPORT).read_bytes()).hexdigest()}]
+    entry = {"id": audit_id, "start_commit": start, "end_commit": end, "audit_ref": "plan audit r4 clean",
+             "plan": "docs/plan.md", "member_ids": hv.member_ids(lock) if member_ids is None else member_ids,
+             "reports": reports}
+    entry.update(over)
+    return entry
+
+
+def write_audits(repo, entries):
+    path = repo / "backend/config/rebind_audits.yaml"
+    path.write_text(yaml.safe_dump({"schema_version": 1, "audits": entries}, sort_keys=False))
+    return path
+
+
+@pytest.fixture()
+def audited(env):
+    """Run imported at the pinned commit; a no-behaviour edit committed as the audited end commit; the
+    audit record committed after it (it cannot name the commit that adds it)."""
+    repo, start, tmp = env
+    paths = write_run(tmp, start)
+    put_report(repo, paths)
+    out = import_run(repo, paths)
     util = repo / "backend/app/helpers/util.py"
     util.write_text(util.read_text() + "# documented no-behaviour change\n")
+    end = commit_all(repo, "audited end commit")
+    write_audits(repo, [audit_entry(repo, start, end)])
+    commit_all(repo, "audit record")
+    return repo, start, end, tmp, out
+
+
+def rebind(repo, out, audit_id="a1"):
+    return importer().rebind(out, audit_id=audit_id, root=repo / "backend", repo=repo,
+                             now="2026-12-24T00:00:00+00:00")
+
+
+def refused_rebind(repo, out, audit_id="a1"):
+    mod = importer()
+    before = out.read_bytes()
+    with pytest.raises(mod.ImportRefused) as exc:
+        mod.rebind(out, audit_id=audit_id, root=repo / "backend", repo=repo)
+    assert out.read_bytes() == before, "a refused rebind must write nothing"
+    return str(exc.value)
+
+
+def test_rebind_restamps_the_audited_cells_and_records_the_audit(audited):
+    repo, start, end, tmp, out = audited
     root = repo / "backend"
     assert hv.cell_verdict("pullback_ema", "Bullish", "Swing", root=root, verdicts_path=out).reason == hv.STALE_EVIDENCE
     sha_before = hv.evidence_sha256(cells_of(out)[("pullback_ema", "Bullish", "Swing")])
-    mod = importer()
-    assert mod.rebind(out, root=root, audit_ref="audit s5 r1 diff abc", now="2026-12-02T00:00:00+00:00") == 3
+    n, left = rebind(repo, out)
+    assert (n, left) == (3, [])
     cell = cells_of(out)[("pullback_ema", "Bullish", "Swing")]
-    assert cell["evidence"]["rebound"] == [{"audit_ref": "audit s5 r1 diff abc", "at": "2026-12-02T00:00:00+00:00"}]
+    assert cell["evidence"]["rebound"] == [{"audit": "a1", "start_commit": start, "end_commit": end,
+                                            "audit_ref": "plan audit r4 clean", "at": "2026-12-24T00:00:00+00:00"}]
     assert hv.cell_verdict("pullback_ema", "Bullish", "Swing", root=root, verdicts_path=out).reason == hv.PASSES_NOT_ADOPTED
     assert hv.evidence_sha256(cell) != sha_before          # an earlier adoption would need a fresh click
+
+
+def test_rebind_leaves_a_cell_pinned_at_another_commit_byte_identical(audited):
+    repo, start, end, tmp, out = audited
+    doc = yaml.safe_load(out.read_text())
+    doc["cells"][0]["evidence"]["code_commit"] = end              # a run pinned elsewhere
+    out.write_text(importer().GENERATED_NOTE + yaml.safe_dump(doc, sort_keys=False))
+    commit_all(repo, "another run's cell")
+    other = copy.deepcopy(doc["cells"][0])
+    n, left = rebind(repo, out)
+    assert n == 2 and left == [(other["strategy"], other["direction"], other["horizon"])]
+    after = yaml.safe_load(out.read_text())["cells"][0]
+    assert after == other
+    key = (other["strategy"], other["direction"], other["horizon"])
+    assert hv.stale_members(cells_of(out)[key], repo / "backend")
+
+
+def test_rebind_leaves_a_cell_from_an_unlisted_report_byte_identical(audited):
+    repo, start, end, tmp, out = audited
+    doc = yaml.safe_load(out.read_text())
+    doc["cells"][1]["evidence"]["report_sha256"] = "0" * 64       # same commit, a run the audit never saw
+    out.write_text(importer().GENERATED_NOTE + yaml.safe_dump(doc, sort_keys=False))
+    commit_all(repo, "unlisted report cell")
+    other = copy.deepcopy(doc["cells"][1])
+    n, left = rebind(repo, out)
+    assert n == 2 and left == [(other["strategy"], other["direction"], other["horizon"])]
+    assert yaml.safe_load(out.read_text())["cells"][1] == other
+
+
+def test_rebind_refuses_when_no_cell_matches(audited):
+    repo, start, end, tmp, out = audited
+    write_audits(repo, [audit_entry(repo, end, end)])             # start names a commit no cell carries
+    commit_all(repo, "entry with the wrong start")
+    assert "0 cells matched" in refused_rebind(repo, out)
+
+
+def test_rebind_refuses_an_unknown_audit_id(audited):
+    repo, start, end, tmp, out = audited
+    assert "no audit entry" in refused_rebind(repo, out, audit_id="nope")
+
+
+def test_rebind_refuses_a_dirty_tree(audited):
+    repo, start, end, tmp, out = audited
+    (repo / "notes.txt").write_text("uncommitted\n")
+    assert "not clean" in refused_rebind(repo, out)
+
+
+def test_rebind_refuses_a_live_member_that_differs_from_the_end_commit(audited):
+    repo, start, end, tmp, out = audited
+    util = repo / "backend/app/helpers/util.py"
+    util.write_text(util.read_text() + "# a later change nobody audited\n")
+    commit_all(repo, "after the audited range")
+    assert "differs from the audited end commit" in refused_rebind(repo, out)
+
+
+def test_rebind_refuses_a_live_lock_whose_member_set_changed(audited):
+    repo, start, end, tmp, out = audited
+    lock_path = repo / "backend/config/verdict_files.lock.json"
+    lock = json.loads(lock_path.read_text())
+    lock["data_files"] = sorted([*lock["data_files"], "config/strategy_params.yaml"])   # exists, unchanged since end
+    lock_path.write_text(json.dumps(lock, indent=1, sort_keys=True))
+    commit_all(repo, "lock lists one more member")
+    assert "member set" in refused_rebind(repo, out)
+
+
+@pytest.mark.parametrize("field", ["member_ids", "reports"])
+def test_rebind_refuses_an_entry_that_does_not_match_git(audited, field):
+    repo, start, end, tmp, out = audited
+    bad = {"member_ids": ["file:app/helpers/util.py"],
+           "reports": [{"path": REPORT, "sha256": "1" * 64}]}[field]
+    write_audits(repo, [audit_entry(repo, start, end, **{field: bad})])
+    commit_all(repo, "mistyped entry")
+    assert field in refused_rebind(repo, out)
+
+
+def test_rebind_refuses_an_entry_that_lists_only_some_of_the_runs_reports(audited):
+    repo, start, end, tmp, out = audited
+    second = repo / "docs/run2/tuning_summary.json"
+    second.parent.mkdir(parents=True)
+    second.write_text("{}")
+    sub = repo / "docs/run/b/tuning_summary.json"         # a second report of the same run
+    sub.parent.mkdir(parents=True)
+    sub.write_text("{}")
+    end2 = commit_all(repo, "the run publishes a second report")
+    entry = audit_entry(repo, start, end2)
+    entry["reports"] = [{"path": "docs/run/b/tuning_summary.json",
+                         "sha256": hashlib.sha256(b"{}").hexdigest()}]
+    write_audits(repo, [entry])
+    commit_all(repo, "entry lists one of two reports")
+    assert "do not list every tuning_summary.json" in refused_rebind(repo, out)
+
+
+@pytest.mark.parametrize("mutate,needle", [
+    (lambda e: e.update(extra=1), "unknown key"),
+    (lambda e: e.pop("plan"), "missing key"),
+    (lambda e: e.update(start_commit=e["start_commit"][:8]), "full 40-character sha"),
+    (lambda e: e.update(reports=[]), "reports"),
+])
+def test_rebind_refuses_a_malformed_audit_record(audited, mutate, needle):
+    repo, start, end, tmp, out = audited
+    entry = audit_entry(repo, start, end)
+    mutate(entry)
+    write_audits(repo, [entry])
+    commit_all(repo, "malformed entry")
+    assert needle in refused_rebind(repo, out)
+
+
+def test_rebind_refuses_a_duplicate_audit_id(audited):
+    repo, start, end, tmp, out = audited
+    write_audits(repo, [audit_entry(repo, start, end), audit_entry(repo, start, end)])
+    commit_all(repo, "duplicate id")
+    assert "duplicate audit id" in refused_rebind(repo, out)
+
+
+def test_rebind_cli_needs_an_audit_id_and_drops_the_free_text_form(audited):
+    repo, start, end, tmp, out = audited
+    mod = importer()
+    before = out.read_bytes()
+    assert mod.main(["--rebind", "--out", str(out), "--root", str(repo / "backend"), "--repo", str(repo)]) == 2
+    with pytest.raises(SystemExit):
+        mod.main(["--rebind", "--audit-ref", "audit s5 r1 diff abc", "--out", str(out)])
+    assert out.read_bytes() == before
+    assert mod.main(["--rebind", "--audit", "a1", "--out", str(out), "--root", str(repo / "backend"),
+                     "--repo", str(repo)]) == 0
 
 
 def test_cli_exit_codes(env):

@@ -222,3 +222,32 @@ describe('hitTestDrawing — fib', () => {
     expect(hitTestDrawing(d, 60, 38.2, toX, toY, 4, { fibExtraLevels: true })).toEqual({ hit: true, handle: 'whole' });
   });
 });
+
+describe('hitTestDrawing — channel', () => {
+  // Main line (10, 100)->(110, 200), parallel 60 above it, middle 30 above.
+  const d: Drawing = {
+    id: 'c', symbol: 'S', interval: '1D' as const,
+    kind: 'channel',
+    points: [{ time: 10, price: 100 }, { time: 110, price: 200 }, { time: 10, price: 160 }],
+    color: '#fff', width: 1, createdAt: '',
+  };
+  const toX = (t: number) => t;
+  const toY = (p: number) => p;
+  const hit = (x: number, y: number) => hitTestDrawing(d, x, y, toX, toY, 4);
+
+  it('returns the three handles and whole on each of the three lines', () => {
+    expect(hit(10, 100)).toEqual({ hit: true, handle: 'p0' });
+    expect(hit(110, 200)).toEqual({ hit: true, handle: 'p1' });
+    expect(hit(60, 210)).toEqual({ hit: true, handle: 'width' });
+    expect(hit(30, 120)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 150)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 180)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 135).hit).toBe(false);
+  });
+
+  it('hits past p1 only when the channel extends right', () => {
+    expect(hit(210, 300).hit).toBe(false);
+    expect(hitTestDrawing({ ...d, text: '{"extendRight":true}' }, 210, 300, toX, toY, 4))
+      .toEqual({ hit: true, handle: 'whole' });
+  });
+});

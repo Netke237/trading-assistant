@@ -10,6 +10,7 @@
 import { ScreenFrame } from '@/components/mobile/ScreenFrame';
 import { Text } from '@/components/primitives';
 import { fetchScheduledRun } from '@/lib/mobile/scanJobs';
+import { IncomeResult } from './IncomeResult';
 import { ScanProblem } from './Notices';
 import { Candidates, Summary } from './RunDetail';
 import { useScanData } from './useScanData';
@@ -28,7 +29,9 @@ export function ScanRunScreen({ runId }: { runId: string }) {
       {run && (
         <>
           <Summary job={run} />
-          <Candidates job={run} cardSource={(symbol) => ({ kind: 'scheduled', runId, symbol })} />
+          {run.mode === 'income'
+            ? <IncomeResult job={run} />
+            : <Candidates job={run} cardSource={(symbol) => ({ kind: 'scheduled', runId, symbol })} />}
         </>
       )}
     </ScreenFrame>

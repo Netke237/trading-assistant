@@ -65,6 +65,14 @@ def _create_closed_positions(db):
         " realized_pnl_pct FLOAT NOT NULL, source VARCHAR, closed_at DATETIME)")
 
 
+def _create_fundamentals(db):
+    # Every real database has this table; `upgrade head` adds `sic` to it.
+    db.execute(
+        "CREATE TABLE fundamentals ("
+        " symbol VARCHAR(10) NOT NULL, fiscal_period_end DATE NOT NULL,"
+        " PRIMARY KEY (symbol, fiscal_period_end))")
+
+
 def _create_alert_action_tables(db):
     # The columns of portfolio_positions and position_alert_history that the
     # PORTFOLIO-ALERT-ACTION target_first_hit_at revision reads and alters.
@@ -130,6 +138,7 @@ def test_upgrade_from_main_head_adds_basis_columns(tmp_path):
         _create_history_state(db)
         _create_closed_positions(db)
         _create_alert_action_tables(db)
+        _create_fundamentals(db)
     alembic = _alembic_runner(path)
     alembic("stamp", MAIN_HEAD)
     alembic("upgrade", "head")

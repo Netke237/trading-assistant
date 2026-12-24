@@ -1,5 +1,6 @@
 import type { Drawing } from '@/types/overlays';
 import type { DrawingHandle } from './drawingGeometry';
+import { channelPixels } from './channel';
 import { fibLevelPrice, fibLevels } from './fibRetracement';
 import { ARROW_MARKER_S, ARROW_MARKER_H, ARROW_MARKER_OFFSET } from '@/lib/chartPrimitives/ArrowUpPrimitive';
 
@@ -78,6 +79,21 @@ export function hitTestDrawing(
     const radius = Math.hypot(x1 - x0, y1 - y0);
     const dist = Math.hypot(px - x0, py - y0);
     return { hit: dist <= radius + tol, handle: 'whole' };
+  }
+
+  // channel: the three handles, then any of its three lines
+  if (d.kind === 'channel') {
+    // Extended lines only need to reach the pointer.
+    const c = channelPixels(d, toX, toY, px + tol);
+    if (!c) return { hit: false, handle: null };
+    const x0 = toX(p0.time), y0 = toY(p0.price), x1 = toX(d.points[1].time), y1 = toY(d.points[1].price);
+    if (near(x0, y0)) return { hit: true, handle: 'p0' };
+    if (near(x1, y1)) return { hit: true, handle: 'p1' };
+    if (near(c.widthHandle.x, c.widthHandle.y)) return { hit: true, handle: 'width' };
+    const onLine = [c.main, c.parallel, c.middle].some(
+      ([a, b]) => distToSegment(px, py, a.x, a.y, b.x, b.y) <= tol,
+    );
+    return { hit: onLine, handle: 'whole' };
   }
 
   // 2-point kinds: arrow / trendline / rect

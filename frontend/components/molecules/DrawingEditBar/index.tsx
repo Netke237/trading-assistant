@@ -3,6 +3,7 @@
 import { Text } from '@/components/primitives';
 import type { Drawing } from '@/types/overlays';
 import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
+import { channelExtendsRight } from '@/lib/chart/channel';
 import styles from './DrawingEditBar.module.css';
 
 const WIDTH_OPTIONS = [1, 2, 3, 4] as const;
@@ -14,6 +15,7 @@ export interface DrawingEditBarProps {
   onEditText: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onExtendRightChange?: (extendRight: boolean) => void;
 }
 
 // One browser-wide setting, not a property of the selected drawing.
@@ -43,6 +45,7 @@ export default function DrawingEditBar({
   onEditText,
   onDuplicate,
   onDelete,
+  onExtendRightChange,
 }: DrawingEditBarProps) {
   return (
     <div className={styles.bar} role="toolbar" aria-label="Drawing edit bar">
@@ -78,6 +81,20 @@ export default function DrawingEditBar({
       <div className={styles.divider} aria-hidden="true" />
 
       {drawing.kind === 'fib' && <FibSwitches />}
+
+      {drawing.kind === 'channel' && (
+        <>
+          <label className={styles.switchLabel}>
+            <input
+              type="checkbox"
+              checked={channelExtendsRight(drawing)}
+              onChange={(e) => onExtendRightChange?.(e.target.checked)}
+            />
+            <Text size={11} weight={400} tone="secondary">Extend right</Text>
+          </label>
+          <div className={styles.divider} aria-hidden="true" />
+        </>
+      )}
 
       {drawing.kind === 'text' && (
         <button type="button" className={styles.actionBtn} onClick={onEditText}>

@@ -21,10 +21,11 @@ from datetime import datetime, timezone
 
 from app.models.scan_job import LIVE_STATUSES
 from app.schemas import SCAN_RESULT_SCHEMA_VERSION
+from app.services import income_saved_scan
 from app.services.scan_job_store import ERROR_MESSAGES
 from app.services.scan_job_results import STATUS_KEYS, candidate_status_counts, derive_regime, is_stale
 
-MODES = ("options", "stocks")
+MODES = ("options", "stocks", "income")
 LABEL_MAX = 64
 # The ticker pattern scan_report_lifecycle.project keeps a symbol under.
 _TICKER = re.compile(r"[A-Z][A-Z0-9.\-^]{0,14}")
@@ -167,7 +168,10 @@ def _view(row, entry, now):
     from app.services.scan_job_runner import summary_text
 
     status = _STATUS.get(row.status, "failed")
-    result = trusted_result(row.result_json, mode) if status == "succeeded" else None
+    result = None
+    if status == "succeeded":
+        result = (income_saved_scan.trusted_json(row.result_json) if mode == "income"
+                  else trusted_result(row.result_json, mode))
     fired_at = _utc(row.fired_at)
     summary = {
         "id": row.id, "entry_id": row.schedule_entry_id,
@@ -183,9 +187,13 @@ def _view(row, entry, now):
         "origin": "schedule",
     }
     if result is not None:
-        summary["candidate_count"] = len([c for c in result["candidates"] if isinstance(c, dict)])
-        summary["status_counts"] = candidate_status_counts(result, mode)
-        summary["regime"] = derive_regime(result)
+        if mode == "income":
+            # No status counts and no regime: an Income candidate has neither.
+            summary["candidate_count"] = income_saved_scan.candidate_count(result)
+        else:
+            summary["candidate_count"] = len([c for c in result["candidates"] if isinstance(c, dict)])
+            summary["status_counts"] = candidate_status_counts(result, mode)
+            summary["regime"] = derive_regime(result)
         summary["stale"] = is_stale(fired_at, now=now)
     return summary, result
 
@@ -198,11 +206,14 @@ def run_summary(row, entry: dict, *, now: datetime | None = None) -> dict | None
 
 
 def run_detail(row, entry: dict, *, now: datetime | None = None) -> dict | None:
-    """run_summary plus `candidates` (trusted and sanitised; [] otherwise)."""
+    """run_summary plus `candidates` (trusted and sanitised; [] otherwise). An Income
+    run has no compact cards: `candidates` is [] and `income` is its trusted result."""
     view = _view(row, entry, now)
     if view is None:
         return None
     summary, result = view
+    if summary["mode"] == "income":
+        return {**summary, "candidates": [], "income": result}     # before order_hint, on purpose
     cards = result["candidates"] if result is not None else []
     # Late import: phone_order imports this module. A listed card comes from a
     # trusted result only, the order path's trust rule for a scheduled run.
