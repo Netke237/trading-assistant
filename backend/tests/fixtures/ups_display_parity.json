@@ -1,0 +1,883 @@
+{
+  "_note": "Synthetic, hand-written fixture (#937 parity). It is not the private 14 December 2026 report: the historical 110 call, 185 DTE and 8.65 premium are not reproduced or reconstructed. Never regenerate it from the code under test.",
+  "scan": {
+    "scan_id": "REC-20261216-0A1B2C3D",
+    "timestamp": "2026-12-16T15:00:00+00:00",
+    "schema_version": 3,
+    "identity_checked": true,
+    "candidates": [
+      {
+        "symbol": "UPS",
+        "company": "United Parcel Service",
+        "price": 107.0,
+        "direction": "Bullish",
+        "status": "CAUTION",
+        "finalStatus": "CAUTION",
+        "stockScore": 72,
+        "stockConfidence": "CAUTION",
+        "confidence": 70,
+        "stockBreakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "volatility": 90
+        },
+        "contract": "UPS|110|2027-06-18|C",
+        "contractScore": 59,
+        "contractConfidence": "CAUTION",
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 65,
+          "ivAttractiveness": 40,
+          "liquidity": 55,
+          "spread": 50
+        },
+        "contractDetails": {
+          "strike": 110,
+          "expiry": "2027-06-18",
+          "right": "C",
+          "mid": 8.4,
+          "delta": 0.48,
+          "theta": -0.03,
+          "ivRank": 35,
+          "iv": 28.5,
+          "ivPercentile": 40,
+          "dte": 184
+        },
+        "entry": {
+          "limit": 8.4,
+          "maxFill": 8.6,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 100.0,
+          "premiumStop": 5.04,
+          "timeStopDays": 90,
+          "target": 114.0,
+          "targets": [
+            {
+              "targetPrice": 114.0,
+              "stockPrice": 114.0,
+              "estimatedOptionPrice": 11.2,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 0.33
+            },
+            {
+              "targetPrice": 121.0,
+              "stockPrice": 121.0,
+              "estimatedOptionPrice": 15.9,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 0.89
+            },
+            {
+              "targetPrice": 128.0,
+              "stockPrice": 128.0,
+              "estimatedOptionPrice": 21.0,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 1.5
+            }
+          ],
+          "stockStopLoss": 3.1,
+          "stockStopLossAt": 100.0,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic"
+        },
+        "rrRatio": 1.61,
+        "rrModel": "BS repriced (IV-derived)",
+        "earningsDays": 60,
+        "earningsVeto": false,
+        "spreadType": "single",
+        "alternatives": [],
+        "alternativesCount": 0,
+        "contractIdentity": {
+          "primary": null,
+          "legs": [],
+          "alternatives": [],
+          "primaryParts": []
+        }
+      },
+      {
+        "symbol": "BRK.B",
+        "company": "Berkshire Hathaway",
+        "price": 23.0,
+        "direction": "Bearish",
+        "status": "PASS",
+        "finalStatus": "CAUTION",
+        "stockScore": 68,
+        "stockConfidence": "PASS",
+        "confidence": 70,
+        "stockBreakdown": {
+          "trend": 80,
+          "pullback": 60,
+          "trigger": 55,
+          "event": 90,
+          "volatility": 50
+        },
+        "contract": "BRK.B|22.5|2027-01-29|P",
+        "contractScore": 64,
+        "contractConfidence": "PASS",
+        "contractBreakdown": {
+          "dteFit": 75,
+          "delta": 70,
+          "ivAttractiveness": 55,
+          "liquidity": 60,
+          "spread": 60
+        },
+        "contractDetails": {
+          "strike": 22.5,
+          "expiry": "2027-01-29",
+          "right": "P",
+          "mid": 1.95,
+          "delta": -0.42,
+          "theta": -0.02,
+          "ivRank": 30,
+          "iv": 31.0,
+          "ivPercentile": 35,
+          "dte": 44
+        },
+        "entry": {
+          "limit": 1.95,
+          "maxFill": 2.05,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 24.5,
+          "premiumStop": 1.17,
+          "timeStopDays": 90,
+          "target": 21.5,
+          "targets": [
+            {
+              "targetPrice": 21.5,
+              "stockPrice": 21.5,
+              "estimatedOptionPrice": 2.6,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 0.33
+            },
+            {
+              "targetPrice": 20.0,
+              "stockPrice": 20.0,
+              "estimatedOptionPrice": 3.5,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 0.79
+            },
+            {
+              "targetPrice": 18.5,
+              "stockPrice": 18.5,
+              "estimatedOptionPrice": 4.6,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 1.36
+            }
+          ],
+          "stockStopLoss": 0.8,
+          "stockStopLossAt": 24.5,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic"
+        },
+        "rrRatio": 1.36,
+        "rrModel": "BS repriced (IV-derived)",
+        "earningsDays": 60,
+        "earningsVeto": false,
+        "spreadType": "single",
+        "alternatives": [],
+        "alternativesCount": 0,
+        "contractIdentity": {
+          "primary": null,
+          "legs": [],
+          "alternatives": [],
+          "primaryParts": []
+        }
+      },
+      {
+        "symbol": "MSFT",
+        "company": "Microsoft",
+        "price": 455.0,
+        "direction": "Bullish",
+        "status": "PASS",
+        "finalStatus": "PASS",
+        "stockScore": 81,
+        "stockConfidence": "PASS",
+        "confidence": 70,
+        "stockBreakdown": {
+          "trend": 95,
+          "pullback": 75,
+          "trigger": 70,
+          "event": 90,
+          "volatility": 80
+        },
+        "contract": "MSFT|450|2027-01-15|C",
+        "contractScore": 66,
+        "contractConfidence": "PASS",
+        "contractBreakdown": {
+          "dteFit": 60,
+          "delta": 75,
+          "ivAttractiveness": 65,
+          "liquidity": 70,
+          "spread": 60
+        },
+        "contractDetails": {
+          "strike": 450,
+          "expiry": "2027-01-15",
+          "right": "C",
+          "mid": 12.3,
+          "delta": 0.56,
+          "theta": -0.21,
+          "ivRank": 45,
+          "iv": 26.0,
+          "ivPercentile": 50,
+          "dte": 30
+        },
+        "entry": {
+          "limit": 12.3,
+          "maxFill": 12.6,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 440.0,
+          "premiumStop": 7.38,
+          "timeStopDays": 90,
+          "target": 470.0,
+          "targets": [
+            {
+              "targetPrice": 470.0,
+              "stockPrice": 470.0,
+              "estimatedOptionPrice": 22.0,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 0.79
+            },
+            {
+              "targetPrice": 485.0,
+              "stockPrice": 485.0,
+              "estimatedOptionPrice": 34.0,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 1.76
+            },
+            {
+              "targetPrice": 500.0,
+              "stockPrice": 500.0,
+              "estimatedOptionPrice": 47.0,
+              "pricingMethod": "BS repriced (IV-derived)",
+              "rrContribution": 2.82
+            }
+          ],
+          "stockStopLoss": 6.2,
+          "stockStopLossAt": 440.0,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic"
+        },
+        "rrRatio": 1.76,
+        "rrModel": "BS repriced (IV-derived)",
+        "earningsDays": 60,
+        "earningsVeto": false,
+        "spreadType": "single",
+        "alternatives": [],
+        "alternativesCount": 0,
+        "contractIdentity": {
+          "primary": "conflict",
+          "legs": [],
+          "alternatives": [],
+          "primaryParts": [
+            "expiry"
+          ]
+        }
+      }
+    ],
+    "rejected": []
+  },
+  "now": "2026-12-16T15:05:00+00:00",
+  "phone": {
+    "checked": {
+      "UPS": {
+        "symbol": "UPS",
+        "company": "United Parcel Service",
+        "price": 107.0,
+        "direction": "Bullish",
+        "finalStatus": "CAUTION",
+        "stockScore": 72,
+        "contractScore": 59,
+        "rrRatio": 1.61,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": "UPS|110|2027-06-18|C",
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": null,
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "CAUTION",
+        "stockConfidence": "CAUTION",
+        "contractConfidence": "CAUTION",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": 110,
+          "mid": 8.4,
+          "delta": 0.48,
+          "theta": -0.03,
+          "ivRank": 35,
+          "iv": 28.5,
+          "ivPercentile": 40,
+          "dte": 184,
+          "expiry": "2027-06-18",
+          "right": "C"
+        },
+        "entry": {
+          "limit": 8.4,
+          "maxFill": 8.6,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 100.0,
+          "premiumStop": 5.04,
+          "timeStopDays": 90,
+          "target": 114.0,
+          "stockStopLoss": 3.1,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 114.0,
+              "stockPrice": 114.0,
+              "estimatedOptionPrice": 11.2
+            },
+            {
+              "targetPrice": 121.0,
+              "stockPrice": 121.0,
+              "estimatedOptionPrice": 15.9
+            },
+            {
+              "targetPrice": 128.0,
+              "stockPrice": 128.0,
+              "estimatedOptionPrice": 21.0
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "volatility": 90
+        },
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 65,
+          "ivAttractiveness": 40,
+          "liquidity": 55,
+          "spread": 50
+        }
+      },
+      "BRK.B": {
+        "symbol": "BRK.B",
+        "company": "Berkshire Hathaway",
+        "price": 23.0,
+        "direction": "Bearish",
+        "finalStatus": "CAUTION",
+        "stockScore": 68,
+        "contractScore": 64,
+        "rrRatio": 1.36,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": "BRK.B|22.5|2027-01-29|P",
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": null,
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "PASS",
+        "stockConfidence": "PASS",
+        "contractConfidence": "PASS",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": 22.5,
+          "mid": 1.95,
+          "delta": -0.42,
+          "theta": -0.02,
+          "ivRank": 30,
+          "iv": 31.0,
+          "ivPercentile": 35,
+          "dte": 44,
+          "expiry": "2027-01-29",
+          "right": "P"
+        },
+        "entry": {
+          "limit": 1.95,
+          "maxFill": 2.05,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 24.5,
+          "premiumStop": 1.17,
+          "timeStopDays": 90,
+          "target": 21.5,
+          "stockStopLoss": 0.8,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 21.5,
+              "stockPrice": 21.5,
+              "estimatedOptionPrice": 2.6
+            },
+            {
+              "targetPrice": 20.0,
+              "stockPrice": 20.0,
+              "estimatedOptionPrice": 3.5
+            },
+            {
+              "targetPrice": 18.5,
+              "stockPrice": 18.5,
+              "estimatedOptionPrice": 4.6
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 80,
+          "pullback": 60,
+          "trigger": 55,
+          "event": 90,
+          "volatility": 50
+        },
+        "contractBreakdown": {
+          "dteFit": 75,
+          "delta": 70,
+          "ivAttractiveness": 55,
+          "liquidity": 60,
+          "spread": 60
+        }
+      },
+      "MSFT": {
+        "symbol": "MSFT",
+        "company": "Microsoft",
+        "price": 455.0,
+        "direction": "Bullish",
+        "finalStatus": "PASS",
+        "stockScore": 81,
+        "contractScore": null,
+        "rrRatio": null,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": null,
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": "This contract's expiry did not match its other saved details, so it cannot be quoted, tracked or ordered. Run a new scan.",
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "PASS",
+        "stockConfidence": "PASS",
+        "contractConfidence": "PASS",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": null,
+          "mid": 12.3,
+          "delta": null,
+          "theta": null,
+          "ivRank": null,
+          "iv": null,
+          "ivPercentile": null,
+          "dte": 30,
+          "expiry": null,
+          "right": null
+        },
+        "entry": {
+          "limit": null,
+          "maxFill": null,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 440.0,
+          "premiumStop": null,
+          "timeStopDays": 90,
+          "target": 470.0,
+          "stockStopLoss": null,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 470.0,
+              "stockPrice": 470.0,
+              "estimatedOptionPrice": null
+            },
+            {
+              "targetPrice": 485.0,
+              "stockPrice": 485.0,
+              "estimatedOptionPrice": null
+            },
+            {
+              "targetPrice": 500.0,
+              "stockPrice": 500.0,
+              "estimatedOptionPrice": null
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 95,
+          "pullback": 75,
+          "trigger": 70,
+          "event": 90,
+          "volatility": 80
+        },
+        "contractBreakdown": null
+      }
+    },
+    "unchecked": {
+      "UPS": {
+        "symbol": "UPS",
+        "company": "United Parcel Service",
+        "price": 107.0,
+        "direction": "Bullish",
+        "finalStatus": "CAUTION",
+        "stockScore": 72,
+        "contractScore": 59,
+        "rrRatio": 1.61,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": "UPS|110|2027-06-18|C",
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": null,
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "CAUTION",
+        "stockConfidence": "CAUTION",
+        "contractConfidence": "CAUTION",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": 110,
+          "mid": 8.4,
+          "delta": 0.48,
+          "theta": -0.03,
+          "ivRank": 35,
+          "iv": 28.5,
+          "ivPercentile": 40,
+          "dte": 184,
+          "expiry": "2027-06-18",
+          "right": "C"
+        },
+        "entry": {
+          "limit": 8.4,
+          "maxFill": 8.6,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 100.0,
+          "premiumStop": 5.04,
+          "timeStopDays": 90,
+          "target": 114.0,
+          "stockStopLoss": 3.1,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 114.0,
+              "stockPrice": 114.0,
+              "estimatedOptionPrice": 11.2
+            },
+            {
+              "targetPrice": 121.0,
+              "stockPrice": 121.0,
+              "estimatedOptionPrice": 15.9
+            },
+            {
+              "targetPrice": 128.0,
+              "stockPrice": 128.0,
+              "estimatedOptionPrice": 21.0
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 100,
+          "pullback": 63,
+          "trigger": 10,
+          "event": 90,
+          "volatility": 90
+        },
+        "contractBreakdown": {
+          "dteFit": 80,
+          "delta": 65,
+          "ivAttractiveness": 40,
+          "liquidity": 55,
+          "spread": 50
+        }
+      },
+      "BRK.B": {
+        "symbol": "BRK.B",
+        "company": "Berkshire Hathaway",
+        "price": 23.0,
+        "direction": "Bearish",
+        "finalStatus": "CAUTION",
+        "stockScore": 68,
+        "contractScore": 64,
+        "rrRatio": 1.36,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": "BRK.B|22.5|2027-01-29|P",
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": null,
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "PASS",
+        "stockConfidence": "PASS",
+        "contractConfidence": "PASS",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": 22.5,
+          "mid": 1.95,
+          "delta": -0.42,
+          "theta": -0.02,
+          "ivRank": 30,
+          "iv": 31.0,
+          "ivPercentile": 35,
+          "dte": 44,
+          "expiry": "2027-01-29",
+          "right": "P"
+        },
+        "entry": {
+          "limit": 1.95,
+          "maxFill": 2.05,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 24.5,
+          "premiumStop": 1.17,
+          "timeStopDays": 90,
+          "target": 21.5,
+          "stockStopLoss": 0.8,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 21.5,
+              "stockPrice": 21.5,
+              "estimatedOptionPrice": 2.6
+            },
+            {
+              "targetPrice": 20.0,
+              "stockPrice": 20.0,
+              "estimatedOptionPrice": 3.5
+            },
+            {
+              "targetPrice": 18.5,
+              "stockPrice": 18.5,
+              "estimatedOptionPrice": 4.6
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 80,
+          "pullback": 60,
+          "trigger": 55,
+          "event": 90,
+          "volatility": 50
+        },
+        "contractBreakdown": {
+          "dteFit": 75,
+          "delta": 70,
+          "ivAttractiveness": 55,
+          "liquidity": 60,
+          "spread": 60
+        }
+      },
+      "MSFT": {
+        "symbol": "MSFT",
+        "company": "Microsoft",
+        "price": 455.0,
+        "direction": "Bullish",
+        "finalStatus": "PASS",
+        "stockScore": 81,
+        "contractScore": 66,
+        "rrRatio": 1.76,
+        "nextEventDays": null,
+        "earningsDays": 60,
+        "netDebitCredit": null,
+        "maxProfit": null,
+        "maxLoss": null,
+        "breakeven": null,
+        "alternativesCount": 0,
+        "stopCostPct": null,
+        "contract": "MSFT|450|2027-01-15|C",
+        "nextEventLabel": null,
+        "unvalidatedReason": null,
+        "earningsReason": null,
+        "contractBlockedReason": null,
+        "earningsVeto": false,
+        "earningsHold": false,
+        "earningsUnknown": false,
+        "isEtf": false,
+        "noLiveQuote": false,
+        "status": "PASS",
+        "stockConfidence": "PASS",
+        "contractConfidence": "PASS",
+        "spreadType": "single",
+        "stopCostStatus": null,
+        "contractDetails": {
+          "strike": 450,
+          "mid": 12.3,
+          "delta": 0.56,
+          "theta": -0.21,
+          "ivRank": 45,
+          "iv": 26.0,
+          "ivPercentile": 50,
+          "dte": 30,
+          "expiry": "2027-01-15",
+          "right": "C"
+        },
+        "entry": {
+          "limit": 12.3,
+          "maxFill": 12.6,
+          "orderType": "Limit"
+        },
+        "exit": {
+          "invalidation": 440.0,
+          "premiumStop": 7.38,
+          "timeStopDays": 90,
+          "target": 470.0,
+          "stockStopLoss": 6.2,
+          "rrRiskBasis": "full_premium",
+          "targetSource": "arithmetic",
+          "targets": [
+            {
+              "targetPrice": 470.0,
+              "stockPrice": 470.0,
+              "estimatedOptionPrice": 22.0
+            },
+            {
+              "targetPrice": 485.0,
+              "stockPrice": 485.0,
+              "estimatedOptionPrice": 34.0
+            },
+            {
+              "targetPrice": 500.0,
+              "stockPrice": 500.0,
+              "estimatedOptionPrice": 47.0
+            }
+          ],
+          "finalStop": null
+        },
+        "alternatives": [],
+        "legs": null,
+        "sentiment": null,
+        "stockBreakdown": {
+          "trend": 95,
+          "pullback": 75,
+          "trigger": 70,
+          "event": 90,
+          "volatility": 80
+        },
+        "contractBreakdown": {
+          "dteFit": 60,
+          "delta": 75,
+          "ivAttractiveness": 65,
+          "liquidity": 70,
+          "spread": 60
+        }
+      }
+    },
+    "identity_unverified": {
+      "checked": false,
+      "unchecked": true
+    }
+  },
+  "order": {
+    "checked": {
+      "UPS": "UPS|110|2027-06-18|C",
+      "BRK.B": {
+        "code": "bearish",
+        "message": "Bearish setups are not validated yet, so no opening order is placed for them."
+      },
+      "MSFT": {
+        "code": "no_contract",
+        "message": "This contract's expiry did not match its other saved details, so it cannot be quoted, tracked or ordered. Run a new scan."
+      }
+    },
+    "unchecked": {
+      "UPS": {
+        "code": "identity_unverified",
+        "message": "This scan was saved before contracts were checked, so its contracts cannot be verified. Run a new scan to trade."
+      },
+      "BRK.B": {
+        "code": "identity_unverified",
+        "message": "This scan was saved before contracts were checked, so its contracts cannot be verified. Run a new scan to trade."
+      },
+      "MSFT": {
+        "code": "identity_unverified",
+        "message": "This scan was saved before contracts were checked, so its contracts cannot be verified. Run a new scan to trade."
+      }
+    }
+  }
+}
