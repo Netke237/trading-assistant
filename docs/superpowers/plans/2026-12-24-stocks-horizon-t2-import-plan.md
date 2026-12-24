@@ -18,25 +18,31 @@
 | Member | Change | Reaches a J1 cell result? |
 |---|---|---|
 | `scripts/tune_horizons.py` (+12) | report header provenance fields only | No |
-| `app/services/strategy_param_store.py` (+183/−37) | write path only (`adopt_cell`, write lock, atomic write); readers unchanged | No (the tuner only reads) |
+| `app/services/strategy_param_store.py` (+146/−37) | write path only (`adopt_cell`, write lock, atomic write); readers unchanged | No (the tuner only reads) |
 | `app/scoring/stock_scorer.py` (+42/−4) | earnings tiers for holds ≥ 90 d; fundamentals withhold; `SCORING_VERSION` | No on the tuner path: `gates.gate_mask` calls `score_stock` with `fundamentals=None`, no earnings date, no `hold_max_days` (Swing/Position defaults 15/45 < 90) |
 | `app/scoring/fundamentals_scorer.py` (+64/−26) | withhold rules | No: never called with `fundamentals=None` |
 | `app/services/config_loader.py` (+62) | new loaders (valuation) | No (additive) |
-| `app/data/confidence_cache.py` (+5/−3) | `BARS_BASIS_VERSION` b4→b5 (Options confidence input) | To confirm: is the token part of any tuner cache key or report value? |
-| `app/data/sector_map.py` (+58/−14) | sector resolution now reads sp500, ndx100, dow30, `retired.csv`, then overrides (was: sp500 then overrides) | **Yes, likely**: `basket.sample_basket` stratifies per sector, so a symbol whose sector resolves differently can change the sample a run draws |
-| `app/data/universe_presets.py` (+39/−51) | presets read the index-list loader | **Likely**: universe membership |
-| `app/services/strategy_basket.py` (+17/−32) | reads the sp500 list through the loader | **Likely**: basket rows |
-| `app/data/index_lists.py` (new) | the list loader | Feeds the three above |
+| `app/data/confidence_cache.py` (+5/−3) | `BARS_BASIS_VERSION` b4→b5 (Options confidence input) | No: only in `cache.signal_key` / `gate_key`; a change is a cache miss that recomputes identical values; not in `data_hash`, the resume identity or any report value |
+| `app/data/sector_map.py` (+58/−14) | sector resolution now reads sp500, ndx100, dow30, `retired.csv`, then overrides (was: sp500 then overrides) | No: `sector_for_symbol` gives the same sector (or the same `None`) for all 532 J1 symbols with the `d15620d8` code and data and with main's code and seeds (0 differences; the 35 `sample_unsectored` names match). Caveat for any FUTURE run, not a rebind: main reads the git-ignored runtime `data/index_lists/*.csv` and `retired.csv` before the seeds |
+| `app/data/universe_presets.py` (+39/−51) | presets read the index-list loader | No: not on the J1 path. `run-j1.ps1` always passes `--symbols` (the 532 in `symbols.txt`), so `basket.universe_union()` → `expand_universe` never runs (only `probe()` or a run without `--symbols`) |
+| `app/services/strategy_basket.py` (+17/−32) | reads the sp500 list through the loader | No: only `propose_basket` changed; the tuner uses `build_basket`, unchanged |
+| `app/data/index_lists.py` (new) | the list loader | No: reaches the cells only through `sector_map`, which gives identical results |
 
-## Decision rule
+## Outcome of the check (plan audit round 1, fresh auditor)
 
-- If the independent check confirms that **any** member change alters what the tuner computes for a J1 cell on the same frozen inputs (sample, trade or fire lists, signals, scores, costs, verdict), the rebind condition ("no-behaviour change") is **not met**: stop, record it on #736, and ask Kenneth to re-run the 30 Bullish cells on current code (the 30 Bearish cells stay `blocked (P0B)`).
-- Only if **none** does: rebind is proposed with this table as the audit-cited diff, and the importer must first learn to treat a member that is absent at the pinned commit (finding 1) under an explicit rule, written and audited before use.
+**No member change alters a J1 cell result on the same frozen inputs** (every row above is "No"; the auditor also confirmed the 4 data files, the `strategy_params.yaml` section, the lock constants, the hashed `stock_scan` / `historical_store` symbols and the core tuner modules are unchanged, and the 105-module import closure reaches no other changed module on the cell path). So the rebind condition ("no-behaviour change") is met on the merits, **for the audited range `d15620d8..b25570c5` only**. The 30 Bearish cells stay `blocked (P0B)`.
 
-## After the decision (not built until the decision is recorded)
+## Decision rule (rebind path)
 
-- **Re-run path:** a fresh run at a new pinned commit carries `trade_symbols`, `fire_symbols` and `bars_manifest_sha256` in its header (T2-A), so no `--derive-universe` is needed for it; finding 1 does not arise (the new pin contains `index_lists.py`). The deliverable is the run-book update and the exact mini-PC commands.
-- **Rebind path:** build `--derive-universe` (plan `2026-11-28-stocks-horizon-t2-plan.md` §11/11.1) and the absent-member rule, then the mini-PC commands.
+1. **Pinned-tree rule (audit F2).** `--rebind` re-hashes members from the live tree. It must refuse unless the tree is clean and every live member blob (whole files, symbol members, data files, the yaml section) equals the blob at the **audited end commit** (`b25570c5`, or the commit a later clean check names). If `main` has moved on any member, the check above is redone for the new range before a rebind. Built as a written rule in the importer, tested, and audited before use.
+2. **Absent-member rule (finding 1).** A lock member that does not exist at the pinned commit is recorded with an explicit `absent` marker (never skipped, never hashed from another tree). An `absent` member never equals a live hash, so such a cell reads `stale_evidence` until a rebind covering it; it can never read as validated by accident.
+3. **Kenneth's OK** at the rebind step (the importer's own rule: "with Kenneth's instruction"), with this plan's table and the auditor's record as the audit-cited diff.
+
+## What gets built (tickets after this plan is clean)
+
+- **Importer:** the absent-member rule and the pinned-tree rule (above); `--derive-universe` per plan `2026-11-28-stocks-horizon-t2-plan.md` §11/11.1 (frozen bars verified file by file, pinned-commit subprocess, refuse on any mismatch); tests first.
+- **Run-book:** the exact mini-PC commands, in order: verify the frozen bars; import the 12 summaries with `--derive-universe` (cells come in `stale_evidence`); with Kenneth's OK, `--rebind --audit-ref <this plan's audit record>` on a clean checkout at the audited end commit; commit `horizon_verdicts.yaml` and the derivation report; record the chance count.
+- Not built here: adopting cells (`adopt_cell`, Kenneth's action in the app) and #188's profiles.
 
 ## Door
 

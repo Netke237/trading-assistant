@@ -1188,6 +1188,32 @@
       ],
       "pr": 1077,
       "merge": "waiting-merge (one-way door): PR #1077, audited head d95d321f; Kenneth merges."
+    },
+    {
+      "id": "STOCKS-HORIZON-T2-IMPORT",
+      "name": "J1 import: check, then rebind; importer guards, --derive-universe, mini-PC commands (#736; unblocks #188)",
+      "status": "in_progress",
+      "tracking_issue": 736,
+      "branch": "board/stocks-horizon-t2-import-dcb70ca8",
+      "size": "M",
+      "complexity": 4,
+      "completion_pct": 10,
+      "plan": "docs/superpowers/plans/2026-12-24-stocks-horizon-t2-import-plan.md",
+      "door": "one-way (the later import writes persisted verdict data that gates adoption; Kenneth merges and OKs the rebind)",
+      "audit_rounds": 1,
+      "audit_clean": false,
+      "plan_audit_clean": false,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewer": "round 1 fresh auditor (Opus), plan f6e38dab: 2 gate findings. F1: the 4 'Likely' rows (sector_map, universe_presets, strategy_basket, index_lists) cannot alter a J1 cell (J1 passed --symbols; build_basket unchanged; sector_for_symbol 0 differences over 532 symbols) -> all rows No, rebind allowed on the merits for d15620d8..b25570c5. F2: --rebind hashes the live tree with no tie to the audited commit -> pinned-tree rule added. Both fixed in the plan."
+      },
+      "verify": {
+        "kind": "present",
+        "path": "backend/scripts/import_tuning_report.py",
+        "pattern": "derive.universe",
+        "note": "Expected absent until the importer ticket lands. Presence only; not proof of behaviour, audit or merge."
+      }
     }
   ],
   "already_shipped": [
