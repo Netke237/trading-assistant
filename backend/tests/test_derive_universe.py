@@ -146,6 +146,16 @@ def test_derives_the_lists_with_the_pinned_code_and_records_provenance(pinned):
     assert block["blobs"]["backend/app/data/sp500.csv"] is None          # not in the stub tree: recorded as None
 
 
+def test_reads_a_one_line_comma_separated_symbols_file(pinned):
+    """The published J1 symbols.txt is one comma-separated line, not one symbol per line."""
+    lines = derive(pinned)[1]
+    pinned["symbols_file"].write_text(",".join(SYMBOLS) + "\n")
+    block, report = derive(pinned)
+    assert report["counts"]["selected"] == 7
+    assert report["lists"] == lines["lists"]
+    assert block["symbols_txt_sha256"] == hashlib.sha256(pinned["symbols_file"].read_bytes()).hexdigest()
+
+
 @pytest.mark.parametrize("damage,needle", [
     (lambda p: (p["bars_dir"] / "AAA_candles.json").write_text("[]"), "does not match its sha256"),
     (lambda p: (p["bars_dir"] / "BBB_candles.json").unlink(), "missing ['BBB_candles.json']"),
