@@ -1,6 +1,8 @@
 """Lifecycle identity, isolation and credential-free durable projections."""
 import asyncio
 import json
+from pathlib import Path
+
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from app.schemas import ScanResult
@@ -403,3 +405,48 @@ def test_projection_path_only_strike_refusal_survives_phone_round_trip(suffix):
     else:
         assert card["alternatives"][0]["strike"] is None
     assert path in saved["fields_unavailable"]
+
+
+@pytest.mark.asyncio
+async def test_ups_classic_saved_score_round_trip(lifecycle, monkeypatch):
+    """acceptance.md gate U. Synthetic: an arithmetic verification of the Position
+    weights plus a saved round trip of the #937 fixture's UPS card. Not a replay of
+    any historical report, and no Enhanced grade."""
+    from app.scoring import stock_scorer
+    from app.scoring.stock_scorer import RuleResult
+    from tests.test_alternatives import _MOCK_CANDLES
+
+    # SemiAnnual maps to Position (gate U). Position weights in
+    # config/scoring_rules.yaml:
+    # 100 x 0.30 + 63 x 0.20 + 10 x 0.20 + 90 x 0.20 + 90 x 0.10 = 71.6 -> 72.
+    def rule(name, score):
+        return RuleResult(name, "CAUTION", score, {})
+
+    monkeypatch.setattr(stock_scorer, "_rule_trend", lambda *a, **k: rule("trend", 100))
+    monkeypatch.setattr(stock_scorer, "_rule_pullback", lambda *a, **k: rule("pullback", 63))
+    monkeypatch.setattr(stock_scorer, "_rule_trigger", lambda *a, **k: (rule("trigger", 10), False))
+    monkeypatch.setattr(stock_scorer, "_rule_event", lambda *a, **k: rule("event", 90))
+    monkeypatch.setattr(stock_scorer, "_rule_vol", lambda *a, **k: rule("vol", 90))
+    card = stock_scorer.score_stock("UPS", "Bullish", "Position", bars=_MOCK_CANDLES, scoring_mode="options")
+    assert card.score == 72
+
+    fixture = json.loads((Path(__file__).parent / "fixtures/ups_display_parity.json").read_text(encoding="utf-8"))
+    typed = ScanResult.model_validate(fixture["scan"])
+    typed.candidates = [c for c in typed.candidates if c.symbol == "UPS"]
+
+    lc, factory = lifecycle
+
+    async def core():
+        return typed
+
+    result = await lc.run_reported_scan({"universe": ["UPS"]}, category="options", trigger="manual", callback=core)
+    async with factory() as db:
+        run = await get_run(db, result.report_run_id)
+    saved = run["result"]["candidates"][0]
+    assert saved["stockScore"] == 72
+    components = {"trend": 100, "pullback": 63, "trigger": 10, "event": 90, "volatility": 90}
+    assert {name: saved["stockBreakdown"][name] for name in components} == components
+    assert (saved["contractScore"], saved["rrRatio"], saved["finalStatus"]) == (59, 1.61, "CAUTION")
+    details = saved["contractDetails"]
+    assert (saved["contract"], details["strike"], details["expiry"], details["right"], details["dte"],
+            details["mid"]) == ("UPS|110|2027-06-18|C", 110, "2027-06-18", "C", 184, 8.4)
