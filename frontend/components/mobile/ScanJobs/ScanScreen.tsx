@@ -22,11 +22,11 @@ import { useMobileData } from '@/lib/mobile/useMobileData';
 import { orderListHash, scanJobHash, scanManualHash, scanRunHash } from '@/lib/mobile/router';
 import {
   cancelJob, fetchEntries, fetchJobs, fetchManualRuns, isLive, startJob,
-  type ManualRuns, type ScanEntry, type ScanMode, type ScanJob, type ScanResult, type WriteResult,
+  type ManualRuns, type RunMode, type ScanEntry, type ScanJob, type ScanResult, type WriteResult,
 } from '@/lib/mobile/scanJobs';
 import { ScanProblem } from './Notices';
 import {
-  RESULT_UNAVAILABLE, countsText, errorText, finishedAt, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
+  MODE_LABEL, RESULT_UNAVAILABLE, countsText, errorText, finishedAt, hasResult, originLabel, resultUnavailable, staleText, stateLabel,
 } from './jobText';
 import { useScanData } from './useScanData';
 import styles from './ScanJobs.module.css';
@@ -42,8 +42,6 @@ const runHash = (run: ScanJob): string => {
   if (run.origin === 'manual') return scanManualHash(run.mode);
   return run.origin === 'schedule' ? scanRunHash(run.id) : scanJobHash(run.id);
 };
-
-const MODE_LABEL: Record<ScanMode, string> = { options: 'Options', stocks: 'Stocks' };
 
 function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
   const origin = originLabel(job);
@@ -78,7 +76,7 @@ function RunLine({ job, latest }: { job: ScanJob; latest: boolean }) {
 const neverLive = () => false;
 
 /** One mode of the PC's manual runs: its last run, or "Never run". */
-function ManualRow({ mode, run }: { mode: ScanMode; run: ScanJob | null }) {
+function ManualRow({ mode, run }: { mode: RunMode; run: ScanJob | null }) {
   if (run === null) {
     return (
       <div role="group" aria-label={`Manual run on the PC ${mode}`} className={styles.run}>
@@ -128,7 +126,7 @@ function ManualSection() {
     <section aria-label="Last runs on the PC" className={styles.card}>
       <Text size={14} weight={500}>Last runs on the PC</Text>
       {result === null && <Text size={13} tone="dim">Loading…</Text>}
-      {runs && (['options', 'stocks'] as const).map((mode) => <ManualRow key={mode} mode={mode} run={runs[mode]} />)}
+      {runs && (['options', 'stocks', 'income'] as const).map((mode) => <ManualRow key={mode} mode={mode} run={runs[mode]} />)}
       {result && result.status !== 'ok' && (
         <>
           <Text size={13} tone="caution">
@@ -159,7 +157,7 @@ function EntryCard({ entry, job, runs, busy, onStart, onCancel }: CardProps) {
     <article className={styles.card} aria-label={name}>
       <div className={styles.head}>
         <Text size={14} weight={500}>{name}</Text>
-        <Text size={12} tone="secondary">{entry.mode === 'stocks' ? 'Stocks' : 'Options'}</Text>
+        <Text size={12} tone="secondary">{MODE_LABEL[entry.mode]}</Text>
       </div>
       {entry.summary && <Text size={12} tone="secondary">{entry.summary}</Text>}
       {runs.length === 0

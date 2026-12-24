@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.scan_job import ERROR_CODES as _ERROR_CODES, LIVE_STATUSES, STATUSES, ScanJob
+from app.services import income_saved_scan
 from app.services.scan_job_results import candidate_status_counts, derive_regime, is_stale
 
 ERROR_CODES = set(_ERROR_CODES)
@@ -53,18 +54,22 @@ def _iso(dt: datetime | None) -> str | None:
 
 def to_summary(job: ScanJob, *, now: datetime | None = None) -> dict:
     """The compact view: every column except the stored result."""
+    # An Income result that no longer validates is never partly shown, its count included
+    # (the rule of a scheduled and a manual Income run).
+    unavailable = (job.mode == "income" and job.status == "succeeded"
+                   and income_saved_scan.trusted_json(job.result_json) is None)
     return {
         "id": job.id, "entry_id": job.entry_id, "profile_id": job.profile_id,
         "profile_name": job.profile_name, "mode": job.mode, "status": job.status,
         "created_at": _iso(job.created_at), "started_at": _iso(job.started_at),
         "finished_at": _iso(job.finished_at), "error": job.error,
-        "candidate_count": job.candidate_count or 0,
+        "candidate_count": None if unavailable else job.candidate_count or 0,
         "status_counts": json.loads(job.status_counts_json) if job.status_counts_json else None,
         "regime": job.regime, "summary": job.summary,
-        "stale": job.status == "succeeded" and is_stale(job.finished_at, now=now),
+        "stale": job.status == "succeeded" and not unavailable and is_stale(job.finished_at, now=now),
         # MOBILE-SCHEDULED-RESULTS: same shape as a scheduled run's summary
-        # (services/scheduled_run_view.py); a phone job's result is always current.
-        "result_unavailable": False, "origin": "phone",
+        # (services/scheduled_run_view.py). An options or stocks job is never marked here.
+        "result_unavailable": unavailable, "origin": "phone",
     }
 
 
@@ -113,10 +118,12 @@ async def finish_job(db: AsyncSession, job_id: str, *, status: str, error: str |
     if status == "succeeded":
         result = result if result is not None else {}
         job.result_json = json.dumps(result, allow_nan=False)
-        counts = candidate_status_counts(result, job.mode)
-        job.status_counts_json = json.dumps(counts)
         job.candidate_count = len([c for c in (result.get("candidates") or []) if isinstance(c, dict)])
-        job.regime = derive_regime(result)
+        # An Income candidate has no PASS/CAUTION/REJECT and no sentiment: counts of zero
+        # would be a wrong number on screen.
+        if job.mode != "income":
+            job.status_counts_json = json.dumps(candidate_status_counts(result, job.mode))
+            job.regime = derive_regime(result)
     job.status = status
     job.error = error
     job.finished_at = now or _now()
