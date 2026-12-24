@@ -36,9 +36,16 @@ Per list, independently:
    symbols is kept; new S&P symbols have it empty until the app's volume update.
 
 **Sectors of removed symbols.** `sector_map` also reads the seeds, so dropping a row can drop the
-only stored sector of a symbol someone still holds. After the writes, every removed symbol with a
-known sector that is in no seed and not in `sector_overrides.csv` is appended there
-(`source` = `removed-from-seed`, `as_of` = today). Existing rows of that file are not changed.
+newest stored sector of a symbol someone still holds. After the writes, for every removed symbol
+whose old seed row has a known sector and which is in no seed, compare that sector with its row in
+`sector_overrides.csv`, both through `NORMALIZE`:
+- no row → append it (canonical sector, `source` = `removed-from-seed`, `as_of` = today);
+- the row differs → replace that row's `sector`, `source` and `as_of`, and list it in the report
+  (the override may be older than a reclassification the seed had already picked up);
+- the row agrees → leave it.
+All other rows of that file stay byte for byte. `sector_overrides.csv` is a hashed member of
+`config/verdict_files.lock.json`: if its test fails after the one-time edit, follow that file's own
+procedure, never weaken the check.
 
 **Report** (`--report <path>`, always written): per list status, reason, added, removed, unplaced
 rows (sector `Unknown`), new S&P symbols without liquidity; source pages and date; a `Door:` line
@@ -83,7 +90,7 @@ companies that can join the S&P 500 and asserts that the override file holds som
 changed list → new seed, correct added/removed, header kept, liquidity kept · unchanged → file bytes
 identical, exit 0 · bad page → that seed untouched, others written, exit 1 · over the limit → held,
 and written with `force` · runtime files and `retired.csv` never read or written · removed symbol's
-sector appended to overrides, existing rows unchanged · report passes `check_pr_evidence` ·
+sector appended to overrides, a conflicting row takes the seed's sector, unrelated rows unchanged · report passes `check_pr_evidence` ·
 workflow file: has the four months and `workflow_dispatch`, no merge command, no push to `main`.
 
 ## 6. Tickets
