@@ -28,6 +28,8 @@ from datetime import date
 from pathlib import Path
 from typing import Callable, Optional
 
+import httpx
+
 # Allow running from repo root: python backend/scripts/refresh_seed_lists.py
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.data import index_lists, sector_map  # noqa: E402
@@ -36,6 +38,8 @@ from app.services import index_membership_service as ims  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
+# Not the app's User-Agent (ims.get_user_agent): that one names the owner's account.
+USER_AGENT = "index-seed-refresh/1.0"
 OVERRIDE_COLUMNS = ["symbol", "sector", "source", "as_of"]
 DOOR_LINE = "Door: one-way (removes symbols from the committed lists; Kenneth merges)"
 
@@ -48,6 +52,12 @@ class SeedOutcome(ims.ListOutcome):
     sector_notes: list[str] = field(default_factory=list)     # corrected sectors, seed and overrides
     overrides_added: list[str] = field(default_factory=list)
     disagreements: list[str] = field(default_factory=list)
+
+
+def fetch_page(url: str) -> str:
+    resp = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=30.0, follow_redirects=True)
+    resp.raise_for_status()
+    return resp.text
 
 
 def _canonical(sector: str) -> str:
@@ -131,7 +141,7 @@ def _update_overrides(page_sector: dict[str, str], dropped: dict[str, tuple[str,
 def refresh_seeds(*, fetch: Optional[Callable[[str], str]] = None,
                   yf_sector: Optional[Callable[[str], Optional[str]]] = None,
                   force: bool = False, today: Optional[date] = None) -> dict[str, SeedOutcome]:
-    fetch = fetch or ims.fetch_page
+    fetch = fetch or fetch_page
     stamp = (today or date.today()).isoformat()
     pages: dict[str, list[dict]] = {}
     seeds: dict[str, list[dict]] = {}

@@ -11,7 +11,9 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 
 from app.data import index_lists, sector_map
 from app.services import index_membership_service as ims
@@ -365,7 +367,7 @@ def test_appended_override_of_a_symbol_on_the_sp500_page_takes_the_page_sector(w
 
 @pytest.fixture
 def offline(world, monkeypatch):
-    monkeypatch.setattr(ims, "fetch_page", world.fetch)
+    monkeypatch.setattr(rsl, "fetch_page", world.fetch)
     monkeypatch.setattr(ims, "yfinance_sector", world.yf)
     return world
 
@@ -399,3 +401,16 @@ def test_main_force_writes_a_held_list_and_exits_zero(offline, tmp_path):
 
     assert code == 0
     assert "NEWA" in offline.seed("dow30")
+
+
+def test_default_fetch_sends_a_generic_user_agent(world):
+    """The app's default User-Agent names a person's account; this script must not send it."""
+    world.commit()
+    with respx.mock() as mock:
+        route = mock.get(url__startswith="https://en.wikipedia.org/").mock(
+            side_effect=lambda req: httpx.Response(200, text=world.fetch(str(req.url))))
+
+        res = rsl.refresh_seeds(yf_sector=world.yf, today=TODAY)
+
+    assert [c.request.headers["user-agent"] for c in route.calls] == ["index-seed-refresh/1.0"] * 3
+    assert {o.status for o in res.values()} == {"unchanged"}
