@@ -23,6 +23,14 @@
       "expires_at": "2026-12-24T15:42:41Z",
       "note": "#1070 2027 macro event dates",
       "task": "INCOME-STAGE1-CLOSE"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/state-per-phase-files-71f5a80a",
+      "claimed_at": "2026-12-24T13:05:17Z",
+      "expires_at": "2026-12-24T16:05:17Z",
+      "note": "#1089 one record file per phase",
+      "task": "STATE-PER-PHASE-FILES"
     }
   ]
 }
