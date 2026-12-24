@@ -1,0 +1,80 @@
+# Audited no-behaviour ranges for import_tuning_report.py --rebind (#736 S1).
+# One entry per range. An entry is added only by a change whose own adversarial audit is clean;
+# never hand-edit an entry to make a rebind pass: a new range needs a new audited entry.
+schema_version: 1
+audits:
+- id: j1-d15620d8-b25570c5
+  start_commit: d15620d8bcf47d130d6341667441ad6ad22e7c15
+  end_commit: b25570c5f55bec7a1c8d020359c0d932fd3154af
+  audit_ref: '#736 plan audit, rounds 1-4 (round 4 clean, recorded at e8978a57): no verdict member change between the start and end commit alters a J1 cell result'
+  plan: docs/superpowers/plans/2026-12-24-stocks-horizon-t2-import-plan.md
+  member_ids:
+  - const:app/scoring/stock_scorer.py::DEFAULT_HOLD_MAX
+  - const:app/services/horizon_profiles.py::HOLD_MAX_DAYS
+  - const:app/services/horizon_profiles.py::TUNED_HORIZONS
+  - const:app/services/horizon_tuning/cache.py::SIGNAL_CACHE_VERSION
+  - file:app/data/confidence_cache.py
+  - file:app/data/index_lists.py
+  - file:app/data/sector_map.py
+  - file:app/data/sector_names.py
+  - file:app/data/sector_overrides.csv
+  - file:app/data/universe_exclusions.py
+  - file:app/data/universe_presets.py
+  - file:app/scoring/entry_quality.py
+  - file:app/scoring/fundamentals_scorer.py
+  - file:app/scoring/signal_confidence.py
+  - file:app/scoring/stock_scorer.py
+  - file:app/services/config_loader.py
+  - file:app/services/horizon_profiles.py
+  - file:app/services/horizon_tuning/__init__.py
+  - file:app/services/horizon_tuning/basket.py
+  - file:app/services/horizon_tuning/cache.py
+  - file:app/services/horizon_tuning/gates.py
+  - file:app/services/horizon_tuning/report.py
+  - file:app/services/horizon_tuning/signals.py
+  - file:app/services/horizon_tuning/simulate.py
+  - file:app/services/horizon_tuning/walk_forward_cell.py
+  - file:app/services/regime_omm.py
+  - file:app/services/setup_backtest.py
+  - file:app/services/setup_entries.py
+  - file:app/services/strategy_backtest.py
+  - file:app/services/strategy_backtest_details.py
+  - file:app/services/strategy_basket.py
+  - file:app/services/strategy_engine.py
+  - file:app/services/strategy_param_store.py
+  - file:app/services/walk_forward.py
+  - file:config/risk_rules.yaml
+  - file:config/scoring_rules.yaml
+  - file:config/universe_exclusions.yaml
+  - file:scripts/tune_horizons.py
+  - sym:app/routers/stock_scan.py::_RS_BENCHMARK_PROXY
+  - sym:app/routers/stock_scan.py::_aligned_benchmark
+  - sym:app/routers/stock_scan.py::_bar_day
+  - sym:app/routers/stock_scan.py::_direction_conviction_drop
+  - sym:app/services/historical_store.py::_read_bars
+  - yaml:config/strategy_params.yaml
+  reports:
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/breakout_base-Bearish/tuning_summary.json
+    sha256: 981d599904979db2b07d1caed7162fb5532d78fc0dcc27735a978f2ab5a407f1
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/breakout_base-Bullish/tuning_summary.json
+    sha256: d34b494b4f4b2d3828338839a35562e6b54ecba2f3a66dcdae7e58efee61326d
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/ma_crossover-Bearish/tuning_summary.json
+    sha256: 9b0a42815ab672e02f5e4f0329369d1f2eaed359b8da18d302a9dcc972b46465
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/ma_crossover-Bullish/tuning_summary.json
+    sha256: 5772c1ddc9e182672a30fb1a18fc680ef0b2080bd0c471e578a1651cd0ee3abe
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_bb-Bearish/tuning_summary.json
+    sha256: 2255074e336d8c5717352a076a06ef47bcd7dc48a1f65e9872c5e080664dea3d
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_bb-Bullish/tuning_summary.json
+    sha256: a65a2c55a580bb80fd782ce979e627cdc7c47ad45702158c804492459d376365
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_multi-Bearish/tuning_summary.json
+    sha256: 8214bc176294e0ef8851a170189edad33dfde69471dec5a5555944294d643488
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_multi-Bullish/tuning_summary.json
+    sha256: 06e09b8fdbb3a9fd7ed18f0fd09ce759d98c2eef03f5f85ee9b8e117d0b5502c
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_rsi-Bearish/tuning_summary.json
+    sha256: 460d7e21ea919440a52335137d7198b115ba2967c7b7cafe84445a703cf622db
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/mean_reversion_rsi-Bullish/tuning_summary.json
+    sha256: da9927a90fa4a3735503a82de4fae392719168511bce40e3d6271dfaf4515a5c
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/pullback_ema-Bearish/tuning_summary.json
+    sha256: 4ea033e8adec383867c4c19c01ff65cd51977bb2822347e6ae21b101ec684dd2
+  - path: docs/superpowers/measurements/2026-11-16-j1-run/pullback_ema-Bullish/tuning_summary.json
+    sha256: 1eea03fbd46d05c52a0e067e6fb80f73075ab16204f1246d4aed9bfe8aa3b7e9
