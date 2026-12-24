@@ -1,10 +1,10 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-23 FUNDAMENTALS-READER-COVERAGE: code round 1 clean",
+  "updated": "2026-12-23 MOBILE-INCOME: code round 1 clean",
   "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
-  "working_branch": "board/fundamentals-reader-coverage-a6f57539",
-  "active_phase": "FUNDAMENTALS-READER-COVERAGE",
+  "working_branch": "board/mobile-income-1f4a90f0",
+  "active_phase": "MOBILE-INCOME",
   "audit_rule": "NOTHING counts as done until an adversarial round comes back clean AT THE GATE BELOW. Rewritten 2026-09-07 (AUDIT-RULE-V2) after Phase A ran SIX rounds without converging and Phase D took THIRTEEN. The intent is unchanged -- do not ship uncontrolled -- but the previous version could not terminate. Three defects, three fixes. || (1) THE GATE IS THE ONLY THING THAT COUNTS, AND THE REVIEWER IS TOLD SO. A finding blocks only if it can put a WRONG NUMBER in front of a user or on a broker order, or CORRUPT PERSISTED DATA. Everything else -- wording, comments, test hygiene, dead code, stale records, latent defects with no reachable path -- is not a finding for this purpose, and the audit brief must instruct the reviewer NOT TO REPORT IT AT ALL. Round 6 returned 16 findings of which 5 were real bugs; the other 11 cost triage time and are now recorded forever. An adversarial reviewer with no severity floor ALWAYS finds something, so 'clean' was unreachable by construction. || (2) THE TARGET SHRINKS, IT DOES NOT GROW. Round 1 reviews the whole change. Round N>1 reviews ONLY what changed since round N-1 -- the previous round's fixes -- plus any interaction those fixes have with already-reviewed code. Re-auditing the cumulative diff every round is what turned each round's fixes into the next round's findings: 9 of round 5's 15 findings sat in round 3-4 FIX CODE, including BOTH BLOCKING, while the original Phase A implementation produced ZERO BLOCKING across rounds 4 and 5. The feature was converging; the fixing was not. || (3) THE EXIT IS OBJECTIVE, NOT THE REVIEWER'S SILENCE. audit_clean is true when a round returns ZERO gate-level findings. Such a round triggers no fixes, so there is nothing new for a further round to look at -- and the round that reviewed the last batch of fixes was already the second look. One zero-finding round ends it. || HARD CAP: if a phase reaches THREE rounds without going clean, STOP AUDITING AND TELL KENNETH. (COUNTED PER STAGE -- decision AUDIT-CAP-PER-STAGE-2026-09-25: the PLAN rounds and the CODE rounds each have their own cap of three; a clean plan round closes the plan stage and the code stage starts at round 1 of 3. Phase records keep numbering rounds continuously, e.g. 'round 3 (code round 1)'.) That is evidence the batch is too big to audit, not that it needs a fourth round. || BATCH SIZE is the root cause the gate merely exposes. Phase A was 62 files across every layer of the app; nothing that size audits to clean. Split work so one change touches one layer, or roughly 500 lines. A change that size clears in one round. || FIXING: only gate-level findings are fixed in-branch. Nothing else -- not 'while I am here', not a one-line nit. Everything else is logged against main. Rounds 4 and 5 fixed 10 and 12 findings against a rule that already said this, and that non-compliance is a large part of why the loop stayed alive. || audit_rounds counts rounds RUN. A phase with status=shipped and audit_clean=false is NOT finished. This applies to `already_shipped` entries identically -- being written in that list means the CODE is done, never that the WORK is. || *** (1b) THE COMMENT-TRUTH EXCEPTION -- NARROWED, AND WRITTEN DOWN FOR THE FIRST TIME. Kenneth, 2026-09-22, answering pending_kenneth on AUTOTRADE-2B-MEASUREMENT-CORE: 'fix the rule, not the target'. *** Clause (1) above excludes 'wording, comments' from the gate, but PRACTICE HAD OPENED AN UNWRITTEN EXCEPTION TO IT: round 1 of the measurement core faulted F-5 on a comment claim, and from then on every round of that target counted comment claims as gate-level BY PRECEDENT, with no clause anywhere saying so and no bound on what qualified. UNBOUNDED, IT REPRODUCED AUDIT-RULE-V1'S NON-TERMINATION THROUGH THE ONE DOORWAY V2 LEFT OPEN -- three rounds, three findings, each an under-qualified claim inside the very comment written to correct the previous under-qualified claim (F-5 -> F2-1 -> F3-1). A dense docstring manufactures one finding per round forever, because each correction adds new prose carrying new claims. || THE EXCEPTION IS KEPT, BECAUSE A COMMENT THAT MISSTATES MECHANISM GETS ACTED ON, AND IT IS NOW BOUNDED: A COMMENT CLAIM IS GATE-LEVEL ONLY IF A COMPETENT READER, ACTING ON IT, WOULD WRITE A WRONG CHANGE -- i.e. only when it misstates MECHANISM: what the code does, which function is authoritative, what a guard is actually testing, which failure mode is live, or what is safe to change. THOSE STILL BLOCK, and the price-probe-versus-hours-test confusion that started this whole target is exactly one of them. || A COMMENT CLAIM IS *NOT* GATE-LEVEL when it is an ARITHMETIC WORKED-EXAMPLE, an ENUMERATION, or an ILLUSTRATIVE FIGURE inside a RESIDUALS, LIMITATIONS or WORKED-EXAMPLE block -- host-offset tables, DST hour counts, 'four hours daily', sample timestamps. Those ILLUSTRATE a mechanism stated elsewhere; they do not state it. PER CLAUSE (1), THE AUDIT BRIEF MUST INSTRUCT THE REVIEWER NOT TO REPORT THEM AT ALL. The one carve-back: if such a figure is wrong AND no correct statement of the mechanism appears nearby, the reader has nothing right to act on, so it IS a mechanism finding and blocks. THE TEST IS WHAT THE READER WOULD DO, NOT WHETHER THE ARITHMETIC CHECKS OUT. || THE TIEBREAK, so this is not re-litigated every round: IF A REVIEWER CANNOT DECIDE WHICH SIDE A CLAIM FALLS ON, IT IS NOT GATE-LEVEL -- log it against main, do not fix it in-branch. AND A PROSE FINDING NEVER BY ITSELF KEEPS A TARGET OPEN WHOSE BEHAVIOURAL AUDIT HAS ALREADY CONVERGED. || COROLLARY ON THE HARD CAP, which follows from the above and is flagged as an addition beyond the literal words Kenneth approved -- STRIKE THIS SENTENCE IF UNWANTED: the cap's stated reason is 'the batch is too big to audit'. WHEN A TARGET'S BEHAVIOURAL AUDIT HAS RETURNED ZERO GATE-LEVEL FINDINGS AND THE ONLY UNCONVERGED FINDINGS ARE PROSE, THE CAP'S USUAL REMEDY (SPLIT THE BATCH) IS A MISDIAGNOSIS. Say so and take it to Kenneth rather than splitting. Acting on a misdiagnosis is how a fifth split gets invented.",
   "phases": [
     {
@@ -1001,41 +1001,6 @@
       }
     },
     {
-      "id": "CHART-DRAWINGS-D8D9-S3",
-      "name": "Chart drawings S3: Fibonacci retracement tool (#1033)",
-      "status": "built",
-      "tracking_issue": 1027,
-      "tickets": [
-        1033
-      ],
-      "branch": "board/chart-drawings-d8d9-s3-f2385371",
-      "size": "M",
-      "complexity": 3,
-      "completion_pct": 90,
-      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
-      "plan_section": "6.1 (T4)",
-      "door": "two-way",
-      "audit_rounds": 2,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
-      "review": "one /pocock-code-review of c86e8956...2ea136392: Standards 0 hard violations (fixed once: storage key added to CODING_STANDARDS list, 50/61.8 zone named once, 811d7f5a2); Spec clean.",
-      "code_stage": {
-        "rounds": 2,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027. Code round 2: fresh gate-auditor on 811d7f5a2..7093c4fab (state record + git merge origin/main whose add/add conflict was in archive -12i besides PROJECT_STATE.json): no hand-resolved code, S3 files unchanged, no state history lost, typecheck + 141 drawing tests green: 0 gate findings."
-      },
-      "verify": {
-        "kind": "present",
-        "path": "frontend/lib/chart/fibRetracement.ts",
-        "pattern": "export function fibLevelPrice",
-        "note": "Presence only; not proof of behaviour, audit or merge."
-      },
-      "pr": 1071,
-      "merge": "SELF-MERGE PENDING, PR #1071, audited head 7093c4fab (code round 2 clean). Not merged yet."
-    },
-    {
       "id": "CLOSE-DRAWER-NO-QUOTE",
       "name": "Close drawer: no live quote must not prefill entry price as exit (fake $0 P&L) (#1038)",
       "branch": "claude/focused-mccarthy-a722db",
@@ -1058,136 +1023,41 @@
       }
     },
     {
-      "id": "FUNDAMENTALS-WITHHOLD",
-      "name": "Fundamentals score withheld when a group is empty or equity is negative; gate CAUTION (#1019)",
-      "branch": "board/fundamentals-withhold-283a5d8c",
-      "tracking_issue": 1019,
-      "pr": 1056,
+      "id": "MOBILE-INCOME",
+      "name": "Income mode on the phone (#972, ADR 0006)",
       "status": "built",
-      "size": "M",
-      "complexity": 4,
-      "door": "one-way (safety rules: changes which Options/Stocks setups pass the fundamentals gate and can be armed); Kenneth merges",
-      "decision": "Kenneth in chat 2026-12-22: option A, milder rule (112 of 492 S&P 500 withheld, 67 Bullish PASS -> CAUTION)",
-      "plan": "docs/superpowers/plans/2026-12-22-fundamentals-withhold-plan.md",
-      "plan_audit_clean": true,
+      "tracking_issue": 972,
+      "branch": "board/mobile-income-1f4a90f0",
+      "size": "L",
+      "complexity": 3,
+      "completion_pct": 90,
+      "plan": "docs/superpowers/plans/2026-12-23-mobile-income-plan.md",
+      "door": "one-way (messages to people: Income phone and scheduled runs send the existing Telegram notice and Web Push alert; Kenneth chose to keep them, in session 2026-12-23)",
       "audit_rounds": 2,
       "audit_clean": true,
-      "completion_pct": 90,
+      "plan_audit_clean": true,
       "verify": {
         "kind": "present",
-        "path": "backend/app/scoring/fundamentals_scorer.py",
-        "pattern": "score_withheld",
+        "path": "backend/app/services/income_saved_scan.py",
+        "pattern": "def trusted",
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "plan_stage": {
         "rounds": 1,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "round 1 (plan round 1) fresh gate-auditor agent on docs/superpowers/plans/2026-12-22-fundamentals-withhold-plan.md at dbad0f1d2, checked against scorer, gate, schemas, scan/stock_scan builders, income summarize, frontend readers, phone, paper trade, stored reports: 0 gate findings."
-      }
-    },
-    {
-      "id": "INCOME-SCAN-JOB",
-      "name": "Income scan as a background job (#971, follow-up to #915)",
-      "status": "built",
-      "tracking_issue": 971,
-      "branch": "claude/practical-faraday-pl0zlu",
-      "size": "M",
-      "complexity": 3,
-      "completion_pct": 90,
-      "plan": "docs/superpowers/plans/2026-12-23-income-scan-job-plan.md",
-      "door": "two-way (in-memory jobs: no order, broker, deletion, schema or message)",
-      "audit_rounds": 5,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "verify": {
-        "kind": "present",
-        "path": "backend/app/services/income_scan_jobs.py",
-        "pattern": "def get",
-        "note": "Presence only; not proof of behaviour, audit or merge."
+        "reviewer": "round 1 fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dfda3c94: 0 gate findings. Below-gate notes (is_stale needs a datetime for the desktop job's ISO finished_at; phone isEntry/isJob/fetchManualRun guards must accept income; /manual/income route order; Income label follows mode change; mode labels must match lib/incomeScan.ts) passed to the tickets as notes, plan unchanged."
       },
-      "measurement": "Governor-bound floor (offline, real limiter): 80 Tradier calls / 32.5 s all-swap, 59 / 22.1 s no-swap; #971.",
-      "plan_stage": {
-        "rounds": 2,
-        "clean": true,
-        "closed_by": "clean",
-        "reviewer": "round 1 fresh auditor (Opus), plan ddf1404b: 1 gate finding (G1, fixed in 46ed13d5). Round 2 fresh auditor (Opus), diff ddf1404b..46ed13d5: 0 gate findings; verified response_model parity incl. non-finite floats."
-      },
-      "tickets": "#1060 (T1 backend, ccf06f69), #1061 (T2 frontend, 26faa97c)",
-      "review": "one /pocock-code-review of origin/main...26faa97c: no hard violations, no blocking spec gap; fixes in d3c1af9f, logged items in the plan file.",
-      "pr": 1062,
-      "merge": "SELF-MERGE PENDING, PR #1062, audited head 13782bf3 (not merged; the live PR state is authoritative)."
-    },
-    {
-      "id": "CHART-DRAWINGS-D8D9-S4",
-      "name": "Chart drawings S4: parallel channel tool (#1034)",
-      "status": "built",
-      "tracking_issue": 1027,
-      "tickets": [
-        1034
-      ],
-      "branch": "board/chart-drawings-d8d9-s4-254c756f",
-      "size": "L",
-      "complexity": 4,
-      "completion_pct": 85,
-      "plan": "docs/superpowers/plans/2026-12-22-chart-drawings-d8d9-plan.md",
-      "plan_section": "6.2 (T5)",
-      "door": "two-way",
-      "audit_rounds": 1,
-      "audit_clean": true,
-      "plan_audit_clean": true,
-      "plan_audit_note": "The plan was audited as a whole under CHART-DRAWINGS-D8D9 (plan round 3 clean, 0 gate findings); this stage only carries its code audit.",
-      "verify": {
-        "kind": "present",
-        "path": "frontend/lib/chart/channel.ts",
-        "pattern": "export function",
-        "note": "Presence only; not proof of behaviour, audit or merge."
-      },
-      "review": "one /pocock-code-review of origin/main...c86542bb (two fresh reviewers): Standards 0 hard violations (smells only: JSON switch in text field, repeated kind switches inherited from fib/measure, data clump candleTimes/interval/drawnOn); Spec no blocking gap; fixed once in 067468e6 (channel text accepts only null or {\"extendRight\": true}, both sides, shared fixture).",
+      "tickets": "#1073 S1 (aa49de5f), #1074 S2 (6a3938b0), #1075 S3 (c03c5827), all closed",
+      "review": "one /pocock-code-review of 9f51fa9e...c03c5827 (two fresh reviewers): Standards 0 hard violations (smells: repeated mode switches, duplicated mode labels, private _jobs read, inline request shape); Spec: phone Income job with an untrusted result showed its count, phone did not shape-check income. Fixed once in cb311ef8.",
       "code_stage": {
         "rounds": 1,
         "clean": true,
         "closed_by": "clean",
-        "reviewer": "Fresh general-purpose auditor (Opus), code round 1, origin/main...182397aa (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the green one (isSavableDrawing removed from the drag refusal check) is still caught by the hook's updateDrawing check, a test gap below the gate."
+        "reviewer": "Fresh general-purpose auditor (Opus 5.5, gate-auditor brief; no gate-auditor type in cloud), code round 1, origin/main...56d13982 (whole phase): 0 gate findings. Sabotage: 18 breaks, 16 red; green: untrusted manual count 0 instead of null (result_unavailable still hides it) and null percent as 0% (shipped code prints a dash)."
       },
-      "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles and /chart/drawings: 4/4 steps passed (POST kind channel 3 points p2.time==p0.time; extend-right text {\"extendRight\":true}; width drag changes only p2 price; drawn on 1W/1h). Full Jest 518/8999 green at 182397aa; typecheck clean.",
-      "pr": 1078,
-      "merge": "waiting-merge: PR #1078, audited head 182397aa (+ evidence image and state records only); scheduled session, no self-merge; Kenneth merges."
-    },
-    {
-      "id": "FUNDAMENTALS-READER-COVERAGE",
-      "name": "EDGAR reader coverage and refresh (#1050)",
-      "branch": "board/fundamentals-reader-coverage-a6f57539",
-      "tracking_issue": 1050,
-      "status": "built",
-      "size": "L",
-      "complexity": 3,
-      "door": "one-way (gate inputs, cache, sic column)",
-      "plan": "docs/superpowers/plans/2026-12-22-fundamentals-reader-coverage-plan.md",
-      "plan_audit_clean": true,
-      "audit_rounds": 6,
-      "audit_clean": true,
-      "completion_pct": 85,
-      "verify": {
-        "kind": "present",
-        "path": "backend/app/services/fundamentals_store.py",
-        "pattern": "READER_VERSION"
-      },
-      "plan_stages": [
-        {
-          "rounds": 3,
-          "closed_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
-        },
-        {
-          "rounds": 2,
-          "opened_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23",
-          "clean": true,
-          "closed_by": "clean",
-          "reviewer": "round 5: fresh auditor (Opus), fixes only 03053eae1..ea7f4fe8: 0 gate findings (detail: #1050)."
-        }
-      ],
-      "pr": 1077,
-      "merge": "waiting-merge (one-way door): PR #1077, audited head d95d321f; Kenneth merges."
+      "pr": 1081,
+      "merge": "waiting-merge: PR #1081, audited head 56d13982 (+ state records only); one-way door (messages to people); Kenneth merges."
     }
   ],
   "already_shipped": [
@@ -1353,6 +1223,8 @@
     "archive/PROJECT_STATE-history-2026-12i.json",
     "archive/PROJECT_STATE-history-2026-12j.json",
     "archive/PROJECT_STATE-history-2026-12k.json",
-    "archive/PROJECT_STATE-history-2026-12-frc.json"
+    "archive/PROJECT_STATE-history-2026-12l.json",
+    "archive/PROJECT_STATE-history-2026-12-frc.json",
+    "archive/PROJECT_STATE-history-2026-12m.json"
   ]
 }

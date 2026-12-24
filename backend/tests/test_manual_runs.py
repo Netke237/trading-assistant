@@ -131,7 +131,7 @@ def _assert_no_secret(response):
 
 async def test_manual_none_when_no_scan_has_run(env, held):
     r = await env.client.get("/api/scan-jobs/manual")
-    assert r.status_code == 200 and r.json() == {"options": None, "stocks": None}
+    assert r.status_code == 200 and r.json() == {"options": None, "stocks": None, "income": None}
     assert (await env.client.get("/api/scan-jobs/manual/options")).status_code == 404
     assert (await env.client.get("/api/scan-jobs/manual/stocks")).status_code == 404
 

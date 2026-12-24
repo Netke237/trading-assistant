@@ -146,8 +146,8 @@ def build_request_from_entry(entry: dict) -> Any:
     The one place an entry becomes a request: used by the scheduler and the
     phone job runner. Options: refuses stored cap amounts without the units
     confirmation (``_LegacyCapUnitsError``) and drops the stocks-only
-    ``min_stock_score`` override. Stocks: validated as stored. Any other
-    mode raises ``ValueError``. The entry is not mutated."""
+    ``min_stock_score`` override. Stocks and Income: validated as stored. Any
+    other mode raises ``ValueError``. The entry is not mutated."""
     mode = entry.get("mode")
     if mode == "options":
         from app.schemas import ScanRequest
@@ -171,6 +171,9 @@ def build_request_from_entry(entry: dict) -> Any:
     if mode == "stocks":
         from app.schemas.stock_scan import StockScanRequest
         return StockScanRequest.model_validate(entry["resolved_request"])
+    if mode == "income":
+        from app.schemas.income import IncomeScanRequest
+        return IncomeScanRequest.model_validate(entry["resolved_request"])
     raise ValueError(f"unknown schedule entry mode {mode!r}")
 
 
@@ -226,6 +229,12 @@ async def _run_scheduled_entry(entry_id: str) -> None:
                         callback=lambda: _execute_stock_scan_core(req, db, previous_result=previous_result))
                     result_json = json.dumps(persisted_result(result), allow_nan=False)
                     candidate_count = len(result.candidates)
+                elif mode == "income":
+                    # No previous-result delta: Income has none.
+                    from app.services import income_saved_scan
+                    result = await income_saved_scan.run_for_request(build_request_from_entry(entry))
+                    result_json = json.dumps(result, allow_nan=False)
+                    candidate_count = len(result["candidates"])
                 else:
                     raise ValueError(f"unknown schedule entry mode {mode!r}")
             except Exception as exc:
