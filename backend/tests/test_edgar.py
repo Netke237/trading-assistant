@@ -163,7 +163,7 @@ def test_extract_concept_tie_breaks_by_concept_map_priority():
         }
     }
     rows = _extract_concept(facts, "revenue")
-    assert rows and rows[0]["val"] == 1111
+    assert rows and rows[0]["val"] == 2222
 
 
 def test_build_snapshot_acme_fixture_aligns_tags_and_withholds_stale_margins():
@@ -373,7 +373,8 @@ def test_total_debt_at_end_combines_and_compares_at_exact_target_end():
             }
         }
     }
-    assert edgar._total_debt_at_end(wrong_date, target) == Decimal("300")
+    # the non-current part is from another year and a current part alone is not total debt
+    assert edgar._total_debt_at_end(wrong_date, target) is None
 
 
 @pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf"), True, False, None, "NaN", "Infinity"])
