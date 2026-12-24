@@ -64,6 +64,9 @@ class DrawingIn(BaseModel):
     color: str
     width: int = 1
     text: str | None = None
+    # None: unlocked on insert, the stored value on update, so a client that does
+    # not send it can never unlock a drawing.
+    locked: bool | None = None
     createdAt: str
 
     @model_validator(mode='after')
@@ -94,6 +97,7 @@ class DrawingOut(BaseModel):
     color: str
     width: int
     text: str | None
+    locked: bool = False
     created_at: str
 
 
@@ -109,6 +113,7 @@ def _row_to_dict(row: DrawingModel) -> dict:
         'color': row.color,
         'width': row.width,
         'text': row.text,
+        'locked': row.locked,
         'created_at': row.created_at,
     }
 
@@ -127,6 +132,8 @@ async def upsert_drawing(body: DrawingIn, db: AsyncSession = Depends(get_db)):
         existing.color = body.color
         existing.width = body.width
         existing.text = body.text
+        if body.locked is not None:
+            existing.locked = body.locked
         existing.created_at = body.createdAt
         await db.commit()
         return _row_to_dict(existing)
@@ -140,6 +147,7 @@ async def upsert_drawing(body: DrawingIn, db: AsyncSession = Depends(get_db)):
         color=body.color,
         width=body.width,
         text=body.text,
+        locked=bool(body.locked),
         created_at=body.createdAt,
     )
     db.add(drawing)

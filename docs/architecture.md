@@ -86,7 +86,7 @@ frontend/
 | `alertStore.ts` | Price/condition alerts |
 | `chartAlertStore.ts` | Chart-drawn alert levels |
 | `strategyWatchStore.ts` | Strategy watch subscriptions |
-| `drawingStore.ts` | Chart drawings |
+| `drawingStore.ts` | Chart drawings (`bamendjou:drawings`, version 2): persists `drawings`, mirrored to `/chart/drawings`. v2 added `locked` (a locked drawing cannot be moved, resized or removed); `migrate` sets `locked: false` on every v1 drawing. Every upsert sends `locked`; the backend keeps its stored value when a client omits it. `skipHydration` (rehydrated in `StoreHydration`) |
 | `drawingPrefsStore.ts` | Browser-wide drawing settings (`bamendjou:drawing-prefs`, version 1): persists `fibExtraLevels` (127.2% and 161.8% lines, default false) and `fibZoneHighlight` (50-61.8% band, default true). One setting for all Fibonacci drawings, set from the edit bar. `skipHydration` (rehydrated in `StoreHydration`); `migrate` and `merge` both replace a missing or non-boolean value with that field's default |
 | `chartStore.ts` | Active chart symbol + interval |
 | `performanceStore.ts` | Portfolio performance history |

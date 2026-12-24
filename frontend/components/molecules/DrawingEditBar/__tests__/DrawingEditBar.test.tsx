@@ -39,6 +39,7 @@ describe('DrawingEditBar', () => {
         onEditText={jest.fn()}
         onDuplicate={jest.fn()}
         onDelete={jest.fn()}
+        onToggleLock={jest.fn()}
       />,
     );
 
@@ -68,6 +69,7 @@ describe('DrawingEditBar', () => {
         onEditText={onEditText}
         onDuplicate={onDuplicate}
         onDelete={onDelete}
+        onToggleLock={jest.fn()}
       />,
     );
 
@@ -91,7 +93,7 @@ describe('DrawingEditBar', () => {
 describe('DrawingEditBar Fibonacci switches', () => {
   const props = {
     onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
-    onDuplicate: jest.fn(), onDelete: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(), onToggleLock: jest.fn(),
   };
 
   beforeEach(() => {
@@ -121,7 +123,7 @@ describe('DrawingEditBar Fibonacci switches', () => {
 describe('DrawingEditBar channel switch', () => {
   const props = {
     onColorChange: jest.fn(), onWidthChange: jest.fn(), onEditText: jest.fn(),
-    onDuplicate: jest.fn(), onDelete: jest.fn(),
+    onDuplicate: jest.fn(), onDelete: jest.fn(), onToggleLock: jest.fn(),
   };
 
   it('reads and sets extend right for this channel', () => {
@@ -135,5 +137,44 @@ describe('DrawingEditBar channel switch', () => {
 
     rerender(<DrawingEditBar drawing={{ ...channel, text: '{"extendRight":true}' }} {...props} onExtendRightChange={onExtendRightChange} />);
     expect(screen.getByRole('checkbox', { name: 'Extend right' })).toBeChecked();
+  });
+});
+
+describe('DrawingEditBar lock (#1035)', () => {
+  const renderBar = (drawing: Drawing) => {
+    const props = { onDelete: jest.fn(), onToggleLock: jest.fn() };
+    render(
+      <DrawingEditBar
+        drawing={drawing}
+        onColorChange={jest.fn()}
+        onWidthChange={jest.fn()}
+        onEditText={jest.fn()}
+        onDuplicate={jest.fn()}
+        {...props}
+      />,
+    );
+    return props;
+  };
+
+  it('an unlocked drawing can be locked and deleted', () => {
+    const { onDelete, onToggleLock } = renderBar(baseRect);
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    expect(onToggleLock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('a locked drawing can be unlocked; Delete is disabled and says why', () => {
+    const { onDelete, onToggleLock } = renderBar({ ...baseRect, locked: true });
+    const del = screen.getByRole('button', { name: 'Delete' });
+    expect(del).toBeDisabled();
+    expect(del).toHaveAttribute('title', 'Unlock to delete');
+    fireEvent.click(del);
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(onToggleLock).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/drawing colour/i)).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Duplicate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Thickness 3' })).toBeEnabled();
   });
 });

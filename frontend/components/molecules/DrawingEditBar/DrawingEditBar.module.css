@@ -103,3 +103,12 @@
   background: color-mix(in srgb, var(--reject) 12%, var(--bg-surface));
   border-color: var(--reject);
 }
+
+.deleteBtn:disabled,
+.deleteBtn:disabled:hover {
+  background: transparent;
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
