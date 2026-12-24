@@ -15,14 +15,6 @@
       "expires_at": "2026-12-24T19:25:54Z",
       "note": "Income: mark Ripster clouds 3 and 4 periods as accepted by Kenneth, warning goes away",
       "task": "INCOME-CLOUDS-CONFIRMED"
-    },
-    {
-      "agent": "claude",
-      "branch": "claude/fundamentals-t6-run",
-      "claimed_at": "2026-12-24T16:42:07Z",
-      "expires_at": "2026-12-24T19:42:07Z",
-      "note": "#1068 before/after S&P 500 gap measurement (read-only run)",
-      "task": "FUNDAMENTALS-T6-RUN"
     }
   ]
 }
