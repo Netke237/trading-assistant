@@ -117,9 +117,28 @@ def test_unverified_cloud_periods_are_reported_as_a_warning():
     assert "cloud3" in msgs and "cloud4" in msgs and "unverified" in msgs.lower()
 
 
-def test_empty_macro_list_is_reported_as_out_of_date():
-    msgs = " ".join(w["message"] for w in income_config.health()["warnings"])
+def test_empty_macro_list_is_reported_as_out_of_date(doc):
+    doc["market_safety"].update(macro_events=[], macro_events_valid_through=None)
+    msgs = " ".join(w["message"] for w in income_config.validate(doc)["warnings"])
     assert "macro" in msgs.lower()
+
+
+def test_shipped_macro_calendar_is_the_2027_schedule(doc):
+    # #1070. A wrong date silently misses an event day, so every date is pinned literally.
+    ms = doc["market_safety"]
+    by_name: dict[str, list[str]] = {}
+    for event in ms["macro_events"]:
+        by_name.setdefault(event["name"], []).append(event["date"])
+    assert {name: sorted(dates) for name, dates in by_name.items()} == {
+        # Second day of each meeting. October 2027 is a strategy meeting with no decision.
+        "FOMC": ["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28",
+                 "2027-09-15", "2027-11-17"],
+        "JOBS": ["2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04",
+                 "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03"],
+        "CPI": ["2027-01-13", "2027-02-11", "2027-03-10", "2027-04-13", "2027-05-12", "2027-06-10",
+                "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10"],
+    }
+    assert ms["macro_events_valid_through"] == "2027-12-31"
 
 
 @pytest.mark.parametrize("mutate,needle", [

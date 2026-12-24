@@ -772,3 +772,23 @@ def test_an_unsafe_market_looks_up_no_earnings(client, monkeypatch):
     body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
     assert body["market_safety"]["verdict"] == "unsafe"
     assert body["candidates"] == []
+
+
+@pytest.mark.parametrize("today,warned", [((2026, 12, 24), False), ((2028, 1, 1), True)])
+def test_macro_list_warning_follows_the_calendar(client, monkeypatch, today, warned):
+    import datetime as dt
+    from types import SimpleNamespace
+    from app.services import income_config, income_market_safety
+
+    class _Clock(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime(*today, 12, 0, tzinfo=tz)
+
+    # The scan and the config health check each read their own clock.
+    monkeypatch.setattr(income_config, "_dt", SimpleNamespace(date=dt.date, datetime=_Clock))
+    monkeypatch.setattr(income_market_safety, "_now_et", lambda: _Clock.now(income_market_safety.MARKET_TZ))
+
+    body = client.post("/api/income/scan", json={"mode": "monthly_churn"}).json()
+
+    assert any("macro" in w.lower() for w in body["config_warnings"]) is warned

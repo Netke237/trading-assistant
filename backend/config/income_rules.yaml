@@ -27,17 +27,58 @@ market_safety:
   qqq_weekly_green_clouds_min: 2     # of the 3 Ripster clouds in use
   vix_spike_pct: 20                  # one-day VIX rise (percent) that counts as spiking. PROPOSED default.
   event_window_days: 2               # a listed macro event this many days ahead stops the scan
-  # Maintained by hand (spec question 2, proposed default). One entry per event:
+  # Kept by hand (spec question 2, Kenneth's answer 2026-12-23). One entry per event:
   #   - {name: FOMC, date: "2027-01-27"}      (name: FOMC | CPI | JOBS)
-  macro_events: []
-  macro_events_valid_through: null   # "YYYY-MM-DD": the last date this list covers. null = never set.
+  # Refresh once a year, and whenever a source changes its schedule: add the new year's dates and
+  # move macro_events_valid_through. tests/test_income_config.py pins the dates, so it changes too.
+  # FOMC: the decision day (second day of each meeting). Read by an agent on 2026-12-24 from
+  #   https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+  #   https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm
+  #   October 26-27 has no entry: it is a strategy meeting with no policy decision.
+  #   The Fed calls each meeting date tentative until confirmed at the meeting before it.
+  # JOBS and CPI: compared by Kenneth with the official BLS schedules on 2026-12-24
+  #   https://www.bls.gov/schedule/news_release/empsit.htm
+  #   https://www.bls.gov/schedule/news_release/cpi.htm
+  macro_events:
+    - {name: FOMC, date: "2027-01-27"}
+    - {name: FOMC, date: "2027-03-17"}
+    - {name: FOMC, date: "2027-04-28"}
+    - {name: FOMC, date: "2027-06-09"}
+    - {name: FOMC, date: "2027-07-28"}
+    - {name: FOMC, date: "2027-09-15"}
+    - {name: FOMC, date: "2027-11-17"}
+    - {name: JOBS, date: "2027-01-08"}
+    - {name: JOBS, date: "2027-02-05"}
+    - {name: JOBS, date: "2027-03-05"}
+    - {name: JOBS, date: "2027-04-02"}
+    - {name: JOBS, date: "2027-05-07"}
+    - {name: JOBS, date: "2027-06-04"}
+    - {name: JOBS, date: "2027-07-02"}
+    - {name: JOBS, date: "2027-08-06"}
+    - {name: JOBS, date: "2027-09-03"}
+    - {name: JOBS, date: "2027-10-08"}
+    - {name: JOBS, date: "2027-11-05"}
+    - {name: JOBS, date: "2027-12-03"}
+    - {name: CPI, date: "2027-01-13"}
+    - {name: CPI, date: "2027-02-11"}
+    - {name: CPI, date: "2027-03-10"}
+    - {name: CPI, date: "2027-04-13"}
+    - {name: CPI, date: "2027-05-12"}
+    - {name: CPI, date: "2027-06-10"}
+    - {name: CPI, date: "2027-07-14"}
+    - {name: CPI, date: "2027-08-11"}
+    - {name: CPI, date: "2027-09-14"}
+    - {name: CPI, date: "2027-10-14"}
+    - {name: CPI, date: "2027-11-10"}
+    - {name: CPI, date: "2027-12-10"}
+  macro_events_valid_through: "2027-12-31"   # "YYYY-MM-DD": the last date this list covers. null = never set.
 
 # Shown as text only, never enforced.
 cash_reserve:
   healthy_max_pct: 20
   risky_pct: 40
 
-# Gate 2: universe. Fixed lists (spec question 3, proposed default), editable here.
+# Gate 2: universe. Fixed lists (spec question 3, confirmed by Kenneth), editable here.
 universe:
   min_market_cap_billion: 200
   min_iv_pct: 50                     # absolute at-the-money IV, 0-100
