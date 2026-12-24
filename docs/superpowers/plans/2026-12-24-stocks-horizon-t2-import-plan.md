@@ -34,12 +34,13 @@
 
 ## Decision rule (rebind path)
 
-1. **Pinned-tree rule (round 1 F2, round 2 F1).** Both ends of the audited range come from a **committed audit record**, never from free CLI text: a new `backend/config/rebind_audits.yaml`, one entry per audited no-behaviour range: `id`, `start_commit` (`d15620d8…` full sha), `end_commit` (`b25570c5…` full sha), `audit_ref` (this plan's audit record), `plan` (this file). `--rebind` takes `--audit <id>` and:
+1. **Pinned-tree rule (round 1 F2, round 2 F1).** Both ends of the audited range come from a **committed audit record**, never from free CLI text: a new `backend/config/rebind_audits.yaml`, one entry per audited no-behaviour range: `id`, `start_commit` (`d15620d8…` full sha), `end_commit` (`b25570c5…` full sha), `audit_ref` (this plan's audit record), `plan` (this file), `member_ids` (the member set of the lock at `end_commit`; round 3 F1), `reports` (the 12 J1 `report_sha256` values the audit covered; round 3 F2). `--rebind` takes `--audit <id>` and:
    - refuses unless the entry exists, the working tree is clean, and every live member (whole files, symbol members, constants, data files, the yaml section; i.e. every input `member_hash` reads) equals its blob at the entry's `end_commit`;
-   - rebinds **only** cells whose `evidence.code_commit` equals the entry's `start_commit`; every other cell is left byte-identical and listed in the output (it stays `stale_evidence`);
+   - refuses unless the live lock's `member_ids` equal the entry's `member_ids` (a member added to or cut from the lock after the audit, even one unchanged since `end_commit`, was never reviewed);
+   - rebinds **only** cells whose `evidence.code_commit` equals the entry's `start_commit` **and** whose `report_sha256` is in the entry's `reports` (the "No" rows for `universe_presets` and `sector_map` hold for J1's own `--symbols` list, not for any other run at the same commit); every other cell is left byte-identical and listed in the output (it stays `stale_evidence`);
    - records `{audit: id, start_commit, end_commit, audit_ref}` in each rebound cell's `rebound` entry;
    - a later range needs a new entry, which is only added by a change whose own audit is clean (the entry is the audit-cited diff in machine form).
-   Tests: a cell pinned at another commit stays stale after a rebind; an unknown `--audit` id is refused; a live member that differs from `end_commit` is refused; a dirty tree is refused.
+   Tests: a cell pinned at another commit stays stale after a rebind; a cell at `start_commit` from an unlisted report stays stale; a live lock with a member added (unchanged since `end_commit`) is refused; an unknown `--audit` id is refused; a live member that differs from `end_commit` is refused; a dirty tree is refused.
 2. **Absent-member rule (finding 1).** A lock member that does not exist at the pinned commit is recorded with an explicit `absent` marker (never skipped, never hashed from another tree). An `absent` member never equals a live hash, so such a cell reads `stale_evidence` until a rebind covering it; it can never read as validated by accident.
 3. **Kenneth's OK** at the rebind step (the importer's own rule: "with Kenneth's instruction"), with this plan's table and the auditor's record as the audit-cited diff.
 
