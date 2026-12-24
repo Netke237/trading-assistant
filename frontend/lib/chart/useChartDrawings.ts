@@ -518,9 +518,10 @@ export function useChartDrawings({
       return coord ?? null;
     };
 
-    // `y` counts from the top of the whole chart, so below the price pane it can match
-    // a drawing that is scrolled out of view.
-    const isInPricePane = (y: number): boolean => y <= chart.paneSize(PRICE_PANE).height;
+    // Decided by the pressed element, not by `y`: `y` counts from the top of the whole
+    // chart, and the separator's grab strip overlaps the last pixels of the price pane.
+    const isInPricePane = (e: MouseEvent): boolean =>
+      chart.panes()[PRICE_PANE]?.getHTMLElement()?.contains(e.target as Node) ?? false;
 
     // A move that is not saved: the backend would reject it, or it would put both
     // ends of a channel's main line on one candle of this view.
@@ -634,7 +635,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const candidates = isInPricePane(y) ? hittableDrawings() : [];
+      const candidates = isInPricePane(e) ? hittableDrawings() : [];
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
       for (const d of candidates) {
@@ -675,7 +676,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      if (!isInPricePane(y)) return;
+      if (!isInPricePane(e)) return;
       const textDrawings = hittableDrawings().filter((d) => d.kind === 'text');
       const hitText = textDrawings.find((d) => hitTest(d, x, y, toY, 8).hit);
       if (hitText) {
