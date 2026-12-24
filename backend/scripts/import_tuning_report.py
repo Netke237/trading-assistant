@@ -33,7 +33,8 @@ it never equals a live hash, so the cell reads stale until an audited rebind cov
 ``config/rebind_audits.yaml`` covers (its start commit and reports), and only when the repo is clean and the
 live lock's member set and every member equal the entry's end commit (#736 S1).
 
-NOT built here: ``--derive-universe`` (#736 S2).
+``--derive-universe`` derives the run's sample, trade and fire lists on the frozen bars with the pinned commit's
+own code (``derive_universe.py``) and records them per cell as provenance only (#736 S2).
 
     python backend/scripts/import_tuning_report.py --summary S --manifest M --pinned-commit PINNED_COMMIT.txt \\
         --repo . --report-path docs/superpowers/measurements/<run>/tuning_summary.json
@@ -185,6 +186,14 @@ def _member_relpath(member: str) -> str:
     return member.partition(":")[2].partition("::")[0]
 
 
+def _derive_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("derive_universe", Path(__file__).resolve().parent / "derive_universe.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def file_exists_at(repo: Path, commit: str, prefix: str = "backend"):
     def exists(rel: str) -> bool:
         return _git(repo, "cat-file", "-e", f"{commit}:{prefix}/{rel}").returncode == 0
@@ -209,7 +218,11 @@ def member_hashes(lock: dict, read, exists=None) -> dict[str, str]:
 
 def build_cells(summary_path: Path, manifest_path: Path, *, pinned_commit_file: Path | None, repo: Path,
                 report_path: str, root: Path = BACKEND, main_ref: str = "origin/main",
-                evaluated_at: str | None = None) -> list[dict]:
+                evaluated_at: str | None = None, derivation: dict | None = None,
+                report_sink: list | None = None) -> list[dict]:
+    """The cells of one published summary. With ``derivation`` (``worktree``, ``bars_dir``, ``hashes_csv``,
+    ``symbols_file``; #736 S2) the run's universe is derived on the frozen bars with the pinned code, each
+    cell gets a provenance-only ``universe`` block, and the derivation report is appended to ``report_sink``."""
     summary_bytes = Path(summary_path).read_bytes()
     manifest_bytes = Path(manifest_path).read_bytes()
     header, rows = validate_summary(_load_json(summary_path, "tuning_summary.json"))
@@ -223,6 +236,16 @@ def build_cells(summary_path: Path, manifest_path: Path, *, pinned_commit_file: 
     if lock is None:
         raise ImportRefused("config/verdict_files.lock.json or scripts/verdict_files.py is missing or invalid")
     members = member_hashes(lock, blob_reader(Path(repo), commit), file_exists_at(Path(repo), commit))
+    universe = None
+    if derivation is not None:
+        du = _derive_module()
+        try:
+            universe, report = du.derive(repo=Path(repo), pinned_commit=commit, manifest_bytes=manifest_bytes,
+                                         manifest=manifest, header=header, **derivation)
+        except du.DerivationRefused as exc:
+            raise ImportRefused(f"--derive-universe: {exc}") from exc
+        if report_sink is not None:
+            report_sink.append(report)
     prov = manifest["provenance"]
     when = evaluated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     cells = []
@@ -244,6 +267,8 @@ def build_cells(summary_path: Path, manifest_path: Path, *, pinned_commit_file: 
                 "signal_cache_version": header.get("SIGNAL_CACHE_VERSION"),
             },
         })
+        if universe is not None:
+            cells[-1]["universe"] = copy.deepcopy(universe)   # provenance only; never a staleness input
     return cells
 
 
@@ -431,6 +456,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--evaluated-at", default=None)
     ap.add_argument("--rebind", action="store_true",
                     help="re-record member hashes from the live tree on the cells a committed audit covered")
+    ap.add_argument("--derive-universe", action="store_true",
+                    help="derive the run's universe on the frozen bars with the pinned code (mini PC; #736 S2)")
+    ap.add_argument("--pinned-worktree", type=Path, default=None, help="clean worktree at PINNED_COMMIT.txt")
+    ap.add_argument("--bars-dir", type=Path, default=None, help="the run's frozen bars")
+    ap.add_argument("--bars-hashes", type=Path, default=None, help="export-bars-*.sha256.csv of the run")
+    ap.add_argument("--symbols-file", type=Path, default=None, help="the run's published symbols.txt")
+    ap.add_argument("--derivation-report", type=Path, default=None,
+                    help="default: universe_derivation.json beside --summary")
     ap.add_argument("--audit", default="", help="id of the entry in config/rebind_audits.yaml (with --rebind)")
     args = ap.parse_args(argv)
     out = args.out or args.root / hv.VERDICTS_RELPATH
@@ -445,10 +478,22 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if not (args.summary and args.manifest and args.report_path):
             raise ImportRefused("--summary, --manifest and --report-path are required")
+        derivation, reports = None, []
+        if args.derive_universe:
+            need = {"--pinned-worktree": args.pinned_worktree, "--bars-dir": args.bars_dir,
+                    "--bars-hashes": args.bars_hashes, "--symbols-file": args.symbols_file}
+            if not all(need.values()):
+                raise ImportRefused(f"--derive-universe needs {', '.join(k for k, v in need.items() if not v)}")
+            derivation = {"worktree": args.pinned_worktree, "bars_dir": args.bars_dir,
+                          "hashes_csv": args.bars_hashes, "symbols_file": args.symbols_file}
         cells = build_cells(args.summary, args.manifest, pinned_commit_file=args.pinned_commit, repo=args.repo,
                             report_path=args.report_path, root=args.root, main_ref=args.main_ref,
-                            evaluated_at=args.evaluated_at)
+                            evaluated_at=args.evaluated_at, derivation=derivation, report_sink=reports)
         write_cells(out, cells, replace=args.replace)
+        if reports:
+            target = args.derivation_report or Path(args.summary).parent / "universe_derivation.json"
+            target.write_text(json.dumps(reports[0], indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            print(f"derivation report: {target}")
     except ImportRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
