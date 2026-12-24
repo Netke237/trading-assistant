@@ -148,7 +148,8 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
 
 
 # ── The committed lists and sector_overrides.csv ────────────────────────────
-# The quarterly seed refresh rewrites both, so no member is named here.
+# The quarterly seed refresh rewrites the lists (never sector_overrides.csv), so members come and go:
+# no member is named here, and an override row may name a company that has left every list.
 
 
 def _universe() -> set[str]:

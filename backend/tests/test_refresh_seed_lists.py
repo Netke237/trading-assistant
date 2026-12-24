@@ -122,10 +122,6 @@ class World:
         return {str(p.relative_to(self.root)): p.read_bytes() for p in sorted(self.root.rglob("*")) if p.is_file()}
 
 
-def _exit_code(outcomes) -> int:
-    return 1 if any(o.status in ("held", "rejected") for o in outcomes.values()) else 0
-
-
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     (tmp_path / "seed").mkdir()
@@ -148,7 +144,7 @@ def test_changed_list_writes_the_new_seed_with_header_and_liquidity_kept(world):
     assert res["sp500"].status == "updated"
     assert res["sp500"].added == ["NEWA"]
     assert res["sp500"].removed == ["SAAB"]
-    assert _exit_code(res) == 0
+    assert rsl.exit_code(res) == 0
     text = index_lists.seed_path("sp500").read_bytes()
     assert text.startswith(b"symbol,sector,liquidity\n") and b"\r" not in text
     seed = world.seed("sp500")
@@ -165,7 +161,7 @@ def test_unchanged_lists_keep_their_bytes(world):
     res = world.run()
 
     assert {o.status for o in res.values()} == {"unchanged"}
-    assert _exit_code(res) == 0
+    assert rsl.exit_code(res) == 0
     assert world.snapshot() == before
 
 
@@ -183,7 +179,7 @@ def test_bad_page_leaves_that_membership_and_writes_the_others(world):
     assert res["ndx100"].status == "updated"
     assert "NEWN" in world.seed("ndx100")
     assert index_lists.seed_path("sp500").read_bytes() == sp_before
-    assert _exit_code(res) == 1
+    assert rsl.exit_code(res) == 1
 
 
 def test_over_the_limit_is_held_and_written_with_force(world):
@@ -196,7 +192,7 @@ def test_over_the_limit_is_held_and_written_with_force(world):
 
     assert held["dow30"].status == "held"
     assert "6 changes" in held["dow30"].reason
-    assert _exit_code(held) == 1
+    assert rsl.exit_code(held) == 1
     assert world.snapshot() == before
 
     forced = world.run(force=True)
@@ -318,7 +314,7 @@ def test_a_held_list_gets_corrected_sector_cells_so_a_forced_run_cannot_restore_
     res = world.run()
 
     assert res["ndx100"].status == "held"
-    assert _exit_code(res) == 1
+    assert rsl.exit_code(res) == 1
     assert list(world.seed("ndx100")) == members
     assert world.seed("ndx100")["SHRD"]["sector"] == "Utilities"
     assert world.seed("ndx100")["NAAG"] == {"symbol": "NAAG", "sector": "Technology", "liquidity": "",

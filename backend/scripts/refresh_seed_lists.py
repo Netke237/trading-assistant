@@ -239,6 +239,11 @@ def build_report(outcomes: dict[str, SeedOutcome], today: date, force: bool) -> 
     return "\n".join(lines) + "\n"
 
 
+def exit_code(outcomes: dict[str, SeedOutcome]) -> int:
+    """1 when a list was held or rejected, else 0."""
+    return 1 if any(o.status in ("held", "rejected") for o in outcomes.values()) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--report", required=True, type=Path, help="Where to write the report.")
@@ -252,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, out in outcomes.items():
         print(f"{name}: {out.status}" + (f" ({out.reason})" if out.reason else ""))
     print(f"Report: {args.report}")
-    return 1 if any(o.status in ("held", "rejected") for o in outcomes.values()) else 0
+    return exit_code(outcomes)
 
 
 if __name__ == "__main__":
