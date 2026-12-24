@@ -108,7 +108,7 @@ it('uses server-rounded cents at a half-cent captured request premium', () => {
   expect(region.getByText('Same-estimate echoed premium')).toBeVisible();
   expect(region.getByText('$4.12/share')).toBeVisible();
   expect(region.getByText('$210.00')).toBeVisible();
-  expect(region.getByText(/Captured request premium: \$4.125\/share/)).toBeInTheDocument();
+  expect(region.getByText(/Captured request premium: \$4\.125\/share/)).toBeInTheDocument();
   expect(region.queryByText('$4.13/share')).not.toBeInTheDocument();
 });
 it.each([3.5, 0, NaN])('guards mismatched or invalid same-estimate echo %p', (premiumUsed) => {
