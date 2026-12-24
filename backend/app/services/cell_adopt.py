@@ -60,6 +60,12 @@ def adopt(strategy: str, direction: str, horizon: str, *, evidence_sha256: str,
         params = cell.get("final_params")
         if not isinstance(params, dict):
             raise AdoptError(409, "no_params", "the stored cell carries no validated parameters")
+        # Dotted keys (mean_reversion_multi's tuner grid) are stored as they are, but scans read only
+        # variant_params: the cell would say ADOPTED and trade the baseline. Refuse until they are applied.
+        ignored = sorted(k for k in params if "." in k)
+        if ignored:
+            raise AdoptError(409, "params_not_applied",
+                             f"scans would ignore these validated parameters: {', '.join(ignored)}")
         provenance = {"adopted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                       "evidence_sha256": hv.evidence_sha256(cell),
                       "params_hash": cell["final_params_hash"],
