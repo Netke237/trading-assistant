@@ -541,7 +541,12 @@
         "note": "Presence only; not proof of behaviour, audit or merge."
       },
       "door": "one-way (live fundamentals gate inputs, stored rows rewritten)",
-      "audit_rounds": 0,
+      "plan_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dec68bc89: 1 gate finding (F1: case B added bank loans already inside the long-term aggregate, AT&T FY2021 +10,100M). Fixed by capping the addition at non-current + DebtCurrent - L."
+      },
+      "audit_rounds": 1,
       "audit_clean": false
     }
   ],
