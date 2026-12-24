@@ -26,7 +26,7 @@ Reuses `ims.PAGE_URLS`, `PARSERS`, `validate_fetched`, `CHANGE_LIMITS`, `_merge_
 Per list, independently:
 1. Fetch, parse, `validate_fetched`. Any exception → `rejected`, seed untouched.
 2. Current = `index_lists.seed_rows(name)` (never the runtime file). Unusable → `rejected`.
-3. Same member set → `unchanged`, file not rewritten (a name or sector change alone opens no PR).
+3. Same member set → `unchanged`, file not rewritten (a name or sector change alone opens no PR; see the sync rule below for runs that do write).
 4. Adds + removes over `CHANGE_LIMITS[name]` and not `force` → `held`, seed untouched.
 5. New rows = `_merge_rows(..., keep_order=False)` (page order, as the app does on a membership
    change). Sector context is built from the three **seeds** and `sector_overrides.csv` only:
@@ -35,17 +35,28 @@ Per list, independently:
    the seed's own header (the S&P seed keeps `symbol,sector,liquidity`). Liquidity of staying
    symbols is kept; new S&P symbols have it empty until the app's volume update.
 
-**Sectors of removed symbols.** `sector_map` also reads the seeds, so dropping a row can drop the
-newest stored sector of a symbol someone still holds. After the writes, for every removed symbol
-whose old seed row has a known sector and which is in no seed, compare that sector with its row in
-`sector_overrides.csv`, both through `NORMALIZE`:
-- no row → append it (canonical sector, `source` = `removed-from-seed`, `as_of` = today);
-- the row differs → replace that row's `sector`, `source` and `as_of`, and list it in the report
-  (the override may be older than a reclassification the seed had already picked up);
-- the row agrees → leave it.
-All other rows of that file stay byte for byte. `sector_overrides.csv` is a hashed member of
-`config/verdict_files.lock.json`: if its test fails after the one-time edit, follow that file's own
-procedure, never weaken the check.
+**Sector sync and removed symbols.** `sector_map` reads sp500, ndx100, dow30, then
+`sector_overrides.csv`; dropping a row hands the answer to the next of these, which may be older.
+Three rules, all comparing through `NORMALIZE`, all reported:
+
+1. **Sync.** Only in a run that writes at least one seed for a membership change, and whose S&P
+   page passed step 1: every symbol on that page gets the page's sector in (a) each seed row that
+   is being kept (also in a list whose membership did not change, which is then rewritten with only
+   those sectors changed) and (b) its existing `sector_overrides.csv` row (`source` =
+   `wikipedia-gics`, `as_of` = today). A `held` or `rejected` list is never written. A run with no
+   membership change anywhere writes nothing.
+2. **Removed from sp500, still in ndx100 or dow30** (and that list is not `held` or `rejected`):
+   the remaining row takes the dropped row's known sector, so the app's answer does not change.
+3. **In no seed any more:** if the dropped row had a known sector and `sector_overrides.csv` has
+   no row, append one (canonical sector, `source` = `removed-from-seed`, `as_of` = today). An
+   existing row is **kept**, never overwritten by the dropped seed sector (the seed can be the
+   older side; rule 1 keeps the override current while the symbol is a member); a disagreement is
+   listed in the report.
+
+Rows of the overrides file not named by rule 1 or 3 stay byte for byte. `sector_overrides.csv` is
+listed in `config/verdict_files.lock.json`: if a test of that fails, follow that file's own
+procedure, never weaken the check. `scripts/fill_sectors.py` gets a one-line docstring note that a
+re-run drops `removed-from-seed` rows.
 
 **Report** (`--report <path>`, always written): per list status, reason, added, removed, unplaced
 rows (sector `Unknown`), new S&P symbols without liquidity; source pages and date; a `Door:` line
@@ -89,8 +100,11 @@ companies that can join the S&P 500 and asserts that the override file holds som
 
 changed list → new seed, correct added/removed, header kept, liquidity kept · unchanged → file bytes
 identical, exit 0 · bad page → that seed untouched, others written, exit 1 · over the limit → held,
-and written with `force` · runtime files and `retired.csv` never read or written · removed symbol's
-sector appended to overrides, a conflicting row takes the seed's sector, unrelated rows unchanged · report passes `check_pr_evidence` ·
+and written with `force` · runtime files and `retired.csv` never read or written · sync updates kept
+seed rows and override rows from the S&P page (including a list with unchanged membership) · no
+membership change writes nothing, sectors included · symbol leaving sp500 but staying in ndx100 keeps
+its sector (ndx100 changed and unchanged) · fully removed symbol: missing override appended, an
+existing newer override survives · unrelated override rows unchanged · report passes `check_pr_evidence` ·
 workflow file: has the four months and `workflow_dispatch`, no merge command, no push to `main`.
 
 ## 6. Tickets
