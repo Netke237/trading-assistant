@@ -126,6 +126,12 @@ const DRAWING_RIGHT_OFFSET = 20;
 // Every other tool places or erases drawings, so picking it shows hidden drawings first.
 const TOOLS_KEEPING_HIDDEN = new Set<DrawingTool>(['cursor', 'alert', 'buy', 'zoom']);
 
+// Volume, RSI and other sub-panes have their own y axis: only a point in the price
+// pane (always pane 0, at the top) can be read as a price.
+const PRICE_PANE = 0;
+const isInSubPane = (param: MouseEventParams<Time>): boolean =>
+  param.paneIndex != null && param.paneIndex !== PRICE_PANE;
+
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function cloneDrawing(d: Drawing): Drawing {
@@ -512,6 +518,10 @@ export function useChartDrawings({
       return coord ?? null;
     };
 
+    // `y` counts from the top of the whole chart, so below the price pane it can match
+    // a drawing that is scrolled out of view.
+    const isInPricePane = (y: number): boolean => y <= chart.paneSize(PRICE_PANE).height;
+
     // A move that is not saved: the backend would reject it, or it would put both
     // ends of a channel's main line on one candle of this view.
     const isRefused = ({ startDrawing, handle }: DragState, points: DrawingPoint[]): boolean => {
@@ -624,7 +634,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const candidates = hittableDrawings();
+      const candidates = isInPricePane(y) ? hittableDrawings() : [];
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
       for (const d of candidates) {
@@ -665,6 +675,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+      if (!isInPricePane(y)) return;
       const textDrawings = hittableDrawings().filter((d) => d.kind === 'text');
       const hitText = textDrawings.find((d) => hitTest(d, x, y, toY, 8).hit);
       if (hitText) {
@@ -710,7 +721,7 @@ export function useChartDrawings({
     const capturedKey = `${symbol}:${interval}`;
 
     const onClick = (param: MouseEventParams<Time>) => {
-      if (!param.point) return;
+      if (!param.point || isInSubPane(param)) return;
       const price = series.coordinateToPrice(param.point.y);
       if (price == null) return;
       if (drawingTool === 'cursor') {
@@ -823,7 +834,7 @@ export function useChartDrawings({
     // Crosshair subscription — active only while a first point is pending
     const onCrosshair = (param: MouseEventParams<Time>) => {
       if (pendingPtsRef.current.length !== 1) return;
-      if (!param.point) {
+      if (!param.point || isInSubPane(param)) {
         previewRef.current?.setState({
           ...previewRef.current.state,
           cursor: null,
