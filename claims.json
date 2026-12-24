@@ -2,17 +2,9 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/trend-validation-p01-937-966fb677",
-      "claimed_at": "2026-12-24T12:18:33Z",
-      "expires_at": "2026-12-24T15:38:31Z",
-      "note": "#937 P01.3 desktop/phone parity tests + difference list",
-      "task": "TREND-VALIDATION-P01"
-    },
-    {
-      "agent": "claude",
       "branch": "board/income-stage1-close-55ace21b",
       "claimed_at": "2026-12-24T12:38:43Z",
-      "expires_at": "2026-12-24T18:32:48Z",
+      "expires_at": "2026-12-24T18:45:27Z",
       "note": "#1070 2027 macro event dates",
       "task": "INCOME-STAGE1-CLOSE"
     },
