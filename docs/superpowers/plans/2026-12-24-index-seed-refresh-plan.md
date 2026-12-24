@@ -24,10 +24,10 @@ Reuses `ims.PAGE_URLS`, `PARSERS`, `validate_fetched`, `CHANGE_LIMITS`, `_merge_
 `_read_overrides`. No change to `index_membership_service` or `index_lists`.
 
 Per list, independently:
-1. Fetch, parse, `validate_fetched`. Any exception → `rejected`, seed untouched.
+1. Fetch, parse, `validate_fetched`. Any exception → `rejected`, membership untouched.
 2. Current = `index_lists.seed_rows(name)` (never the runtime file). Unusable → `rejected`.
 3. Same member set → `unchanged`, file not rewritten (a name or sector change alone opens no PR; see the sync rule below for runs that do write).
-4. Adds + removes over `CHANGE_LIMITS[name]` and not `force` → `held`, seed untouched.
+4. Adds + removes over `CHANGE_LIMITS[name]` and not `force` → `held`, membership untouched.
 5. New rows = `_merge_rows(..., keep_order=False)` (page order, as the app does on a membership
    change). Sector context is built from the three **seeds** and `sector_overrides.csv` only:
    no runtime file, no `retired.csv`. `sp_page` is the S&P page when it passed step 1.
@@ -43,9 +43,11 @@ Three rules, all comparing through `NORMALIZE`, all reported:
    page passed step 1: every symbol on that page gets the page's sector in (a) each seed row that
    is being kept (also in a list whose membership did not change, which is then rewritten with only
    those sectors changed) and (b) its existing `sector_overrides.csv` row (`source` =
-   `wikipedia-gics`, `as_of` = today). A `held` or `rejected` list is never written. A run with no
-   membership change anywhere writes nothing.
-2. **Removed from sp500, still in ndx100 or dow30** (and that list is not `held` or `rejected`):
+   `wikipedia-gics`, `as_of` = today). A `held` or `rejected` list keeps its rows,
+   order and every other column, but the `sector` cell of its existing rows is corrected too (when
+   its current seed is usable); its status and exit 1 stay. A run with no membership change
+   anywhere writes nothing.
+2. **Removed from sp500, still in ndx100 or dow30** (also when that list is `held` or `rejected`):
    the remaining row takes the dropped row's known sector, so the app's answer does not change.
 3. **In no seed any more:** if the dropped row had a known sector and `sector_overrides.csv` has
    no row, append one (canonical sector, `source` = `removed-from-seed`, `as_of` = today). An
@@ -99,11 +101,12 @@ companies that can join the S&P 500 and asserts that the override file holds som
 ## 5. Tests (`backend/tests/test_refresh_seed_lists.py`, no network, temp seed directory)
 
 changed list → new seed, correct added/removed, header kept, liquidity kept · unchanged → file bytes
-identical, exit 0 · bad page → that seed untouched, others written, exit 1 · over the limit → held,
+identical, exit 0 · bad page → that membership untouched, others written, exit 1 · over the limit → held,
 and written with `force` · runtime files and `retired.csv` never read or written · sync updates kept
 seed rows and override rows from the S&P page (including a list with unchanged membership) · no
 membership change writes nothing, sectors included · symbol leaving sp500 but staying in ndx100 keeps
-its sector (ndx100 changed and unchanged) · fully removed symbol: missing override appended, an
+its sector (ndx100 changed, unchanged and held) · a held list gets corrected sector cells, so a later
+forced run cannot bring an old sector back · fully removed symbol: missing override appended, an
 existing newer override survives · unrelated override rows unchanged · report passes `check_pr_evidence` ·
 workflow file: has the four months and `workflow_dispatch`, no merge command, no push to `main`.
 
