@@ -53,7 +53,7 @@ def _make_model(symbol: str = "AAPL", *, fetched_at=None, **overrides) -> Fundam
         revenue_growth_yoy=-0.028,
         eps_growth_yoy=0.013,
         share_growth_yoy=-0.037,
-        source="sec_edgar:v2",
+        source="sec_edgar:v3",
         fetched_at=fetched_at or datetime.now(timezone.utc),
     )
     defaults.update(overrides)
@@ -116,7 +116,7 @@ def test_snapshot_to_model_stores_growth_rates():
     assert model.revenue_growth_yoy == pytest.approx(-0.028)
     assert model.eps_growth_yoy == pytest.approx(0.013)
     assert model.share_growth_yoy == pytest.approx(-0.037)
-    assert model.source == "sec_edgar:v2"
+    assert model.source == "sec_edgar:v3"
 
 
 # ── DB-layer tests ────────────────────────────────────────────────────────────
@@ -205,7 +205,7 @@ async def test_get_fundamentals_upserts_on_miss(session_factory):
         )).scalar_one_or_none()
     assert row is not None
     assert row.revenue_growth_yoy == pytest.approx(0.07)
-    assert row.source == "sec_edgar:v2"
+    assert row.source == "sec_edgar:v3"
 
 
 # ── Reader version and industry code ──────────────────────────────────────────
@@ -248,20 +248,21 @@ async def _lookup(session_factory, fetched):
 
 
 @pytest.mark.asyncio
-async def test_old_reader_row_within_staleness_is_refetched_and_replaced(session_factory):
-    await _seed(session_factory, _make_model(source="sec_edgar"))
+@pytest.mark.parametrize("source", ["sec_edgar", "sec_edgar:v2"])
+async def test_old_reader_row_within_staleness_is_refetched_and_replaced(session_factory, source):
+    await _seed(session_factory, _make_model(source=source))
 
     snap, fetches = await _lookup(session_factory, _fresh_snap())
 
     assert fetches == 1
     assert snap.revenue == Decimal("400000000000")
     assert await _stored(session_factory) == [
-        (date(2023, 9, 30), "sec_edgar:v2", Decimal("400000000000"))
+        (date(2023, 9, 30), "sec_edgar:v3", Decimal("400000000000"))
     ]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("source, age_days", [("sec_edgar", 0), (None, 0), ("sec_edgar:v2", 100)])
+@pytest.mark.parametrize("source, age_days", [("sec_edgar", 0), (None, 0), ("sec_edgar:v3", 100)])
 async def test_failed_refetch_returns_old_row_and_keeps_it(session_factory, source, age_days):
     fetched_at = datetime.now(timezone.utc) - timedelta(days=age_days)
     await _seed(session_factory, _make_model(source=source, fetched_at=fetched_at))

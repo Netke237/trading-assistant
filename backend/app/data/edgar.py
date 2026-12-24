@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import requests
 import yaml
@@ -28,7 +28,7 @@ _SEC_HEADERS = {
 
 # Written to the stored row's `source`. The store refetches rows without it, so bump
 # it when a reader change must replace what is already stored (String(20)).
-READER_VERSION = "sec_edgar:v2"
+READER_VERSION = "sec_edgar:v3"
 
 
 # ---------------------------------------------------------------------------
@@ -709,12 +709,13 @@ def prefetch_valuation_inputs(symbol: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Total-debt aggregator  (long-term debt only)
+# Total-debt aggregator  (long-term debt plus proven short-term debt)
 # ---------------------------------------------------------------------------
 
 # (non-current part, current part, aggregate). The lease-inclusive tags include finance
-# leases, not operating leases. Short-term borrowings, commercial paper and
-# `DebtCurrent` are never read: they double count for some filers.
+# leases, not operating leases. Short-term borrowings, commercial paper, bank loans
+# and `DebtCurrent` are read only by `_short_term_outside`: added blindly, they double
+# count for some filers.
 _DEBT_FAMILIES = (
     ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt"),
     (
@@ -725,6 +726,10 @@ _DEBT_FAMILIES = (
 )
 # The filer's own total, includes short-term: read only when no long-term part is found.
 _COMBINED_DEBT_TAG = "DebtLongtermAndShorttermCombinedAmount"
+# How closely two tagged amounts must agree: as a share of the total being explained,
+# and of the amount that explains it (so a small amount cannot match on the first).
+_DEBT_TOLERANCE = Decimal("0.005")
+_AMOUNT_TOLERANCE = Decimal("0.1")
 
 def _debt_annual_rows(gaap: dict, concept: str) -> list[dict]:
     entry = gaap.get(concept)
@@ -754,12 +759,13 @@ def _less_cost_at_end(
 
 
 def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
-    """Return total long-term debt matched strictly at `target_end`.
+    """Return total debt matched strictly at `target_end`.
 
-    A family of `_DEBT_FAMILIES` qualifies with a non-current part or an aggregate
-    (a current part alone never does). With an aggregate, its value is the larger of
-    the aggregate and its own parts' sum; without one, its non-current part plus its
-    own current part, else the other family's. The larger qualifying value wins.
+    Long-term figure: a family of `_DEBT_FAMILIES` qualifies with a non-current part
+    or an aggregate (a current part alone never does). With an aggregate, its value
+    is the larger of the aggregate and its own parts' sum; without one, its
+    non-current part plus its own current part, else the other family's. The larger
+    qualifying value wins, and `_short_term_outside` is added to it.
     No qualifying family: the combined-debt tag, else None.
     """
     gaap = _us_gaap(facts)
@@ -778,12 +784,80 @@ def _total_debt_at_end(facts: dict, target_end: date) -> Decimal | None:
             borrowed = current if current is not None else other[1]
             long_term.append(noncurrent + (borrowed if borrowed is not None else 0))
     if long_term:
-        return max(long_term)
+        figure = max(long_term)
+        return figure + _short_term_outside(figure, plain, lease, _val_at)
     return _val_at(_COMBINED_DEBT_TAG)
 
 
+def _short_term_outside(
+    long_term: Decimal,
+    plain: list[Decimal | None],
+    lease: list[Decimal | None],
+    val_at: Callable[[str], Decimal | None],
+) -> Decimal:
+    """Short-term debt the filing's own tags show to be outside `long_term`, else 0.
+
+    `plain` and `lease` are [non-current, current, aggregate] values. One tag name
+    means different things per filer, so nothing is added without that proof.
+    """
+    noncurrents = [f[0] for f in (plain, lease) if f[0] is not None]
+    currents = [f[1] for f in (plain, lease) if f[1] is not None]
+    borrowings = val_at("ShortTermBorrowings")
+    debt_current = val_at("DebtCurrent")
+
+    # No current maturities inside the figure: it is a non-current tag, and no
+    # non-current + current pair adds up to it.
+    if long_term in noncurrents and not any(
+        current > 0 and abs(noncurrent + current - long_term) <= long_term * _DEBT_TOLERANCE
+        for noncurrent in noncurrents
+        for current in currents
+    ):
+        if borrowings is None:
+            amount = debt_current
+        elif debt_current is None:
+            amount = borrowings
+        else:
+            amount = min(borrowings, debt_current)
+        return max(amount, Decimal(0)) if amount is not None else Decimal(0)
+
+    if debt_current is None:
+        return Decimal(0)
+    # The current maturities inside the figure.
+    maturities = next(
+        (current for noncurrent, current, _ in (plain, lease)
+         if noncurrent is not None and current is not None
+         and noncurrent + current <= long_term),
+        None,
+    )
+    if maturities is None:
+        maturities = next((long_term - n for n in noncurrents if n < long_term), None)
+    if maturities is None:
+        maturities = next(iter(currents), None)
+    if maturities is None:
+        return Decimal(0)
+
+    # The first short-term amount that, with the maturities, makes up `DebtCurrent`.
+    paper = val_at("CommercialPaper")
+    bank = val_at("ShortTermBankLoansAndNotesPayable")
+
+    def _sum(a: Decimal | None, b: Decimal | None) -> Decimal | None:
+        return a + b if a is not None and b is not None else None
+
+    for amount in (_sum(borrowings, paper), paper, borrowings, _sum(bank, paper), bank):
+        if amount is None or amount <= 0:
+            continue
+        tolerance = min(debt_current * _DEBT_TOLERANCE, amount * _AMOUNT_TOLERANCE)
+        if abs(maturities + amount - debt_current) <= tolerance:
+            # The figure may already hold part of it (bank loans in an aggregate).
+            inside = max((n for n in noncurrents if n <= long_term), default=None)
+            if inside is None:
+                return amount
+            return max(min(amount, inside + debt_current - long_term), Decimal(0))
+    return Decimal(0)
+
+
 def _compute_total_debt(facts: dict, target_end: date | None = None) -> Decimal | None:
-    """Return total long-term debt at `target_end` (or newest valid FY end date)."""
+    """Return total debt at `target_end` (or newest valid FY end date)."""
     if target_end is not None:
         return _total_debt_at_end(facts, target_end)
     gaap = _us_gaap(facts)

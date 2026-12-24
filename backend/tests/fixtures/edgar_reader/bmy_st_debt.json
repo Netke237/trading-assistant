@@ -1,0 +1,27 @@
+{
+ "cik": 14272,
+ "entityName": "BRISTOL-MYERS SQUIBB COMPANY",
+ "facts": {"us-gaap": {
+  "NetIncomeLoss": {"units": {"USD": [
+   {"start": "2025-01-01", "end": "2025-12-31", "val": 7054000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11", "frame": "CY2025"}
+  ]}},
+  "LongTermDebtNoncurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 42850000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}},
+  "LongTermDebtCurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 1977000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}},
+  "LongTermDebt": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 44827000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}},
+  "ShortTermBorrowings": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 2261000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}},
+  "DebtCurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 2261000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}},
+  "ShortTermBankLoansAndNotesPayable": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 284000000, "accn": "0000014272-26-000004", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-11"}
+  ]}}
+ }}
+}
