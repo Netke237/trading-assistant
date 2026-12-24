@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-24 STOCKS-HORIZON-T2-IMPORT: plan round 1, 2 gate findings fixed",
+  "updated": "2026-12-24 STOCKS-HORIZON-T2-IMPORT: plan round 2, 1 gate finding fixed",
   "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/stocks-horizon-t2-import-dcb70ca8",
@@ -1200,7 +1200,7 @@
       "completion_pct": 10,
       "plan": "docs/superpowers/plans/2026-12-24-stocks-horizon-t2-import-plan.md",
       "door": "one-way (the later import writes persisted verdict data that gates adoption; Kenneth merges and OKs the rebind)",
-      "audit_rounds": 1,
+      "audit_rounds": 2,
       "audit_clean": false,
       "plan_audit_clean": false,
       "verify": {
@@ -1211,8 +1211,8 @@
       },
       "plan_stages": [
         {
-          "rounds": 1,
-          "reviewer": "round 1 fresh auditor (Opus), plan f6e38dab: 2 gate findings. F1: the 4 'Likely' rows (sector_map, universe_presets, strategy_basket, index_lists) cannot alter a J1 cell (J1 passed --symbols; build_basket unchanged; sector_for_symbol 0 differences over 532 symbols) -> all rows No, rebind allowed on the merits for d15620d8..b25570c5. F2: --rebind hashes the live tree with no tie to the audited commit -> pinned-tree rule added. Both fixed in the plan."
+          "rounds": 2,
+          "reviewer": "round 1 fresh auditor (Opus), plan f6e38dab: 2 gate findings. F1: the 4 'Likely' rows (sector_map, universe_presets, strategy_basket, index_lists) cannot alter a J1 cell (J1 passed --symbols; build_basket unchanged; sector_for_symbol 0 differences over 532 symbols) -> all rows No, rebind allowed on the merits for d15620d8..b25570c5. F2: --rebind hashes the live tree with no tie to the audited commit -> pinned-tree rule added. Both fixed in the plan. | round 2 fresh auditor (Opus), fixes f6e38dab..6d3a48d5: 1 gate finding (rebind not tied to the cells the audit covers; end commit not machine-bound) -> committed audit record rebind_audits.yaml, rebind only cells at start_commit, refuse unknown id / live != end_commit."
         }
       ]
     }

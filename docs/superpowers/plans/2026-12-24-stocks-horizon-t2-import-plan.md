@@ -34,14 +34,19 @@
 
 ## Decision rule (rebind path)
 
-1. **Pinned-tree rule (audit F2).** `--rebind` re-hashes members from the live tree. It must refuse unless the tree is clean and every live member blob (whole files, symbol members, data files, the yaml section) equals the blob at the **audited end commit** (`b25570c5`, or the commit a later clean check names). If `main` has moved on any member, the check above is redone for the new range before a rebind. Built as a written rule in the importer, tested, and audited before use.
+1. **Pinned-tree rule (round 1 F2, round 2 F1).** Both ends of the audited range come from a **committed audit record**, never from free CLI text: a new `backend/config/rebind_audits.yaml`, one entry per audited no-behaviour range: `id`, `start_commit` (`d15620d8…` full sha), `end_commit` (`b25570c5…` full sha), `audit_ref` (this plan's audit record), `plan` (this file). `--rebind` takes `--audit <id>` and:
+   - refuses unless the entry exists, the working tree is clean, and every live member (whole files, symbol members, constants, data files, the yaml section; i.e. every input `member_hash` reads) equals its blob at the entry's `end_commit`;
+   - rebinds **only** cells whose `evidence.code_commit` equals the entry's `start_commit`; every other cell is left byte-identical and listed in the output (it stays `stale_evidence`);
+   - records `{audit: id, start_commit, end_commit, audit_ref}` in each rebound cell's `rebound` entry;
+   - a later range needs a new entry, which is only added by a change whose own audit is clean (the entry is the audit-cited diff in machine form).
+   Tests: a cell pinned at another commit stays stale after a rebind; an unknown `--audit` id is refused; a live member that differs from `end_commit` is refused; a dirty tree is refused.
 2. **Absent-member rule (finding 1).** A lock member that does not exist at the pinned commit is recorded with an explicit `absent` marker (never skipped, never hashed from another tree). An `absent` member never equals a live hash, so such a cell reads `stale_evidence` until a rebind covering it; it can never read as validated by accident.
 3. **Kenneth's OK** at the rebind step (the importer's own rule: "with Kenneth's instruction"), with this plan's table and the auditor's record as the audit-cited diff.
 
 ## What gets built (tickets after this plan is clean)
 
-- **Importer:** the absent-member rule and the pinned-tree rule (above); `--derive-universe` per plan `2026-11-28-stocks-horizon-t2-plan.md` §11/11.1 (frozen bars verified file by file, pinned-commit subprocess, refuse on any mismatch); tests first.
-- **Run-book:** the exact mini-PC commands, in order: verify the frozen bars; import the 12 summaries with `--derive-universe` (cells come in `stale_evidence`); with Kenneth's OK, `--rebind --audit-ref <this plan's audit record>` on a clean checkout at the audited end commit; commit `horizon_verdicts.yaml` and the derivation report; record the chance count.
+- **Importer:** `backend/config/rebind_audits.yaml` with the J1 entry, the absent-member rule and the pinned-tree rule (above); `--derive-universe` per plan `2026-11-28-stocks-horizon-t2-plan.md` §11/11.1 (frozen bars verified file by file, pinned-commit subprocess, refuse on any mismatch); tests first.
+- **Run-book:** the exact mini-PC commands, in order: verify the frozen bars; import the 12 summaries with `--derive-universe` (cells come in `stale_evidence`); with Kenneth's OK, `--rebind --audit j1-d15620d8-b25570c5` on a clean checkout whose verdict members equal the entry's `end_commit`; commit `horizon_verdicts.yaml` and the derivation report; record the chance count.
 - Not built here: adopting cells (`adopt_cell`, Kenneth's action in the app) and #188's profiles.
 
 ## Door
