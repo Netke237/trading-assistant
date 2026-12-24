@@ -239,15 +239,26 @@ def test_importer_records_universe_as_provenance_only(tmp_path, pinned):
     def patched():
         m = real()
         orig = m.derive
-        m.derive = lambda **kw: orig(**{**kw, "pinned_commit": pinned["pinned_commit"], "repo": pinned["repo"],
-                                        "manifest": pinned["manifest"], "manifest_bytes": pinned["manifest_bytes"],
-                                        "header": pinned["header"]})
+        def handoff(**kw):
+            handed.append(kw)
+            return orig(**{**kw, "pinned_commit": pinned["pinned_commit"], "repo": pinned["repo"],
+                           "manifest": pinned["manifest"], "manifest_bytes": pinned["manifest_bytes"],
+                           "header": pinned["header"]})
+        m.derive = handoff
         return m
+    handed = []
     mod._derive_module = patched
     with_u = mod.build_cells(paths["summary"], paths["manifest"], pinned_commit_file=paths["pinned"], repo=repo,
                              report_path="r", root=repo / "backend", main_ref="main",
                              evaluated_at="2026-12-24T00:00:00+00:00", derivation=derivation, report_sink=sink)
     assert all(c["universe"]["bars_verified"] for c in with_u) and len(sink) == 1
+    # What the importer really hands over: its own commit, repo, manifest bytes, manifest and header.
+    [kw] = handed
+    summary = json.loads(paths["summary"].read_text())
+    assert (kw["pinned_commit"], kw["repo"]) == (commit, repo)
+    assert kw["manifest_bytes"] == paths["manifest"].read_bytes()
+    assert kw["manifest"] == json.loads(paths["manifest"].read_text()) and kw["header"] == summary["header"]
+    assert {k: kw[k] for k in derivation} == derivation
     assert [{k: v for k, v in c.items() if k != "universe"} for c in with_u] == plain
     root = repo / "backend"
     out_plain, out_u = tmp_path / "plain.yaml", tmp_path / "u.yaml"

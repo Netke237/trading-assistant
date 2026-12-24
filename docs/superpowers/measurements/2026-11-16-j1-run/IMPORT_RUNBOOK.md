@@ -32,7 +32,8 @@ git ls-files --eol "docs/superpowers/measurements/2026-11-16-j1-run/*/tuning_sum
 
 Expect 12 lines, each starting `i/lf    w/lf`. If any line shows `w/crlf`, Git rewrote line endings in your
 checkout. The rebind then matches 0 cells, because the audit lists the reports' committed bytes. Fix it,
-then run this step again:
+then run this step again. **`git reset --hard` throws away uncommitted changes**: run it only after
+`git status --porcelain` above printed nothing.
 
 ```powershell
 git config core.autocrlf false
@@ -48,8 +49,10 @@ Get-Content "$Run\PINNED_COMMIT.txt"
 git -C $Pinned status --porcelain                    # expect: no output
 ```
 
-The importer checks all of this again, and also checks every bar file against
-`export-bars-2026-11-13.sha256.csv` and the manifest.
+The frozen bars are verified by the importer itself in step 3, file by file: each file's sha256 against
+`export-bars-2026-11-13.sha256.csv` and the manifest, no missing or extra file, and the count against the
+manifest. It refuses before writing anything if one differs, so there is no separate bars command. It also
+re-checks the worktree.
 
 ## 3. Import the 12 reports, with the universe derived on the frozen bars
 

@@ -18,9 +18,14 @@ def invocations() -> list[list[str]]:
     """The argument list of each importer command: the text after the script name up to ``;`` or the end of
     the line, PowerShell variables and ``$(...)`` expressions replaced by a placeholder path."""
     out = []
+    in_code = False
     for line in RUNBOOK.read_text(encoding="utf-8").splitlines():
-        if SCRIPT not in line or "& $Py" not in line:
+        if line.startswith("```"):
+            in_code = not in_code
             continue
+        if not in_code or SCRIPT not in line:
+            continue
+        assert "& $Py" in line, f"an importer command not run as '& $Py ...': {line}"
         tail = line.split(SCRIPT, 1)[1].split(";", 1)[0]
         tail = re.sub(r'"[^"]*\$[^"]*"|\$\([^)]*\)\S*|\$[\w.]+', "PLACEHOLDER", tail)
         out.append(shlex.split(tail))

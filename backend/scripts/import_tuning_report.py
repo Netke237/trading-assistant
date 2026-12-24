@@ -382,6 +382,13 @@ def _check_entry_against_git(repo: Path, entry: dict) -> None:
         raise ImportRefused(f"cannot read the lock at the audited end commit ({exc})") from exc
     if sorted(entry["member_ids"]) != ids_at_end:
         raise ImportRefused("the entry's member_ids differ from the lock at its end commit")
+    run_dirs = {str(Path(r["path"]).parent.parent.as_posix()) for r in entry["reports"]}
+    if len(run_dirs) != 1:
+        raise ImportRefused("the entry's reports must all come from one published run")
+    listed = _git(repo, "ls-tree", "-r", "--name-only", end, f"{run_dirs.pop()}/")
+    at_end = sorted(p for p in listed.stdout.decode("utf-8").splitlines() if p.endswith("/tuning_summary.json"))
+    if listed.returncode != 0 or sorted(r["path"] for r in entry["reports"]) != at_end:
+        raise ImportRefused("the entry's reports do not list every tuning_summary.json of the run at the end commit")
     for rep in entry["reports"]:
         done = _git(repo, "show", f"{end}:{rep['path']}")
         if done.returncode != 0 or _sha(done.stdout) != rep["sha256"]:

@@ -437,6 +437,23 @@ def test_rebind_refuses_an_entry_that_does_not_match_git(audited, field):
     assert field in refused_rebind(repo, out)
 
 
+def test_rebind_refuses_an_entry_that_lists_only_some_of_the_runs_reports(audited):
+    repo, start, end, tmp, out = audited
+    second = repo / "docs/run2/tuning_summary.json"
+    second.parent.mkdir(parents=True)
+    second.write_text("{}")
+    sub = repo / "docs/run/b/tuning_summary.json"         # a second report of the same run
+    sub.parent.mkdir(parents=True)
+    sub.write_text("{}")
+    end2 = commit_all(repo, "the run publishes a second report")
+    entry = audit_entry(repo, start, end2)
+    entry["reports"] = [{"path": "docs/run/b/tuning_summary.json",
+                         "sha256": hashlib.sha256(b"{}").hexdigest()}]
+    write_audits(repo, [entry])
+    commit_all(repo, "entry lists one of two reports")
+    assert "do not list every tuning_summary.json" in refused_rebind(repo, out)
+
+
 @pytest.mark.parametrize("mutate,needle", [
     (lambda e: e.update(extra=1), "unknown key"),
     (lambda e: e.pop("plan"), "missing key"),
