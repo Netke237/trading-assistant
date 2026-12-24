@@ -105,11 +105,11 @@ Consequences, each pinned by a test:
 - Deleting or rewriting existing archive files.
 - Any change to the round-parsing rules, the hard cap, `audit_rule`, `.github/` or the hook's behaviour.
 
-## Tickets (proposed, cut after the plan audit and Kenneth's ok)
+## Tickets (#1112, #1113, #1114)
 
 1. **Loader and probe text** (D1, D3, D4, D8 test kept passing): `scripts/state.py` + tests. No data moved. size:M · complexity:3 · P2.
 2. **Bookkeeping across both layouts** (D5) + tests (a)–(c). Blocked by 1. size:M · complexity:4 · P2.
-3. **Migration script, live migration, archive script, docs** (D6, D7, D9, D10) + migration, D10 case 1 and case 2, and two-branch tests. Blocked by 2. size:M · complexity:3 · P2.
+3. **Migration script, live migration, archive script, docs** (D6, D7, D9, D10) + migration, D10 case 1 and case 2, and two-branch tests. Blocked by 2. size:L · complexity:4 · P2 (re-estimated when the ticket was cut).
 
 ## Acceptance (from #1089)
 
