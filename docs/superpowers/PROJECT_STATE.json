@@ -527,7 +527,7 @@
     {
       "id": "FUNDAMENTALS-SHORT-TERM-DEBT",
       "name": "Total debt: add short-term borrowings and commercial paper without double counting (#1082)",
-      "status": "not_started",
+      "status": "in_progress",
       "tracking_issue": 1082,
       "branch": "board/fundamentals-short-term-debt-b3b81761",
       "size": "M",
@@ -542,11 +542,13 @@
       },
       "door": "one-way (live fundamentals gate inputs, stored rows rewritten)",
       "plan_stage": {
-        "rounds": 1,
-        "clean": false,
-        "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dec68bc89: 1 gate finding (F1: case B added bank loans already inside the long-term aggregate, AT&T FY2021 +10,100M). Fixed by capping the addition at non-current + DebtCurrent - L."
+        "rounds": 2,
+        "clean": true,
+        "closed_by": "clean",
+        "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dec68bc89: 1 gate finding (F1: case B added bank loans already inside the long-term aggregate, AT&T FY2021 +10,100M). Fixed by capping the addition at non-current + DebtCurrent - L. Round 2: fresh auditor (Opus), fix only dec68bc89..7c5cf9513: 0 gate findings; ran the capped rule on every cached filer-year with DebtCurrent."
       },
-      "audit_rounds": 1,
+      "plan_audit_clean": true,
+      "audit_rounds": 2,
       "audit_clean": false
     }
   ],
