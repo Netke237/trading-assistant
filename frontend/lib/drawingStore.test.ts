@@ -62,21 +62,66 @@ describe('drawingStore — measure kind', () => {
     useDrawingStore.getState().addDrawing(measure);
     await flushMicrotasks();
     const posted = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
-    expect(posted).toEqual(measure);
+    expect(posted).toEqual({ ...measure, locked: false });
 
     useDrawingStore.setState({ drawings: [] });
     const { createdAt, ...rest } = posted;
     (global.fetch as jest.Mock).mockImplementationOnce(() =>
       Promise.resolve({ ok: true, json: () => Promise.resolve([{ ...rest, created_at: createdAt }]) }));
     await useDrawingStore.getState().syncFromBackend('AAPL');
-    expect(useDrawingStore.getState().drawings).toEqual([measure]);
+    expect(useDrawingStore.getState().drawings).toEqual([{ ...measure, locked: false }]);
+  });
+});
+
+describe('drawingStore — lock (#1035)', () => {
+  const posts = () => (global.fetch as jest.Mock).mock.calls
+    .filter((c) => c[1]?.method === 'POST').map((c) => JSON.parse(c[1].body));
+
+  it('sends locked on every upsert', async () => {
+    (global.fetch as jest.Mock).mockClear();
+    useDrawingStore.getState().addDrawing(d('l1'));
+    useDrawingStore.getState().updateDrawing('l1', { locked: true });
+    useDrawingStore.getState().updateDrawing('l1', { locked: false });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(posts().map((b) => b.locked)).toEqual([false, true, false]);
+  });
+
+  it('reads locked back from the server', async () => {
+    const { createdAt, ...rest } = d('l2');
+    (global.fetch as jest.Mock).mockImplementationOnce(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([{ ...rest, locked: true, created_at: createdAt }]) }));
+    await useDrawingStore.getState().syncFromBackend('AAPL');
+    expect(useDrawingStore.getState().drawings).toEqual([{ ...d('l2'), locked: true }]);
+  });
+
+  it('clearForSymbol keeps locked drawings and sends no DELETE for them', async () => {
+    useDrawingStore.setState({ drawings: [d('free'), { ...d('kept'), locked: true }] });
+    (global.fetch as jest.Mock).mockClear();
+    useDrawingStore.getState().clearForSymbol('AAPL');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useDrawingStore.getState().drawings.map((x) => x.id)).toEqual(['kept']);
+    expect((global.fetch as jest.Mock).mock.calls.map((c) => c[0])).toEqual([
+      expect.stringMatching(/\/chart\/drawings\/free$/),
+    ]);
   });
 });
 
 describe('drawingStore — migrate (T4)', () => {
-  it('is currently a passthrough (version 1, no shape changes yet)', () => {
-    const state = { drawings: [d('d1')] };
-    expect(migrateDrawings(state, 0)).toEqual(state);
+  it('v1 -> v2 sets locked: false on every drawing and keeps the rest', () => {
+    const state = { drawings: [d('d1'), { ...d('d2'), interval: '1h' as const }] };
+    expect(migrateDrawings(state, 1)).toEqual({
+      drawings: [{ ...d('d1'), locked: false }, { ...d('d2'), interval: '1h', locked: false }],
+    });
+  });
+  it('leaves a v2 state alone', () => {
+    const state = { drawings: [{ ...d('d1'), locked: true }] };
+    expect(migrateDrawings(state, 2)).toEqual(state);
+  });
+  it('rehydrates a saved v1 value unlocked, under the same key', async () => {
+    localStorage.setItem('bamendjou:drawings', JSON.stringify({ state: { drawings: [d('old')] }, version: 1 }));
+    await useDrawingStore.persist.rehydrate();
+    expect(useDrawingStore.getState().drawings).toEqual([{ ...d('old'), locked: false }]);
+    expect(useDrawingStore.persist.getOptions().version).toBe(2);
   });
 
   it('handles null persisted state without throwing', () => {
