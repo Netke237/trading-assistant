@@ -218,4 +218,5 @@ def test_long_premium_rules_are_untouched():
 
 def test_existing_health_report_does_not_list_the_income_file():
     from app.services import config_health
-    assert config_health.FILES == ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
+    assert config_health.FILES == ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml",
+                                   "edgar_predecessor_ciks.yaml")

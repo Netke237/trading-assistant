@@ -1178,6 +1178,41 @@
       "evidence": "Playwright 1440x900 /chart?symbol=AAPL&interval=1D, own dev server, mocked candles and /chart/drawings: 4/4 steps passed (POST kind channel 3 points p2.time==p0.time; extend-right text {\"extendRight\":true}; width drag changes only p2 price; drawn on 1W/1h). Full Jest 518/8999 green at 182397aa; typecheck clean.",
       "pr": 1078,
       "merge": "waiting-merge: PR #1078, audited head 182397aa (+ evidence image and state records only); scheduled session, no self-merge; Kenneth merges."
+    },
+    {
+      "id": "FUNDAMENTALS-READER-COVERAGE",
+      "name": "EDGAR reader coverage and refresh (#1050)",
+      "branch": "board/fundamentals-reader-coverage-a6f57539",
+      "tracking_issue": 1050,
+      "status": "built",
+      "size": "L",
+      "complexity": 3,
+      "door": "one-way (gate inputs, cache, sic column)",
+      "plan": "docs/superpowers/plans/2026-12-22-fundamentals-reader-coverage-plan.md",
+      "plan_audit_clean": true,
+      "audit_rounds": 6,
+      "audit_clean": true,
+      "completion_pct": 85,
+      "verify": {
+        "kind": "present",
+        "path": "backend/app/services/fundamentals_store.py",
+        "pattern": "READER_VERSION"
+      },
+      "plan_stages": [
+        {
+          "rounds": 3,
+          "closed_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23"
+        },
+        {
+          "rounds": 2,
+          "opened_by": "FUNDAMENTALS-READER-COVERAGE-NEW-PLAN-STAGE-2026-12-23",
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "round 5: fresh auditor (Opus), fixes only 03053eae1..ea7f4fe8: 0 gate findings (detail: #1050)."
+        }
+      ],
+      "pr": 1077,
+      "merge": "waiting-merge (one-way door): PR #1077, audited head d95d321f; Kenneth merges."
     }
   ],
   "already_shipped": [
@@ -1343,6 +1378,7 @@
     "archive/PROJECT_STATE-history-2026-12i.json",
     "archive/PROJECT_STATE-history-2026-12j.json",
     "archive/PROJECT_STATE-history-2026-12k.json",
-    "archive/PROJECT_STATE-history-2026-12l.json"
+    "archive/PROJECT_STATE-history-2026-12l.json",
+    "archive/PROJECT_STATE-history-2026-12-frc.json"
   ]
 }

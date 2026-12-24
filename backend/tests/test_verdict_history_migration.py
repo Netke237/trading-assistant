@@ -42,9 +42,12 @@ class _DatabaseUrl:
         get_settings.cache_clear()
 
 
-def test_revision_is_the_single_head_and_follows_the_previous_head():
+def test_revision_is_on_the_single_head_and_follows_the_previous_head():
     script = ScriptDirectory.from_config(_cfg())
-    assert script.get_heads() == [_REVISION]
+    # Later migrations stack on top, so the head itself is not pinned.
+    heads = script.get_heads()
+    assert len(heads) == 1, heads
+    assert _REVISION in {rev.revision for rev in script.iterate_revisions(heads[0], "base")}
     assert script.get_revision(_REVISION).down_revision == _PREV_HEAD
 
 

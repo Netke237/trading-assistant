@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import Column, Date, DateTime, Float, Numeric, String
+from sqlalchemy import Column, Date, DateTime, Float, Integer, Numeric, String
 
 from app.database import Base
 
@@ -46,6 +46,9 @@ class FundamentalsModel(Base):
     revenue_growth_yoy = Column(Float, nullable=True)
     eps_growth_yoy     = Column(Float, nullable=True)
     share_growth_yoy   = Column(Float, nullable=True)
+
+    # SEC industry code
+    sic = Column(Integer, nullable=True)
 
     # Provenance
     source = Column(String(20), nullable=True)
