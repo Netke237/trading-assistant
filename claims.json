@@ -15,6 +15,14 @@
       "expires_at": "2026-12-24T15:37:02Z",
       "note": "#1052: ignore drawing clicks/drags in volume/RSI pane (frontend/lib/chart/useChartDrawings.ts)",
       "task": "CHART-DRAWINGS-SUBPANE-CLICK"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/income-stage1-close-55ace21b",
+      "claimed_at": "2026-12-24T12:38:43Z",
+      "expires_at": "2026-12-24T15:38:43Z",
+      "note": "#1070 2027 macro event dates",
+      "task": "INCOME-STAGE1-CLOSE"
     }
   ]
 }
