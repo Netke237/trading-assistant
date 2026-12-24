@@ -120,20 +120,41 @@ def test_an_empty_verdict_file_means_everything_unvalidated(tmp_path):
 
 
 def test_the_shipped_file_holds_the_j1_run_as_imported():
-    # The recorded verdicts of the 12 J1 reports (IMPORT_RUNBOOK.md, #736): 60 cells, 19 Bullish
-    # passes, 11 Bullish fails, 30 Bearish blocked by P0B. Pins the stored fields only: whether a
-    # cell is stale is recomputed from live code on every read and is not pinned here.
+    # Every shipped cell is the row of its own committed J1 report (IMPORT_RUNBOOK.md, #736), field by
+    # field, and every report row has its cell: 60 cells, 19 Bullish passes, 11 Bullish fails, 30 Bearish
+    # blocked by P0B. Stored fields only: whether a cell is stale is recomputed from live code and is not
+    # pinned here.
+    import hashlib
+    import json
+    repo = BACKEND.parent
     cells = hv.parse_verdict_doc(yaml.safe_load((BACKEND / hv.VERDICTS_RELPATH).read_text()))
-    assert len(cells) == 60
-    assert {k[2] for k in cells} == set(hv.TUNED_HORIZONS)
+    rows = {}
+    for summary in sorted((repo / "docs/superpowers/measurements/2026-11-16-j1-run").glob("*/tuning_summary.json")):
+        for row in json.loads(summary.read_bytes())["cells"]:
+            key = hv.cell_key(row["strategy"], row["direction"], row["horizon"])
+            assert key not in rows
+            rows[key] = (summary, row)
+    assert len(rows) == 12 * 5 and set(cells) == set(rows)
+    for key, cell in cells.items():
+        summary, row = rows[key]
+        ev = cell["evidence"]
+        assert repo / ev["report_path"] == summary
+        assert ev["report_sha256"] == hashlib.sha256(summary.read_bytes()).hexdigest()
+        assert ev["code_commit"] == "d15620d8bcf47d130d6341667441ad6ad22e7c15"
+        assert [r["audit"] for r in ev["rebound"]] == ["j1-d15620d8-b25570c5"]
+        assert cell["passes_bar"] is row["passes_bar"]
+        assert cell["verdict_label"] == row["verdict"]
+        assert cell["failed_criteria"] == list(row["failed_criteria"])
+        assert cell["final_params"] == row["final_params"]
+        assert cell["final_params_hash"] == (None if row["final_params"] is None
+                                             else hv.final_params_hash(row["final_params"]))
+        assert cell["research_only"] is bool(row.get("research_only", False))
     summary = {}
     for (_, direction, _), cell in cells.items():
-        key = (direction, cell["passes_bar"], cell["verdict_label"])
-        summary[key] = summary.get(key, 0) + 1
+        k = (direction, cell["passes_bar"], cell["verdict_label"])
+        summary[k] = summary.get(k, 0) + 1
     assert summary == {("Bullish", True, "passes"): 19, ("Bullish", False, "fails"): 11,
                        ("Bearish", False, "blocked (P0B)"): 30}
-    assert {c["evidence"]["code_commit"] for c in cells.values()} == {"d15620d8bcf47d130d6341667441ad6ad22e7c15"}
-    assert {tuple(r["audit"] for r in c["evidence"]["rebound"]) for c in cells.values()} == {("j1-d15620d8-b25570c5",)}
 
 
 def test_states_for_an_imported_run(world):
