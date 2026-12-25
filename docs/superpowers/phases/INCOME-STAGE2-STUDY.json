@@ -4,9 +4,9 @@
   "status": "in_progress",
   "tracking_issue": 1140,
   "branch": "board/income-stage2-study-908051e0",
-  "size": "L",
+  "size": "XL",
   "complexity": 4,
-  "completion_pct": 10,
+  "completion_pct": 20,
   "plan": "docs/superpowers/plans/2026-12-25-income-stage2-study-plan.md",
   "door": "two-way (offline read-only study, static CSVs, tests and docs)",
   "audit_rounds": 3,
@@ -47,5 +47,6 @@
       "note": "G1 and G2 closed; FOMC 2020 count of 7 confirmed; 0 gate findings"
     }
   },
-  "seq": 19
+  "seq": 19,
+  "tickets": "not cut: /to-tickets unattended review rejected twice (2026-12-25): reviewer 1 (missing rating reasons, IV/chain in wrong ticket, T7 edge, T5 too big, phase is XL); reviewer 2 (verdicts in T5a needed T5b's crash drawdown; acceptance 6 split). Both fixed in plan section 8 (not re-reviewed). Phase re-rated XL: tickets wait for Kenneth's ok."
 }
