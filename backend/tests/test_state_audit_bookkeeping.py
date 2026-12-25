@@ -1737,3 +1737,111 @@ def test_h1_round3_side_by_side_numbers_still_pair_at_n1(repo, subject):
     repo.commit(subject)
     assert _mod.audit_bookkeeping_drift(
         _staged(3, plan_stage={"rounds": 1, "closed_by": "clean"})) is None
+
+
+# --- record files (STATE-PER-PHASE-FILES, D5) ------------------------------
+
+def _record_file(repo, rel: str, content) -> None:
+    """Write one record file to disk; the next commit picks it up."""
+    f = repo.path / "docs/superpowers" / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    text = content if isinstance(content, str) else json.dumps(content)
+    f.write_text(text, encoding="utf-8")
+
+
+def _entry(rounds: int) -> dict:
+    return {"id": "A", "name": "Phase A", "seq": 1,
+            "audit_rounds": rounds, "audit_clean": False}
+
+
+def _ledger(active="A", phases=()) -> dict:
+    return _state(active=active, phases=list(phases))
+
+
+def _verdict(repo):
+    return _mod.audit_bookkeeping_drift(_mod.load_state(repo.path / STATE_REL))
+
+
+def test_record_a_migration_commit_does_not_reset_the_window(repo):
+    """(a) Inline at commit A, moved to a record file at commit B: both carry
+    the entry, so the window still starts where A introduced it."""
+    repo.commit("round 5: the earlier piece")
+    repo.write_state(_ledger(phases=[_entry(1)]), "open piece A inline")
+    repo.commit("round 2: A")
+    repo.commit("round 3: A")
+    _record_file(repo, "phases/A.json", _entry(1))
+    repo.write_state(_ledger(), "move A into its record file")
+
+    severity, message = _verdict(repo)
+    assert severity == "drift"
+    assert "round 3" in message and "round 5" not in message
+
+
+def test_record_the_commit_that_created_it_is_the_boundary(repo):
+    """(b) A new-layout entry: the same rule as an inline one."""
+    repo.write_state(_ledger(active=None), "empty ledger")
+    repo.commit("round 3: the earlier piece")
+    _record_file(repo, "phases/A.json", _entry(0))
+    repo.write_state(_ledger(), "open piece A as a record file")
+    assert _verdict(repo) is None, "the earlier piece's round was counted"
+
+    repo.commit("round 3: A")
+    _record_file(repo, "phases/A.json", _entry(1))
+    repo.commit("record A's first round")   # touches the record file only
+    severity, message = _verdict(repo)
+    assert severity == "drift"
+    assert "round 3: A" in message and "earlier piece" not in message
+
+
+def test_record_moving_it_from_phases_to_shipped_resets_as_today(repo):
+    """(c) The accepted hole for a moved entry, neither closed nor widened."""
+    _record_file(repo, "phases/A.json", _entry(0))
+    repo.write_state(_ledger(), "open piece A")
+    repo.commit("round 3: A")
+    assert _verdict(repo)[0] == "drift"
+
+    (repo.path / "docs/superpowers/phases/A.json").unlink()
+    _record_file(repo, "shipped/A.json", {"name": "A", "seq": 1, "audit_rounds": 0})
+    repo.commit("move A to shipped")
+    assert _verdict(repo) is None
+
+
+def test_record_a_shipped_entrys_slugged_file_is_found(repo):
+    repo.commit("round 3: the earlier piece")
+    _record_file(repo, "shipped/Gate-fix-2.json",
+                 {"name": "Gate fix (2)", "seq": 1, "audit_rounds": 0})
+    repo.write_state(_ledger(active="Gate fix (2)"), "open the gate fix")
+    assert _verdict(repo) is None
+
+
+def test_record_an_unparsable_old_version_is_not_proof_of_absence(repo):
+    """A broken record in history must not turn the commit that repaired it
+    into the boundary: that would drop the rounds before the repair."""
+    repo.write_state(_ledger(phases=[_entry(1)]), "open piece A inline")
+    repo.commit("round 3: A")
+    _record_file(repo, "phases/A.json", "{not json")
+    repo.write_state(_ledger(), "move A, badly")
+    _record_file(repo, "phases/A.json", _entry(1))
+    repo.commit("repair the record file")
+
+    assert _verdict(repo)[0] == "drift"
+
+
+@pytest.mark.parametrize("active, rounds, severity, needle", [
+    ("A", 1, "drift", "round 4"),       # undercount
+    ("A", 4, "drift", "round 4"),       # hard cap, honestly recorded
+    ("nothing", 1, "drift", "nothing"),  # pointer resolving to nothing
+    (None, 1, "drift", "null"),         # null pointer
+])
+def test_record_the_pointer_cases_hold_for_a_record_target(
+    repo, active, rounds, severity, needle,
+):
+    _record_file(repo, "phases/A.json", _entry(0))
+    repo.write_state(_ledger(), "open piece A")
+    repo.commit("round 4: A")
+    _record_file(repo, "phases/A.json", _entry(rounds))
+    repo.write_state(_ledger(active=active), "set the count and the pointer")
+
+    result = _verdict(repo)
+    assert result[0] == severity
+    assert needle in result[1]
