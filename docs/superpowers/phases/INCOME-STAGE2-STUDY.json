@@ -19,7 +19,7 @@
     "note": "Presence only; not proof of behaviour, audit or merge."
   },
   "plan_stage": {
-    "rounds": 1,
+    "rounds": 2,
     "clean": false,
     "round_1": {
       "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief; bmad-review-adversarial-general), plan bf02ee70",
@@ -29,6 +29,15 @@
         "F3 entry filled at the signal bar's close (same-bar look-ahead favouring red-day entries)"
       ],
       "fixes": "F1 scheduled FOMC only, moved releases only when announced in advance; F2 mean/|P5| whenever P5!=0, +inf when P5==0 and mean>0; F3 fill at the next session's close with all pricing inputs as of that session; Decimal buy-back comparison noted",
+      "outstanding": "none"
+    },
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), diff bf02ee70..3e5f8e63",
+      "findings": [
+        "G1 Gate 1 checked only on the signal session; puts could be sold on a fill session the live Gate 1 blocks (macro window, VIX spike)",
+        "G2 pricing scale still taken at the signal session; a split with ex-date on the fill session priced the put at the wrong level"
+      ],
+      "fixes": "G1 Gate 1 must be safe on t and on f (no_fill_gate1); G2 scale s = raw_close_f/adj_close_f, header reads t as f in 3.1-3.6, split-on-fill test; below-gate: FOMC count test allows cancelled scheduled meetings (2020: 7)",
       "outstanding": "none"
     }
   },
