@@ -3,7 +3,7 @@
   "name": "Income stage 2A: offline 17-year validation study with haircutted Black-Scholes premiums (#1140)",
   "status": "in_progress",
   "tracking_issue": 1140,
-  "branch": "board/income-stage2-study-908051e0",
+  "branch": "board/income-stage2-study-cdbbb0ed",
   "size": "XL",
   "complexity": 4,
   "completion_pct": 20,
@@ -48,5 +48,5 @@
     }
   },
   "seq": 19,
-  "tickets": "not cut: /to-tickets unattended review rejected twice (2026-12-25): reviewer 1 (missing rating reasons, IV/chain in wrong ticket, T7 edge, T5 too big, phase is XL); reviewer 2 (verdicts in T5a needed T5b's crash drawdown; acceptance 6 split). Both fixed in plan section 8 (not re-reviewed). Phase re-rated XL: tickets wait for Kenneth's ok."
+  "tickets": "Kenneth approved XL single-phase cut in chat (2026-12-25); running fresh breakdown review on plan section 8"
 }
