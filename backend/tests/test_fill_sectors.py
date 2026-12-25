@@ -147,19 +147,9 @@ def test_build_overrides_sources_and_unmatched(mod, fake_yf):
     assert all(r["sector"] != "Unknown" for r in rows)
 
 
-# ── After the real run (2026-10-09): the committed sector_overrides.csv ─────
-
-# Listed by the script's real run as unmatched: in sp500.csv (or NDX100) but in
-# neither the current Wikipedia S&P 500 table nor (for NDX-only names) yfinance.
-# Mostly former S&P members still in sp500.csv; SGEN is NDX100 only (acquired).
-# sp500.csv's own sector for each of these is Unknown, so they stay without one.
-_UNMATCHED_UNKNOWN = {
-    "AAL", "ALV", "AXL", "BCB", "BLDR", "BWA", "CE", "CTLT", "CTRA", "CTVA", "CZR",
-    "DAY", "DFS", "EMN", "EPAM", "ETSY", "FBHS", "FI", "FMC", "GT", "H", "ICLR",
-    "IPG", "JNPR", "LEA", "LKQ", "LNC", "LW", "MGA", "MHK", "MKTX", "MOH",
-    "MRO", "NWL", "OVV", "PAYC", "PKI", "POOL", "PRGO", "PTVE", "QRVO", "RS",
-    "SAIC", "SGEN", "SWN", "TAP", "VC", "VFC", "VIAV", "VWO", "WEX", "WHR", "WU",
-}
+# ── The committed lists and sector_overrides.csv ────────────────────────────
+# The quarterly seed refresh rewrites the lists (never sector_overrides.csv), so members come and go:
+# no member is named here, and an override row may name a company that has left every list.
 
 
 def _universe() -> set[str]:
@@ -167,18 +157,29 @@ def _universe() -> set[str]:
     return {s.strip().upper() for s in index_lists.symbols("sp500")} | set(index_lists.symbols("ndx100"))
 
 
-def test_unknown_covers_no_symbol_of_sp500_csv_or_ndx100_except_the_unmatched():
-    from app.data import sector_map
+def test_a_name_is_unplaced_only_when_no_committed_file_has_its_sector():
+    """The refresh leaves a new Nasdaq-only name Unknown when Yahoo cannot place it, so how many
+    are unplaced is not fixed. An S&P 500 name always has the sector of the S&P page, and a sector
+    stored in any list or in the override file is never lost."""
+    import csv
+    from app.data import index_lists, sector_map
+    stored = [r for n in index_lists.LIST_NAMES for r in index_lists.seed_rows(n)]
+    with (_BACKEND / "app" / "data" / "sector_overrides.csv").open(newline="", encoding="utf-8") as f:
+        stored += list(csv.DictReader(f))
+    known = {r["symbol"] for r in stored if r["sector"] not in ("", "Unknown")}
     sector_map._symbol_to_raw_sector.cache_clear()
     try:
         missing = {s for s in _universe() if sector_map.sector_for_symbol(s)[0] in (None, "Unknown")}
     finally:
         sector_map._symbol_to_raw_sector.cache_clear()
-    assert missing == _UNMATCHED_UNKNOWN
+    assert missing == _universe() - known
+    assert not missing & set(index_lists.symbols("sp500"))
 
 
 def test_committed_overrides_are_canonical_and_never_unknown():
     import csv
+    from datetime import date
+    from app.data.index_lists import TICKER_RE
     from app.data.sector_map import _NAME_TO_ETF
     with (_BACKEND / "app" / "data" / "sector_overrides.csv").open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -188,5 +189,6 @@ def test_committed_overrides_are_canonical_and_never_unknown():
     assert len(syms) == len(set(syms))
     assert {r["sector"] for r in rows} <= set(_NAME_TO_ETF)
     assert {r["source"] for r in rows} <= {"wikipedia-gics", "yfinance"}
-    assert not set(syms) & _UNMATCHED_UNKNOWN
-    assert set(syms) <= _universe()
+    # a former member keeps its row, so membership is not required: only a real ticker and a date
+    assert all(TICKER_RE.fullmatch(s) for s in syms), syms
+    assert all(date.fromisoformat(r["as_of"]) for r in rows)
