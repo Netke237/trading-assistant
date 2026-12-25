@@ -85,6 +85,6 @@
       "closed_by": "clean"
     }
   ],
-  "seq": 17,
-  "code_audit": "round 7 (code round 1): fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, gate brief; reviewed git diff origin/main..8f3459c4 (main at 7d432c2c). 0 gate findings. Checked: live migration identical to main per entry, old-vs-new bookkeeping on 1600 random histories and 120 D10 merge runs with 0 differences, sabotage checks red, 550 state tests. Not covered: over 100 commits, plan_stages variation, Windows."
+  "code_audit": "round 7 (code round 1): fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, gate brief; reviewed git diff origin/main..8f3459c4 (main at 7d432c2c). 0 gate findings. Checked: live migration identical to main per entry, old-vs-new bookkeeping on 1600 random histories and 120 D10 merge runs with 0 differences, sabotage checks red, 550 state tests. Not covered: over 100 commits, plan_stages variation, Windows.",
+  "seq": 18
 }

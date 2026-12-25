@@ -10,6 +10,12 @@
   "already_shipped": [],
   "decisions": [
     {
+      "id": "INDEX-SEED-REFRESH-PLAN-STAGE-2-2026-12-24",
+      "q": "INDEX-SEED-REFRESH: the plan audit hit the 3-round cap with round 3's fix unaudited. One more audit round, or park it?",
+      "a": "Kenneth chose \"One more audit round\" (session chat, 2026-12-24). Only one round (round 4) was approved, and only round 4 ran; the range below is the three-round form scripts/state.py requires for a stage. This opens a new plan stage for INDEX-SEED-REFRESH, plan rounds 4-6.",
+      "date": "2026-12-24"
+    },
+    {
       "id": "STATE-PER-PHASE-FILES-NEW-PLAN-STAGE-2026-12-24",
       "q": "STATE-PER-PHASE-FILES's plan stage hit its 3-round cap without a clean round. Run one more audit round? Then, after round 4 found 3 problems in the branch-file part: simplify the plan and have it audited again?",
       "a": "Kenneth, 2026-12-24 (chat): 'yes, run one more audit round for 1089', then 'Also simplify the plan of 1089'. Open one new plan stage: plan rounds 4-6. Round 4 reviewed the old plan; rounds 5 and 6 are left for the simplified one. Not an approval to cut tickets, build or merge.",
