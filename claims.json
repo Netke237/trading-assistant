@@ -18,14 +18,6 @@
     },
     {
       "agent": "claude",
-      "branch": "board/trend-validation-1105-91380440",
-      "claimed_at": "2026-12-25T10:58:48Z",
-      "expires_at": "2026-12-25T13:58:48Z",
-      "note": "Phone trade card BLOCKED and unverified banner (#1105): screenshots first",
-      "task": "TREND-VALIDATION-1105"
-    },
-    {
-      "agent": "claude",
       "branch": "board/trend-validation-p02-939-cc0afced",
       "claimed_at": "2026-12-25T11:12:28Z",
       "expires_at": "2026-12-25T14:21:43Z",
