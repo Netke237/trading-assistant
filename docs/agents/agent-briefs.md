@@ -24,7 +24,7 @@ Do:
 3. Run `cd frontend && npm run typecheck && npm run test` and, if backend files changed, `cd backend && pytest` (Python 3.11). All must pass.
 4. Commit with the plan's commit message plus the repo's attribution trailer. Only the files the task lists.
 
-Do not: edit audit fields in docs/superpowers/PROJECT_STATE.json; call your own review an audit; touch files outside the task; fix unrelated issues; put "round N" in a commit subject; merge, force-push or push to main.
+Do not: edit audit fields in docs/superpowers/PROJECT_STATE.json or in its record files (docs/superpowers/phases/, shipped/); call your own review an audit; touch files outside the task; fix unrelated issues; put "round N" in a commit subject; merge, force-push or push to main.
 
 Report back in this shape:
 STATUS: done | blocked | plan-defect

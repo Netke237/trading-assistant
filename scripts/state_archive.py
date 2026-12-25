@@ -10,21 +10,20 @@ no probe, decision lookup or audit check is lost.
     python scripts/state_archive.py ARCHIVE_NAME.json --write    # do it
 
 What moves (everything else stays live):
-  - phases that are `shipped` AND `audit_clean: true`, except the active target
-  - `already_shipped` entries that are `audit_clean: true`, except the active target
-  - per-round audit records (`audit_history`) of the entries that stay live, and
-    the long prose (`note`, `notes`) of those that are audit-clean; they go to
-    the archive's `entry_details` and `state.py` puts them back on load
+  - per-round audit records (`audit_history`) of entries still written inside
+    the live file, and the long prose (`note`, `notes`) of those that are
+    audit-clean; they go to the archive's `entry_details` and `state.py` puts
+    them back on load
   - the prose stage records (`summary`, `code_stage`, `code_stages`) of
-    audit-clean live entries other than the active target, the same way. No
+    audit-clean entries other than the active target, the same way. No
     check reads them. `plan_stage` / `plan_stages` never move: the hard cap reads
     them, and an entry made active again must have them in the live file
   - every entry of `decisions`, `open_questions`, `pending_kenneth`
   - every top-level key that is not in LIVE_KEYS (round records, backlogs, ...)
   - `main`: the long history string; the live file keeps its first sentence
 
-Never archive the entry `active_phase` points at: the audit-bookkeeping check
-finds its introducing commit in the live file's git history.
+`phases` / `already_shipped` entries are never moved: a finished entry is hidden
+by `"archived": true` in its record file (see `scripts/state_split.py`).
 Stdlib only.
 """
 from __future__ import annotations
@@ -63,25 +62,9 @@ def split(live: dict, archive_rel: str, existing: dict | None = None):
 
     live = json.loads(json.dumps(live))  # never mutate the caller's copy
     new_live = dict(live)
-    keep, out = [], []
-    for ph in live.get("phases", []):
-        if ph.get("status") == "shipped" and ph.get("audit_clean") is True and ph.get("id") != active:
-            out.append(ph)
-        else:
-            keep.append(ph)
-    new_live["phases"], moved["phases"] = keep, out
-
-    keep, out = [], []
-    for it in live.get("already_shipped", []):
-        if it.get("audit_clean") is True and it.get("name") != active:
-            out.append(it)
-        else:
-            keep.append(it)
-    new_live["already_shipped"], moved["already_shipped"] = keep, out
-
     details: dict = {"phases": {}, "already_shipped": {}}
     for pool, ident in (("phases", "id"), ("already_shipped", "name")):
-        for entry in new_live[pool]:
+        for entry in new_live.get(pool, []):
             fields = list(DETAIL_ALWAYS)
             if entry.get("audit_clean") is True:
                 fields += DETAIL_IF_CLEAN
@@ -90,7 +73,6 @@ def split(live: dict, archive_rel: str, existing: dict | None = None):
             got = {f: entry.pop(f) for f in fields if f in entry}
             if got:
                 details[pool][entry[ident]] = got
-    new_live["phases"] = [dict(e) for e in new_live["phases"]]
     moved["entry_details"] = {k: v for k, v in details.items() if v}
 
     for key in MOVE_ALL_LISTS:
@@ -132,6 +114,9 @@ def main() -> int:
           f"archive: {len(arch_text.encode()):,} bytes")
     for k, v in moved.items():
         print(f"  moved {k}: {len(v) if isinstance(v, list) else 'key'}")
+    if any(any(LIVE.parent.glob(f"{folder}/*.json")) for folder in ("phases", "shipped")):
+        print('Entries are not moved: on a finished (audit-clean) entry set '
+              '"archived": true in its record file.')
     if "--write" in sys.argv:
         ARCHIVE_DIR.mkdir(exist_ok=True)
         target.write_text(arch_text, encoding="utf-8", newline="\n")

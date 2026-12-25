@@ -8,7 +8,8 @@ The one instruction file for every agent (Claude, Codex, others) in this repo. `
 
 ## Start of every session
 
-- The SessionStart hook prints a short state brief (under 2 KB) from `docs/superpowers/PROJECT_STATE.json`, the live file for audit status, unmerged work and the `audit_rule`; finished history is in `docs/superpowers/archive/`. `python3 scripts/state.py` (Windows: `python scripts/state.py`) shows the full table (`--all` adds archived entries). It checks every claim, archived ones too, against the real code with a regex presence probe per phase (it pins that a symbol still exists, never that it still behaves as described) and exits non-zero on drift. See `docs/superpowers/STATE_TRACKING.md`.
+- The SessionStart hook prints a short state brief (under 2 KB) from `docs/superpowers/PROJECT_STATE.json` (which holds the `audit_rule`) and the record files below (audit status, unmerged work); finished history is in `docs/superpowers/archive/`. `python3 scripts/state.py` (Windows: `python scripts/state.py`) shows the full table (`--all` adds archived entries). It checks every claim, archived ones too, against the real code with a regex presence probe per phase (it pins that a symbol still exists, never that it still behaves as described) and exits non-zero on drift. See `docs/superpowers/STATE_TRACKING.md`.
+- Each `phases[]` / `already_shipped[]` entry is its own record file (`docs/superpowers/phases/<ID>.json`, `shipped/<slug>.json`); layout and merge rules: `STATE_TRACKING.md`.
 - Active claims are printed too. **Never start a task claimed by another branch** (see "Task claims").
 - Handing work to another session: use `/handoff` and keep your claim current ("Task claims"). Resuming: read the claim's branch and the item's comments first.
 - **The rule: nothing is done until an adversarial round comes back clean.**
