@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #939 (P02.2). Branch `board/trend-validation-p02-939-cc0afced`, base `integration/trend-validation-875` at `013091bc2` (#1123 and #1127 merged, #938 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a pure, zero-I/O as-of candle and benchmark adapter (`backend/app/scoring/trend_assessment.py`), moves the pure stale-adjustment rule into `backend/app/services/history_basis.py` (re-exported unchanged from `historical_store.py`), adds strictly read-only as-of adapter functions to `backend/app/services/historical_store.py`, and adds additive settled-only cache/confidence guards to `backend/app/services/confidence_history.py` and `backend/app/data/confidence_cache.py`. It does not touch money, broker orders, database schema, deleting data, outbound messages, or safety rules. The door becomes **one-way** if the build changes `ohlcv_daily` writes/deletions/migrations, changes `BARS_BASIS_VERSION` (`"b5"`), changes Classic scan scoring outputs, or edits any order/risk/notification/phone path.
 
-**Status: plan audit CLEAN (follow-up plan audit round 1, `c75d97b1`, 0 gate findings after R3-F1 fix). Moving to `/to-tickets` and TDD implementation.**
+**Status: built (#1130–#1132); `/pocock-code-review` fixed once (`4a953ceac`); code audit round 1 (3 findings F1–F3, fixed in `fd79d1a5e`) → round 2 CLEAN (0 gate findings, `83f7ad01`); 6/6 sabotage checks red.**
 
 ## Authority
 
@@ -219,3 +219,18 @@ All three rounds ran in fresh, independent, read-only `research` subagents on Ge
   - **R3-F1** (`get_as_of_trend_inputs`, lines 163–165): scalar `feed_lag_seconds: int = 0` is forwarded to every entry in the multi-timeframe `intraday_bars` mapping (`Intraday` mixes `1h`, `15min`, `5min`), while Tradier sandbox lag (`900s`) applies only to `_TRADIER_INTRADAY_INTERVALS = {"1min", "5min", "15min"}` (`market.py:475, 908`, `chart_cache.py:97`, `chart_alert_scheduler.py:57`). Passing `0` lets partial sandbox `5min`/`15min` bars pass as settled; passing `900` drops completed `1h`/`4h` bars while still marking `1h` `"Current"`.
   - **R3-F1 fix applied (follow-up plan audit stage authorized by Kenneth, 2026-12-25):** changed `feed_lag_seconds` on `get_as_of_trend_inputs` to `Mapping[str, int] | int = 0`, gating a scalar lag strictly to `_TRADIER_INTRADAY_INTERVALS` (`{"1min", "5min", "15min"}`) with `0` for `1h`/`4h` (matching `market.py:908`), rejecting negative/`bool` lags, and adding a mixed `{"1h", "15min", "5min"}` sandbox test.
 - **Follow-up Plan Audit Round 1** (`a686c0f95..cbf7c0c64`, subagent `c75d97b1-09b7-4f64-bf3d-f77270cff33c`, Gemini Helium (High)): **0 gate findings (CLEAN)**. Checked `_TRADIER_INTRADAY_INTERVALS` parity (`market.py:475, 908`, `chart_cache.py:97`, `chart_alert_scheduler.py:57`), circular imports, `TIMEFRAME_SPECS` keys, `validate_as_of_series` interaction, and negative/`bool` rejection.
+
+## Build, Review & Code Audit Record
+
+- **Tickets:** `#1130` (T1, `735967ef6`), `#1131` (T2, `20485f602`), `#1132` (T3, `a6a023c45`). Breakdown approved by fresh reviewer `eaebedcd-b2f4-4d4a-aa68-e23d2b60c576`.
+- **Base merge:** `origin/integration/trend-validation-875` merged cleanly at `db73449b5` before review/audit (PR #1133 mobile-only, zero file overlap).
+- **One `/pocock-code-review`:** parallel Standards (`e52a8311`, 0 blocking) and Spec (`e6299ca9`). Fixed the two real bugs once in `4a953ceac` (RED before GREEN): `_intraday_freshness` double-counted `feed_lag_seconds`, and non-`datetime` `fetched_at` raised instead of excluding that bar as `"invalid_timestamp"`.
+- **Code Audit Round 1** (`origin/integration/trend-validation-875...4a953ceac`, subagent `c19d77fe-ee21-4ead-98c0-084c460e84c0`, Gemini Helium (High)): **3 gate findings** (F1 post-scaling underflow/overflow/`raw_close` inf, F2 `aggregate_settled_bars` back-evaluation `as_of < parent_diag.as_of`, F3 `get_as_of_trend_inputs` mid-week month-start feeding weekly resampling). All 3 fixed test-first in `fd79d1a5e` (276 passed).
+- **Code Audit Round 2** (`4a953ceac..fd79d1a5e`, subagent `83f7ad01-52d9-4238-931c-e9f78641e144`, Gemini Helium (High)): **0 gate findings (CLEAN)**.
+- **Sabotage check (all 6 RED, restored clean via `git checkout`):**
+  1. `current_window = span` → `span + feed_lag_seconds` → `test_intraday_freshness_does_not_double_count_feed_lag` FAILED (`rc=1`)
+  2. remove post-scaling finiteness/positivity guard (F1) → `test_post_scaling_underflow_overflow_and_raw_close_inf_rejected` FAILED (`rc=1`)
+  3. remove `aggregate_settled_bars` back-eval guard (F2) → `test_aggregate_settled_bars_rejects_earlier_as_of_than_parent` FAILED (`rc=1`)
+  4. drop `_TRADIER_INTRADAY_INTERVALS` scalar lag gating (R3-F1) → `test_historical_store_as_of.py -k feed_lag` FAILED (`rc=1`)
+  5. drop `is_settled_input=False` guard in `set_cached` → `test_confidence_cache_set_cached_unsettled_writes_nothing` FAILED (`rc=1`)
+  6. feed month-aligned start into weekly resampling (F3) → `test_trend_inputs_semiannual_midweek_month_start_has_zero_incomplete_periods` FAILED (`rc=1`)
