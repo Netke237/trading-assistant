@@ -39,7 +39,9 @@ every probe still runs. Do not move or rename a record file while its audit
 rounds are running (see "The accepted hole" below).
 
 A record file that does not parse, lacks `id` / `name` or `seq`, is misnamed,
-or repeats an entry that is also somewhere else, is STATE DRIFT.
+or repeats an entry that is also somewhere else, is STATE DRIFT. So are two
+`already_shipped` names with one slug, and anything in the two folders that is
+not a regular file ending in `.json` (names starting with a dot are ignored).
 
 Binding decisions are also written up as short ADRs in `docs/adr/`; work status
 belongs in GitHub issues. New decisions and questions are appended to the shared

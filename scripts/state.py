@@ -109,8 +109,21 @@ def _record_stem(pool: str, key: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "-", key).strip("-")[:100]
 
 
+def _record_entries(live_path: Path, folder: str) -> list[Path]:
+    """Everything in one record folder, except names starting with a dot."""
+    root = live_path.parent / folder
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.iterdir() if not p.name.startswith("."))
+
+
+def _is_record(path: Path) -> bool:
+    # Not a `*.json` glob: that ignores letter case on Windows only.
+    return path.is_file() and path.name.endswith(".json")
+
+
 def _record_paths(live_path: Path, folder: str) -> list[Path]:
-    return sorted((live_path.parent / folder).glob("*.json"))
+    return [p for p in _record_entries(live_path, folder) if _is_record(p)]
 
 
 def _record_drift(message: str) -> None:
@@ -128,8 +141,11 @@ def _load_record_files(live_path: Path, live: dict, archived: dict) -> None:
     """
     for pool, folder, ident in _RECORD_POOLS:
         records = []
-        for path in _record_paths(live_path, folder):
+        for path in _record_entries(live_path, folder):
             rel = f"{folder}/{path.name}"
+            if not _is_record(path):
+                _record_drift(f"{rel} is not a record file: only regular files "
+                              f"ending in `.json` belong there")
             try:
                 entry = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
@@ -154,9 +170,11 @@ def _load_record_files(live_path: Path, live: dict, archived: dict) -> None:
 
 def _check_unique_keys(state: dict) -> None:
     """One entry per id/name, whichever of archive, inline or record file it
-    came from."""
+    came from. Two `already_shipped` names may not share a slug either (letter
+    case ignored): they would need the same record file."""
     for pool, _, ident in _RECORD_POOLS:
         seen: set = set()
+        slugs: dict = {}
         for entry in state.get(pool, []):
             key = entry.get(ident)
             if key is None:
@@ -165,6 +183,12 @@ def _check_unique_keys(state: dict) -> None:
                 _record_drift(f"{pool} holds {key!r} twice (archive file, state file "
                               f"or record file): keep one")
             seen.add(key)
+            if pool == "already_shipped":
+                slug = _record_stem(pool, key).casefold()
+                if slug in slugs:
+                    _record_drift(f"{pool} names {slugs[slug]!r} and {key!r} share one "
+                                  f"slug: rename one")
+                slugs[slug] = key
 
 
 def probe(v: dict) -> tuple[bool, str]:

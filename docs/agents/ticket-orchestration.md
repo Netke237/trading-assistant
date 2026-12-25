@@ -4,7 +4,7 @@ Multi-ticket builds here run on Pocock's skills (`/to-spec`, `/to-tickets`, `/im
 
 ## Who does what
 
-- **Coordinator** = the session that runs `/implement-spec` (the board worker, or the session Kenneth is talking to). Only it edits `docs/superpowers/PROJECT_STATE.json`, the tracking issue, and runs audits.
+- **Coordinator** = the session that runs `/implement-spec` (the board worker, or the session Kenneth is talking to). Only it edits `docs/superpowers/PROJECT_STATE.json` and the record files (`docs/superpowers/phases/`, `shipped/`), the tracking issue, and runs audits.
 - **Implementer** = one fresh subagent per ticket, spawned by `/implement-spec`, building test-first with `/tdd`. Where installed, the `ticket-implementer` agent type; else `general-purpose` with the implementer brief in `docs/agents/agent-briefs.md`.
 - **Gate auditor** = one fresh subagent per audit round: the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief in `docs/agents/agent-briefs.md`, applying `docs/agents/audit/bmad-review-adversarial-general.md`.
 

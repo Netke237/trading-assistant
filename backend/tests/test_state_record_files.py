@@ -166,3 +166,38 @@ def test_the_same_key_twice_across_any_source_is_state_drift(tmp_path, monkeypat
     path = _tree(tmp_path, **kwargs)
     code, out = _run(monkeypatch, capsys, path, "--quiet")
     assert code == 1 and "STATE DRIFT" in out and "DUP" in out
+
+
+@pytest.mark.parametrize("folder", ["phases", "shipped"])
+@pytest.mark.parametrize("name, is_dir", [
+    ("X.JSON", False), ("X.jsn", False), ("sub", True), ("X.json", True),
+])
+def test_anything_but_a_json_file_in_a_record_folder_is_state_drift(
+        tmp_path, monkeypatch, capsys, folder, name, is_dir):
+    path = _tree(tmp_path)
+    stray = path.parent / folder / name
+    if is_dir:
+        stray.mkdir(parents=True)
+    else:
+        stray.parent.mkdir()
+        entry = _phase("X", seq=1) if folder == "phases" else _item("X", seq=1)
+        stray.write_text(json.dumps(entry), encoding="utf-8")
+    code, out = _run(monkeypatch, capsys, path, "--quiet")
+    assert code == 1 and "STATE DRIFT" in out and f"{folder}/{name}" in out
+
+
+@pytest.mark.parametrize("folder", ["phases", "shipped"])
+def test_dot_names_in_a_record_folder_are_ignored(tmp_path, monkeypatch, capsys, folder):
+    path = _tree(tmp_path, records=[(f"{folder}/.gitkeep", ""), (f"{folder}/.X.json", "{not json")])
+    assert _run(monkeypatch, capsys, path, "--quiet")[0] == 0
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"shipped": [_item("Two words")], "records": [("shipped/Two-words.json", _item("Two: words", seq=1))]},
+    {"archive": {"already_shipped": [_item("Two words")]},
+     "records": [("shipped/two-words.json", _item("two words", seq=1))]},
+], ids=["inline+record", "archive+record-letter-case"])
+def test_two_shipped_names_with_one_slug_are_state_drift(tmp_path, monkeypatch, capsys, kwargs):
+    path = _tree(tmp_path, **kwargs)
+    code, out = _run(monkeypatch, capsys, path, "--quiet")
+    assert code == 1 and "STATE DRIFT" in out and "slug" in out

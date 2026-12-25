@@ -530,7 +530,7 @@ def test_two_branches_setting_the_pointer_conflict_only_in_the_shared_file(tmp_p
     assert {p["id"] for p in _load(repo.path)["phases"]} == {"X", "Y", "Z"}
 
 
-def test_the_written_procedure_names_the_commands_the_tests_run():
+def test_state_tracking_md_contains_the_command_substrings():
     doc = (REPO / SP / "STATE_TRACKING.md").read_text(encoding="utf-8")
     for command in (
         "git diff $(git merge-base HEAD origin/main) HEAD -- docs/superpowers/PROJECT_STATE.json",
