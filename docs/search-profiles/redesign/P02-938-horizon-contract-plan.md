@@ -201,3 +201,22 @@ Commands (Python 3.11; check `python --version`):
 - [ ] `git diff --stat` touches no migration, `scan_schedule_store` version, `CURRENT_SEARCH_PROFILES_SCHEMA_VERSION`, scanStore version, order or arm module, `.github/` or `.claude/`.
 - [ ] Questions posted on #938.
 - [ ] One `/pocock-code-review`; a clean gate audit; PR with `Door: two-way`.
+
+## Evidence (build)
+
+Observed 2026-12-25 while building T4. This records test runs only; no audit of the build is claimed here.
+
+| Ticket | Commit | Tests observed |
+|---|---|---|
+| 938-T1 (#1119) | 419bb313 | `horizonContract.test.ts` 9 passed |
+| 938-T2 (#1120) | 1a320d48 | `test_horizon_settings_contract.py` 46 passed; with the five other backend files of the command above, 169 passed (Python 3.11.18) |
+| 938-T3 (#1121) | 2fcc3585 | `horizonRequestParity.test.ts` 6 passed; `resolveOptionsScanRequest` 12, `searchProfileSnapshot` 10, `SavedScanReportInspector` 46 passed (whole files) |
+| 938-T4 (#1122) | the commit adding this section | `step3HorizonContract.test.tsx` 6 passed; `horizonContractReaders.static.test.ts` 1 passed |
+
+Full frontend run with T4: `npm run typecheck` clean; `npm run test` 525 suites, 9034 tests, all passed. The full backend suite was not run for T4 (no backend change).
+
+T4 sabotage, each shown red and then reverted:
+
+- "Reset to defaults" also resets the horizon to Swing → `Reset to defaults clears the overrides and leaves the contract unchanged`.
+- A `horizon_settings` reference in `lib/directOrder.ts` → the T4-7 reader pin.
+- The stocks run path passes no contract to its builder → the six Step 3 tests.
