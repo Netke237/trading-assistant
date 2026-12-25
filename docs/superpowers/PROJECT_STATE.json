@@ -527,7 +527,7 @@
     {
       "id": "FUNDAMENTALS-SHORT-TERM-DEBT",
       "name": "Total debt: add short-term borrowings and commercial paper without double counting (#1082)",
-      "status": "in_progress",
+      "status": "built",
       "tracking_issue": 1082,
       "branch": "board/fundamentals-short-term-debt-b3b81761",
       "size": "M",
