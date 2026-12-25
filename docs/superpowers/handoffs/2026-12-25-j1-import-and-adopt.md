@@ -1,7 +1,7 @@
 # J1 import and adoption handoff (#736, #188)
 
-Session of 2026-12-24/25, branch `board/stocks-horizon-t2-import-dcb70ca8` (merged). The state file entry
-`STOCKS-HORIZON-T2-IMPORT` holds the status; this note says what happened and what to watch for.
+Session of 2026-12-24/25, branch `board/stocks-horizon-t2-import-dcb70ca8` (merged). The record file
+`docs/superpowers/phases/STOCKS-HORIZON-T2-IMPORT.json` holds the status; this note says what happened and what to watch for.
 
 ## Done and on `main`
 
