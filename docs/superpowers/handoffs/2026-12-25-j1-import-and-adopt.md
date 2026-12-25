@@ -8,6 +8,7 @@ Session of 2026-12-24/25, branch `board/stocks-horizon-t2-import-dcb70ca8` (merg
 | PR | What | Merge |
 |---|---|---|
 | #1087 | Importer rebind path (`backend/config/rebind_audits.yaml`, entry `j1-d15620d8-b25570c5`), `--derive-universe` (`backend/scripts/derive_universe.py`), absent-member rule, `IMPORT_RUNBOOK.md` | `aabfb0cb` |
+| #1104 | Adopt refuses cells whose dotted parameters scans would ignore (`409 params_not_applied` in `backend/app/services/cell_adopt.py`) | `8c253207` |
 | #1097 | Kenneth ran the run-book on the mini PC: 60 J1 cells in `backend/config/horizon_verdicts.yaml` and 12 `universe_derivation.json` | `2074fa5d` |
 | #1090, #1099 | State records for #1087, #1081, #1091 | |
 | #1110 | Flaky `test_no_secret_in_payload_or_failure_log` (fake chat id `999` matched inside a float timestamp) | |
@@ -15,24 +16,29 @@ Session of 2026-12-24/25, branch `board/stocks-horizon-t2-import-dcb70ca8` (merg
 The verdict file now reads 19 Bullish `passes_bar_not_adopted`, 11 Bullish `fails_bar` and 30 Bearish
 `bearish_blocked_p0b`. The chance count is 30 evaluated, 19 passed, 0.375 expected by chance. No cell is adopted.
 
-The 19 adoptable cells (all Bullish):
+The 19 passing Bullish cells (16 adoptable today; 3 refused pending #1109):
 
 | Strategy | Horizons |
 |---|---|
 | ma_crossover | Swing, Position, Quarterly, SemiAnnual, Annual |
 | pullback_ema | Position, Quarterly, SemiAnnual, Annual |
 | mean_reversion_bb | Position, Quarterly, SemiAnnual |
-| mean_reversion_multi | Quarterly, SemiAnnual, Annual |
+| mean_reversion_multi* | Quarterly, SemiAnnual, Annual |
 | breakout_base | SemiAnnual, Annual |
 | mean_reversion_rsi | Quarterly, SemiAnnual |
+
+\* Refused by Adopt with `409 params_not_applied` since PR #1104 (`8c253207`): their tuned settings use dotted keys that scans currently ignore. Tracked in open issue #1109 (`door:one-way`; do not start without Kenneth's go).
 
 ## Next
 
 1. **Kenneth adopts the cells he wants.** This is his action, never an agent's. The app on the mini PC must run on
    current `main` first (the backend reads the verdict file from its own checkout). Then in the web app go to
    Settings > Strategy Tuning > "Adopt a validated cell", pick strategy, Bullish and a horizon, then Adopt and
-   confirm. Only an Adopted cell can lift a stock candidate to PASS, arm it or open a position.
-2. **#188 Stocks search profiles**, once cells are adopted. It no longer waits on #736.
+   confirm. Only an Adopted cell can lift a stock candidate to PASS, arm it or open a position. Today 16 cells can
+   be adopted; the 3 `mean_reversion_multi` cells wait on #1109.
+2. **#188 Stocks search profiles**, once cells are adopted. It no longer waits on #736, but it is currently labeled
+   `needs-kenneth` with 3 open questions from the 2026-12-24 scheduled run (build on adopted cells only, one
+   profile per `(horizon, strategy)`, no Bearish profiles).
 
 ## Watch for
 
