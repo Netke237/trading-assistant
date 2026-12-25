@@ -92,6 +92,8 @@ Invalid cases: `Monthly`, `''`, NaN, −1, 20–10, 4.5, Swing 5–16, Enhanced,
 
 ## Tickets (test-first, each ≤ ~500 lines)
 
+Cut 2026-12-25 after a fresh reviewer approved: T1 #1119, T2 #1120, T3 #1121, T4 #1122.
+
 | Ticket | Layer | Contents | Blocked by |
 |---|---|---|---|
 | 938-T1 Frontend contract and engine settings | frontend lib + fixture | `horizonPresets.ts` resolver, types and wire helper; `types/searchProfile.ts` optional `engineSettings`; `backend/tests/fixtures/horizon_contract_cases.json`; tests T1-1…9 | none |
@@ -134,7 +136,7 @@ T2-14 adds to `tests/test_scan_schedule_entry.py` and `tests/test_scan_schedule_
 2. same file: `an old profile resolves to today's body plus only horizon_settings` (literal goldens, P4)
 3. same file: `a pending-engine or invalid profile can be neither applied nor scheduled`
 4. same file: `a stocks scan with no context sends no hold, params_horizon or block`
-5. same file: `an unreadable live horizon refuses the manual scan without calling the API` (both modes)
+5. same file: ~~`an unreadable live horizon refuses the manual scan without calling the API`~~ **replaced at ticket cutting (#1121), while question 1 is open:** `an unreadable live horizon keeps today's legacy body with no block and no new message` (both modes). The refusal waits for Kenneth's answer to question 1.
 6. `resolveOptionsScanRequest.test.ts`: `the builder refuses a block that disagrees with the legacy fields`
 7. `searchProfileSnapshot.test.ts`: `capture writes no engineSettings, so an unchanged old profile is not dirty`, and `update keeps a stored engineSettings`
 8. `SavedScanReportInspector` test: `an older run without the block is compared on legacy fields; a new run compares the block`
