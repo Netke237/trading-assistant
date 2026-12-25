@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #940 (P02.3). Branch `board/trend-validation-p02-940-78e4e046`, base `integration/trend-validation-875` at `5e9a57418` (PR #1134 merged, #939 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a versioned, **disabled-by-default** multi-factor trend threshold file (`backend/config/trend_methods.yaml`), a pure multi-factor trend and cross-method comparison module (`backend/app/scoring/trend_methods.py`), opt-in gated dispatch in `backend/app/scoring/stock_scorer.py`, `horizon_preset` forwarding and fail-closed gating in `backend/app/routers/scan.py` and `backend/app/routers/stock_scan.py`, `'multi_factor'` enum admission in `backend/app/services/scan_report_lifecycle.py` (both `_DOMAINS['method']` and `_DOMAINS['trend_method']`), and regression/parity/fixture tests. It does **not** enable `multi_factor` in production, change Classic defaults or outputs, touch `scoring_rules.yaml` or `SCORING_VERSION`, touch money/broker orders/DB schema/deleting data/outbound messages/safety rules, or make any UI change. The door becomes **one-way** if the build enables `multi_factor` for live scans, changes any Classic score/status/weight/threshold, or edits any order/risk/notification/phone path.
 
-**Status: follow-up plan audit round 1 returned 3 findings (F1–F3) — all fixed; awaiting follow-up plan audit round 2.**
+**Status: plan audit CLEAN (follow-up round 2 at `1ac1dfac1`, 0 gate findings). Proceeding to ticket review, ticket creation, and TDD implementation.**
 
 ## Authority
 
@@ -360,4 +360,4 @@ Zero I/O except `load_trend_methods_config(path=None)` (cached via `lru_cache(ma
   - `FU-F1`: Intraday cross-TF cutoff now uses `_NOMINAL_SPAN_SECONDS[bars_timeframe]` (`"4h": 14400`) for `as_of_end` and `_INTRADAY_COMPLETION_SECONDS[tf]` (`"4h": 18000`) for `tf_end`, matching `composite_trigger_evaluator.py:80-83` (while `tf == bars_timeframe` compares `bar_start <= as_of_start`).
   - `FU-F2`: Added `'input_bars'` to `_DOMAINS['source']` (`scan_report_lifecycle.py:65`).
   - `FU-F3`: Added `'dominant_timeframe'`, `'primary_timeframes'`, `'pullback_timeframe'`, `'trigger_timeframe'` to `_DOMAINS`, added `'rs_market_benchmark'` to the `_TICKER` key set (`scan_report_lifecycle.py:111`), and included `explanation["components"]["trend"]["config"]` in the round-trip test.
-- **Follow-up plan audit round 2:** pending.
+- **Follow-up plan audit round 2** (`c6137831d..1ac1dfac1`, fresh independent auditor `3bd7b317-2662-4cb0-9719-a507f164b7f3`): **CLEAN — 0 gate findings.** All three fixes (`FU-F1`–`FU-F3`), cross-TF look-ahead bounds, `composite_trigger_evaluator` import purity, and every key of `explanation["components"]["trend"]["config"]` verified against real code.
