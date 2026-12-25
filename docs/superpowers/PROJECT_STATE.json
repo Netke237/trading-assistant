@@ -532,7 +532,6 @@
       "branch": "board/fundamentals-short-term-debt-b3b81761",
       "size": "M",
       "complexity": 3,
-      "completion_pct": 15,
       "plan": "docs/superpowers/plans/2026-12-24-fundamentals-short-term-debt-plan.md",
       "verify": {
         "kind": "present",
@@ -548,6 +547,9 @@
         "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dec68bc89: 1 gate finding (F1: case B added bank loans already inside the long-term aggregate, AT&T FY2021 +10,100M). Fixed by capping the addition at non-current + DebtCurrent - L. Round 2: fresh auditor (Opus), fix only dec68bc89..7c5cf9513: 0 gate findings; ran the capped rule on every cached filer-year with DebtCurrent."
       },
       "plan_audit_clean": true,
+      "tickets": "#1115 T1 (ed85f6df1), #1116 T2 (33dd166a9)",
+      "review": "one /pocock-code-review of origin/main...HEAD (two fresh reviewers): Standards 0 hard violations (smells only, script duplicates small reader/scorer pieces); Spec no wrong implementation; the plan's balance-sheet sentence was narrowed to the 54 changed filers. Fixed once.",
+      "completion_pct": 60,
       "audit_rounds": 2,
       "audit_clean": false
     }

@@ -66,7 +66,7 @@ Filers of the nightly universe that report the combined tag; that tag removed fr
 | + DebtCurrent minus maturities (rejected) | 267 | 9 | 29 |
 | This plan's rule | 273 | 10 | 27 |
 
-The universe filers whose latest total an earlier form of the rule changed (48; it also had a paper-only fallback) were compared with their 10-K balance sheets: each added amount is a debt line outside the long-term figure used.
+The rule changes the latest total of 54 universe filers. Their 10-K balance sheets were fetched (with two more that only a paper-only fallback, since dropped, changed): the added amount is a debt line outside the long-term figure used, matched by value or, where the page's values did not parse, by its tag. Over all years two more filer-years read over the combined tag by more than 5% than today (DOV FY2022 and FY2023): there the tag leaves out borrowings the balance sheet shows.
 
 Latest year, debt-to-equity: one company crosses a scoring band (0.5 / 2.0): EMR 0.40 to 0.59. DOV, PH, NDSN and LITE, listed in #1050's proposal 4, do not: their short-term debt is already inside a counted line (their balance sheets show one combined line).
 
