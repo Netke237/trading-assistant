@@ -7,14 +7,6 @@
       "expires_at": "2026-12-25T14:36:02Z",
       "note": "Run offline study on real Postgres data (#717) and verify results (#187)",
       "task": "SEARCH-PROFILES-RECAL-OPTIONS"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/trend-validation-p02-939-cc0afced",
-      "claimed_at": "2026-12-25T11:12:28Z",
-      "expires_at": "2026-12-25T14:45:19Z",
-      "note": "P02.2 (#939): R3-F1 fix + follow-up audit + build",
-      "task": "TREND-VALIDATION-P02"
     }
   ]
 }
