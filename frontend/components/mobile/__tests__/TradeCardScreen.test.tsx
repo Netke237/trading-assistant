@@ -99,14 +99,40 @@ describe('an options card', () => {
   it('prints the server text on a blocked contract, with its mid and days to expiry', async () => {
     const sentence = 'Server words about the blocked strike.';
     answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire({
-      contract: null, contractBlockedReason: sentence,
+      contract: null, contractBlockedReason: sentence, status: 'PASS', finalStatus: 'PASS', contractConfidence: 'PASS',
       contractDetails: { strike: null, mid: 3.2, delta: null, theta: null, ivRank: null, iv: null, ivPercentile: null, dte: 30, expiry: null, right: null },
     })) };
     await open();
+    const head = screen.getByRole('article', { name: 'AAPL' });
+    expect(head.firstElementChild?.lastElementChild?.textContent).toBe('BLOCKED');
+    expect(within(head).getByText('Final status').nextElementSibling?.textContent).toBe('BLOCKED');
     const contract = within(section('Contract'));
     expect(contract.getByText('Blocked').nextElementSibling?.textContent).toBe(sentence);
+    expect(contract.getByText('Strike').nextElementSibling?.textContent).toBe('—');
+    expect(contract.getByText('Right').nextElementSibling?.textContent).toBe('—');
+    expect(contract.getByText('Expiry').nextElementSibling?.textContent).toBe('—');
     expect(contract.getByText('Mid').nextElementSibling?.textContent).toBe('3.2');
     expect(contract.getByText('Days to expiry').nextElementSibling?.textContent).toBe('30');
+    expect(within(section('Score breakdown')).getByText('Contract confidence').nextElementSibling?.textContent).toBe('—');
+    expect(within(section('Score breakdown')).getByText('Status before gates').nextElementSibling?.textContent).toBe('PASS');
+    expectReadOnly();
+  });
+
+  it('shows the unverified banner when identity_unverified is true, and hides it otherwise', async () => {
+    answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire(), { identity_unverified: true }) };
+    await open();
+    expect(screen.getByRole('status')).toHaveTextContent('Unverified scan — saved before contracts were checked');
+    expectReadOnly();
+    cleanup();
+
+    answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire(), { identity_unverified: false }) };
+    await open();
+    expect(screen.queryByText(/Unverified scan/)).toBeNull();
+    cleanup();
+
+    answers[MANUAL_PATH] = { status: 200, body: cardBody('options', optionsCardWire()) };
+    await open();
+    expect(screen.queryByText(/Unverified scan/)).toBeNull();
   });
 
   it('has no Blocked line when the server sends none', async () => {

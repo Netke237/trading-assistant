@@ -166,6 +166,8 @@ export type TradeCardView = {
   /** Only a manual card carries the scan id. */
   scan_id: string | null;
   finished_at: string | null;
+  /** True only when the server marks the card's contracts as unverified (#936, #1105). */
+  identity_unverified?: boolean;
 } & ({ mode: 'options'; card: OptionsCard } | { mode: 'stocks'; card: StockCard });
 
 export interface ScanJobDetail extends ScanJob { candidates: ScanCandidate[] }
@@ -462,7 +464,8 @@ function parseCard(b: unknown): TradeCardView | null {
   try {
     if (!isRecord(b.card) || typeof b.card.symbol !== 'string' || !CARD_SYMBOL.test(b.card.symbol)) return null;
     const head = { origin: origin as RunOrigin, id: b.id, scan_id: (b.scan_id as string | null | undefined) ?? null,
-      finished_at: (b.finished_at as string | null | undefined) ?? null };
+      finished_at: (b.finished_at as string | null | undefined) ?? null,
+      ...(b.identity_unverified === true ? { identity_unverified: true } : {}) };
     return b.mode === 'options'
       ? { ...head, mode: 'options', card: optionsCard(b.card) }
       : { ...head, mode: 'stocks', card: stockCard(b.card) };

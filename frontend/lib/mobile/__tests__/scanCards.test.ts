@@ -206,6 +206,17 @@ describe('fetchCard answers', () => {
     expect(s.status === 'ok' && s.data.mode === 'options' && s.data.card.contractBlockedReason).toBeNull();
   });
 
+  it('reads identity_unverified only when the server sends literal true', async () => {
+    reply = { status: 200, body: body('options', optionsCard(), { identity_unverified: true }) };
+    const r = await fetchCard(src);
+    expect(r.status === 'ok' && r.data.identity_unverified).toBe(true);
+    for (const other of [undefined, null, false, 'true', 1, {}]) {
+      reply = { status: 200, body: body('options', optionsCard(), { identity_unverified: other }) };
+      const s = await fetchCard(src);
+      expect(s.status === 'ok' && 'identity_unverified' in s.data).toBe(false);
+    }
+  });
+
   it('rejects an alternative or a final stop of the wrong shape', async () => {
     for (const bad of [
       { ...optionsCard(), alternatives: {} },
