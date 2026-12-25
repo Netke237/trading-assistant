@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #939 (P02.2). Branch `board/trend-validation-p02-939-cc0afced`, base `integration/trend-validation-875` at `013091bc2` (#1123 and #1127 merged, #938 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a pure, zero-I/O as-of candle and benchmark adapter (`backend/app/scoring/trend_assessment.py`), moves the pure stale-adjustment rule into `backend/app/services/history_basis.py` (re-exported unchanged from `historical_store.py`), adds strictly read-only as-of adapter functions to `backend/app/services/historical_store.py`, and adds additive settled-only cache/confidence guards to `backend/app/services/confidence_history.py` and `backend/app/data/confidence_cache.py`. It does not touch money, broker orders, database schema, deleting data, outbound messages, or safety rules. The door becomes **one-way** if the build changes `ohlcv_daily` writes/deletions/migrations, changes `BARS_BASIS_VERSION` (`"b5"`), changes Classic scan scoring outputs, or edits any order/risk/notification/phone path.
 
-**Status: plan drafted; independent plan audit pending.**
+**Status: plan audit round 1 returned 8 gate findings (F1–F8, all fixed below); plan audit round 2 pending.**
 
 ## Authority
 
@@ -36,7 +36,7 @@
 
 ### 1. Canonical pure stale-basis check (`backend/app/services/history_basis.py`)
 
-Move `StaleReport`, `_JUMP_THRESHOLD`, `_FACTOR_STEP_TOL`, `_as_utc`, `_fetch_date`, and `stale_reasons(rows, verified_seam=None)` verbatim from `historical_store.py` into `history_basis.py` (which only depends on stdlib and `scheduling_tz.MARKET_TZ`). Re-export `StaleReport`, `_JUMP_THRESHOLD`, `_FACTOR_STEP_TOL`, `_as_utc`, `_fetch_date`, and `stale_reasons` in `historical_store.py` so every existing importer and test continues unchanged. Zero behavioral change to `find_stale_adjustment` or `refresh_adjustments`.
+Move `StaleReport`, `_JUMP_THRESHOLD`, `_FACTOR_STEP_TOL`, `_f`, `_as_utc`, `_fetch_date`, and `stale_reasons(rows, verified_seam=None)` verbatim from `historical_store.py` into `history_basis.py` (which only depends on stdlib and `scheduling_tz.MARKET_TZ`). Re-export all seven symbols in `historical_store.py` so every existing importer (including `history_backfill.py` and tests patching `hs.stale_reasons`) continues unchanged. Zero behavioral change to `find_stale_adjustment` or `refresh_adjustments`.
 
 ### 2. Pure as-of calendar, validation, resampling & adapter (`backend/app/scoring/trend_assessment.py`)
 
@@ -63,8 +63,8 @@ Reuses `is_nyse_trading_day`, `get_nyse_trading_days`, `detect_history_gaps` fro
 - `daily_settle_instant(d: date, settle_lag: timedelta = timedelta(hours=2)) -> datetime | None`: `None` if not a trading day; otherwise `datetime.combine(d, 16:00, tzinfo=MARKET_TZ) + settle_lag` (18:00 ET on both regular and half-days, matching `historical_store._SETTLE` exactly so daily DB settlement and adapter settlement agree).
 - `is_daily_bar_settled(d: date, as_of: datetime, settle_lag: timedelta = timedelta(hours=2)) -> bool`: requires aware `as_of`; True iff `d` is a NYSE trading day and `as_of >= daily_settle_instant(d, settle_lag)`.
 - `last_expected_settled_date(as_of: datetime, settle_lag: timedelta = timedelta(hours=2)) -> date`: walks back from `as_of.astimezone(MARKET_TZ).date()` until `is_daily_bar_settled(d, as_of, settle_lag)` is True.
-- `last_trading_day_of_week(d: date) -> date` (last NYSE trading day in `d`'s Mon–Fri week, e.g. Thursday when Friday is Good Friday).
-- `last_trading_day_of_month(year: int, month: int) -> date` (last NYSE trading day in `(year, month)`).
+- `first_trading_day_of_week(d: date) -> date` / `last_trading_day_of_week(d: date) -> date` (first/last NYSE trading day in `d`'s Mon–Fri week, e.g. Thursday when Friday is Good Friday).
+- `first_trading_day_of_month(year: int, month: int) -> date` / `last_trading_day_of_month(year: int, month: int) -> date` (first/last NYSE trading day in `(year, month)`).
 - `last_completed_period_end(timeframe: str, as_of: datetime, settle_lag: timedelta = timedelta(hours=2)) -> date`:
   - `"daily"`: `last_expected_settled_date(as_of, settle_lag)`.
   - `"weekly"`: latest `last_trading_day_of_week` whose `daily_settle_instant <= as_of`.
@@ -72,50 +72,79 @@ Reuses `is_nyse_trading_day`, `get_nyse_trading_days`, `detect_history_gaps` fro
 - `_require_aware(dt: datetime, name: str) -> datetime`: raises `ValueError` for naive datetimes (`tzinfo is None or utcoffset() is None`) or non-`datetime` values (never guesses host timezone).
 
 #### 2c. Per-bar validation, adjustment coherence & isolation (no look-ahead)
-- **Raw bar schema** accepted by `validate_as_of_series(...)`: dict with `"time"` (ISO date `"YYYY-MM-DD"`, `date`, `datetime`, or unix int seconds for intraday), `"open"`, `"high"`, `"low"`, `"close"`, `"volume"`, optional `"adj_factor"`, `"split_factor"`, `"div_cash"`, `"source"`, `"fetched_at"`, `"published_at"`.
+- **Raw bar schema** accepted by `validate_as_of_series(..., *, prices_are_raw: bool, ...)`: dict with `"time"`, `"open"`, `"high"`, `"low"`, `"close"`, `"volume"`, optional `"adj_factor"`, `"split_factor"`, `"div_cash"`, `"source"`, `"fetched_at"`, `"published_at"`.
+  - **Time field contract (no ambiguous timezone shift, F6):**
+    - For `"daily"`, `"weekly"`, and `"monthly"`: `"time"` MUST be a plain `datetime.date` (`isinstance(t, date) and not isinstance(t, datetime)`) or a strict 10-character ISO calendar date string `"YYYY-MM-DD"`. `datetime` objects and timestamp strings carrying a time or timezone offset are rejected (`invalid_bar_count += 1`, `"invalid_timestamp"`).
+    - For intraday (`"5min"`, `"15min"`, `"1h"`, `"4h"`): `"time"` MUST be a unix int second (not `bool`) or a timezone-aware `datetime` (naive `datetime` or string with no offset is rejected as `"invalid_timestamp"`).
 - **Checks applied per bar:**
-  1. **Type/date validity:** invalid date/timestamp → `invalid_bar_count += 1`, reason `"invalid_timestamp"`, excluded. Bool is rejected everywhere (`int`/`float` subclass trap).
-  2. **Non-finite / invalid OHLC & volume:** `open`, `high`, `low`, `close` must be finite real numbers `> 0`; `high >= max(open, close, low)` and `low <= min(open, close, high)`; `volume` must be finite real `>= 0`. If `adj_factor` or `split_factor` is present and not `None`, it must be finite and `> 0`. If `div_cash` is present and not `None`, it must be finite and `>= 0`. Note: when `adj_factor` is supplied on a raw row and `prices_are_raw=True`, scale `open/high/low/close` by `adj_factor` (`round(x * adj_factor, 6)`, matching `historical_store._read_bars` exactly). Wait: **keep `raw_close` (pre-scaling) for `stale_reasons`**, because `stale_reasons` multiplies raw close by `adj_factor`!
-  3. **Non-trading day (daily/weekly/monthly):** daily bar on a weekend/holiday/special closure → rejected (`invalid_bar_count += 1`, reason `"non_trading_day"`).
-  4. **Duplicate timestamps/dates:** if the same canonical `bar_date` (or intraday unix second) appears more than once in the input, **every** duplicate occurrence for that timestamp is rejected (never silently pick first or last!) with reason `"duplicate_bar"` and `invalid_bar_count += 1`.
+  1. **Type/date validity:** invalid date/timestamp → `invalid_bar_count += 1`, reason `"invalid_timestamp"`, excluded. `bool` is rejected everywhere (`int`/`float` subclass trap).
+  2. **Non-finite / invalid OHLC & volume (F4):** `open`, `high`, `low`, `close` must be finite real numbers `> 0`; `high >= max(open, close, low)` and `low <= min(open, close, high)`; `volume` must be finite real `>= 0`. If `adj_factor` or `split_factor` is present and not `None`, it must be finite and `> 0`. If `div_cash` is present and not `None`, it must be finite and `>= 0`.
+     - When `prices_are_raw=True` and `adj_factor` is not `None`: scale output `open/high/low/close` by `adj_factor` (`round(x * adj_factor, 6)`, matching `historical_store._read_bars` exactly), and pass the unscaled `raw_close` into `stale_reasons`.
+     - When `prices_are_raw=False`: do NOT scale OHLC; if `adj_factor` is present and not `None`, pass `close / adj_factor` as `raw_close` into `stale_reasons` (preventing double adjustment by `adj_factor^2`).
+  3. **Non-trading day (daily only):** daily bar on a weekend/holiday/special closure → rejected (`invalid_bar_count += 1`, reason `"non_trading_day"`). Weekly/monthly bars normalize any calendar date inside their week/month to that period's `period_end` (`last_trading_day_of_week` / `last_trading_day_of_month`).
+  4. **Duplicate timestamps/dates & chronological sorting (F6):**
+     - First detect duplicates across the **entire** input using the canonical key (`bar_date` for daily, `period_end` for weekly/monthly, unix int second for intraday). **Every** duplicate occurrence for that key is rejected (never silently pick first or last!) with reason `"duplicate_bar"` and `invalid_bar_count += 1`.
+     - Sort all remaining parsed candidates **ascending by canonical key** before running settlement/as-of checks, `stale_reasons`, freshness, output `bars`, and `aggregate_settled_bars`.
   5. **Strict as-of / no look-ahead / late publication / provisional isolation:**
      - **Daily bar (`bar_date`):**
        - If `bar_date > as_of_et_date` → `excluded_future += 1`, reason `"future_bar"`, excluded completely (NOT even in `forming_observation`).
-       - Else if `published_at` is present and `_require_aware(published_at) > as_of` → `excluded_late_publication += 1`, reason `"late_publication"`, excluded completely (not available at `as_of`).
-       - Else if `not allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of` → `excluded_late_publication += 1`, reason `"fetched_after_as_of"`, excluded completely (strict point-in-time default). If `allow_post_as_of_fetch=True` and `fetched_at > as_of`, keep if settled, mark `is_point_in_time=False`, add reason `"fetched_after_as_of"`.
-       - Else if `fetched_at` is present and `_as_utc(fetched_at) < daily_settle_instant(bar_date, settle_lag)` → `excluded_provisional += 1`, reason `"provisional_row"`, excluded from settled `bars` (and stored in `forming_observation` only if `bar_date == as_of_et_date` and no newer forming bar exists; older unhealed provisional rows are strictly dropped from settled `bars`).
+       - Else if `published_at` is present and `_require_aware(published_at) > as_of` → `excluded_late_publication += 1`, reason `"late_publication"`, excluded completely.
+       - Else if `not allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of` → `excluded_late_publication += 1`, reason `"fetched_after_as_of"`, excluded completely (strict point-in-time default).
+       - If `allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of`: mark `is_point_in_time=False` and add reason `"fetched_after_as_of"` (and continue to provisional + settle checks below).
+       - If `fetched_at` is present and `_as_utc(fetched_at) < daily_settle_instant(bar_date, settle_lag)` → `excluded_provisional += 1`, reason `"provisional_row"`, excluded from settled `bars` (placed in `forming_observation` only if `bar_date == as_of_et_date` and no newer forming bar exists; older unhealed provisional rows are strictly dropped from settled `bars`).
        - Else if `not is_daily_bar_settled(bar_date, as_of, settle_lag)` → `excluded_forming += 1`, reason `"forming_bar"`, excluded from settled `bars`, placed in `forming_observation` with `is_forming=True` (never in `bars`!).
-     - **Intraday bar (`5min`, `15min`, `1h`, `4h`):**
-       - Requires unix int seconds or aware `datetime` (naive raises `ValueError` / invalid).
-       - Uses span table matching `market.py._INTERVAL_COMPLETION_SECONDS` (`5min`: 300, `15min`: 900, `1h`: 3600, `4h`: 18000) + `feed_lag` seconds (default `0`, caller passes `intraday_feed_lag_seconds()` when reading Tradier sandbox).
-       - Bar starting strictly after `as_of` → `excluded_future += 1`, `"future_bar"`, excluded.
-       - Bar with `published_at > as_of` (or `not allow_post_as_of_fetch` and `fetched_at > as_of`) → `excluded_late_publication += 1`, excluded.
-       - Bar with `start <= as_of < start + span + feed_lag` → `excluded_forming += 1`, `"forming_bar"`, isolated in `forming_observation` with `is_forming=True`, never in `bars`.
-       - Bar with `start + span + feed_lag <= as_of` → settled candidate.
-  6. **Split / adjustment / mixed-basis check:** runs `history_basis.stale_reasons(raw_tuples, verified_seam=verified_seam)` **only over the surviving settled candidate rows** (so a future split/fetch outside `as_of` cannot leak backward into an earlier assessment!).
+     - **Weekly / monthly bar (canonical `period_first`, `period_end`, F2):**
+       - If `period_first > as_of_et_date` → `excluded_future += 1`, reason `"future_bar"`, excluded completely.
+       - Else if `published_at` is present and `_require_aware(published_at) > as_of` → `excluded_late_publication += 1`, reason `"late_publication"`, excluded completely.
+       - Else if `not allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of` → `excluded_late_publication += 1`, reason `"fetched_after_as_of"`, excluded completely.
+       - If `allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of`: mark `is_point_in_time=False` and add reason `"fetched_after_as_of"` (and continue below).
+       - If `fetched_at` is present and `_as_utc(fetched_at) < daily_settle_instant(period_end, settle_lag)` → `excluded_provisional += 1`, reason `"provisional_row"`, excluded from settled `bars` (placed in `forming_observation` only if `period_end > last_completed_period_end(timeframe, as_of, settle_lag)`).
+       - Else if `period_end > last_completed_period_end(timeframe, as_of, settle_lag)` → `excluded_forming += 1`, reason `"forming_bar"`, excluded from settled `bars`, placed in `forming_observation` with `is_forming=True` (never in `bars`!).
+     - **Intraday bar (`5min`, `15min`, `1h`, `4h`, F3):**
+       - Uses span table matching `market.py._INTERVAL_COMPLETION_SECONDS` (`5min`: 300, `15min`: 900, `1h`: 3600, `4h`: 18000) + `feed_lag_seconds` (default `0`, caller passes `intraday_feed_lag_seconds()` for Tradier sandbox).
+       - `bar_end = start_ts + timedelta(seconds=span + feed_lag_seconds)`.
+       - If `start_ts > as_of` → `excluded_future += 1`, `"future_bar"`, excluded completely.
+       - Else if `published_at` is present and `_require_aware(published_at) > as_of` → `excluded_late_publication += 1`, `"late_publication"`, excluded completely.
+       - Else if `not allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of` → `excluded_late_publication += 1`, `"fetched_after_as_of"`, excluded completely.
+       - If `allow_post_as_of_fetch` and `fetched_at` is present and `_as_utc(fetched_at) > as_of`: mark `is_point_in_time=False` and add reason `"fetched_after_as_of"` (and continue below).
+       - If `fetched_at` is present and `_as_utc(fetched_at) < bar_end` → `excluded_provisional += 1`, `"provisional_row"`, excluded from settled `bars` (isolated in `forming_observation` only if `as_of < bar_end`).
+       - Else if `as_of < bar_end` → `excluded_forming += 1`, `"forming_bar"`, isolated in `forming_observation` with `is_forming=True`, never in `bars`.
+       - Else: settled candidate.
+  6. **Provenance completeness check (F5):**
+     - `SourceDiagnostic` tracks `missing_provenance: bool` (True if any surviving settled bar lacks `fetched_at` or `source`). Also `is_point_in_time: bool` (True iff no bar had `fetched_at > as_of`).
+  7. **Split / adjustment / mixed-basis check:** runs `history_basis.stale_reasons(raw_tuples, verified_seam=verified_seam)` **only over the date-ordered surviving settled candidate rows** (so a future split/fetch outside `as_of` cannot leak backward!).
      - If `stale_report` is non-None: record `adjustment_issues = tuple(stale_report.reasons)` and append `"adjustment_issue"` to `reasons`.
-     - **Fail closed on compromised basis:** when `"mixed_basis"` or `"batch_step"` or `"pre_action_fetch"` or `"jump"` is present in `adjustment_issues`, `bars` are still inspectable or withheld? Wait: **never** put a corrupted price jump in front of scoring as clean settled data: mark `cache_safe = False` and `freshness = "Unavailable"` (or keep `bars` empty? Let's decide explicitly: keep `basis_coherent = False`, `cache_safe = False`, `freshness = "Unavailable"`, and retain `bars = ()` when `require_coherent_basis=True` (the default!), so no downstream caller can silently compute moving averages or slopes across an unadjusted split!). Wait: an explicit diagnostic caller passing `require_coherent_basis=False` can still inspect the series with `adjustment_issues` populated and `cache_safe=False`.
-  7. **Gap detection (daily only):** calls `detect_history_gaps(symbol, [b.bar_date for b in settled], start=gap_start, end=gap_end)` where `gap_start = max(requested_start, settled[0].bar_date)` (or `requested_start` if provided) and `gap_end = min(requested_end, expected_latest)` (when `requested_end` given, else `expected_latest`). Records `gap_dates: tuple[date, ...]` and appends `"history_gap"` if non-empty. Missing trading days are never filled or interpolated.
-  8. **Warm-up check:** `warmup_complete = len(settled) >= required_warmup_bars`. If False, appends `"incomplete_warmup"`.
-  9. **Per-source freshness (Q76):**
-     - `Unavailable`: `len(settled) == 0` OR (when `adjustment_issues` is non-empty and `require_coherent_basis=True`).
-     - `Current`: `latest_settled_date == expected_latest` (for intraday: latest settled bar end is within 1 bar span + `feed_lag` of the last completed session bar, or latest bar matches expected cutoff).
+     - **Fail closed on compromised basis:** when `adjustment_issues` is non-empty, set `basis_coherent = False` and `cache_safe = False`. When `require_coherent_basis=True` (default), set `freshness = "Unavailable"` and `bars = ()`. Diagnostic callers passing `require_coherent_basis=False` can still inspect `bars` with `adjustment_issues` populated and `cache_safe=False`.
+  8. **Gap detection (daily only):** calls `detect_history_gaps(symbol, [b.bar_date for b in settled], start=gap_start, end=gap_end)` where `gap_start = requested_start if requested_start is not None else settled[0].bar_date` and `gap_end = min(requested_end, expected_latest) if requested_end is not None else expected_latest`. Records `gap_dates: tuple[date, ...]` and appends `"history_gap"` if non-empty. Missing trading days are never filled or interpolated.
+  9. **Warm-up check:** `warmup_complete = len(settled) >= required_warmup_bars`. If False, appends `"incomplete_warmup"`.
+  10. **Per-source freshness (Q76, F7):**
+     - `Unavailable`: `len(settled) == 0` OR (`adjustment_issues` non-empty and `require_coherent_basis=True`).
+     - `Current`: `latest_settled_date == expected_latest` (for intraday: latest settled bar end is within 1 bar span + `feed_lag` of the most recent completed interval at `as_of`).
      - `Delayed`: behind `expected_latest` by `<= max_delay_sessions` NYSE trading days (default `1` session; intraday default `1` extra bar span).
      - `Stale`: behind `expected_latest` by `> max_delay_sessions` NYSE trading days.
-     - Always records `session_basis` (`"NYSE/16:00ET+2h"`, `"NYSE/13:00ET-early-close+2h"`, or `"intraday:<tf>"`), `as_of`, `latest_bar_time`, and `source` (single provider name or `"mixed"` / `None`).
-  10. **Weekly / monthly resampling (`aggregate_settled_bars`):**
-      - Takes settled daily `AsOfSeries` (already validated and adjusted!) and `target_timeframe` in `("weekly", "monthly")`.
+     - Always records `session_basis` stating **both** the exchange close and the actual settle instant:
+       - regular daily/weekly/monthly: `f"NYSE/close-16:00ET/16:00ET+{lag_h:g}h-settle"` (default `"NYSE/close-16:00ET/16:00ET+2h-settle"` = 18:00 ET)
+       - early-close daily/weekly/monthly: `f"NYSE/early-close-13:00ET/16:00ET+{lag_h:g}h-settle"` (default `"NYSE/early-close-13:00ET/16:00ET+2h-settle"` = 18:00 ET, matching `historical_store._SETTLE`)
+       - intraday: `f"intraday:{timeframe}"` (with `+lag{feed_lag_seconds}s` when non-zero).
+  11. **Weekly / monthly resampling (`aggregate_settled_bars`, F1):**
+      - Takes settled daily `AsOfSeries` (already validated, sorted ascending, and adjusted!) and `target_timeframe` in `("weekly", "monthly")`.
       - Groups bars by ISO calendar week `(iso_year, iso_week)` for `"weekly"` or `(year, month)` for `"monthly"`.
-      - A group is **settled** iff `period_last_trading_day <= last_completed_period_end(target_timeframe, as_of, settle_lag)`.
-      - Any incomplete trailing group (current week/month not yet settled at `as_of`) is aggregated separately into `forming_observation` with `is_forming=True` and **never** placed in `bars`!
-      - Weekly/monthly OHLCV aggregation: `open` = first bar open, `high` = max high, `low` = min low, `close` = last bar close, `volume` = sum volume, `bar_date` = last trading day in that group (or last included bar date for forming), `source` = common source or `"mixed"`.
-      - Re-checks `warmup_complete`, `freshness`, `coverage_bars`, and `cache_safe` on the aggregated series. Propagates parent `adjustment_issues` and `excluded_*` counters!
-  11. **Benchmark & bundle builders:**
+      - For each group, compute `expected_days = get_nyse_trading_days(period_first_td, period_last_td)` and `group_dates = [b.bar_date for b in group]`.
+      - A group is **settled** iff `period_last_td <= last_completed_period_end(target_timeframe, as_of, settle_lag)` **AND** `group_dates == expected_days` (no missing opening, internal, or closing trading day!).
+      - If a group is the **trailing** group and is incomplete because either `period_last_td > last_completed_period_end(...)` OR `period_last_td not in group_dates` (delayed final session bar): aggregate it into `forming_observation` with `is_forming=True` and **never** put it in settled `bars`!
+      - Any other incomplete group (leading mid-period start, or internal trading-day gap inside a completed period) is **excluded** from settled `bars` (never emitted as a partial settled candle!), increments `excluded_incomplete_periods`, and adds `"incomplete_period"` to `reasons`.
+      - Complete settled OHLCV aggregation: `open` = first bar open, `high` = max high, `low` = min low, `close` = last bar close, `volume` = sum volume, `bar_date` = `period_last_td`, `source` = common source or `"mixed"`.
+      - Re-checks `warmup_complete`, `freshness`, `coverage_bars`, and `cache_safe` on the aggregated series. Propagates parent `adjustment_issues`, `is_point_in_time`, `missing_provenance`, and `excluded_*` counters!
+  12. **Benchmark & bundle builders:**
       - `build_benchmark_set(market_series, sector_series, self_series, sector_name, sector_etf) -> BenchmarkSet`: distinguishes relative weakness (valid settled series) from unavailable reference (`freshness == "Unavailable"`).
       - `build_trend_input_bundle(...) -> TrendInputBundle`: sets `cache_safe = all(s.cache_safe for s in all_series if s is not None)`.
-  12. **Cache-safety & confidence-history guards:**
-      - `bars_are_cache_safe(bars, *, as_of, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, allow_post_as_of_fetch=False) -> tuple[bool, tuple[str, ...]]`: returns `(True, ())` iff the input is non-empty and contains zero forming, provisional, future, late-published, non-trading-day, duplicate, invalid/non-finite, or incoherent-adjustment bars.
-      - `filter_settled_for_confidence(bars, *, as_of, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, allow_post_as_of_fetch=False) -> list[dict]`: returns a new list of original bar dicts containing ONLY settled, valid, non-provisional, non-future, non-late bars (never mutates input dicts).
+  13. **Cache-safety & confidence-history guards (F4, F5, F8):**
+      - `bars_are_cache_safe(bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> tuple[bool, tuple[str, ...]]`:
+        - Always strict point-in-time (`allow_post_as_of_fetch=False` hard-coded — no bypass parameter!).
+        - Returns `(True, ())` iff the input is non-empty AND contains zero forming, provisional, future, late-published (`published_at > as_of` or `fetched_at > as_of`), non-trading-day, duplicate, invalid/non-finite, incoherent-adjustment bars, AND `is_point_in_time` is `True`, AND (when `require_provenance=True`) zero bars are missing `fetched_at` or `source` (`"missing_provenance"`).
+      - `filter_settled_for_confidence(bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, verified_seam: dict | None = None) -> list[dict]`:
+        - Always strict point-in-time (`allow_post_as_of_fetch=False`).
+        - Returns a new list of original bar dicts containing ONLY settled, valid, non-provisional, non-future, non-late bars (never mutates input dicts). If `adjustment_issues` is non-empty, returns `[]` so compromised series never feed confidence history.
 
 ### 3. Read-only as-of adapter (`backend/app/services/historical_store.py`)
 
@@ -126,7 +155,7 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
   - **Never calls any provider, never writes, never commits.**
 - `get_as_of_series(symbol, start, end, *, as_of, timeframe="daily", role="primary", required_warmup_bars=None, settle_lag=_SETTLE, allow_post_as_of_fetch=False, require_coherent_basis=True, db=None) -> AsOfSeries`:
   - For `"daily"`: loads raw rows via `read_as_of_raw_rows`, validates with `trend_assessment.validate_as_of_series(..., prices_are_raw=True, verified_seam=seam, ...)`.
-  - For `"weekly"` / `"monthly"`: loads settled daily series first (using `start` widened only if caller asks? No — caller controls `start`, exact requested window!), then runs `aggregate_settled_bars`.
+  - For `"weekly"` / `"monthly"`: widens the internal read `start` back to `first_trading_day_of_week(start)` / `first_trading_day_of_month(start.year, start.month)` (never widens `end` past caller's `end`), loads the settled daily series, and runs `aggregate_settled_bars`. Any period missing a trading day or cut off by `end` is excluded or routed to `forming_observation`, never emitted as a partial settled candle.
   - For intraday (`"5min"`, `"15min"`, `"1h"`, `"4h"`): returns an `Unavailable` `AsOfSeries` with reason `"intraday_history_unavailable"` (DB stores daily bars only).
 - `get_as_of_benchmarks(symbol, start, end, *, as_of, market_symbol="SPY", timeframe="daily", required_warmup_bars=None, allow_post_as_of_fetch=False, db=None) -> BenchmarkSet`:
   - Resolves sector via `app.data.sector_map.sector_for_symbol(symbol)`.
@@ -139,11 +168,11 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
 
 - **`backend/app/services/confidence_history.py`**:
   - Keep `has_complete_history(horizon, bars)` **100% unchanged** (preserves `test_confidence_history.py`).
-  - Add `has_complete_settled_history(horizon, bars, *, as_of, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, allow_post_as_of_fetch=False) -> bool`: returns True iff `bars_are_cache_safe` is True AND `len(filter_settled_for_confidence(...)) >= _max_bars(horizon)`.
+  - Add `has_complete_settled_history(horizon, bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> bool`: always strict point-in-time; returns True iff `bars_are_cache_safe(...)` is True AND `len(filter_settled_for_confidence(...)) >= _max_bars(horizon)`.
 - **`backend/app/data/confidence_cache.py`**:
   - Keep `BARS_BASIS_VERSION = "b5"`, `cache_key`, `get_cached`, and existing `set_cached(key, value, *, bars_generation=None)` calls 100% backward-compatible.
   - Add optional keyword-only `is_settled_input: bool = True` to `set_cached`: if `False`, returns immediately without writing to `_store` or SQLite (logs debug).
-  - Add `async def set_cached_if_settled(key, value, *, bars, as_of, timeframe="daily", bars_generation=None, settle_lag=timedelta(hours=2), feed_lag_seconds=0, allow_post_as_of_fetch=False) -> bool`: checks `bars_are_cache_safe(...)`; writes via `set_cached` and returns `True` only when safe, otherwise writes nothing and returns `False`.
+  - Add `async def set_cached_if_settled(key, value, *, bars, as_of, prices_are_raw: bool, timeframe="daily", bars_generation=None, settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> bool`: always strict point-in-time (no `allow_post_as_of_fetch` bypass); checks `bars_are_cache_safe(...)`; writes via `set_cached` and returns `True` only when safe, otherwise writes nothing and returns `False`. Callers must pass provenance-bearing rows (e.g. `read_as_of_raw_rows`) when `require_provenance=True`; stripped `_read_bars` / `get_bars` output is rejected with `"missing_provenance"`.
 
 ## Residual risks & explicit decisions
 
@@ -171,5 +200,9 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
 - Freshness Q76: `Current`, `Delayed`, `Stale`, `Unavailable` with exact timestamps and `session_basis`.
 - Benchmarks Q12: market (`SPY`), sector (resolved via `sector_map`), unknown sector (`Unavailable`, never neutral), self history.
 - Weekly/monthly resampling: completed weeks/months settled; in-progress week/month isolated in `forming_observation`.
-- Cache/confidence contamination: `bars_are_cache_safe` rejects forming/provisional/future/late/invalid/incoherent; `filter_settled_for_confidence` strips them; `set_cached(..., is_settled_input=False)` and `set_cached_if_settled` leave both memory and SQLite untouched; `has_complete_settled_history` returns `False` when forming bars push length over `max_bars` while settled count is short (or when any forming bar is present).
+- `SourceDiagnostic` fields include: `excluded_incomplete_periods: int`, `is_point_in_time: bool`, `missing_provenance: bool`, `basis_coherent: bool`.
+- Cache/confidence contamination: `bars_are_cache_safe` rejects forming/provisional/future/late/invalid/incoherent/missing-provenance/post-`as_of`-fetch; `filter_settled_for_confidence` strips them; `set_cached(..., is_settled_input=False)` and `set_cached_if_settled` leave both memory and SQLite untouched; `has_complete_settled_history` returns `False` when forming bars push length over `max_bars` while settled count is short (or when any forming bar or missing provenance is present).
+- Weekly/monthly edge cases: delayed Friday bar keeps Mon–Thu in `forming_observation`; mid-period `start` in `get_as_of_series` widens to period start; internal Tuesday gap drops the incomplete week (`"incomplete_period"`) rather than emitting a 4-day settled bar; forming weekly bar stamped Monday/Friday is refused by `validate_as_of_series` and `set_cached_if_settled`.
+- Intraday edge cases: partial bar with `fetched_at < bar_end` is excluded as `"provisional_row"`; `allow_post_as_of_fetch=True` marks `is_point_in_time=False`.
+- `prices_are_raw=False` with `adj_factor` does not double-scale; newest-first input is sorted ascending before duplicate/stale/resampling/freshness checks; `datetime` passed for daily `"time"` is rejected as `"invalid_timestamp"`.
 - Read-only guarantee: `read_as_of_raw_rows` / `get_as_of_series` / `get_as_of_benchmarks` / `get_as_of_trend_inputs` never call provider fetchers and never write to `ohlcv_daily`.
