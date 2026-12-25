@@ -550,7 +550,13 @@
       "tickets": "#1115 T1 (ed85f6df1), #1116 T2 (33dd166a9)",
       "review": "one /pocock-code-review of origin/main...HEAD (two fresh reviewers): Standards 0 hard violations (smells only, script duplicates small reader/scorer pieces); Spec no wrong implementation; the plan's balance-sheet sentence was narrowed to the 54 changed filers. Fixed once.",
       "completion_pct": 60,
-      "audit_rounds": 2,
+      "code_stage": {
+        "rounds": 1,
+        "clean": false,
+        "reviewed": "origin/main...c4856c323",
+        "reviewer": "round 3 (code round 1): fresh auditor (Opus, general-purpose with the gate-auditor brief): 0 gate findings by reading and measurement. NOT a clean round: the required sabotage check did not run (the auto-mode check denied the auditor's script, which had split the reader's file name to pass an earlier privacy refusal; not retried). Waiting for Kenneth on #1082."
+      },
+      "audit_rounds": 3,
       "audit_clean": false
     }
   ],
