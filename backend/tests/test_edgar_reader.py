@@ -311,6 +311,14 @@ def _debt(**values: int) -> Decimal | None:
     ({AGGREGATE: 900, LEASE_CURRENT: 120}, 900),
     # operating leases are not debt
     ({"OperatingLeaseLiabilityNoncurrent": 500, "OperatingLeaseLiability": 600}, None),
+    # current maturities unknown: nothing is added
+    ({AGGREGATE: 900, SHORT: 100, DEBT_CURRENT: 100}, 900),
+    # the cap uses the largest non-current tag
+    ({NONCURRENT: 700, LEASE_NONCURRENT: 720, LEASE_CURRENT: 130, PAPER: 50,
+      DEBT_CURRENT: 180}, 900),
+    # current maturities: the plain family is tried before the lease family
+    ({NONCURRENT: 700, CURRENT: 100, LEASE_NONCURRENT: 720, LEASE_CURRENT: 105,
+      PAPER: 50, DEBT_CURRENT: 150}, 870),
 ])
 def test_total_debt_rule(tags, total_debt):
     assert _debt(**tags) == (None if total_debt is None else Decimal(total_debt))
