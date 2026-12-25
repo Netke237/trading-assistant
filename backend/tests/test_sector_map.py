@@ -1,10 +1,15 @@
-from app.data.sector_map import sector_for_symbol
+from app.data import index_lists
+from app.data.sector_map import _NAME_TO_ETF, sector_for_symbol
+
+
+def _a_committed_sp500_row() -> dict:
+    """Not a named company: the quarterly seed refresh may remove or reclassify any one."""
+    return index_lists.seed_rows("sp500")[0]
 
 
 def test_known_sp500_symbol_maps_to_sector_and_etf():
-    name, etf = sector_for_symbol("MMM")   # Industrials in sp500.csv
-    assert name == "Industrials"
-    assert etf == "XLI"
+    row = _a_committed_sp500_row()
+    assert sector_for_symbol(row["symbol"]) == (row["sector"], _NAME_TO_ETF[row["sector"]])
 
 
 def test_unknown_symbol_returns_none():
@@ -14,15 +19,15 @@ def test_unknown_symbol_returns_none():
 
 
 def test_case_insensitive():
-    name, etf = sector_for_symbol("mmm")
-    assert etf == "XLI"
+    row = _a_committed_sp500_row()
+    assert sector_for_symbol(row["symbol"].lower())[1] == _NAME_TO_ETF[row["sector"]]
 
 
 # ── H0a (STOCKS-HORIZON-T1): the lists first, then sector_overrides.csv ─────
 
 import pytest
 
-from app.data import index_lists, sector_map
+from app.data import sector_map
 
 
 @pytest.fixture
