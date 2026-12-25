@@ -62,7 +62,7 @@ Filers of the nightly universe that report the combined tag; that tag removed fr
 | + ShortTermBorrowings | 220 | 38 | 50 |
 | + CommercialPaper | 193 | 13 | 72 |
 | + larger of the two | 223 | 39 | 40 |
-| + STB minus current maturities | 230 | 15 | 58 |
+| + STB minus current maturities | 229 | 15 | 58 |
 | + DebtCurrent minus maturities (rejected) | 267 | 9 | 29 |
 | This plan's rule | 273 | 10 | 27 |
 
