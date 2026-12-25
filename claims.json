@@ -23,6 +23,14 @@
       "expires_at": "2026-12-25T13:58:48Z",
       "note": "Phone trade card BLOCKED and unverified banner (#1105): screenshots first",
       "task": "TREND-VALIDATION-1105"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/trend-validation-p02-939-cc0afced",
+      "claimed_at": "2026-12-25T11:12:28Z",
+      "expires_at": "2026-12-25T14:12:28Z",
+      "note": "P02.2 (#939): R3-F1 fix + follow-up audit + build",
+      "task": "TREND-VALIDATION-P02"
     }
   ]
 }
