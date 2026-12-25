@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import sqlite3
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _store: dict[str, dict] = {}
@@ -205,7 +209,16 @@ def invalidated_since(symbol: str, bars_generation: int) -> bool:
         return _invalidated_after_locked(symbol, bars_generation)
 
 
-async def set_cached(key: str, value: dict, *, bars_generation: int | None = None) -> None:
+async def set_cached(
+    key: str,
+    value: dict,
+    *,
+    bars_generation: int | None = None,
+    is_settled_input: bool = True,
+) -> None:
+    if not is_settled_input:
+        logger.debug("confidence_cache: skipped unsettled write for key %s", key)
+        return
     now = time.time()
     expires_at = now + _TTL_SECONDS
     with _lock:
@@ -226,6 +239,50 @@ async def set_cached(key: str, value: dict, *, bars_generation: int | None = Non
     # across up to ~500 symbols per scan — running it inline on the event loop
     # would stall every other concurrent request for the duration of each write.
     await asyncio.to_thread(_write_db_guarded, key, value, expires_at, bars_generation)
+
+
+async def set_cached_if_settled(
+    key: str,
+    value: dict,
+    *,
+    bars: list[dict],
+    as_of: datetime,
+    prices_are_raw: bool,
+    timeframe: str = "daily",
+    bars_generation: int | None = None,
+    settle_lag: timedelta = timedelta(hours=2),
+    feed_lag_seconds: int = 0,
+    require_provenance: bool = True,
+    verified_seam: dict | None = None,
+) -> bool:
+    """Write ``value`` under ``key`` only when ``bars`` is strictly point-in-time
+    and settled (no ``allow_post_as_of_fetch`` bypass). Returns ``True`` if written,
+    ``False`` if refused (leaving both memory and SQLite untouched)."""
+    from app.scoring.trend_assessment import bars_are_cache_safe
+
+    safe, blockers = bars_are_cache_safe(
+        bars,
+        as_of=as_of,
+        prices_are_raw=prices_are_raw,
+        timeframe=timeframe,
+        settle_lag=settle_lag,
+        feed_lag_seconds=feed_lag_seconds,
+        require_provenance=require_provenance,
+        verified_seam=verified_seam,
+    )
+    if not safe:
+        logger.debug(
+            "confidence_cache: refused write for key %s (blockers=%s)",
+            key, blockers,
+        )
+        return False
+    await set_cached(
+        key,
+        value,
+        bars_generation=bars_generation,
+        is_settled_input=True,
+    )
+    return True
 
 
 def get_cached(key: str) -> dict | None:
