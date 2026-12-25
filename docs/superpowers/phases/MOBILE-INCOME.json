@@ -1,0 +1,32 @@
+{
+  "id": "MOBILE-INCOME",
+  "name": "Income mode on the phone (#972, ADR 0006)",
+  "status": "shipped",
+  "tracking_issue": 972,
+  "branch": "board/mobile-income-1f4a90f0",
+  "size": "L",
+  "complexity": 3,
+  "completion_pct": 100,
+  "plan": "docs/superpowers/plans/2026-12-23-mobile-income-plan.md",
+  "door": "one-way (messages to people: Income phone and scheduled runs send the existing Telegram notice and Web Push alert; Kenneth chose to keep them, in session 2026-12-23)",
+  "audit_rounds": 2,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/income_saved_scan.py",
+    "pattern": "def trusted",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "plan_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "round 1 fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan dfda3c94: 0 gate findings. Below-gate notes (is_stale needs a datetime for the desktop job's ISO finished_at; phone isEntry/isJob/fetchManualRun guards must accept income; /manual/income route order; Income label follows mode change; mode labels must match lib/incomeScan.ts) passed to the tickets as notes, plan unchanged."
+  },
+  "tickets": "#1073 S1 (aa49de5f), #1074 S2 (6a3938b0), #1075 S3 (c03c5827), all closed",
+  "review": "one /pocock-code-review of 9f51fa9e...c03c5827 (two fresh reviewers): Standards 0 hard violations (smells: repeated mode switches, duplicated mode labels, private _jobs read, inline request shape); Spec: phone Income job with an untrusted result showed its count, phone did not shape-check income. Fixed once in cb311ef8.",
+  "pr": 1081,
+  "merge": "merged via PR #1081 at 0fc10191 (Kenneth merged, 2026-12-24); exact-head CI (backend, frontend, test) passed on 3da3ab65 (audited head 56d13982 + state and evidence-screenshot commits). #972 closed.",
+  "seq": 13
+}

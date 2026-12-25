@@ -80,7 +80,7 @@ it('keeps one live set of exit controls before methods and entry, budget and siz
   expect(group().getByText(/Order type Limit · Max fill \$5\.40/)).toBeVisible();
   expect(exit().getByText('Time exit')).toBeVisible();
   expect(budget().getByText('$3,750 (account default)')).toBeVisible();
-  expect(group().getByText(/Risk-derived size: 12 contracts \(12.50 exact\)/)).toBeVisible();
+  expect(group().getByText(/Risk-derived size: 12 contracts \(12\.50 exact\)/)).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Apply recommended contract size' })).toHaveLength(1);
   expect(screen.getByText('Arithmetic Profit Target').compareDocumentPosition(screen.getByRole('region', { name: 'Entry & position size' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -106,7 +106,7 @@ it('keeps percent/dollar override, zero-fit refusal and Use default without appl
   fireEvent.click(budget().getByRole('button', { name: 'Apply max loss override' }));
   expect(change).toHaveBeenLastCalledWith({ mode: 'percent', value: 0.005 });
   expect(budget().getByText('$500 (override: 0.50%)')).toBeVisible();
-  expect(group().getByText(/Risk-derived size: 1 contract \(1.66 exact\)/)).toBeVisible();
+  expect(group().getByText(/Risk-derived size: 1 contract \(1\.66 exact\)/)).toBeVisible();
   fireEvent.click(budget().getByRole('button', { name: 'Edit trade loss budget' }));
   fireEvent.click(budget().getByRole('button', { name: '$' }));
   fireEvent.change(budget().getByLabelText('Max loss override value'), { target: { value: '10' } });

@@ -1,0 +1,39 @@
+{
+  "id": "STOCKS-HORIZON-T3",
+  "name": "Scorer research: pre-registered protocol (ticket 07), then evidence and policy after Kenneth approves (#117)",
+  "status": "in_progress",
+  "tracking_issue": 117,
+  "branch": "board/stocks-horizon-t3-3f18e88d",
+  "size": "XL",
+  "complexity": 5,
+  "completion_pct": 15,
+  "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md",
+  "audit_rounds": 2,
+  "audit_clean": false,
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 2,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh gate-auditors a9867f7c694569b0a (round 1, 5 findings, fixed), a92bc1fc2b3c6db54 (round 2, 0 findings)",
+    "reviewed": "round 1: protocol at 0e29a3a3; round 2: git diff 0e29a3a3..d3f68adb"
+  },
+  "verify": {
+    "kind": "present",
+    "path": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-policy.md",
+    "pattern": "Policy decision",
+    "note": "Expected absent until ticket 09 (the ranking-versus-filter policy) is written; presence only, not proof of behaviour, audit or merge. Ticket 08, the research script, is the separate target STOCKS-HORIZON-T3-BUILD."
+  },
+  "owner": "agent",
+  "depends_on": [
+    "STOCKS-HORIZON-T2"
+  ],
+  "covers": [
+    "decision STOCKS-PARAMS-PER-HORIZON-2026-10-05",
+    "docs/adr/0001-stocks-parameters-per-horizon.md",
+    "decision C4-ROUND1-2026-10-05 Q1"
+  ],
+  "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter). This session: protocol only; tickets 08 and 09 wait for Kenneth's protocol approval.",
+  "note": "2026-12-01. Protocol plan stage clean after 2 rounds (round 2: 0 gate findings, fresh auditor). Protocol approved by Kenneth 2026-12-01 (decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01). Ticket 08 (research script, mini-PC run) is next; ticket 09 waits for the J1 report. The protocol is the deliverable of this docs PR. Live weights unchanged. Live weights stay unchanged under every outcome.",
+  "seq": 9
+}

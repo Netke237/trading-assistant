@@ -61,7 +61,7 @@ it('retains real zero-trade curves and discloses open equity without a fabricate
  render(<CandidateBacktestWorkspace artifact={{...artifact,detail:{...artifact.detail,trades:[],open_positions:[{id:'o',direction:'Bullish',entry_time:1700000000,entry_price:40.5,size:3,unrealized_pnl:4}],summary:{...artifact.detail.summary,n_trades:0}}}}/>);
  expect(screen.getByText(/Successful result: zero closed trades/)).toBeInTheDocument();
  expect(screen.getByText(/mark-to-market/)).toBeInTheDocument();
- expect(screen.getByText(/40.5/)).toBeInTheDocument();
+ expect(screen.getByText(/40\.5/)).toBeInTheDocument();
  // Return % is the recorded index minus 100; Index 100 is the raw recorded index.
  expect(pane(PERFORMANCE).series[0].setData).toHaveBeenLastCalledWith([{time:1700000000,value:0}]);
  fireEvent.click(screen.getByRole('button',{name:'Index 100'}));

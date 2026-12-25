@@ -1,5 +1,7 @@
 import type { Drawing } from '@/types/overlays';
 import type { DrawingHandle } from './drawingGeometry';
+import { channelPixels } from './channel';
+import { fibLevelPrice, fibLevels } from './fibRetracement';
 import { ARROW_MARKER_S, ARROW_MARKER_H, ARROW_MARKER_OFFSET } from '@/lib/chartPrimitives/ArrowUpPrimitive';
 
 export function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
@@ -14,10 +16,11 @@ export function distToSegment(px: number, py: number, x1: number, y1: number, x2
 export type Handle = DrawingHandle;
 export interface HitResult { hit: boolean; handle: Handle; }
 
-/** toX: time->pixel, toY: price->pixel. tol in pixels. */
+/** toX: time->pixel, toY: price->pixel. tol in pixels. `fibExtraLevels`: the extra Fibonacci lines are drawn. */
 export function hitTestDrawing(
   d: Drawing, px: number, py: number,
   toX: (time: number) => number | null, toY: (price: number) => number | null, tol: number,
+  { fibExtraLevels = false }: { fibExtraLevels?: boolean } = {},
 ): HitResult {
   const near = (x: number | null, y: number | null) => x != null && y != null && Math.hypot(px - x, py - y) <= tol;
   const p0 = d.points[0];
@@ -78,6 +81,21 @@ export function hitTestDrawing(
     return { hit: dist <= radius + tol, handle: 'whole' };
   }
 
+  // channel: the three handles, then any of its three lines
+  if (d.kind === 'channel') {
+    // Extended lines only need to reach the pointer.
+    const c = channelPixels(d, toX, toY, px + tol);
+    if (!c) return { hit: false, handle: null };
+    const x0 = toX(p0.time), y0 = toY(p0.price), x1 = toX(d.points[1].time), y1 = toY(d.points[1].price);
+    if (near(x0, y0)) return { hit: true, handle: 'p0' };
+    if (near(x1, y1)) return { hit: true, handle: 'p1' };
+    if (near(c.widthHandle.x, c.widthHandle.y)) return { hit: true, handle: 'width' };
+    const onLine = [c.main, c.parallel, c.middle].some(
+      ([a, b]) => distToSegment(px, py, a.x, a.y, b.x, b.y) <= tol,
+    );
+    return { hit: onLine, handle: 'whole' };
+  }
+
   // 2-point kinds: arrow / trendline / rect
   const p1 = d.points[1];
   if (!p1) return { hit: false, handle: null };
@@ -91,6 +109,14 @@ export function hitTestDrawing(
       px >= Math.min(x0, x1) - tol && px <= Math.max(x0, x1) + tol &&
       py >= Math.min(y0, y1) - tol && py <= Math.max(y0, y1) + tol;
     return { hit: inBox, handle: 'whole' };
+  }
+  // fib: any drawn level line, spanning the two points' x
+  if (d.kind === 'fib') {
+    const onLine = fibLevels(fibExtraLevels).some((level) => {
+      const y = toY(fibLevelPrice(p0.price, p1.price, level));
+      return y != null && distToSegment(px, py, x0, y, x1, y) <= tol;
+    });
+    return { hit: onLine, handle: 'whole' };
   }
   if (d.kind === 'trendline' || d.kind === 'arrow') {
     return { hit: distToSegment(px, py, x0, y0, x1, y1) <= tol, handle: 'whole' };

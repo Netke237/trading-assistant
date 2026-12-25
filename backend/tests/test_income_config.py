@@ -1,7 +1,7 @@
 """INCOME-SCANNER-T1 (#919): the Income rules file, its loader and its health check.
 
 Spec #915: thresholds are in 0-100 units, Ripster cloud 2 is 5/12, clouds 3 and 4 are
-carried as UNVERIFIED defaults, the credit assumption defaults to the bid, and the
+34/50 and 72/89 (accepted by Kenneth on 2026-12-24), the credit assumption defaults to the bid, and the
 existing long-premium rules stay exactly as they were.
 """
 from __future__ import annotations
@@ -46,13 +46,13 @@ def test_shipped_mode_rules_for_the_other_three_modes(doc):
     assert "max_yield_pct" not in m["aggressive_assignment"]
 
 
-def test_ripster_periods_and_unverified_flags(doc):
+def test_ripster_periods_are_the_accepted_ones(doc):
     r = doc["ripster"]
     assert (r["cloud2"]["fast"], r["cloud2"]["slow"]) == (5, 12)
     assert r["cloud2"]["verified"] is True
     assert (r["cloud3"]["fast"], r["cloud3"]["slow"]) == (34, 50)
     assert (r["cloud4"]["fast"], r["cloud4"]["slow"]) == (72, 89)
-    assert r["cloud3"]["verified"] is False and r["cloud4"]["verified"] is False
+    assert r["cloud3"]["verified"] is True and r["cloud4"]["verified"] is True
     assert "cloud1" not in r  # cloud 1 is off
 
 
@@ -112,14 +112,39 @@ def test_shipped_file_has_no_errors():
     assert report["checked"]
 
 
-def test_unverified_cloud_periods_are_reported_as_a_warning():
-    msgs = " ".join(w["message"] for w in income_config.health()["warnings"])
-    assert "cloud3" in msgs and "cloud4" in msgs and "unverified" in msgs.lower()
+def test_shipped_cloud_periods_raise_no_warning():
+    assert not [w for w in income_config.health()["warnings"] if w["path"].startswith("ripster")]
 
 
-def test_empty_macro_list_is_reported_as_out_of_date():
-    msgs = " ".join(w["message"] for w in income_config.health()["warnings"])
+def test_unverified_cloud_periods_are_reported_as_a_warning(doc):
+    doc["ripster"]["cloud3"]["verified"] = False
+    warned = [w for w in income_config.validate(doc)["warnings"] if w["path"].startswith("ripster")]
+    assert [w["path"] for w in warned] == ["ripster.cloud3"]
+    assert "34/50" in warned[0]["message"] and "unverified" in warned[0]["message"]
+
+
+def test_empty_macro_list_is_reported_as_out_of_date(doc):
+    doc["market_safety"].update(macro_events=[], macro_events_valid_through=None)
+    msgs = " ".join(w["message"] for w in income_config.validate(doc)["warnings"])
     assert "macro" in msgs.lower()
+
+
+def test_shipped_macro_calendar_is_the_2027_schedule(doc):
+    # #1070. A wrong date silently misses an event day, so every date is pinned literally.
+    ms = doc["market_safety"]
+    by_name: dict[str, list[str]] = {}
+    for event in ms["macro_events"]:
+        by_name.setdefault(event["name"], []).append(event["date"])
+    assert {name: sorted(dates) for name, dates in by_name.items()} == {
+        # Second day of each meeting. October 2027 is a strategy meeting with no decision.
+        "FOMC": ["2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28",
+                 "2027-09-15", "2027-11-17"],
+        "JOBS": ["2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04",
+                 "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03"],
+        "CPI": ["2027-01-13", "2027-02-11", "2027-03-10", "2027-04-13", "2027-05-12", "2027-06-10",
+                "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10"],
+    }
+    assert ms["macro_events_valid_through"] == "2027-12-31"
 
 
 @pytest.mark.parametrize("mutate,needle", [
@@ -218,4 +243,5 @@ def test_long_premium_rules_are_untouched():
 
 def test_existing_health_report_does_not_list_the_income_file():
     from app.services import config_health
-    assert config_health.FILES == ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
+    assert config_health.FILES == ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml",
+                                   "edgar_predecessor_ciks.yaml")

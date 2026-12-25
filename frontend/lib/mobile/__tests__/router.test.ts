@@ -66,6 +66,14 @@ describe('manual runs and trade cards', () => {
     expect(parseRoute(scanManualHash('options'))).toEqual({ screen: 'scan-manual', mode: 'options' });
   });
 
+  it('reads #/scan/manual/income, which has no trade card', () => {
+    expect(parseRoute('#/scan/manual/income')).toEqual({ screen: 'scan-manual', mode: 'income' });
+    expect(parseRoute(scanManualHash('income'))).toEqual({ screen: 'scan-manual', mode: 'income' });
+    for (const hash of ['#/scan/manual/income/', `#/scan/manual/income/${SCAN}`, `#/scan/manual/income/${SCAN}/AAPL`]) {
+      expect(parseRoute(hash)).toEqual(home);
+    }
+  });
+
   const sources: CardSource[] = [
     { kind: 'manual', mode: 'options', scanId: SCAN, symbol: 'AAPL' },
     { kind: 'manual', mode: 'stocks', scanId: 'REC-20261201-AB12CD34', symbol: 'BRK.B' },

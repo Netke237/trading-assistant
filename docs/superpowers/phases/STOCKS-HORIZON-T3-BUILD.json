@@ -1,0 +1,33 @@
+{
+  "id": "STOCKS-HORIZON-T3-BUILD",
+  "name": "Scorer research script and mini-PC run-book (ticket 08 of #117); the run, the freeze and ticket 09 are not part of this target",
+  "status": "built",
+  "tracking_issue": 117,
+  "branch": "board/stocks-horizon-t3-3f18e88d",
+  "size": "L",
+  "complexity": 4,
+  "completion_pct": 85,
+  "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-research-script-plan.md",
+  "audit_rounds": 3,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 2,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh gate-auditors acf862561c5caa611 (round 1, 1 finding: the freeze was not tied to the code that produced the selection; fixed by plan section 2a), a12af910033b3a002 (round 2, 0 findings)",
+    "reviewed": "round 1: the build plan as first committed; round 2: git diff 6c5787ba~1..6c5787ba"
+  },
+  "verify": {
+    "kind": "present",
+    "path": "backend/scripts/scorer_research.py",
+    "pattern": "def main",
+    "note": "Expected absent until ticket 08 builds the research script; presence only, not proof of behaviour, audit or merge."
+  },
+  "owner": "agent",
+  "covers": [
+    "STOCKS-HORIZON-T3 ticket 08",
+    "decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01"
+  ],
+  "seq": 10
+}

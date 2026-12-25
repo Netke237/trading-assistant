@@ -28,7 +28,8 @@ import { useScanParamsStore } from '@/lib/scanParamsStore';
 import { useSearchProfilesStore } from '@/lib/searchProfilesStore';
 import { useConfigHealthStore } from '@/lib/configHealthStore';
 import { resolveProfileToScanRequest, scheduleRiskIgnored } from '@/lib/scanScheduleResolve';
-import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getConfidenceSchedule, saveConfidenceSchedule, triggerConfidenceRun, getConfidenceStatus, type ConfidenceSchedule, type ConfidenceStatus, getIndexListReport, previewIndexLists, applyIndexLists, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type IndexListReport, type IndexListPreview, type IndexListName, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun } from '@/lib/api';
+import { INCOME_MODES, type IncomeMode } from '@/lib/incomeScan';
+import { api, getRiskSettings, saveRiskSettings, type RiskSettings, getHistoryRetention, saveHistoryRetention, getIngestionSchedule, saveIngestionSchedule, triggerIngestionNow, getIngestionStatus, getEdgarSchedule, saveEdgarSchedule, triggerEdgarPrefetch, getSp500Schedule, saveSp500Schedule, triggerSp500Update, getConfidenceSchedule, saveConfidenceSchedule, triggerConfidenceRun, getConfidenceStatus, type ConfidenceSchedule, type ConfidenceStatus, getIndexListReport, previewIndexLists, applyIndexLists, getTuningSchedule, saveTuningSchedule, startTuningJob, getTuningJob, getTuningJobCount, clearTuningJobs, adoptStrategyParams, type IngestionSchedule, type IngestionStatus, type IndexListReport, type IndexListPreview, type IndexListName, type TuningJob, type TuningJobCount, type WfoProposal, type ScanScheduleEntry, type ScanScheduleRun, type IncomeScanRequestBody } from '@/lib/api';
 import type { RiskLimits } from '@/types/domain';
 import { PREMIUM_STOP_MAX_PCT, premiumStopMinWholeCentEntry, premiumStopPctLabel } from '@/lib/premiumStop';
 import type { SearchProfile } from '@/types/searchProfile';
@@ -735,6 +736,19 @@ function formatRunTime(iso: string): string {
   }
 }
 
+/** The fields an Income schedule entry carries instead of a saved search profile. */
+function incomeEntryFields(mode: IncomeMode, beginnerOnly: boolean) {
+  const name = INCOME_MODES.find((m) => m.id === mode)?.label ?? mode;
+  return {
+    profile_id: `income:${mode}`,
+    profile_name: beginnerOnly ? `${name} (beginner)` : name,
+    profile_synced_at: new Date().toISOString(),
+    resolved_request: { mode, beginner_only: beginnerOnly },
+  };
+}
+
+const incomeEntryLabel = (mode: IncomeMode) => `Income · ${INCOME_MODES.find((m) => m.id === mode)?.label ?? mode}`;
+
 function ScheduledScansSection() {
   const [entries, setEntries] = useState<ScanScheduleEntry[]>([]);
   const [lastRuns, setLastRuns] = useState<Record<string, ScanScheduleRun | null>>({});
@@ -782,6 +796,24 @@ function ScheduledScansSection() {
         profile_name: candidate.name,
         profile_synced_at: new Date().toISOString(),
         resolved_request: resolved,
+        pattern: 'fixed_time',
+        enabled: true,
+        days_of_week: [0, 1, 2, 3, 4],
+        fire_time: '09:00',
+      });
+      void refresh();
+    } catch {
+      setAddError('Could not create the entry — check the backend is reachable.');
+    }
+  }
+
+  async function addIncomeEntry() {
+    setAddError('');
+    try {
+      await api.createScanScheduleEntry({
+        label: incomeEntryLabel('monthly_churn'),
+        mode: 'income',
+        ...incomeEntryFields('monthly_churn', false),
         pattern: 'fixed_time',
         enabled: true,
         days_of_week: [0, 1, 2, 3, 4],
@@ -852,7 +884,7 @@ function ScheduledScansSection() {
     <>
       <SectionIntro
         title="Scheduled scans"
-        blurb="Any number of independently-scheduled scan entries, each pointed at a saved search profile — options and stocks entries never share a cadence/window. 'Fixed time' fires once at a clock time on the selected weekdays; 'Loop' repeats on a cadence within a time window. A schedule entry always reflects its profile's last explicit save — editing it here changes only the schedule, not the profile."
+        blurb="Any number of independently-scheduled scan entries. An options or stocks entry points at a saved search profile; an Income entry picks an Income mode instead. Entries never share a cadence/window. 'Fixed time' fires once at a clock time on the selected weekdays; 'Loop' repeats on a cadence within a time window. An options or stocks entry always reflects its profile's last explicit save — editing it here changes only the schedule, not the profile."
       />
       {loadError && <Row label=""><Text size={12} tone="reject">{loadError}</Text></Row>}
       {entries.length === 0 && !loadError && (
@@ -880,6 +912,9 @@ function ScheduledScansSection() {
           </button>
           <button type="button" className={styles.btn} onClick={() => void addEntry('stocks')}>
             + Add stocks entry
+          </button>
+          <button type="button" className={styles.btn} onClick={() => void addIncomeEntry()}>
+            + Add Income entry
           </button>
           {addError && <Text size={11} tone="reject">{addError}</Text>}
         </div>
@@ -916,7 +951,10 @@ function ScheduleEntryRow({
   const [rowError, setRowError] = useState<string>('');
   useEffect(() => { setLabel(entry.label); }, [entry.label]);
 
-  const isProfileMissing = Boolean(entry.profile_id) && !profiles.some((p) => p.id === entry.profile_id);
+  const income = entry.mode === 'income'
+    ? (entry.resolved_request as IncomeScanRequestBody)
+    : null;
+  const isProfileMissing = !income && Boolean(entry.profile_id) && !profiles.some((p) => p.id === entry.profile_id);
 
   const handleUpdate = async (patch: Partial<ScanScheduleEntry>) => {
     const res = await onUpdate(patch);
@@ -931,8 +969,8 @@ function ScheduleEntryRow({
   return (
     <div className={styles.row} style={{ alignItems: 'flex-start', borderTop: '1px solid var(--border-subtle)', paddingTop: 12 }}>
       <div className={styles.rowLabel}>
-        <span className={styles.defaultTag}>{entry.mode === 'options' ? 'Options' : 'Stocks'}</span>
-        {stale && <Text size={11} tone="caution">May be out of date — last re-sync push failed</Text>}
+        <span className={styles.defaultTag}>{income ? 'Income' : entry.mode === 'options' ? 'Options' : 'Stocks'}</span>
+        {stale && !income && <Text size={11} tone="caution">May be out of date — last re-sync push failed</Text>}
         {isProfileMissing && (
           <Text size={11} tone="caution" className="schedule-missing-profile-warning">
             Profile missing or deleted — select an available profile to reassign.
@@ -958,30 +996,59 @@ function ScheduleEntryRow({
               }
             }}
           />
-          <select
-            className={styles.input}
-            value={entry.profile_id}
-            onChange={async (e) => {
-              const p = profiles.find((pr) => pr.id === e.target.value);
-              if (!p) return;
-              try {
-                const resolved = resolveProfileToScanRequest(p);
-                await handleUpdate({
-                  profile_id: p.id, profile_name: p.name,
-                  profile_synced_at: new Date().toISOString(), resolved_request: resolved,
-                });
-              } catch (err) {
-                setRowError(err instanceof Error ? err.message : 'Could not resolve selected profile into a scan request.');
-              }
-            }}
-          >
-            {isProfileMissing && (
-              <option value={entry.profile_id} disabled>
-                {entry.profile_name || entry.profile_id} (missing)
-              </option>
-            )}
-            {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          {income ? (
+            <>
+              <select
+                className={styles.input}
+                aria-label="Income mode"
+                value={income.mode}
+                onChange={(e) => {
+                  const mode = e.target.value as IncomeMode;
+                  // The label follows the mode unless the user typed their own.
+                  const follows = label === incomeEntryLabel(income.mode);
+                  void handleUpdate({
+                    ...incomeEntryFields(mode, income.beginner_only),
+                    ...(follows ? { label: incomeEntryLabel(mode) } : {}),
+                  });
+                }}
+              >
+                {INCOME_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={income.beginner_only}
+                  onChange={(e) => void handleUpdate(incomeEntryFields(income.mode, e.target.checked))}
+                />
+                <Text size={11}>Beginner ETFs only</Text>
+              </label>
+            </>
+          ) : (
+            <select
+              className={styles.input}
+              value={entry.profile_id}
+              onChange={async (e) => {
+                const p = profiles.find((pr) => pr.id === e.target.value);
+                if (!p) return;
+                try {
+                  const resolved = resolveProfileToScanRequest(p);
+                  await handleUpdate({
+                    profile_id: p.id, profile_name: p.name,
+                    profile_synced_at: new Date().toISOString(), resolved_request: resolved,
+                  });
+                } catch (err) {
+                  setRowError(err instanceof Error ? err.message : 'Could not resolve selected profile into a scan request.');
+                }
+              }}
+            >
+              {isProfileMissing && (
+                <option value={entry.profile_id} disabled>
+                  {entry.profile_name || entry.profile_id} (missing)
+                </option>
+              )}
+              {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
           <select
             className={styles.input}
             value={entry.pattern}

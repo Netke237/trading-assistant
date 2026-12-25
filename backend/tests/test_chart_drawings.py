@@ -2,6 +2,9 @@
 """CRUD tests for /chart/drawings — mirroring test_alert_router.py harness."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient, ASGITransport
 
@@ -191,3 +194,85 @@ async def test_measure_takes_exactly_two_points(n_points, expected):
             return
         listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
         assert [(d['kind'], d['points']) for d in listed] == [('measure', payload['points'])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('n_points, expected', [(1, 422), (2, 200), (3, 422)])
+async def test_fib_takes_exactly_two_points(n_points, expected):
+    app = await _make_app()
+    payload = {
+        'id': 'f1',
+        'symbol': 'AAPL',
+        'interval': '1D',
+        'kind': 'fib',
+        'points': [{'time': i, 'price': 100.0 + i} for i in range(n_points)],
+        'color': '#fff',
+        'width': 1,
+        'createdAt': '2026-12-23T00:00:00Z',
+    }
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=payload)
+        assert resp.status_code == expected, resp.text
+        if expected == 422:
+            assert f'fib requires exactly 2 points, got {n_points}' in resp.text
+            return
+        listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+        assert [(d['kind'], d['points']) for d in listed] == [('fib', payload['points'])]
+
+
+# The frontend's isSavableDrawing reads the same file, so the two cannot drift apart.
+_VALIDATION_CASES = json.loads(
+    (Path(__file__).parent / 'fixtures' / 'drawing_validation.json').read_text()
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('case', _VALIDATION_CASES, ids=lambda c: c['name'])
+async def test_validator_on_shared_fixtures(case):
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=case['drawing'])
+        assert resp.status_code == (200 if case['accepted'] else 422), resp.text
+        if case['accepted']:
+            listed = (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()
+            assert [(d['kind'], d['points'], d['text']) for d in listed] == [
+                (case['drawing']['kind'], case['drawing']['points'], case['drawing']['text'])
+            ]
+
+
+# ── Lock (#1035) ─────────────────────────────────────────────────────────────
+
+_LOCKABLE = {
+    'id': 'lk', 'symbol': 'AAPL', 'interval': '1D', 'kind': 'hline',
+    'points': [{'time': 0, 'price': 150.0}], 'color': '#fff', 'width': 1,
+    'createdAt': '2026-12-24T00:00:00Z',
+}
+
+
+@pytest.mark.asyncio
+async def test_upsert_without_locked_keeps_the_stored_lock():
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        async def stored():
+            return (await client.get('/chart/drawings', params={'symbol': 'AAPL'})).json()[0]
+
+        await client.post('/chart/drawings', json={**_LOCKABLE, 'locked': True})
+        assert (await stored())['locked'] is True
+
+        # An older client does not send `locked`; null means the same.
+        for body in ({**_LOCKABLE, 'color': '#f00'}, {**_LOCKABLE, 'locked': None}):
+            resp = await client.post('/chart/drawings', json=body)
+            assert resp.json()['locked'] is True
+            assert (await stored())['locked'] is True
+
+        await client.post('/chart/drawings', json={**_LOCKABLE, 'locked': False})
+        assert (await stored())['locked'] is False
+
+
+@pytest.mark.asyncio
+async def test_a_new_drawing_without_locked_is_unlocked():
+    app = await _make_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+        resp = await client.post('/chart/drawings', json=_LOCKABLE)
+        assert resp.json()['locked'] is False
+        assert (await client.get('/chart/drawings')).json()[0]['locked'] is False

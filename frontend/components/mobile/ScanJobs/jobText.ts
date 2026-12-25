@@ -1,5 +1,5 @@
 import { formatLocalTime } from '@/lib/mobile/formatTime';
-import type { JobStatus, RunOrigin, ScanJob } from '@/lib/mobile/scanJobs';
+import type { JobStatus, RunMode, RunOrigin, ScanJob } from '@/lib/mobile/scanJobs';
 
 const STATE_LABEL: Record<string, string> = {
   queued: 'Queued', running: 'Running', succeeded: 'Succeeded', failed: 'Failed',
@@ -22,6 +22,8 @@ export const finishedAt = (job: ScanJob): number | null => {
   const at = job.finished_at ? Date.parse(job.finished_at) : NaN;
   return Number.isNaN(at) ? null : at;
 };
+
+export const MODE_LABEL: Record<RunMode, string> = { options: 'Options', stocks: 'Stocks', income: 'Income' };
 
 const ORIGIN_LABEL: Record<RunOrigin, string> = {
   phone: 'Phone run', schedule: 'Scheduled run', manual: 'Manual run on the PC',

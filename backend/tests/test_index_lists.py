@@ -8,12 +8,14 @@ from __future__ import annotations
 import csv
 import logging
 import shutil
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
 from app.data import index_lists, sector_map, universe_presets
 from app.data.universe_presets import SECTOR_ETF_TO_NAME, expand_universe
+from app.services.index_membership_service import CANONICAL_SECTORS, ROW_RANGES
 
 REAL_SEED_DIR = Path(__file__).resolve().parents[1] / "app" / "data"
 
@@ -52,31 +54,37 @@ def _seed_all(seed: Path) -> None:
 
 
 # ── the real files ───────────────────────────────────────────────────────────
+# The quarterly job (.github/workflows/index-seed-refresh.yml) rewrites these files, so nothing here
+# pins a member or a count: only what must hold after any refresh.
 
-def test_todays_517_row_file_loads_as_the_runtime_file(dirs):
+def _file_rows(path: Path) -> list[dict]:
+    """The file read without the loader, to compare the loader against."""
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def test_the_committed_sp500_file_loads_as_the_runtime_file(dirs):
     seed, runtime = dirs
     runtime.mkdir()
     shutil.copyfile(REAL_SEED_DIR / "sp500.csv", runtime / "sp500.csv")
     # seed dir is empty: only the runtime file can answer
     rows = index_lists.load_rows("sp500")
-    assert len(rows) == 517
     assert index_lists.source_path("sp500") == runtime / "sp500.csv"
-    mmm = next(r for r in rows if r["symbol"] == "MMM")
-    assert mmm["sector"] == "Industrials" and float(mmm["liquidity"]) > 0
-    assert set(index_lists.COLUMNS) <= set(mmm)   # name and industry exist, empty
+    on_disk = _file_rows(REAL_SEED_DIR / "sp500.csv")
+    assert [(r["symbol"], r["sector"], r["liquidity"]) for r in rows] == \
+        [(r["symbol"], r["sector"], r["liquidity"]) for r in on_disk]
+    assert sum(float(r["liquidity"] or 0) > 0 for r in rows) > len(rows) // 2
+    assert set(index_lists.COLUMNS) <= set(rows[0])   # name and industry exist, even if empty
 
 
-def test_committed_seeds_load_with_the_expected_sizes():
-    assert len(index_lists.seed_rows("sp500")) == 517
-    assert len(index_lists.seed_rows("ndx100")) == 101
-    assert len(index_lists.seed_rows("dow30")) == 30
-    assert index_lists.symbols("dow30") == [
-        "AAPL", "AMGN", "AXP", "BA", "CAT", "CRM", "CSCO", "CVX", "DIS", "DOW",
-        "GS", "HD", "HON", "IBM", "INTC", "JNJ", "JPM", "KO", "MCD", "MMM",
-        "MRK", "MSFT", "NKE", "PG", "TRV", "UNH", "V", "VZ", "WBA", "WMT",
-    ]
-    ndx = index_lists.symbols("ndx100")
-    assert ndx[:3] == ["AAPL", "MSFT", "NVDA"] and ndx[-2:] == ["ADI", "CMCSA"]
+@pytest.mark.parametrize("name", index_lists.LIST_NAMES)
+def test_committed_seeds_load_and_are_well_formed(name):
+    rows = index_lists.seed_rows(name)      # raises on a bad ticker or a duplicate
+    lo, hi = ROW_RANGES[name]
+    assert lo <= len(rows) <= hi
+    assert len(rows) == len(_file_rows(REAL_SEED_DIR / f"{name}.csv"))
+    assert {r["sector"] for r in rows} <= CANONICAL_SECTORS | {"Unknown"}
+    assert index_lists.symbols(name) == [r["symbol"] for r in rows]
 
 
 # ── read rule and read validation ────────────────────────────────────────────
@@ -160,13 +168,15 @@ def test_first_start_copies_the_current_file_keeping_volumes(dirs):
     assert sorted(copied) == ["dow30", "ndx100", "sp500"]
     assert (runtime / "sp500.csv").read_bytes() == (seed / "sp500.csv").read_bytes()
     assert index_lists.source_path("sp500") == runtime / "sp500.csv"
-    vols = {r["symbol"]: r["liquidity"] for r in csv.DictReader((runtime / "sp500.csv").open(encoding="utf-8"))}
-    assert vols["MMM"] == "600.28"
+    first = next(r for r in _file_rows(REAL_SEED_DIR / "sp500.csv") if r["liquidity"])
+    vols = {r["symbol"]: r["liquidity"] for r in _file_rows(runtime / "sp500.csv")}
+    assert vols[first["symbol"]] == first["liquidity"]
     # a second start copies nothing and never overwrites a runtime file
-    (runtime / "sp500.csv").write_text((runtime / "sp500.csv").read_text(encoding="utf-8").replace("600.28", "1.5"),
-                                       encoding="utf-8")
+    edited = (runtime / "sp500.csv").read_text(encoding="utf-8").replace(first["liquidity"], "1.5", 1).encode("utf-8")
+    assert edited != (seed / "sp500.csv").read_bytes()
+    (runtime / "sp500.csv").write_bytes(edited)
     assert index_lists.ensure_runtime_files() == []
-    assert "1.5" in (runtime / "sp500.csv").read_text(encoding="utf-8")
+    assert (runtime / "sp500.csv").read_bytes() == edited
 
 
 def test_write_rows_round_trips_and_keeps_extra_columns(dirs):
@@ -304,12 +314,14 @@ def test_a_removed_symbol_keeps_its_sector_through_retired_csv(dirs, tmp_path):
 
 
 def test_a_nasdaq_only_member_has_its_sector_on_real_data():
-    for sym in ("ASML", "DDOG", "WDAY", "PDD"):
-        assert sym not in index_lists.symbols("sp500")
-        assert sector_map.sector_for_symbol(sym)[0] is not None
+    sp = set(index_lists.symbols("sp500"))
+    only = {r["symbol"]: r["sector"] for r in index_lists.seed_rows("ndx100")
+            if r["symbol"] not in sp and r["sector"] != "Unknown"}
+    assert only
+    assert {s: sector_map.sector_for_symbol(s)[0] for s in only} == only
 
 
-# ── presets read at use time; counts unchanged ───────────────────────────────
+# ── presets read at use time; counts consistent ──────────────────────────────
 
 def test_ndx100_and_dow30_are_no_longer_constants():
     assert not hasattr(universe_presets, "NDX100")
@@ -333,17 +345,16 @@ def test_preset_unavailable_when_no_list_file_is_usable(dirs):
         expand_universe(["NDX100"])
 
 
-def test_sector_universe_sizes_are_unchanged_for_todays_data():
-    # measured on origin/main 09b54994 before the loader existed
-    expected = {"XLK": 65, "XLC": 19, "XLY": 48, "XLI": 72, "XLF": 64, "XLP": 31,
-                "XLV": 62, "XLB": 22, "XLRE": 30, "XLU": 31, "XLE": 21}
-    assert {e: len(expand_universe([f"SECTOR:{e}"])) for e in SECTOR_ETF_TO_NAME} == expected
-    assert (len(expand_universe(["SP500"])), len(expand_universe(["NDX100"])), len(expand_universe(["DOW30"]))) == (517, 101, 30)
+def test_sector_universe_sizes_add_up_to_the_committed_sp500():
+    rows = index_lists.seed_rows("sp500")
+    per_sector = Counter(r["sector"] for r in rows)
+    sizes = {name: len(expand_universe([f"SECTOR:{e}"])) for e, name in SECTOR_ETF_TO_NAME.items()}
+    assert sizes == dict(per_sector)          # every S&P 500 row is in exactly its own sector
+    assert sum(sizes.values()) == len(rows)
+    for preset, name in (("SP500", "sp500"), ("NDX100", "ndx100"), ("DOW30", "dow30")):
+        assert expand_universe([preset]) == [r["symbol"] for r in index_lists.seed_rows(name)]
     from app.routers import sectors
-    assert sectors._build_sector_counts() == {
-        "Industrials": 72, "Health Care": 62, "Technology": 65, "Utilities": 31, "Financials": 64,
-        "Materials": 22, "Consumer Discretionary": 48, "Real Estate": 30, "Comm. Services": 19,
-        "Consumer Staples": 31, "Energy": 21}
+    assert sectors._build_sector_counts() == sizes
 
 
 def test_sector_counts_cache_follows_a_rewritten_list(dirs):

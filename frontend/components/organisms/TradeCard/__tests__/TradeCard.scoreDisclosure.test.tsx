@@ -151,7 +151,7 @@ it('shows real unmeasured sentiment by default, clears stale candidate values an
   expect(screen.getByText('+27.4%')).toBeVisible();
   rerender(<TradeCard data={{ ...card, symbol: 'NEXT', sentiment: { ...measuredSentiment, insufficient_data: true } }} />);
   expect(screen.getByText('Regime: Unmeasured')).toBeVisible();
-  expect(screen.queryByText(/27.4%|State Bull|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/27\.4%|State Bull|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
   rerender(<TradeCard data={{ ...card, sentiment: { ...measuredSentiment, conviction_pct: 0 } }} />);
   expect(screen.getByText('0%')).toBeVisible();
   expect(screen.queryByText('Regime: Unmeasured')).not.toBeInTheDocument();

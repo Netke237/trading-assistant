@@ -59,7 +59,7 @@ def test_safe_market_returns_safe_and_cash_reserve_text():
     assert safety.qqq_weekly_green_clouds == 3
     assert safety.vix_latest == 15.5
     assert safety.vix_change_pct == 3.33
-    assert safety.macro_events_out_of_date is True
+    assert safety.macro_events_out_of_date is False
     assert "20%" in safety.cash_reserve_text and "40%" in safety.cash_reserve_text
 
 
@@ -277,6 +277,43 @@ def test_macro_events_window_and_malformed_and_freshness():
     empty = {"event_window_days": 2, "macro_events": [], "macro_events_valid_through": None}
     res = income_market_safety.check_macro_events(empty, today=date(2026, 12, 20))
     assert not res["blocking_reasons"] and res["out_of_date"] is True
+
+
+def test_every_shipped_macro_event_stops_a_scan():
+    ms = _cfg()["market_safety"]
+    assert len(ms["macro_events"]) == 31
+    for event in ms["macro_events"]:
+        day = date.fromisoformat(event["date"])
+        for today in (day - timedelta(days=2), day):
+            reasons = income_market_safety.check_macro_events(ms, today=today)["blocking_reasons"]
+            assert any(f"{event['name']} on {event['date']}" in r for r in reasons), (event, today)
+
+
+@pytest.mark.parametrize("now,vix,verdict", [
+    # Wed, 2 days before the 2027-01-08 jobs report.
+    (datetime(2027, 1, 6, 10, 0, tzinfo=ET), ("2027-01-04", "2027-01-05"), "unsafe"),
+    # Tue, 3 days before it. 2027-01-01 is a holiday.
+    (datetime(2027, 1, 5, 10, 0, tzinfo=ET), ("2026-12-31", "2027-01-04"), "safe"),
+])
+def test_whole_gate_around_the_january_jobs_report(now, vix, verdict):
+    safety = income_market_safety.evaluate_market_safety(
+        _cfg(),
+        qqq_daily=_qqq_daily_through(date(2026, 12, 31), trend="up"),
+        vix_daily=_vix_pair(vix[0], 15.0, vix[1], 15.0),
+        now=now,
+    )
+    assert safety.verdict == verdict
+    assert safety.macro_events_out_of_date is False
+    expected = [] if verdict == "safe" else [
+        "Macro event imminent: JOBS on 2027-01-08 (2 days away; window is 2 days)"
+    ]
+    assert safety.reasons == expected
+
+
+def test_october_2027_strategy_meeting_does_not_stop_a_scan():
+    ms = _cfg()["market_safety"]
+    for today in (date(2027, 10, 26), date(2027, 10, 27)):
+        assert income_market_safety.check_macro_events(ms, today=today)["blocking_reasons"] == []
 
 
 def test_fetch_market_safety_inputs_bypasses_candles_cache(monkeypatch):
