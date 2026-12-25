@@ -6,11 +6,11 @@
   "branch": "board/state-per-phase-files-e52dad2f",
   "size": "L",
   "complexity": 4,
-  "completion_pct": 70,
+  "completion_pct": 85,
   "plan": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md",
   "door": "one-way (safety rules: scripts/state.py runs the state-drift CI check and the audit bookkeeping)",
-  "audit_rounds": 6,
-  "audit_clean": false,
+  "audit_rounds": 7,
+  "audit_clean": true,
   "verify": {
     "kind": "present",
     "path": "scripts/state_split.py",
@@ -85,5 +85,6 @@
       "closed_by": "clean"
     }
   ],
-  "seq": 17
+  "seq": 17,
+  "code_audit": "round 7 (code round 1): fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, gate brief; reviewed git diff origin/main..8f3459c4 (main at 7d432c2c). 0 gate findings. Checked: live migration identical to main per entry, old-vs-new bookkeeping on 1600 random histories and 120 D10 merge runs with 0 differences, sabotage checks red, 550 state tests. Not covered: over 100 commits, plan_stages variation, Windows."
 }
