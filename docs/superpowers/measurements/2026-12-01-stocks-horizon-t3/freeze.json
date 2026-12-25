@@ -1,0 +1,29 @@
+{
+ "approved_by": "Kenneth",
+ "approved_on": "2026-12-25",
+ "code_sha256": "bf2b62e791fa2bbc8f98a175bd3b3a5ffee43209c874d4384514afacff1491ed",
+ "decision_id": "STOCKS-HORIZON-T3-FREEZE",
+ "export_manifest_sha256": "5cd0b3cca2b0bdd362dc1354590e4cd93c335b652bf50f500cecf8745ccc7b8c",
+ "holdout_file_sha256": "2bdfe2835e3d6a0f914e6f5668fd1bf426f1f3300518d43b785cc6c4864b9e75",
+ "note": "DRAFT written by the script. Kenneth approves by hand: set approved_by and approved_on (YYYY-MM-DD). The script never approves a freeze.",
+ "schema": 1,
+ "scoring_rules_yaml_sha256": "8e52b620e93dbe09455eba3c51c7dd227b5f9d0f19d00b73816cc393ade78146",
+ "selected_weights": {
+  "Position": {
+   "pullback": 0.9,
+   "trend": 0.0,
+   "trigger": 0.0,
+   "vol": 0.1
+  },
+  "Swing": {
+   "pullback": 1.0,
+   "trend": 0.0,
+   "trigger": 0.0,
+   "vol": 0.0
+  }
+ },
+ "selection_sha256": "67352083c49316f1f299669d604b93a95f56accba6e7699b826d0385e56ac6f5",
+ "signal_confidence_py_sha256": "a96c59589d587dd6a780b7c5043830ab300f4a9d99e1625f0857722037490c1d",
+ "signals_manifest_sha256": "d5c2eb2c0e99ae0e92e644af6b4f173ef40ef6b341bf02537049da973f51430d",
+ "stock_scorer_py_sha256": "fe07441347fab4c9179e3cdea9a459fa1026a05c4ec6b1d83f67027d6ef8a957"
+}
