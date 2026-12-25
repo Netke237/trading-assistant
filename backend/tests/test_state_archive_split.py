@@ -101,26 +101,40 @@ def test_archive_text_counts_for_probes_on_the_state_file_itself(tmp_path, monke
     assert _run(monkeypatch, capsys, path, "--quiet")[0] == 0
 
 
-def test_split_then_load_gives_back_the_original(tmp_path):
+def test_split_moves_history_but_never_an_entry(tmp_path):
     original = _base_live(
         active_phase="ACTIVE", archive_files=[],
         phases=[_phase("ACTIVE"), _phase("OLD1"), _phase("LIVE1", status="built", clean=True)],
+        already_shipped=[{"name": "DONE", "audit_clean": True, "audit_rounds": 1}],
         decisions=[{"id": "D1", "q": "q", "a": "a"}], open_questions=["oq"], pending_kenneth=["pk"],
         main="short || long history", closed_questions={"items": ["c1"]}, some_round_dump="text",
     )
     original["phases"][2]["audit_history"] = [{"round": 1}]
     original["phases"][2]["note"] = "long note"
     new_live, moved = _arch.split(original, "archive/h.json")
-    assert [p["id"] for p in new_live["phases"]] == ["ACTIVE", "LIVE1"]  # active target never archived
-    assert "audit_history" not in new_live["phases"][1]
+    assert [p["id"] for p in new_live["phases"]] == ["ACTIVE", "OLD1", "LIVE1"]
+    assert new_live["already_shipped"] == original["already_shipped"]
+    assert "phases" not in moved and "already_shipped" not in moved
+    assert "audit_history" not in new_live["phases"][2]
     path = _write_tree(tmp_path, new_live, moved)
     merged = _mod.load_state(path)
     merged.pop("_archived")
     for key in ("archive_files", "main"):
         merged.pop(key); original.pop(key)
-    by_id = lambda l: sorted(l, key=lambda p: p["id"])
-    merged["phases"], original["phases"] = by_id(merged["phases"]), by_id(original["phases"])
     assert merged == original
+
+
+@pytest.mark.parametrize("folder", ["phases", "shipped", None])
+def test_with_record_files_it_says_how_to_finish_an_entry(tmp_path, monkeypatch, capsys, folder):
+    path = _write_tree(tmp_path, _base_live(archive_files=[], decisions=[{"id": "D"}]))
+    if folder:
+        (path.parent / folder).mkdir()
+        (path.parent / folder / "R.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(_arch, "LIVE", path)
+    monkeypatch.setattr(_arch, "ARCHIVE_DIR", path.parent / "archive")
+    monkeypatch.setattr(_arch.sys, "argv", ["state_archive.py", "h2.json"])
+    assert _arch.main() == 0
+    assert ('"archived": true' in capsys.readouterr().out) is (folder is not None)
 
 
 # --- stage records of clean live entries (STATE-ARCHIVE-STAGE-DETAILS) -------
@@ -153,9 +167,9 @@ def test_split_moves_prose_stage_records_of_clean_entries_only():
         assert moved["entry_details"]["phases"]["CLEAN"][field] == MOVED_PROSE[field]
         assert by_id["DIRTY"][field] == MOVED_PROSE[field]
         assert by_id["ACTIVE"][field] == MOVED_PROSE[field]  # the active target keeps them live
-    item = new_live["already_shipped"]
-    # an audit-clean already_shipped entry is itself archived whole; details only apply to live ones
-    assert item == [] and moved["already_shipped"][0]["name"] == "ITEM"
+    (item,) = new_live["already_shipped"]  # the entry itself stays
+    assert "code_stage" not in item
+    assert moved["entry_details"]["already_shipped"]["ITEM"]["code_stage"] == MOVED_PROSE["code_stage"]
     for field in KEPT_STAGE:  # the hard cap reads these: never moved
         assert by_id["CLEAN"][field] == KEPT_STAGE[field], field
         assert field not in moved["entry_details"]["phases"].get("CLEAN", {})
@@ -165,7 +179,7 @@ def test_split_keeps_prose_stage_records_of_active_or_unclean_already_shipped_en
     live = _base_live(active_phase="X", archive_files=[], phases=[],
                       already_shipped=[_with_stage_fields({"name": "ITEM", "audit_clean": True, "audit_rounds": 1,
                                                            "status": "shipped"})])
-    live["already_shipped"][0]["name"] = "X"  # the active target is never archived, so it stays live
+    live["already_shipped"][0]["name"] = "X"  # the active target
     new_live, moved = _arch.split(live, "archive/h.json")
     assert new_live["already_shipped"][0]["summary"] == "s"  # active: kept
     live2 = _base_live(active_phase="X", archive_files=[], phases=[_with_stage_fields(_phase("CLEAN", status="built"))],
@@ -228,8 +242,10 @@ def test_real_live_file_is_small_and_keeps_what_the_gate_needs():
     assert live["audit_rule"].startswith("NOTHING counts as done")
     assert live["archive_files"]
     merged = _mod.load_state()
-    assert any(p["id"] == merged["active_phase"] for p in live["phases"]) or any(
-        i["name"] == merged["active_phase"] for i in live["already_shipped"])
+    # the entry may be inline or a record file, so look in the merged state
+    active = [e.get(ident) for pool, ident in (("phases", "id"), ("already_shipped", "name"))
+              for e in merged[pool] if e.get(ident) not in merged["_archived"][pool]]
+    assert merged["active_phase"] in active
 
 
 def test_real_archive_is_read_only_history_and_probes_cover_it():
@@ -253,6 +269,9 @@ def test_mutating_an_archived_probe_in_a_copy_of_the_real_files_is_drift(tmp_pat
     sp = tmp_path / "docs" / "superpowers"
     shutil.copytree(LIVE.parent / "archive", sp / "archive")
     shutil.copy(LIVE, sp / "PROJECT_STATE.json")
+    for folder in ("phases", "shipped"):
+        if (LIVE.parent / folder).is_dir():
+            shutil.copytree(LIVE.parent / folder, sp / folder)
     arch_file = sp / "archive" / "PROJECT_STATE-history-2026-12.json"
     arch = json.loads(arch_file.read_text(encoding="utf-8"))
     victim = next(p for p in arch["phases"] if p["verify"]["path"] != "docs/superpowers/PROJECT_STATE.json"
