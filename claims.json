@@ -23,6 +23,14 @@
       "expires_at": "2026-12-25T13:55:25Z",
       "note": "mini-PC run steps 1-3 (pinned 8a7b9bb3) from C:\\bamendjou-t3",
       "task": "STOCKS-HORIZON-T3"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/trend-validation-1105-91380440",
+      "claimed_at": "2026-12-25T10:58:48Z",
+      "expires_at": "2026-12-25T13:58:48Z",
+      "note": "Phone trade card BLOCKED and unverified banner (#1105): screenshots first",
+      "task": "TREND-VALIDATION-1105"
     }
   ]
 }
