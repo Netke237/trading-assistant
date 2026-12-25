@@ -85,7 +85,7 @@ function Head({ symbol, company, price, direction, status, score }: {
       {company !== null && company !== '' && <Text size={12} tone="secondary">{company}</Text>}
       <Field label="Price" value={show(price)} />
       <Field label="Direction" value={show(direction)} />
-      <Field label="Final status" value={show(status)} />
+      <Field label="Final status" value={show(status)} tone={status === 'BLOCKED' ? 'reject' : undefined} />
       <Field label="Score" value={show(score)} />
     </article>
   );
@@ -99,12 +99,15 @@ const SIDE: Record<string, string> = { BUY: 'Long', SELL: 'Short' };
 function OptionsBody({ c, background }: { c: OptionsCard; background: boolean }) {
   const d = c.contractDetails;
   const e = c.exit;
+  // #1105: a blocked contract shows BLOCKED (Option A: header badge = final status) and hides contract confidence.
+  const blocked = c.contractBlockedReason !== null;
+  const finalStatus = blocked ? 'BLOCKED' : c.finalStatus;
   // The contract, entry, exit and reward/risk figures are the one selected option's, even on a spread card.
   const spread = c.spreadType !== null && c.spreadType !== 'single';
   const single = spread ? <Note>{SINGLE_ONLY}</Note> : null;
   return (
     <>
-      <Head symbol={c.symbol} company={c.company} price={c.price} direction={c.direction} status={c.finalStatus} score={c.stockScore} />
+      <Head symbol={c.symbol} company={c.company} price={c.price} direction={c.direction} status={finalStatus} score={c.stockScore} />
       <Section name="Contract">
         {single}
         <Field label="Contract" value={show(c.contract)} />
@@ -181,7 +184,7 @@ function OptionsBody({ c, background }: { c: OptionsCard; background: boolean })
         <Field label="Contract score" value={show(c.contractScore)} />
         <Field label="Status before gates" value={show(c.status)} />
         <Field label="Stock confidence" value={show(c.stockConfidence)} />
-        <Field label="Contract confidence" value={show(c.contractConfidence)} />
+        <Field label="Contract confidence" value={blocked ? DASH : show(c.contractConfidence)} tone={blocked ? 'dim' : undefined} />
         <Field label="Trend" value={show(c.stockBreakdown?.trend)} />
         <Field label="Pullback" value={show(c.stockBreakdown?.pullback)} />
         <Field label="Trigger" value={show(c.stockBreakdown?.trigger)} />
@@ -292,6 +295,13 @@ export function TradeCardScreen({ source }: { source: CardSource }) {
                 : `Scan-time figures from ${formatLocalTime(at)} - not a live quote.`}
             </Text>
           </div>
+          {view.mode === 'options' && view.identity_unverified === true && (
+            <div role="status" className={styles.banner}>
+              <Text size={12} weight={600} tone="caution">
+                Unverified scan — saved before contracts were checked
+              </Text>
+            </div>
+          )}
           {view.mode === 'options' ? <OptionsOrderBox source={source} /> : <StockOrderBox />}
           {view.mode === 'options'
             ? <OptionsBody c={view.card} background={background} />
