@@ -68,6 +68,8 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 
 **Income mode** — The fourth screener mode: it looks for cash-secured puts to sell. Scan and display only; no order is placed. Its four variants are Monthly churn, Low-risk weekly, Set-and-forget and Aggressive assignment.
 
+**Income variant** — One of the four put-selling presets inside **Income mode** (Monthly churn, Low-risk weekly, Set-and-forget or Aggressive assignment). Each variant is tested and labelled on its own, like a **Cell** in Stocks. Avoid: "Income sub-mode".
+
 **Cash-secured put** — A put you sell while holding the cash to buy the shares at the strike if you are assigned.
 
 **The wheel** — Sell cash-secured puts until assigned, then sell calls on the shares until they are called away. Bamendjou's Income mode covers the put side only.
@@ -75,6 +77,8 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 **Credit** — The premium received for selling the put: the bid by default, or the configured share of the way from bid to ask.
 
 **Yield on collateral** — Credit divided by strike for the put's whole life. **Per week** is that yield x 7 / days to expiry; Low-risk weekly judges and ranks by it.
+
+**Return on collateral** — Net profit or loss of a closed or expired **cash-secured put** divided by its **collateral** (`strike x 100 x contracts`), after bid-ask spread and contract fees.
 
 **Chance of profit** — 1 minus the size of the put's delta. An approximation, not a measured probability.
 
@@ -92,7 +96,11 @@ Terms as they are used in this repo's code, plans, tickets and PROJECT_STATE.jso
 
 **Earnings inside the put's life** — A company report from today to the put's expiry day. It is flagged or dropped per `earnings.action`; a leveraged single-stock fund uses its company's date and an ETF has none.
 
-**Unvalidated (Income)** — Every Income result carries this label: the rules come from a YouTuber's method and Bamendjou has not tested them.
+**Unvalidated (Income)** — Label on an **Income variant** whose rules have not yet cleared Bamendjou's historical test (or had too few trades to judge). Visible for research only and blocked from paper or live orders.
+
+**Backtested (estimated premiums)** — Label on an **Income variant** that cleared Bamendjou's offline historical test on local daily price bars using estimated option premiums rather than stored option chains. Eligible for Stage 3 paper-order trials while still stating that historical option chains were not tested. Avoid: "Validated", "Fully validated".
+
+**Income adoption bar** — What an **Income variant** must clear on the 17-year real-bar study to move from **Unvalidated (Income)** to **Backtested (estimated premiums)**: at least 60 de-overlapped trades across at least 3 symbols in 2009–2024 and at least 15 in the sealed 2025–2026 held-out period, positive net **return on collateral** (95% month-clustered CI lower bound > 0 in 2009–2024 and mean > 0 in 2025–2026), better annualized or tail-adjusted return than daily mechanical put-selling without Gates 1/3/4/5, and active-collateral drawdown better than -25% in both 2020-Q1 and 2022. Graduation is always Kenneth's decision after the mini-PC run.
 
 ## Phone paper orders
 
