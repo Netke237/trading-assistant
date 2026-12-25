@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #939 (P02.2). Branch `board/trend-validation-p02-939-cc0afced`, base `integration/trend-validation-875` at `013091bc2` (#1123 and #1127 merged, #938 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a pure, zero-I/O as-of candle and benchmark adapter (`backend/app/scoring/trend_assessment.py`), moves the pure stale-adjustment rule into `backend/app/services/history_basis.py` (re-exported unchanged from `historical_store.py`), adds strictly read-only as-of adapter functions to `backend/app/services/historical_store.py`, and adds additive settled-only cache/confidence guards to `backend/app/services/confidence_history.py` and `backend/app/data/confidence_cache.py`. It does not touch money, broker orders, database schema, deleting data, outbound messages, or safety rules. The door becomes **one-way** if the build changes `ohlcv_daily` writes/deletions/migrations, changes `BARS_BASIS_VERSION` (`"b5"`), changes Classic scan scoring outputs, or edits any order/risk/notification/phone path.
 
-**Status: plan audit round 1 (8 findings, fixed) and round 2 (3 findings R2-F1..R2-F3, fixed below); plan audit round 3 pending.**
+**Status: plan audit reached 3-round cap (round 1: 8 findings fixed; round 2: 3 findings fixed; round 3: 1 finding R3-F1 open). Waiting on Kenneth to authorize fixing R3-F1 and opening a follow-up plan audit round. No tickets cut; no code written.**
 
 ## Authority
 
@@ -207,3 +207,13 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
 - Intraday edge cases: partial bar with `fetched_at < bar_end` is excluded as `"provisional_row"`; `allow_post_as_of_fetch=True` marks `is_point_in_time=False`.
 - `prices_are_raw=False` with `adj_factor` does not double-scale; newest-first input is sorted ascending before duplicate/stale/resampling/freshness checks; `datetime` passed for daily `"time"` is rejected as `"invalid_timestamp"`.
 - Read-only guarantee: `read_as_of_raw_rows` / `get_as_of_series` / `get_as_of_benchmarks` / `get_as_of_trend_inputs` never call provider fetchers and never write to `ohlcv_daily`.
+
+## Plan Audit Record (cap: 3 rounds per stage)
+
+All three rounds ran in fresh, independent, read-only `research` subagents on Gemini Helium (High) applying `docs/agents/audit/bmad-review-adversarial-general.md` against the repo's gate (`audit_rule`).
+
+- **Round 1** (`6d9e62ee8`, subagent `f7f301f7-bd6f-419a-a9ec-16ffa903c4f2`): **8 gate findings** (F1–F8: weekly/monthly partial bar gating, weekly/monthly settle branch, intraday provisional & `allow_post_as_of_fetch`, explicit `prices_are_raw`, `require_provenance` for cache-safety, chronological sort & strict daily `date` contract, early-close `session_basis` wording, removing `allow_post_as_of_fetch` from cache-safety helpers). All 8 fixed in `14c13d616`.
+- **Round 2** (`6d9e62ee8..14c13d616`, subagent `bffa080d-cc75-4d07-92ff-59ed668fcc12`): **3 gate findings** (R2-F1 `get_as_of_trend_inputs` missing `intraday_prices_are_raw` and `feed_lag_seconds`, R2-F2 `filter_settled_for_confidence` missing `require_provenance`, R2-F3 `filter_settled_for_confidence` ascending canonical sort). All 3 fixed in `1b1c1c80a`.
+- **Round 3** (`14c13d616..1b1c1c80a`, subagent `e730cc7e-8798-4504-b44f-c28a1619beb0`): **1 gate finding** (R2-F2, R2-F3, and `intraday_prices_are_raw` verified clean):
+  - **R3-F1** (`get_as_of_trend_inputs`, lines 163–165): scalar `feed_lag_seconds: int = 0` is forwarded to every entry in the multi-timeframe `intraday_bars` mapping (`Intraday` mixes `1h`, `15min`, `5min`), while Tradier sandbox lag (`900s`) applies only to `_TRADIER_INTRADAY_INTERVALS = {"1min", "5min", "15min"}` (`market.py:475, 908`, `chart_cache.py:97`, `chart_alert_scheduler.py:57`). Passing `0` lets partial sandbox `5min`/`15min` bars pass as settled; passing `900` drops completed `1h`/`4h` bars while still marking `1h` `"Current"`.
+  - **Proposed fix (not applied yet; awaiting new plan audit stage authorization):** change `feed_lag_seconds` on `get_as_of_trend_inputs` to `Mapping[str, int] | int = 0` (or apply scalar lag strictly to `_TRADIER_INTRADAY_INTERVALS` and `0` to `1h`/`4h`, matching `market.py:908`), and add a mixed `{"1h", "15min", "5min"}` sandbox test.
