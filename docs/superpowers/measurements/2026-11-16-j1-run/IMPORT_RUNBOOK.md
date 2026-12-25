@@ -124,5 +124,8 @@ merge it yourself.
 
 ## 7. After the merge
 
-The 19 passing Bullish horizons show as "passes, not adopted" in the app. Adopting a cell is your action
+Done on 2026-12-24: PR #1097 (`2074fa5d`). The 19 passing Bullish horizons show as "passes, not adopted" in the app. Adopting a cell is your action
 in the app and is not part of this run-book. #188 (Stocks search profiles) can start then.
+
+How to adopt, and what the run taught for the next import:
+`docs/superpowers/handoffs/2026-12-25-j1-import-and-adopt.md`.
