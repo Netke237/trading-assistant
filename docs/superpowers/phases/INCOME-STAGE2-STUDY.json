@@ -1,0 +1,26 @@
+{
+  "id": "INCOME-STAGE2-STUDY",
+  "name": "Income stage 2A: offline 17-year validation study with haircutted Black-Scholes premiums (#1140)",
+  "status": "in_progress",
+  "tracking_issue": 1140,
+  "branch": "board/income-stage2-study-908051e0",
+  "size": "L",
+  "complexity": 4,
+  "completion_pct": 5,
+  "plan": "docs/superpowers/plans/2026-12-25-income-stage2-study-plan.md",
+  "door": "two-way (offline read-only study, static CSVs, tests and docs)",
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/income_validation.py",
+    "pattern": "def ",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "plan_stage": {
+    "rounds": 0,
+    "clean": false
+  },
+  "seq": 19
+}
