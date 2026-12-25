@@ -38,7 +38,7 @@ _STATUS = {"success": "succeeded", "error": "failed"}
 ORDER_HINT_STATES = frozenset({"blocked", "confirm", "open_card", "not_phone"})
 ORDER_HINT_CODES = frozenset({"stale_run", "bearish", "spread_card", "earnings_red",
                               "earnings_unverifiable", "no_contract", "put_contract",
-                              "reject_unconfirmed"})
+                              "reject_unconfirmed", "identity_unverified"})
 
 
 def _get(d, *path):
@@ -205,15 +205,22 @@ def run_summary(row, entry: dict, *, now: datetime | None = None) -> dict | None
     return view[0] if view is not None else None
 
 
-def run_detail(row, entry: dict, *, now: datetime | None = None) -> dict | None:
-    """run_summary plus `candidates` (trusted and sanitised; [] otherwise). An Income
-    run has no compact cards: `candidates` is [] and `income` is its trusted result."""
+def run_detail(row, entry: dict, *, now: datetime | None = None, checked: dict | None = None) -> dict | None:
+    """run_summary plus `candidates` (trusted and sanitised; [] otherwise).
+
+    An Income run has no compact cards: `candidates` is [] and `income` is its
+    trusted result. `checked` is the trusted result after the linked-read check
+    (`linked_reads.check`, #936): when given for a non-Income run, the cards and
+    their order hints come from it, so the list reads what the order path loads.
+    The router always passes it for non-Income runs."""
     view = _view(row, entry, now)
     if view is None:
         return None
     summary, result = view
     if summary["mode"] == "income":
         return {**summary, "candidates": [], "income": result}     # before order_hint, on purpose
+    if result is not None and checked is not None:
+        result = checked
     cards = result["candidates"] if result is not None else []
     # Late import: phone_order imports this module. A listed card comes from a
     # trusted result only, the order path's trust rule for a scheduled run.

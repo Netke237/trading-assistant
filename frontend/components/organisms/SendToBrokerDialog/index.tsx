@@ -64,6 +64,9 @@ interface Props {
   cards:    TradeCardData[];
   earningsNotesBySymbol?: Record<string, TrackingEarningsNote | null>;
   quoteWarningsByContract?: Record<string, string | null>;
+  /** #936 — the reason a row's contract cannot be tracked (conflicting or
+   *  unverified). Such a row is not reviewed and blocks the confirmation. */
+  identityBlockedBySymbol?: Record<string, string | null>;
   /** Feature 7 — the page-level shared per-symbol contracts map (same one fed
    *  into TradeCard's `contracts` prop and read by the quick-order/auto-trade
    *  paths), used only to SEED this dialog's row state. Editing the quantity
@@ -115,7 +118,7 @@ interface RowState {
   contracts: number;
 }
 
-export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarningsByContract, contractsBySymbol, overridesBySymbol, invalidationBySymbol, methodPickBySymbol, trackingDraftFor, stampsFor, globalPremiumStopPct, onClose, onSubmit }: Props) {
+export function SendToBrokerDialog({ cards, identityBlockedBySymbol, earningsNotesBySymbol, quoteWarningsByContract, contractsBySymbol, overridesBySymbol, invalidationBySymbol, methodPickBySymbol, trackingDraftFor, stampsFor, globalPremiumStopPct, onClose, onSubmit }: Props) {
   const [rows, setRows] = useState<Record<string, RowState>>(() =>
     Object.fromEntries(cards.map((c) => [c.symbol, { contracts: contractsBySymbol[c.symbol] ?? 1 }])),
   );
@@ -133,7 +136,12 @@ export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarnings
    * quantity. Rebuilt every render from the page's current inputs, so a new
    * live quote or edit changes the fingerprint and invalidates the review. */
   const drafts: Record<string, SubmissionDraft> = {};
-  if (trackingDraftFor) for (const c of cards) drafts[c.symbol] = trackingDraftFor(c, qtyOf(c));
+  if (trackingDraftFor) {
+    for (const c of cards) {
+      if (identityBlockedBySymbol?.[c.symbol]) continue;
+      drafts[c.symbol] = trackingDraftFor(c, qtyOf(c));
+    }
+  }
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const stampsRef = useRef(stampsFor);
@@ -244,8 +252,11 @@ export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarnings
 
   const earningsBlocked = cards.some((c) => earningsNotesBySymbol?.[c.symbol]?.blocked);
 
+  const identityBlock = cards.map((c) => identityBlockedBySymbol?.[c.symbol]).find(Boolean);
+
   const submit = async () => {
     if (!riskReady) return;
+    if (identityBlock) return;
     if (earningsBlocked) return;
     if (hasMissingInvalidation) return;
     if (hasMissingMethodPick) return;
@@ -288,6 +299,8 @@ export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarnings
 
   const reviewBlock = (c: TradeCardData) => {
     const earnings = earningsNotesBySymbol?.[c.symbol];
+    const refused = identityBlockedBySymbol?.[c.symbol];
+    if (refused) return <Text size={12} tone="reject">{refused}</Text>;
     return (
       <>
         {earnings && <Text size={12} tone={earnings.tone}>{earnings.text}</Text>}
@@ -303,7 +316,8 @@ export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarnings
     );
   };
   const confirmTitle =
-    hasMissingInvalidation ? MISSING_INVALIDATION_TITLE
+    identityBlock ? identityBlock
+    : hasMissingInvalidation ? MISSING_INVALIDATION_TITLE
     : hasMissingMethodPick ? MISSING_METHOD_PICK_TITLE
     : earningsBlocked ? 'Earnings override not confirmed for every red row'
     : !allReviewed ? 'Waiting for the server review of every row'
@@ -449,7 +463,7 @@ export function SendToBrokerDialog({ cards, earningsNotesBySymbol, quoteWarnings
               type="button"
               className={`${styles.btn} ${styles.btnPrimary}`}
               onClick={submit}
-              disabled={!riskReady || cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || earningsBlocked || !allReviewed || submitting}
+              disabled={!riskReady || !!identityBlock || cards.length === 0 || hasMissingInvalidation || hasMissingMethodPick || earningsBlocked || !allReviewed || submitting}
               title={confirmTitle}
             >
               {overrideReady && hasWarnings

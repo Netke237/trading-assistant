@@ -25,6 +25,7 @@ import {
   orderCheckWire,
 } from '../__mocks__/mobileScanFakes';
 import { installFakeIndexedDB } from '../__mocks__/fakeIndexedDB';
+import parity from '../../backend/tests/fixtures/ups_display_parity.json';
 
 jest.mock('@/lib/mobile/reloadPage', () => ({ reloadPage: jest.fn() }));
 // The walk over every control is long (the trade-card links added more), more so on a loaded machine.
@@ -568,5 +569,70 @@ it('a paper order: the review, the one confirm, the status, cancel and the list 
     BODIES[CARD_PATHS[0]] = card;
     BODIES[CHECK_PATHS[0]] = BLOCKED_CHECK;
     delete (navigator as unknown as Record<string, unknown>).onLine;
+  }
+});
+
+/** The order check of a card the server refuses: its words, from the #937 parity fixture. */
+const refusedCheck = (scanKind: 'checked' | 'unchecked', symbol: 'MSFT' | 'UPS') => {
+  const refusal = parity.order[scanKind][symbol];
+  if (typeof refusal === 'string') throw new Error(`fixture: ${scanKind} ${symbol} is not refused`);
+  return orderCheckWire({ state: 'blocked', contract: null, reasons: [{ ...refusal, fix: 'Server fix words.' }] });
+};
+
+it('a blocked and an unverified trade card: only GETs, and no paper-order control', async () => {
+  const scanId = parity.scan.scan_id;
+  const cards = [
+    {
+      symbol: 'MSFT', reason: "This contract's expiry did not match",
+      card: cardBody('options', parity.phone.checked.MSFT, { id: scanId, scan_id: scanId }),
+      check: refusedCheck('checked', 'MSFT'),
+    },
+    {
+      symbol: 'UPS', reason: 'This scan was saved before contracts were checked',
+      card: cardBody('options', parity.phone.unchecked.UPS, { id: scanId, scan_id: scanId, identity_unverified: true }),
+      check: refusedCheck('unchecked', 'UPS'),
+    },
+  ].map((c) => ({
+    ...c,
+    cardPath: `${SCAN}/manual/options/${scanId}/card/${c.symbol}`,
+    checkPath: `${ORDERS}/checks/manual/${scanId}/${c.symbol}`,
+  }));
+  cards.forEach((c) => { BODIES[c.cardPath] = c.card; BODIES[c.checkPath] = c.check; });
+  try {
+    await open('#/home');
+    for (const { symbol, reason, cardPath, checkPath } of cards) {
+      const hash = `#/scan/manual/options/${scanId}/${symbol}`;
+      const fresh = async () => { await go('#/home'); await go(hash); };
+      requests = [];
+      await fresh();
+      expect(screen.getByRole('region', { name: 'Paper order' }).textContent).toContain(reason);
+      const names = controls().map(label);
+      expect(names).toEqual(expect.arrayContaining(['Check again', 'Back to the results']));
+      let stayed = 0;
+      for (const name of names) {
+        await fresh();
+        requests = [];
+        await press(name);
+        // Nothing but reads, wherever the control leads.
+        expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
+        if (window.location.hash !== hash) continue;
+        stayed += 1;
+        expect(requests.filter((r) => ![`GET ${API}${cardPath}`, `GET ${API}${checkPath}`].includes(r))).toEqual([]);
+        expect(controls().map(label)).not.toContain('Prepare paper order');
+        expect(controls().map(label)).not.toContain('Choose another contract');
+      }
+      expect(stayed).toBeGreaterThan(0);
+      // The card itself asked for the card and its check, and nothing of an order.
+      requests = [];
+      await fresh();
+      expect(requests).toEqual(expect.arrayContaining([`GET ${API}${cardPath}`, `GET ${API}${checkPath}`]));
+      expect(requests.filter((r) => r.includes(ORDERS))).toEqual([`GET ${API}${checkPath}`]);
+      expect(controls().map(label)).not.toContain('Prepare paper order');
+      expect(controls().map(label)).not.toContain('Choose another contract');
+    }
+    expectOnlyReading([]);
+    expectOnlyPhoneStorage();
+  } finally {
+    cards.forEach((c) => { delete BODIES[c.cardPath]; delete BODIES[c.checkPath]; });
   }
 });

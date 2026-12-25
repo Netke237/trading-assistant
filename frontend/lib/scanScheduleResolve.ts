@@ -17,7 +17,7 @@
  * Settings row warns via scheduleRiskIgnored() below.
  */
 import type { SearchProfile } from '@/types/searchProfile';
-import { presetByKey, resolveParamsHorizon, tunedParamsHorizon } from '@/lib/horizonPresets';
+import { presetByKey, resolveParamsHorizon, tunedParamsHorizon, readHorizon } from '@/lib/horizonPresets';
 import { SCAN_PARAM_DEFAULTS } from '@/lib/scanParamsStore';
 import { useWatchlistStore } from '@/lib/watchlistStore';
 import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
@@ -71,6 +71,8 @@ function resolveUniversePick(profile: SearchProfile): string[] {
 export function resolveProfileToScanRequest(
   profile: SearchProfile,
 ): OptionsScanRequestBody | StockScanRequestBody {
+  // #938: a pending engine throws; an unreadable horizon sends no block.
+  const horizonSettings = readHorizon(profile);
   if (profile.mode === 'options') {
     if (!profile.scanSettings.fundamentalsGate || !profile.scanSettings.spreads) {
       throw new Error(
@@ -95,6 +97,7 @@ export function resolveProfileToScanRequest(
       fundamentalsGate: profile.scanSettings.fundamentalsGate,
       shortlistMaxCandidates: profile.scanSettings.shortlistMaxCandidates ?? 10,
       spreads: profile.scanSettings.spreads,
+      horizonSettings,
     });
   }
 
@@ -139,6 +142,7 @@ export function resolveProfileToScanRequest(
     minCapRaw: profile.universe.minCapRaw,
     maxCapRaw: profile.universe.maxCapRaw,
     capUnit: profile.universe.capUnit,
+    horizonSettings,
   });
 }
 

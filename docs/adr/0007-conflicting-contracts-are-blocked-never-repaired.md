@@ -19,3 +19,7 @@ The scan producer used to smooth an option-chain row into a clean-looking contra
 - Runs saved before the check read as unverified; new runs carry a "checked" stamp inside the saved result. No table change, no rewrite of old data.
 - The conflict message names which part disagreed (strike, expiry, call/put or symbol), never the bad value.
 - On the phone the block is enforced by the server. On the desktop it is enforced in the screens until a separate desktop login and per-order authorization redesign (on hold) lets the server prove which scan an order came from.
+
+## Amendment 2026-12-23 (desktop)
+
+On the desktop screens a blocked contract keeps showing its name, strike, call/put and expiry as the scan saved them, next to the BLOCKED reason (Kenneth on #936: "even is blocked still show its name and strike etc."). It stays refused exactly as above. The phone still hides them; whether the two screens should match is #937's question.

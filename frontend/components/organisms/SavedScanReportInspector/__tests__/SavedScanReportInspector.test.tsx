@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { useScanReportUpdates } from '@/lib/scanReports';
@@ -192,4 +194,44 @@ test.each([['stocks',null],['stocks',{enabled:true}],['options',null],['options'
   expect(JSON.parse(screen.getByText(/"diagnostics":/).textContent!)).toEqual({diagnostics:report(category,category+'-A').diagnostics,result:report(category,category+'-A').result});
   expect(useSettingsStore.getState().confidenceGate).toBe(gate);r.unmount();
  } finally { act(()=>useSettingsStore.setState({confidenceGate:original})); }
+});
+
+test('saved Options panels preserve the projected report and original choice positions', async () => {
+  const fixture = path.resolve(__dirname, '../../../../../backend/tests/fixtures/options_report_view.json');
+  const data = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+  const id = data.result.report_run_id;
+  const previous = {...report('options', id), ...data};
+  latest.mockResolvedValue({
+    category: 'options', latest_attempt: {...report('options', 'new', 2), status: 'failed'},
+    previous_report: previous,
+  });
+  render(<SavedScanReportInspector category="options" />);
+  fireEvent.click(await screen.findByText('Previous saved report'));
+  expect(await screen.findByText('Run ' + id)).toBeInTheDocument();
+  const panel = (name: string) => {
+    const summary = screen.getByText(name);
+    fireEvent.click(summary);
+    const pre = summary.closest('details')!.querySelector('pre')!;
+    expect(pre).toBeVisible();
+    return JSON.parse(pre.textContent!);
+  };
+  expect(panel('Raw frozen inputs and configuration')).toEqual(data.inputs);
+  expect(panel('Raw report data')).toEqual({diagnostics: data.diagnostics, result: data.result});
+  const candidate = panel('Raw record');
+  expect(candidate).toEqual(data.result.candidates[0]);
+  expect(candidate.spread_unavailable).toBe(true);
+  expect(candidate.spread_reason).toBe('conflict');
+  expect(candidate.alternatives[0].identity_unavailable).toBe(true);
+  expect(candidate.alternatives[1].expiry).toBe('2027-07-16');
+});
+test('an older run without the block is compared on legacy fields; a new run compares the block',()=>{
+ const block={contract_version:1,horizon_preset:'Swing',hold_min_days:5,hold_max_days:15,horizon:'Swing',params_horizon:'Swing',engine_settings:{version:1,engine:'Classic'}};
+ const current={horizon:'Swing',horizon_settings:block};
+ for (const frozen of [{horizon:'Swing'},{horizon:'Swing',horizon_settings:null}]) {
+  expect(scanReportInputsDiffer(frozen,current)).toBe(false);
+  expect(scanReportInputsDiffer({...frozen,horizon:'Position'},current)).toBe(true);
+ }
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:block},current)).toBe(false);
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:{...block,hold_max_days:16}},current)).toBe(true);
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:block},{horizon:'Swing'})).toBe(true);
 });

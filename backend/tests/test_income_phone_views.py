@@ -235,3 +235,46 @@ async def test_the_manual_income_run_has_no_trade_card(env, desktop_jobs, no_ord
     r = await env.client.get(f"/api/scan-jobs/manual/income/{MANUAL_JOB_ID}/card/AAA")
 
     assert r.status_code == 404
+
+
+# Combined MOBILE-INCOME + #936 identity-verification boundary tests.
+
+async def test_income_runs_bypass_linked_reads_and_ignore_identity_markers(env, no_order_hint, monkeypatch):
+    from app.services import linked_reads
+
+    async def boom(*a, **k):
+        raise AssertionError("an Income run must never reach linked_reads")
+
+    monkeypatch.setattr(linked_reads, "check", boom)
+    monkeypatch.setattr(linked_reads, "checked_job", boom)
+
+    eid = _income_entry(env, "inc-view-identity")
+    payload = {**_stored(), "identity_checked": False, "identity_unverified": True,
+               "report_run_id": "fake-report-id", "report_persistence": "saved"}
+    jid = await _job(env, eid, result=payload)
+    rid = await _run(env, eid, payload)
+
+    for path in (f"/api/scan-jobs/{jid}", f"/api/scan-jobs/scheduled/{rid}"):
+        r = await env.client.get(path)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["candidates"] == [] and body["income"] == _stored(), path
+        assert "identity_unverified" not in body and "order_hint" not in r.text, path
+
+
+async def test_income_run_detail_ignores_checked_argument(env, no_order_hint):
+    from app.services import scan_schedule_store, scheduled_run_view
+
+    eid = _income_entry(env, "inc-view-checked-arg")
+    rid = await _run(env, eid, _stored())
+    async with env.factory() as db:
+        row = await scan_schedule_store.get_scheduled_scan_run(db, rid)
+    entry = scan_schedule_store.scan_schedule_store.get(eid)
+
+    detail = scheduled_run_view.run_detail(
+        row, entry, checked={"candidates": [STK_CARD], "identity_unverified": True},
+    )
+
+    assert detail is not None
+    assert detail["candidates"] == [] and detail["income"] == _stored()
+    assert "identity_unverified" not in detail

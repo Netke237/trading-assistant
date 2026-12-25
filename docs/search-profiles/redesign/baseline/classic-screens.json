@@ -1,0 +1,400 @@
+[
+  {
+    "name": "empty",
+    "inventory": [
+      "I09"
+    ],
+    "path": "/screener/step-4-ranking",
+    "fixture": "empty",
+    "observation": "No scan yet",
+    "png": "ecaf1ef0e471c418967856e674171526b63b63c84394228713e786a8126c1bb1",
+    "controls": 18,
+    "ledger": "a5800255d178b784312d2528f1a9b8b68bb573c2f36b861fb2d9fe611b08d711"
+  },
+  {
+    "name": "ranking",
+    "inventory": [
+      "I02",
+      "I03",
+      "I09"
+    ],
+    "path": "/screener/step-4-ranking",
+    "fixture": "ranking",
+    "observation": "Downloaded Rankings B2 and E2",
+    "export": [
+      "AAPL",
+      82
+    ],
+    "png": "0f743b677f21090ebadc6def69babaf76da4c522a2fc722708dd48be8b9f7807",
+    "controls": 58,
+    "ledger": "c5042fdaf534acfe4ce49930904160e53ba361a305ec51619230a3a8a6ec4120"
+  },
+  {
+    "name": "volatility",
+    "inventory": [
+      "I10"
+    ],
+    "path": "/screener/step-5-vol-events",
+    "fixture": "volatility",
+    "observation": "rendered",
+    "png": "a24e7dc38cbb554db2f930e32fc2cdb4c6626bb88d35ae2c80be2f95b6b4f5d2",
+    "controls": 20,
+    "ledger": "c3946e2cc8d20820bf28b9c796c2dba2870b21f7bef7a6222e8044279e84c4b1"
+  },
+  {
+    "name": "options-chain-open-diagnostic",
+    "inventory": [
+      "I03",
+      "I10",
+      "I17"
+    ],
+    "path": "/screener/step-6-contracts",
+    "fixture": "AAPL",
+    "observation": "actual expanded chain DOM, fixture loading outcomes and controls recorded",
+    "png": "4f0e18dd3a9ee51b536eb711b797dc772d321a4a8175121f36971108ade0595d",
+    "controls": 39,
+    "ledger": "76890f197d2063ac3947d691719ab47d747481d4214166b3234801f0cce23849"
+  },
+  {
+    "name": "options-contract-explanation",
+    "inventory": [
+      "I03",
+      "I10",
+      "I17"
+    ],
+    "path": "/screener/step-6-contracts",
+    "fixture": "AAPL|185|2025-05-16|C",
+    "observation": "real candidate-chain button then accessible Explain score button expose named explanation region; prototype selector failures superseded",
+    "png": "1515a557629818f2742501d08fa777882370907a281a9399879dcd3b7657458f",
+    "controls": 39,
+    "ledger": "877a250a875dc12dcd7b7ef47d70b288e5170eec28fcd3bf29933f8b376bcab0"
+  },
+  {
+    "name": "options-reload-populated",
+    "inventory": [
+      "I03",
+      "I10",
+      "I17"
+    ],
+    "path": "/screener/step-6-contracts",
+    "fixture": "AAPL|185|2025-05-16|C",
+    "observation": "actual restored candidate chain after hard reload; backend null recovery/meta mocks preserved; no arithmetic certification",
+    "png": "1d2fa5dd762727de4ce4f27c36286db937efa8328e0c9b025c5d34c2d9775821",
+    "controls": 39,
+    "ledger": "65964ac70c468460ee80f9617813d46396d99153d35a92cf3fbad11e414b38eb"
+  },
+  {
+    "name": "options-trade-card-fixture",
+    "inventory": [
+      "I03",
+      "I10",
+      "I17"
+    ],
+    "path": "/screener/step-7-trade-card",
+    "fixture": "AAPL|185|2025-05-16|C",
+    "observation": "record actual Step7 DOM; repository tradecard API mock is empty so TradeCard inner content may be absent; no fake populated pass",
+    "png": "0e80536206372769ed36e2b808f292ead9f83b2500f2954f2fe2fe3f4977f0d4",
+    "controls": 56,
+    "ledger": "14e48123f2b0386ba06984db38117cb3b5a29fab22de3014d4c61e94183aa87d"
+  },
+  {
+    "name": "stocks-position-populated",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-7-position-card",
+    "fixture": [
+      "stock:AAPL",
+      "stock:MSFT"
+    ],
+    "observation": "actual populated decision workspace with2 synthetic candidate identities; no numbers certified",
+    "png": "f07582ec7b6affd9efa9e7688dae52758cc39006882230599be547780ed6e315",
+    "controls": 58,
+    "ledger": "fd56a66d4f7c6317c3a7bc9bc1522b1a1ac9d7912cf1125b763eb53d6301be52"
+  },
+  {
+    "name": "stocks-position-next-candidate",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-7-position-card",
+    "fixture": "stock:MSFT",
+    "observation": "actual candidate navigation changes visible company",
+    "png": "2a15dc2d712a4a1d63b047b4e43abaaa129797d6abbe0b181a5567c8e45e3d51",
+    "controls": 58,
+    "ledger": "ca923037d481b0f68f4da65ca6b996558d1372091ca8064f299bd3355913f2f2"
+  },
+  {
+    "name": "stocks-disclosure-How this page works",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-7-position-card",
+    "fixture": "stock:MSFT/summary:How this page works",
+    "observation": "actual keyboard Enter on summary opens nested disclosure; no order/arm action",
+    "png": "1fee3f3d9fa2fc8193756a824210f7f66c7ff1b5e5112470b5b816f9e335472d",
+    "controls": 58,
+    "ledger": "b706ee352e2608a44b6de6194b4026fff15f0ceec40de98559ebfcad3407185f"
+  },
+  {
+    "name": "stocks-disclosure-Auto-trade execution",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-7-position-card",
+    "fixture": "stock:MSFT/summary:Auto-trade execution",
+    "observation": "actual keyboard Enter on summary opens nested disclosure; no order/arm action",
+    "png": "7a759ee471449d0e05967510296f64c343b8697b3646a58a99e2730d7244cf10",
+    "controls": 61,
+    "ledger": "38fd5d851a8d6f439593984289880d002c1716e2ebec438b779ae1ae170d3d91"
+  },
+  {
+    "name": "stocks",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-4-stocks",
+    "fixture": "stocks",
+    "observation": "rendered",
+    "png": "a2b8f2ae5126fb24d2dc73f9fa8e480b9dbc7ec0b96e8ed35a61ddfee6f6fc61",
+    "controls": 29,
+    "ledger": "0ce5c910a184544321fcf9ee23da3535b56409d70b7a093079056046f473211c"
+  },
+  {
+    "name": "backtest",
+    "inventory": [
+      "I04",
+      "I10"
+    ],
+    "path": "/screener/step-6-backtest",
+    "fixture": "backtest",
+    "observation": "rendered",
+    "png": "d7fb0ac4a942a369393dbcf45d39b6ea7635a5e40b3975eb9ddfac048ce35113",
+    "controls": 27,
+    "ledger": "feb6cf6ab246649e53d163c6a5c75fadff92bb63257d2bd18363c93f3403cfb3"
+  },
+  {
+    "name": "tuning-expanded-two-folds",
+    "inventory": [
+      "I15"
+    ],
+    "path": "/settings",
+    "fixture": [
+      "job:audit-tuning-job",
+      "proposal:pullback_ema",
+      "fold:audit-fold-A",
+      "fold:audit-fold-B"
+    ],
+    "observation": "restored synthetic session job mocked GET creates proposal; actual accordion exposes two fold rows; no Run/Adopt action",
+    "png": "9972488306f6ee8cc5431727069493c4a7283d6cbbd8a396de14f065b3bfc9a5",
+    "controls": 44,
+    "ledger": "4b5f76a0fe5f3d74a8c85d8e372fcac9c96bf67ab185ad4288706924b288c971"
+  },
+  {
+    "name": "chart-canvas-click-crosshair",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "chart:AAPL:default-interval",
+    "observation": "actual canvas exists; pointer move/click executed, DOM readback recorded; chart arithmetic pending H",
+    "png": "ef021587964b3e910d82aaafe7aca355eaded3020be15fce41901bc0a75b33c5",
+    "controls": 64,
+    "ledger": "f80e413093ed45fca27bd3673b9048964dfd68e5fbadaeb0c16577411108ef25"
+  },
+  {
+    "name": "chart-indicator-panel",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "chart-indicator-panel",
+    "observation": "actual Indicators button reveals panel search",
+    "png": "ddbcf5ed1d29522bbe73c707cfbdf02ca989fa83925eeaf747f8e57c5bf64a52",
+    "controls": 89,
+    "ledger": "7fa4b8515da6f9df37cea55a9579f34cae77f63ce1c89061b9cb5d441a20235e"
+  },
+  {
+    "name": "chart-indicator-added",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "indicator-type:SMA",
+    "observation": "synthetic local SMA selection, actual panel readback; numerical outputs pending H",
+    "png": "6d165ad686e2e7ebf4894660a644d5dc6d5af00fa5c6cde805fbcde995465517",
+    "controls": 91,
+    "ledger": "11355ec086bf5a5a9aac90016a5676169dc6e1ec4ce34b54a989b8fc5e7db403"
+  },
+  {
+    "name": "chart-indicator-params",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "indicator-type:SMA/param:period",
+    "observation": "actual indicator expand reveals Period input",
+    "png": "f8a4425c4eb8f7c755b1e9f88ff516d0f5d9b1ee6c42722ec031f46ae4463483",
+    "controls": 92,
+    "ledger": "9ef5da8abdaee4df3cf88b876ca5ee1c47cced65929b259a45640290fd7599e3"
+  },
+  {
+    "name": "chart-structure-panel",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "chart-structure-panel",
+    "observation": "actual Structure button clicked and resultant DOM captured",
+    "png": "9f3eecf9aa1dd443dcf5083a0a1b62e45e0fb1011e77218fd725f46bbfca9306",
+    "controls": 73,
+    "ledger": "9664430dccd65993d04beb6425266ba120d800b22f9289e74d604b62a272c732"
+  },
+  {
+    "name": "chart-alert-builder",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart",
+    "fixture": "chart-alert-builder",
+    "observation": "actual chart Alerts reveals nested builder, no Save",
+    "png": "39ac57bbb2035dfe778a85a22e37bde3218a683c0c53b1a077569420dbbeb264",
+    "controls": 81,
+    "ledger": "160315a9c4f6eb946e0675fce5157c67c8723e7d222bde8d3e752557303ecfdc"
+  },
+  {
+    "name": "report-filter-breakdown",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:audit-report-run",
+    "observation": "actual Filter breakdown reveals saved mock report with frozen configuration provenance",
+    "png": "db2cd47b41ad31f6f4ce5b4b65c6a38b1a85952fe9a42a1e2a5b62e6549d21eb",
+    "controls": 29,
+    "ledger": "ee6842f03419fa2d01c1a679b1a0ca20876fe856745065b6487122f04c2d7e8d"
+  },
+  {
+    "name": "report-fixture-details-0",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Raw frozen inputs and configuration",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "d304b0dcafad792845c0d06b51d365bcfc12df69170df46b0a776ae73b7a7fd2",
+    "controls": 29,
+    "ledger": "d31990da3a94ae1557a2dc244a2a871d756881eff02b980070bb03c8be3c52c6"
+  },
+  {
+    "name": "report-fixture-details-1",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Raw record",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "47a5f8b6e8b23cd1fd171761dc1c9225f3c50b9a98416930185c5db8c0ab6489",
+    "controls": 29,
+    "ledger": "5d58e84af7926e40944a5b69abfe47c56d1e17274f2cb7eac99f386d6f339fa6"
+  },
+  {
+    "name": "report-fixture-details-2",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Saved exclusions",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "a2f1ad3b44beca53850fcc0458beb6bf4c889c2c02c8fed827541d2492a883ce",
+    "controls": 30,
+    "ledger": "5a0d52d4d0eccfc6c9a54c0950572fcb1c6d0f1481d063d1a7281195043cc889"
+  },
+  {
+    "name": "report-fixture-details-3",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Raw record",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "07df8ff2d7002180c0d7fae969a9d41ad7685cf3d594e8fdd98aaa70d1ce8dd4",
+    "controls": 30,
+    "ledger": "b8bf0de84948f9ad704567a7b17c810f668025c148fbd3a69f29407aa167bc7b"
+  },
+  {
+    "name": "report-fixture-details-4",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Raw report data",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "265bfd9816bcb93cd504198d778db832c7603d30dd840df91f3b7227c86f40cc",
+    "controls": 30,
+    "ledger": "49fd95fb44edce9f15d80acc766bcf22c5ae2dd7f642790bbe3f392cf4363085"
+  },
+  {
+    "name": "report-fixture-details-5",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Stock Qualification\nSelect a candidate for stock context.",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "69200db1c514b8cf558cf5962cf0402f1353861f697b3da9c365c833f6be9d3c",
+    "controls": 30,
+    "ledger": "a1435b72e41578e816196946b848ac8efc5c0eded0a449cd4fbed461df1f0df6"
+  },
+  {
+    "name": "report-fixture-details-6",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Scan parameters",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "4d5165656bcddb086bfb137b9b8243f770e7139163f8690e39342f3c22d921d2",
+    "controls": 38,
+    "ledger": "82e13311311eedf631ea9c7f6d749f485a01258949a48024b62a8b2ca5ee8d47"
+  },
+  {
+    "name": "report-fixture-details-7",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report:fixture/summary:Stock & industry news\nSelect a candidate · Headlines · publisher · date · original link",
+    "observation": "actual visible summary expanded; resulting nested content recorded",
+    "png": "56b7635dd1653a59f292959b177c79a9ac0e974b0f1e9133ef768ff680962f20",
+    "controls": 38,
+    "ledger": "0329b6f54f54bd6b482ca93ba3e0ddef4ae1aad28a7006b1ed117f6889d9ea78"
+  },
+  {
+    "name": "report-legacy-empty",
+    "inventory": [
+      "I06",
+      "I07"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "report-category:legacy",
+    "observation": "actual legacy selector shows empty legacy fixture; no category inferred",
+    "png": "2f49d6590aa9d7a884207fda840620e7dedd89fe8b5f0c37db455429e1b2011a",
+    "controls": 33,
+    "ledger": "d13c5b09f91c083aff13a44b6c63aa559e5d8434e2d196ce325aead913bb950d"
+  }
+]

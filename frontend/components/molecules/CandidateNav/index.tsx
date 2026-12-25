@@ -24,6 +24,8 @@ interface CandidateNavProps {
    *  already-pinned candidate can still be un-pinned. */
   pinDisabled?:  boolean;
   pinDisabledReason?: string;
+  /** A short line beside a refused Pin (#936). */
+  pinNote?: string;
 }
 
 export function CandidateNav({
@@ -37,6 +39,7 @@ export function CandidateNav({
   onRemovePin,
   pinDisabled = false,
   pinDisabledReason,
+  pinNote,
 }: CandidateNavProps) {
   const idx     = symbols.indexOf(activeSymbol);
   const atFirst = idx <= 0;
@@ -90,6 +93,7 @@ export function CandidateNav({
         >
           {pinned ? '★ Pinned' : '☆ Pin to basket'}
         </button>
+        {pinNote && !pinned && <Text size={11} tone="reject">{pinNote}</Text>}
 
         <div className={styles.basketRow} aria-label="Basket">
           <Text size={12} tone="secondary">

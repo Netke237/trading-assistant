@@ -6,6 +6,7 @@ import { emptyCardEdits } from '@/lib/cardEdits';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, OptionContract } from '@/types/domain';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
@@ -119,7 +120,7 @@ describe('step-7-trade-card -- publishes the shown card for the context rail (A8
   beforeEach(() => {
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', candidates: [makeCard('AAA')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', candidates: [makeCard('AAA')] }) as any,
         optionsCardEdits: {
           ...emptyCardEdits(), scanId: 'test-scan',
           picks: { 'AAA|150|2026-05-15|C': pick(), [PICKED_ID]: pick() },
@@ -191,7 +192,7 @@ describe('step-7-trade-card -- the structural-stop cache is keyed by contract (A
   beforeEach(() => {
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', candidates: [makeCard('AAA')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', candidates: [makeCard('AAA')] }) as any,
         optionsCardEdits: {
           ...emptyCardEdits(), scanId: 'test-scan',
           picks: { 'AAA|150|2026-05-15|C': pick(), [PICKED_ID]: pick() },

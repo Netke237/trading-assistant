@@ -1,0 +1,26 @@
+[
+  {
+    "name": "mobile-card",
+    "inventory": [
+      "I08"
+    ],
+    "path": "/m",
+    "fixture": "mobile-card",
+    "observation": "Returned pipe label and expiry displayed",
+    "png": "eaf69afe83d81a36e268c98736e6ac65ce862916a872b75c2cae2b8d340cba72",
+    "controls": 7,
+    "ledger": "05ec09cfd96aa0e9df4db3da710992faeda818712c5cec294acaa1c17b2828cf"
+  },
+  {
+    "name": "mobile-missing",
+    "inventory": [
+      "I08"
+    ],
+    "path": "/m",
+    "fixture": "mobile-missing",
+    "observation": "Stripped label warning and missing expiry",
+    "png": "fb2cfc4a950ee21dee28398114c50210d213fc85c7015fcb8d7676ad022bef65",
+    "controls": 7,
+    "ledger": "275b54a02c7e8970a84ad566a4a7f8d1d85cac04976d51a6fd8d6e493c506791"
+  }
+]

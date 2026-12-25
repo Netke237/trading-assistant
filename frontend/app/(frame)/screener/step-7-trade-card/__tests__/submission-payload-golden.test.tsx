@@ -9,6 +9,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
 // #583 confirmReview, and role queries scoped to the section each test targets.
@@ -151,7 +152,7 @@ const originalFetch = global.fetch;
 function setup(cards: TradeCardData[], liveMid: number) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'golden-scan', timestamp: '2026-09-14T10:00:00', candidates: cards } as any,
+      scanResult: checkedScan({ scan_id: 'golden-scan', timestamp: '2026-09-14T10:00:00', candidates: cards }) as any,
       optionsCardEdits: {
         ...emptyCardEdits(), scanId: 'golden-scan',
         picks: { [AAA_KEY]: pick(), 'BBB|155|2026-05-15|C': pick(170) },

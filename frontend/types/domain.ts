@@ -638,7 +638,28 @@ export interface UpcomingEvent {
   status:  Status;
 }
 
+/** #936 — why the producer refused a slot; null is a clear slot. */
+export type ContractRefusal = 'missing' | 'flagged' | 'malformed' | 'conflict' | 'unsupported';
+
+/** #936 — `AlternativeIdentity` in backend/app/schemas. */
+export interface AlternativeIdentity {
+  summary: ContractRefusal | null;
+  legs: (ContractRefusal | null)[];
+  summaryParts?: string[];
+}
+
+/** #936 — the producer's verdict on each of a card's contracts, aligned with
+ *  `legs` and `alternatives`. Read it only through lib/contractIdentityGate.ts. */
+export interface ContractIdentity {
+  primary: ContractRefusal | null;
+  legs: (ContractRefusal | null)[];
+  alternatives: AlternativeIdentity[];
+  primaryParts?: string[];
+}
+
 export interface TradeCardData {
+  /** #936 — absent on a scan saved before contracts were checked. */
+  contractIdentity?: ContractIdentity | null;
   noLiveQuote?: boolean;
   symbol:        string;
   company:       string;

@@ -51,7 +51,7 @@ from app.models.broker_attempt import BrokerAttempt, ExposureHold
 from app.models.portfolio import PortfolioPositionModel
 from app.routers import contracts as contract_routes
 from app.schemas import PortfolioPositionCreate, PricingMethod
-from app.services import auto_trader, daily_risk, mobile_auth, portfolio_risk
+from app.services import auto_trader, daily_risk, linked_reads, mobile_auth, portfolio_risk
 from app.services import manual_run_view as manual
 from app.services import phone_trade_card, position_writer
 from app.services import scan_job_store, scheduled_run_view as run_view
@@ -79,12 +79,35 @@ _SNAPSHOT_KEYS = ("stockScore", "stockConfidence", "stockBreakdown", "contractSc
                   "contractConfidence", "contractBreakdown", "rrRatio", "rrModel")
 
 
+# #936: contracts that cannot be verified, by cause: a linked phone job or
+# scheduled run whose saved report was replaced, or any run saved before
+# contracts were checked (which also words a missing or unknown cause).
+IDENTITY_UNVERIFIED_MESSAGE = ("This scan's saved report was replaced by a newer scan, so its contracts "
+                               "cannot be verified. Use the newest run.")
+IDENTITY_UNCHECKED_MESSAGE = ("This scan was saved before contracts were checked, so its contracts "
+                              "cannot be verified. Run a new scan to trade.")
+IDENTITY_UNCHECKED_FIX = "Run a new scan: only checked contracts can be ordered."
+
+
 class PhoneOrderRefused(Exception):
     """A refusal with a stable code and a plain message for the phone."""
 
-    def __init__(self, code: str, message: str, status: int = 422):
+    def __init__(self, code: str, message: str, status: int = 422, fix: str | None = None):
         super().__init__(message)
         self.code, self.message, self.status = code, message, status
+        self.fix = fix              # overrides the code's ORDER_REASON_FIX line
+
+
+def unverified_wording(result: dict) -> tuple[str, str]:
+    """(message, what you can do) of a marked result, worded by its cause."""
+    if result.get(linked_reads.IDENTITY_UNVERIFIED_CAUSE) == linked_reads.CAUSE_REPLACED:
+        return IDENTITY_UNVERIFIED_MESSAGE, ORDER_REASON_FIX["identity_unverified"]
+    return IDENTITY_UNCHECKED_MESSAGE, IDENTITY_UNCHECKED_FIX
+
+
+def _blocked_text(message: str) -> str:
+    """A refusal message as the list card's "blocked: ..." hint."""
+    return "blocked: " + message[0].lower() + message[1:]
 
 
 def _now(now: datetime | None = None) -> datetime:
@@ -146,14 +169,16 @@ async def _load_result(db: AsyncSession, origin: str, run_id: str) -> tuple[dict
         if (summary is None or summary["mode"] != "options" or summary["status"] != "succeeded"
                 or summary["result_unavailable"]):
             return None
-        result = run_view.trusted_result(row.result_json, "options")
+        # The card routes' own linked-read check (#936), on the same stored bytes.
+        result = await linked_reads.check(db, row.result_json,
+                                          run_view.trusted_result(row.result_json, "options"), "options")
         return (result, summary["finished_at"]) if result is not None else None
     if origin == "phone":
         job = (await scan_job_store.get_job(db, run_id, include_result=True)
                if cards._ID.fullmatch(run_id) else None)
         if job is None or job["status"] != "succeeded" or job["mode"] != "options":
             return None
-        result = run_view.trusted_parsed(job.get("result"), "options")
+        result = await linked_reads.checked_job(db, job)
         return (result, job["finished_at"]) if result is not None else None
     return None
 
@@ -166,6 +191,10 @@ async def load_card(db: AsyncSession, ref: Mapping) -> LoadedCard:
     card = manual.find_card(found[0], ref["symbol"]) if found else None
     if card is None:
         raise PhoneOrderRefused("card_not_found", "That trade card is not available any more.", 404)
+    if linked_reads.identity_unverified(found[0]):
+        # No contract on it can be verified (#936): no quote, preview, order or tracking.
+        message, fix = unverified_wording(found[0])
+        raise PhoneOrderRefused("identity_unverified", message, fix=fix)
     return _loaded(ref, card, *found)
 
 
@@ -204,20 +233,24 @@ def select_contract(loaded: LoadedCard, choice: str | int, *, now: datetime | No
             "bearish", "Bearish setups are not validated yet, so no opening order is placed for them.")
     if card.get("spreadType") not in (None, "", "single"):
         raise PhoneOrderRefused("spread_card", "Only a single call option can be ordered from the phone.")
-    missing = PhoneOrderRefused("no_contract", "This card has no usable option contract.")
-    alternative = None
+    listed = phone_trade_card._items(card, "alternatives") or []
     if choice == "auto":
-        details = _dict(card.get("contractDetails"))
+        slot, reason_key, alternative = card, "contractBlockedReason", None
+        details, unusable = _dict(card.get("contractDetails")), False
     else:
-        # The same list, in the same order, as the phone's card shows.
-        listed = phone_trade_card._items(card, "alternatives") or []
-        if not 0 <= choice < len(listed):
-            raise missing
-        details = alternative = listed[choice]
-        if details.get("legs") or details.get("spreadType") not in (None, "", "single"):
-            raise missing
-        if details.get("symbol") not in (None, "", card.get("symbol")):
-            raise missing
+        # `listed` is the same list, in the same order, as the phone's card shows.
+        slot = alternative = listed[choice] if 0 <= choice < len(listed) else None
+        reason_key, details = "blockedReason", _dict(slot)
+        unusable = (slot is None or bool(details.get("legs"))
+                    or details.get("spreadType") not in (None, "", "single")
+                    or details.get("symbol") not in (None, "", card.get("symbol")))
+    # A blocked slot carries the checked read's own reason (linked_reads).
+    blocked = _dict(slot).get(reason_key)
+    missing = PhoneOrderRefused(
+        "no_contract", blocked if isinstance(blocked, str) and blocked
+        else "This card has no usable option contract.")
+    if unusable:
+        raise missing
     right = details.get("right")
     if right and right != "C":
         raise PhoneOrderRefused("put_contract", "Puts cannot be ordered from the phone.")
@@ -445,6 +478,7 @@ ORDER_REASON_FIX: dict[str, str] = {
     "no_stop": "Wait for the price to move back above the stop, or run a new scan.",
     "reject_unconfirmed": "Tick the REJECT box to confirm you still want this order.",
     "daily_count": "Try again tomorrow: today's new-position limit is used up.",
+    "identity_unverified": "Open the card from the newest run: only its contracts can be checked.",
 }
 
 # The codes that ask for the user's OK instead of blocking.
@@ -514,7 +548,8 @@ _CARD_WIDE = frozenset({"card_not_found", "stale_run", "bearish", "spread_card"}
 
 
 def _reason(exc: PhoneOrderRefused) -> dict:
-    return {"code": exc.code, "message": exc.message, "fix": ORDER_REASON_FIX.get(exc.code, "")}
+    return {"code": exc.code, "message": exc.message,
+            "fix": exc.fix if exc.fix is not None else ORDER_REASON_FIX.get(exc.code, "")}
 
 
 async def _try_contract(db: AsyncSession, ref: Mapping, choice: str | int, now: datetime
@@ -606,6 +641,8 @@ def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
     stored = manual.find_card(result, symbol)          # the card load_card would load
     if stored is None:
         return None
+    if linked_reads.identity_unverified(result):       # load_card's identity_unverified refusal
+        return _hint("blocked", "identity_unverified", _blocked_text(unverified_wording(result)[0]))
     loaded = _loaded({"origin": origin, "id": run_id, "symbol": symbol}, stored, result, finished_at)
     own = None
     try:

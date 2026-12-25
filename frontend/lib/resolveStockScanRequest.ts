@@ -8,7 +8,9 @@ import type { ScanParams } from '@/lib/scanParamsStore';
 import type { ConfidenceGate } from '@/lib/settingsStore';
 import { atrMultForHorizon } from '@/lib/settingsStore';
 import { regimeGateOverridesFrom } from '@/lib/regimeGateOverrides';
-import { sanitizeHoldDays, type TunedHorizon } from '@/lib/horizonPresets';
+import {
+  horizonSettingsWire, sanitizeHoldDays, type HorizonSettingsWire, type ResolvedHorizon, type TunedHorizon,
+} from '@/lib/horizonPresets';
 import { assertStrategyScanOverrides } from '@/lib/strategyScanValidation';
 import type { CapUnit } from '@/lib/universeStore';
 
@@ -76,6 +78,8 @@ export interface ResolvedStockScanContext {
   minCapRaw?: string;
   maxCapRaw?: string;
   capUnit?: CapUnit;
+  /** When set, sent as `horizon_settings`; the horizon fields above must be its own. */
+  horizonSettings?: ResolvedHorizon;
 }
 
 /** Matches backend `StockScanRequest` (backend/app/schemas/stock_scan.py) field-for-field. */
@@ -133,6 +137,7 @@ export interface StockScanRequestBody {
   /** STOCKS-HORIZON-T1 H5: which tuned horizon's backend profile the
    *  strategy fields default to. Absent for Intraday. */
   params_horizon?: TunedHorizon;
+  horizon_settings?: HorizonSettingsWire;
 }
 
 /** `{ [key]: value }` when the override is set, else nothing. */
@@ -176,6 +181,13 @@ export function buildStockScanRequestBody(ctx: ResolvedStockScanContext): StockS
   const holdMax = ctx.holdMaxDays === undefined
     ? undefined
     : sanitizeHoldDays(ctx.holdMinDays ?? 0, ctx.holdMaxDays).hold_max_days;
+  const contract = ctx.horizonSettings;
+  if (contract && (
+    ctx.horizon !== contract.scoringHorizon || ctx.paramsHorizon !== contract.tunedParamsHorizon
+    || ctx.holdMinDays !== contract.holdMin || ctx.holdMaxDays !== contract.holdMax
+  )) {
+    throw new Error('The horizon contract disagrees with the request horizon fields.');
+  }
   const minPrice = parseFilterNumber(ctx.minPriceRaw);
   const maxPrice = parseFilterNumber(ctx.maxPriceRaw);
   const capMultiplier = ctx.capUnit === 'M' ? 1e6 : 1e9;
@@ -240,5 +252,6 @@ export function buildStockScanRequestBody(ctx: ResolvedStockScanContext): StockS
       ...override('vwap_lookback', p.vwapLookback),
       ...override('vwap_deviation_pct', p.vwapDeviationPct),
     } : {}),
+    ...(contract ? { horizon_settings: horizonSettingsWire(contract) } : {}),
   };
 }

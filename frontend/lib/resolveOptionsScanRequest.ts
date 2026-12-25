@@ -17,7 +17,9 @@ import type { Direction } from '@/types/domain';
 import type { ConfidenceGate, FundamentalsGate, SpreadsConfig } from '@/lib/settingsStore';
 import { atrMultForHorizon } from '@/lib/settingsStore';
 import { normalizeWeightOverride, SCORE_WEIGHT_KEYS } from '@/lib/resolveStockScanRequest';
-import { sanitizeHoldDays } from '@/lib/horizonPresets';
+import {
+  horizonSettingsWire, sanitizeHoldDays, type HorizonSettingsWire, type ResolvedHorizon,
+} from '@/lib/horizonPresets';
 import { regimeGateOverridesFrom } from '@/lib/regimeGateOverrides';
 
 export interface ResolvedScanContext {
@@ -48,6 +50,8 @@ export interface ResolvedScanContext {
   fundamentalsGate: FundamentalsGate;
   shortlistMaxCandidates: number;
   spreads: SpreadsConfig;
+  /** When set, sent as `horizon_settings`; the horizon fields above must be its own. */
+  horizonSettings?: ResolvedHorizon;
 }
 
 /** Matches backend `ScanRequest` (backend/app/schemas/__init__.py) field-for-field. */
@@ -89,6 +93,7 @@ export interface OptionsScanRequestBody {
   iv_abs_threshold: number;
   min_credit?: number;
   max_debit_pct?: number;
+  horizon_settings?: HorizonSettingsWire;
 }
 
 export function buildOptionsScanRequestBody(ctx: ResolvedScanContext): OptionsScanRequestBody {
@@ -169,6 +174,13 @@ export function buildOptionsScanRequestBody(ctx: ResolvedScanContext): OptionsSc
   }
 
   const hold = sanitizeHoldDays(ctx.holdMinDays, ctx.holdMaxDays);
+  const contract = ctx.horizonSettings;
+  if (contract && (
+    ctx.horizon !== contract.scoringHorizon || ctx.horizonPreset !== contract.preset
+    || ctx.holdMinDays !== contract.holdMin || ctx.holdMaxDays !== contract.holdMax
+  )) {
+    throw new Error('The horizon contract disagrees with the request horizon fields.');
+  }
 
   return {
     cap_filter_units_version: 1,
@@ -185,5 +197,6 @@ export function buildOptionsScanRequestBody(ctx: ResolvedScanContext): OptionsSc
     iv_abs_threshold: ctx.spreads.ivAbsThreshold,
     min_credit: ctx.spreads.minCredit,
     max_debit_pct: ctx.spreads.maxDebitPctOfWidth,
+    ...(contract ? { horizon_settings: horizonSettingsWire(contract) } : {}),
   };
 }

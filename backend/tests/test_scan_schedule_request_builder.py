@@ -174,3 +174,43 @@ def test_builder_unknown_mode_raises_value_error():
     entry["mode"] = "futures"
     with pytest.raises(ValueError, match="unknown schedule entry mode"):
         build_request_from_entry(entry)
+
+
+# ── Section 3: the horizon contract block (#938) ────────────────────────────
+
+_SWING_BLOCK = {
+    "contract_version": 1, "horizon_preset": "Swing", "hold_min_days": 5, "hold_max_days": 15,
+    "horizon": "Swing", "params_horizon": "Swing",
+    "engine_settings": {"version": 1, "engine": "Classic"},
+}
+
+
+def test_dispatch_carries_the_stored_block_unchanged():
+    from app.services.scan_schedule_scheduler import build_request_from_entry
+
+    for entry in (
+        _options_entry("h-opt", horizon_preset="Swing", hold_min_days=5, hold_max_days=15,
+                       horizon_settings=deepcopy(_SWING_BLOCK)),
+        _stocks_entry("h-stk", hold_max_days=15, params_horizon="Swing",
+                      horizon_settings=deepcopy(_SWING_BLOCK)),
+    ):
+        stored = deepcopy(entry)
+        req = build_request_from_entry(entry)
+        assert req.horizon_settings.model_dump() == _SWING_BLOCK
+        assert entry == stored
+
+
+def test_legacy_entry_dispatches_with_no_block():
+    from app.services.scan_schedule_scheduler import build_request_from_entry
+
+    # ScanRequest has always seeded the absolute IV cut-off.
+    for entry, seeded in (
+        (_options_entry("h-old-opt", horizon_preset="Weekly", hold_max_days=5),
+         {"iv_abs_threshold": 50.0}),
+        (_stocks_entry("h-old-stk", hold_max_days=185), {}),
+    ):
+        stored = deepcopy(entry)
+        req = build_request_from_entry(entry)
+        assert req.horizon_settings is None
+        assert req.model_dump(exclude_unset=True) == {**stored["resolved_request"], **seeded}
+        assert entry == stored

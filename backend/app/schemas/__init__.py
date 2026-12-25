@@ -9,10 +9,12 @@ from pydantic import (
     field_validator, model_validator,
 )
 
+from app.data.option_identity import Part, Reason
 from app.data.strike import canonical_strike
 from app.schemas.scan import (
     ContinuousScanConfig,
     ContinuousScanStatus,
+    HorizonSettings,
     ScanDelta,
     ScanHistoryEntry,
 )
@@ -790,8 +792,30 @@ class RegimeGateSnapshot(BaseModel):
     headwindRejectPct:  Optional[float] = None
 
 
+class AlternativeIdentity(BaseModel):
+    """#936: the producer's verdict on one alternative's original rows."""
+    summary: Optional[Reason]
+    legs: list[Optional[Reason]]
+    summaryParts: list[Part] = []
+
+
+class ContractIdentity(BaseModel):
+    """#936: what the producer's ORIGINAL rows said, aligned with the card
+    (`option_identity.ProducerVerdict`'s shape). A null reason is a clear slot.
+    No verdict field has a default: a partial block is never read as clear. The
+    parts name what a conflict was about; they never clear or set a refusal, and
+    a block saved without them reads them as empty."""
+    primary: Optional[Reason]
+    legs: list[Optional[Reason]]
+    alternatives: list[AlternativeIdentity]
+    primaryParts: list[Part] = []
+
+
 class TradeCardData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+    # #936: each contract's status. Only the scan producer writes it; a result
+    # saved before the check has none.
+    contractIdentity: Optional[ContractIdentity] = None
     symbol: str
     company: str
     price: float
@@ -921,6 +945,9 @@ class ScanRequest(BaseModel):
     # Untyped (plain str) on purpose: an unknown value resolves to Swing rather
     # than 422-ing a whole scan over a display detail.
     horizon_preset: Optional[str] = None
+    # The versioned horizon contract (#938). Absent on older bodies. When
+    # present, the horizon, preset and hold fields above must repeat it.
+    horizon_settings: Optional[HorizonSettings] = None
     # Per-scan confidence-gate overrides (snake_case, matching this model's style)
     confidence_caution_below: Optional[int] = None
     confidence_reject_below:  Optional[int] = None
@@ -988,6 +1015,16 @@ class ScanRequest(BaseModel):
                 raise ValueError("hold_min_days and hold_max_days must be non-negative")
             if self.hold_max_days < self.hold_min_days:
                 raise ValueError("hold_max_days must be >= hold_min_days")
+        return self
+
+    @model_validator(mode="after")
+    def _agree_with_horizon_settings(self) -> "ScanRequest":
+        block = self.horizon_settings
+        if block is not None and (
+            self.horizon, self.horizon_preset, self.hold_min_days, self.hold_max_days,
+        ) != (block.horizon, block.horizon_preset, block.hold_min_days, block.hold_max_days):
+            raise ValueError(
+                "horizon, horizon_preset, hold_min_days and hold_max_days must equal horizon_settings")
         return self
 
     @model_validator(mode="after")
@@ -1149,6 +1186,11 @@ class ScanRequestContext(BaseModel):
 
 
 class ScanResult(BaseModel):
+    # #936: only _execute_scan_core ever assigns True to a fresh result, whose
+    # cards must all carry a contractIdentity. A saved copy carries the value the
+    # check wrote; no request body accepts it. A result without it reads as
+    # unverified on the phone.
+    identity_checked: bool = False
     report_run_id: Optional[str] = None
     report_generation: Optional[int] = None
     report_persistence: Optional[Literal["saved", "unavailable"]] = None

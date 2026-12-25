@@ -13,6 +13,7 @@ import {
   confirmReview, decisionRegion, findInDecision,
 } from '../../../../../test-utils/tradeCardQueries';
 import { useRiskStore } from '@/lib/riskStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 // Phase G piece 5, build step 4 — this suite is about the shared Contracts
@@ -128,7 +129,7 @@ describe('step-7-trade-card — shared per-symbol Contracts map (Feature 7)', ()
   beforeEach(() => {
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
         optionsCardEdits: {
           ...emptyCardEdits(),
           scanId: 'test-scan',
@@ -204,7 +205,7 @@ describe('step-7-trade-card — shared per-symbol Contracts map (Feature 7)', ()
     // not ride into the new run's order.
     act(() => {
       useScanStore.setState({
-        scanResult: { scan_id: 'test-scan-2', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+        scanResult: checkedScan({ scan_id: 'test-scan-2', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
         optionsCardEdits: {
           ...emptyCardEdits(), scanId: 'test-scan-2',
           picks: { 'AAA|150|2026-05-15|C': pick(), 'BBB|150|2026-05-15|C': pick() },

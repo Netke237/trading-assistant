@@ -8,6 +8,7 @@ import { useRiskStore } from '@/lib/riskStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, PortfolioPosition } from '@/types/domain';
 // Role queries scoped to the section each test targets.
@@ -138,7 +139,7 @@ function deferred<T>() {
 function resetStores(cards: TradeCardData[] = [makeCard('AAA'), makeCard('BBB')]) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: cards } as any,
+      scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: cards }) as any,
       optionsCardEdits: {
         ...emptyCardEdits(), scanId: 'test-scan',
         picks: { [AAA_CONTRACT]: pick(), 'BBB|155|2026-05-15|C': pick() },

@@ -1,0 +1,236 @@
+[
+  {
+    "name": "inspector",
+    "inventory": [
+      "I04",
+      "I06"
+    ],
+    "path": "/screener/step-6-backtest",
+    "fixture": "inspector",
+    "observation": "Enter opens inspector, DAY lookup yields insufficient history",
+    "png": "959456369bf23328409dc4985089405daa6206a622d57dc88c5c0aae1fea5f61",
+    "controls": 40,
+    "ledger": "f73679bbf7fb7632da8e96b6ae95e20c0edf7aa39f478556573a4a379326132f"
+  },
+  {
+    "name": "keyboard",
+    "inventory": [
+      "I04",
+      "I06"
+    ],
+    "path": "/screener/step-6-backtest",
+    "fixture": "keyboard",
+    "observation": "Escape closes inspector and restores focus",
+    "png": "0dbbfcdd31b81a8c9562a18b1db7a8b11a1020fa6b67ce8541d04c4c1e171818",
+    "controls": 21,
+    "ledger": "374b04fb5e05619dee1d2cca6da4e958cc02f4183fd219386fbe043df3568a3a"
+  },
+  {
+    "name": "1-regime",
+    "inventory": [
+      "I01",
+      "I06"
+    ],
+    "path": "/screener/step-1-regime",
+    "fixture": "1-regime",
+    "observation": "rendered",
+    "png": "f79e2609916c781889ac0e0a15d5dd82d6448d0ce3a753e7e17339ed85709e42",
+    "controls": 34,
+    "ledger": "910c50c159d4b837d86a988b764db2e167134c011924b54da5e7a2fc9fecf6f9"
+  },
+  {
+    "name": "2-universe",
+    "inventory": [
+      "I01",
+      "I06"
+    ],
+    "path": "/screener/step-2-universe",
+    "fixture": "2-universe",
+    "observation": "rendered",
+    "png": "d5c3fee03f233dc16e681834be6a8fb6a5496a642df8dec5c149dd6352e9ed10",
+    "controls": 45,
+    "ledger": "f00fbeca4dad6590aad69275f670d0a908ce2b9246e54dbfcb7ae9bb4f8f754c"
+  },
+  {
+    "name": "3-direction",
+    "inventory": [
+      "I01",
+      "I06"
+    ],
+    "path": "/screener/step-3-direction",
+    "fixture": "3-direction",
+    "observation": "rendered",
+    "png": "c6bb8f6cbeec363b66ee6b3db6be702c3cf74e98e0f7c72a4daa933812403363",
+    "controls": 34,
+    "ledger": "5ff2f7362070df570932fb4ecbc3e8476e06ba252668bd87ef96c924cd4fa7fc"
+  },
+  {
+    "name": "analysis",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/analysis",
+    "fixture": "analysis",
+    "observation": "rendered",
+    "png": "9809338829179dff0263aef66a16eb9f1081a10d51a439246d800662fa1867cb",
+    "controls": 17,
+    "ledger": "c466ac2c787830265b377944f6b57d87be27fd325a853aeb56f1121828e81f46"
+  },
+  {
+    "name": "portfolio",
+    "inventory": [
+      "I12"
+    ],
+    "path": "/portfolio",
+    "fixture": "portfolio",
+    "observation": "rendered",
+    "png": "ab140e057c3e918cb6013e749bc3124dbfd6a10d66f6d6add6822f25b95191ce",
+    "controls": 31,
+    "ledger": "c90ff88cd250218cab42df2e70a9421a8d1da83578bf77d6b3e2717636a2d18e"
+  },
+  {
+    "name": "journal",
+    "inventory": [
+      "I12"
+    ],
+    "path": "/journal",
+    "fixture": "journal",
+    "observation": "rendered",
+    "png": "cebda0ece13967994313a2142a6d27a163ebdad070527256c54ee45faec0c9bd",
+    "controls": 23,
+    "ledger": "28b5a25694edd760682076874c0000e40e281d7dfeaed65958713e54611a0788"
+  },
+  {
+    "name": "strategy-watch",
+    "inventory": [
+      "I13"
+    ],
+    "path": "/strategy-watch",
+    "fixture": "strategy-watch",
+    "observation": "rendered",
+    "png": "7d44e99c485807624d88d914a37ed87094c17eccad93d0e20fa24a1179cb4ab1",
+    "controls": 25,
+    "ledger": "f4b4d57651a40c8e39758c09edd0810c3e2a54d827abc5c4417f7f5ecdfe7337"
+  },
+  {
+    "name": "alerts",
+    "inventory": [
+      "I13"
+    ],
+    "path": "/alerts",
+    "fixture": "alerts",
+    "observation": "rendered",
+    "png": "477a1b24b2b46843831f62e8404a8a744f6b96e4d6326cd9a4e14b58cfbccd08",
+    "controls": 38,
+    "ledger": "5e1536f6b71f399e925e510fe6f2b3e0ef0a467eb1e22491d13d158ec9ebea51"
+  },
+  {
+    "name": "settings",
+    "inventory": [
+      "I17"
+    ],
+    "path": "/settings",
+    "fixture": "settings",
+    "observation": "rendered",
+    "png": "8d3c3d5be8b61f9a5c66490dcbc925bc5c6af378fd724fdbd1d3094ff69bd05e",
+    "controls": 45,
+    "ledger": "afe8633a2dbef1a9a943880a71517137f4b58f9fe35a0f244e4a90060b53ae5d"
+  },
+  {
+    "name": "settings-scan",
+    "inventory": [
+      "I01"
+    ],
+    "path": "/settings",
+    "fixture": "settings-scan",
+    "observation": "rendered",
+    "png": "2b3eedd5dded77a364c2847fc2376df97fa06d5efad866c81c0ca6b46cc407c0",
+    "controls": 60,
+    "ledger": "09712bb095ae52ef647de0ba75a946245f1d922565ea2578ddf9f4a0a81580d2"
+  },
+  {
+    "name": "settings-strategy-scan",
+    "inventory": [
+      "I04"
+    ],
+    "path": "/settings",
+    "fixture": "settings-strategy-scan",
+    "observation": "rendered",
+    "png": "286de28479810dbcad3cc8cd3ad79dfefa76e68e2f15912f6186186572e6a471",
+    "controls": 32,
+    "ledger": "91d426824faba6cfc433b7826cf9606fa920263bf4f7fcbf6a089bbd923ad79c"
+  },
+  {
+    "name": "settings-risk",
+    "inventory": [
+      "I10"
+    ],
+    "path": "/settings",
+    "fixture": "settings-risk",
+    "observation": "rendered",
+    "png": "ae8c4c93ea54d96bc64c8d2a06e278077982cd227a81755464b82658b1127285",
+    "controls": 39,
+    "ledger": "835e6e3de15af4c0b1c75f8570ee2b93158747b4c66f92c4d6b08de21993f787"
+  },
+  {
+    "name": "settings-notifications",
+    "inventory": [
+      "I14"
+    ],
+    "path": "/settings",
+    "fixture": "settings-notifications",
+    "observation": "rendered",
+    "png": "4a80895db17e1f686a30f68cc07b8ba63b4b9e20350e9cad073fddf5a60dac5e",
+    "controls": 35,
+    "ledger": "42af7b74600b6d65ebc975f0b19a2aabc231ff22cf0428cfb1843bd6fae3aedf"
+  },
+  {
+    "name": "settings-data",
+    "inventory": [
+      "I16"
+    ],
+    "path": "/settings",
+    "fixture": "settings-data",
+    "observation": "rendered",
+    "png": "db9c9b9bd67a22f0d49a6b99142f1ea7c3482c7467e12e5bb3ccd2146506ac8c",
+    "controls": 55,
+    "ledger": "c62eb4d3aeaa089bfe3a6cc58e2a106705cac5399d6104d8413e1da0e3ca94c9"
+  },
+  {
+    "name": "settings-strategy-tuning",
+    "inventory": [
+      "I15"
+    ],
+    "path": "/settings",
+    "fixture": "settings-strategy-tuning",
+    "observation": "rendered",
+    "png": "3b6bab5e0b6632942b60bc0dd8eee10bd5cde7c9d84bef904496b1e6f4e52dd6",
+    "controls": 42,
+    "ledger": "00e77b1b3cb20f4b942c5cfd518a0a9d462e55ccbd2cd9a77ed736bd8fc6857c"
+  },
+  {
+    "name": "mobile",
+    "inventory": [
+      "I14"
+    ],
+    "path": "/m",
+    "fixture": "mobile",
+    "observation": "Locked on 401",
+    "png": "66abbabfd9ff7416edd4bf6b7480af4a4e76c1a58d983bce9abf336a748ce199",
+    "controls": 2,
+    "ledger": "772af87d14a1a20f2d78a3d98c2c816c3ea15fff7c3dcd2645642198f82b35ba"
+  },
+  {
+    "name": "mobile-stale",
+    "inventory": [
+      "I08",
+      "I14"
+    ],
+    "path": "/m",
+    "fixture": "mobile-stale",
+    "observation": "Synthetic successful session and stale phone result",
+    "png": "30636352bede8f4a5008b102697dd05a46a6b69d9c1ef594633cba26a8125a6b",
+    "controls": 7,
+    "ledger": "27de6e55e30d1f475086a423331327ddeafb4653bd5d054d05e927767a226f22"
+  }
+]

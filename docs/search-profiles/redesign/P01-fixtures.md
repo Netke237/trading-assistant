@@ -1,0 +1,21 @@
+# #935 fixture-only characterization
+
+The user's continuation authorizes this separately scoped audit after the blocked P01 plan. Preserve the three prior rounds and their six outstanding findings. This scope ends at read-back evidence, before any changes to writers, display, order behavior, configuration or saved data. #936 and #937 remain behind the unresolved P01 gate.
+
+Use synthetic, fixed-date Options fixtures and disposable SQLite. Build on test_scan_report_lifecycle.py and test_scan_job_runner.py. With the actual report lifecycle and runner calling a fake scan core, trace selected single option labels and dates into the durable job and independent report, then a refreshed read. Assert exact identity for a coherent call, fractional put and ordered spread legs. An independent report run and a job run can use separate clean databases if explicitly documented, though a same-run check is preferred. Keep report/job result shapes separate and mark fields that are unavailable in old records. No legacy data rewrites.
+
+Pin rejection of fake secrets and malformed/TBD dates. Reproduce independently shaped but contradictory identity (symbol, strike, date or right) and identity keys surviving outside sanctioned Options slots. Record current and desired outcomes separately. Do not make known defects into accepted product behavior. A strict assertion-only xfail or explicit reproduction command is appropriate when tied to an unresolved phase requirement. Confirm the condition really fails before documenting it, and confirm the positive tests detect deliberate test-only corruption. Reuse shared fixtures where practical. Do not run brokers, notification dispatch, schedulers, live data providers or a real database. Pin network denial in the new test harness and run it without credentials. Verify standard checks and publish exact results and limitations on #935 and PR #969.
+
+## Round 1 amendments
+
+Run pytest in a subprocess with an allowlisted environment and an explicit, fresh temporary BAMENDJOU_SCAN_SCHEDULE_PATH and database path before importing conftest or app modules. In the new fixtures also replace the runner's schedule store with a temporary local store or in-memory stub and replace its _notify entry point with a fake before dispatch. The existing dispatch fake alone cannot fence push. Block network connect in the pytest test scope, retain the app's ASGITransport and local SQLite, and assert the fake notification path received only synthetic metadata.
+
+Use a typed result with the active result schema version for same-run positives. Read the job's persisted report_run_id, retrieve that exact report from a separate session, and use a fresh HTTP job card read. Demonstrate malformed strings become an empty string plus the corresponding unavailable marker where applicable. When testing arbitrary keys, feed a raw dictionary to the projection so Pydantic cannot erase the tested value before it reaches the seam. Verify the raw fixture and the actual observed output, and use a strict assertion-specific xfail for the desired unavailable result on the reproduced issue.
+
+Use the producer-compatible combination of a selected bearish put and independently ordered bear-call spread legs. Assert strike, date, right, action and quantity at each position. Treat blank/stripped fields in a supported-version job separately from the unsupported-version card response. Report-by-ID decodes the stored result as written, so a report read does not prove that a new identity check ran.
+
+## Independent plan review
+
+Round 1 found two issues in the fixture plan. The runner could inherit a saved schedule path or route notifications outside the dispatch fake, and typed fixtures could hide arbitrary keys before testing the projection. The amendments above fence schedule, database and notification paths and distinguish the raw projector, report read and versioned card endpoint.
+
+Round 2 reviewed the amendments and their interactions on the same product paths, including the job summary update on main at `ff9d645d`. Reviewer `p935narrow2` found zero gate issues. The runner and report lifecycle both need explicit temporary session bindings. This plan approval covers #935 fixtures only. The broader P01 plan retains its three rounds and six unresolved findings in [P01.md](P01.md).

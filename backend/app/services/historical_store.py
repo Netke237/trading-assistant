@@ -23,12 +23,14 @@ import asyncio
 import logging
 import os as _os
 import time
-from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta, timezone
-from typing import Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from app.scoring.trend_assessment import AsOfSeries, BenchmarkSet, TrendInputBundle
 
 
 def _dialect_insert():
@@ -47,7 +49,16 @@ from app.services.scheduling_tz import MARKET_TZ
 from app.data.provider_symbols import dash_class_ticker
 from app.data.tiingo import fetch_historical_candles
 from app.models.ohlcv_daily import OhlcvDailyModel, OhlcvHistoryStateModel
-from app.services.history_basis import verified_boundary
+from app.services.history_basis import (
+    StaleReport,
+    _FACTOR_STEP_TOL,
+    _JUMP_THRESHOLD,
+    _as_utc,
+    _f,
+    _fetch_date,
+    stale_reasons,
+    verified_boundary,
+)
 from app.scoring.signal_confidence import compute_confidence
 from app.services.confidence_history import has_complete_history, widest_window_start
 from app.data.confidence_cache import (
@@ -114,14 +125,6 @@ def last_settle_boundary(now: datetime | None = None) -> datetime:
     while d.weekday() >= 5 or not is_settled(d, now):
         d -= timedelta(days=1)
     return _session_close(d) + _SETTLE
-
-
-def _as_utc(dt: datetime) -> datetime:
-    """Normalise a stored ``fetched_at``: SQLite hands back the UTC wall clock naive,
-    PostgreSQL an aware value."""
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
 
 
 def _is_provisional(d: date, fetched_at: datetime) -> bool:
@@ -391,102 +394,6 @@ async def _fetch_chain(
                 "historical_store: yfinance fetch failed for %s — %s", symbol, exc
             )
     return None
-
-
-# ── Stale adjustment factors (TRADING-REVIEW-PHASE-C T3) ─────────────────────
-#
-# ``adj_factor`` is the provider's adjClose/close AS OF THE FETCH DATE, so rows stored in
-# earlier fetch batches keep the factor they had then. No single signature catches every
-# stale series, so a symbol is flagged if any rule holds:
-#   jump              adjusted close moves > _JUMP_THRESHOLD close-to-close (missed split,
-#                     or a real crash — re-fetching a real crash is harmless)
-#   pre_action_fetch  a row was fetched (ET date) before a later row's dividend/split date
-#   batch_step        consecutive rows from different fetch dates differ in factor
-#   mixed_basis       NULL-factor rows next to factored rows, or more than one source
-# Residual (not detectable): a dividend-only staleness on a yfinance-only or Alpaca-sourced
-# series between nightly refreshes; its effect is about one dividend.
-
-_JUMP_THRESHOLD = 0.40
-_FACTOR_STEP_TOL = 1e-4
-
-
-@dataclass(frozen=True)
-class StaleReport:
-    reasons: list[str]   # subset of jump, pre_action_fetch, batch_step, mixed_basis
-    earliest: date       # earliest stored date that may be on a stale basis
-
-
-def _f(x) -> float | None:
-    return float(x) if x is not None else None
-
-
-def _fetch_date(fetched_at: datetime) -> date:
-    """The market (ET) date of a stored ``fetched_at``."""
-    return _as_utc(fetched_at).astimezone(MARKET_TZ).date()
-
-
-def stale_reasons(rows, verified_seam: dict | None = None) -> StaleReport | None:
-    """Pure stale-basis rules over one symbol's stored rows, ordered by date.
-
-    Each row is ``(date, close, adj_factor, split_factor, div_cash, source, fetched_at)``
-    with raw ``close``. A verified seam exempts only its exact source partition
-    and that boundary's batch step. Returns None when no rule holds.
-    """
-    rows = list(rows)
-    if not rows:
-        return None
-    boundary = verified_boundary(rows, verified_seam)
-    first = rows[0][0]
-    flagged: dict[str, date] = {}
-
-    def _flag(reason: str, d: date) -> None:
-        if reason not in flagged or d < flagged[reason]:
-            flagged[reason] = d
-
-    # (b) the latest dividend/split date; any earlier row fetched before it is stale.
-    action_dates = [
-        r[0] for r in rows
-        if (r[4] is not None and float(r[4]) != 0.0)
-        or (r[3] is not None and float(r[3]) != 1.0)
-    ]
-    if action_dates:
-        last_action = max(action_dates)
-        for r in rows:
-            if r[0] < last_action and r[6] is not None and _fetch_date(r[6]) < last_action:
-                _flag("pre_action_fetch", r[0])
-                break  # rows are date-ordered: the first hit is the earliest
-
-    # (d) more than one source.
-    if boundary is None and len({r[5] for r in rows if r[5] is not None}) > 1:
-        _flag("mixed_basis", first)
-
-    for index, (prev, nxt) in enumerate(zip(rows, rows[1:]), start=1):
-        p_adj, n_adj = _f(prev[2]), _f(nxt[2])
-        # (a) unexplained jump in the adjusted close.
-        p_close = float(prev[1]) * (p_adj if p_adj is not None else 1.0)
-        n_close = float(nxt[1]) * (n_adj if n_adj is not None else 1.0)
-        if p_close > 0 and abs(n_close / p_close - 1.0) > _JUMP_THRESHOLD:
-            _flag("jump", first)
-        # (d) NULL-factor row next to a factored row.
-        if (p_adj is None) != (n_adj is None):
-            _flag("mixed_basis", first)
-        # (c) factor step at a fetch-batch boundary.
-        if (
-            index != boundary
-            and p_adj is not None and n_adj is not None and p_adj != 0
-            and prev[6] is not None and nxt[6] is not None
-            and _fetch_date(prev[6]) != _fetch_date(nxt[6])
-            and abs(n_adj / p_adj - 1.0) > _FACTOR_STEP_TOL
-        ):
-            _flag("batch_step", first)
-
-    if not flagged:
-        return None
-    order = ("jump", "pre_action_fetch", "batch_step", "mixed_basis")
-    return StaleReport(
-        reasons=[r for r in order if r in flagged],
-        earliest=min(flagged.values()),
-    )
 
 
 async def find_stale_adjustment(symbol: str, db: AsyncSession) -> StaleReport | None:
@@ -831,3 +738,499 @@ def prefetch_universe(symbols: list[str], years: int = 5, delay_secs: float = 0.
 def get_prefetch_status() -> dict:
     """Return a copy of the current prefetch state."""
     return dict(_prefetch_state)
+
+
+# ── Read-only as-of trend input adapter (P02.2 / #939, T3 / #1132) ───────────
+
+def _with_role(series: AsOfSeries, role: str) -> AsOfSeries:
+    from dataclasses import replace
+
+    return replace(
+        series,
+        role=role,
+        diagnostic=replace(series.diagnostic, role=role),
+    )
+
+
+def _unavailable_series(
+    symbol: str,
+    timeframe: str,
+    role: str,
+    *,
+    as_of_dt: datetime,
+    reason: str,
+    required_warmup_bars: int | None = None,
+    settle_lag: timedelta = _SETTLE,
+) -> AsOfSeries:
+    from app.scoring.trend_assessment import (
+        AsOfSeries,
+        SourceDiagnostic,
+        TRIAL_WARMUP_BARS,
+        _INTRADAY_COMPLETION_SECONDS,
+        _format_calendar_session_basis,
+        last_completed_period_end,
+    )
+
+    eff_warmup = (
+        TRIAL_WARMUP_BARS[timeframe]
+        if required_warmup_bars is None
+        else required_warmup_bars
+    )
+    if timeframe in _INTRADAY_COMPLETION_SECONDS:
+        expected_latest = as_of_dt.astimezone(MARKET_TZ).date()
+        session_basis = f"intraday:{timeframe}"
+    else:
+        expected_latest = last_completed_period_end(timeframe, as_of_dt, settle_lag)
+        session_basis = _format_calendar_session_basis(expected_latest, settle_lag)
+    return AsOfSeries(
+        symbol=symbol,
+        timeframe=timeframe,
+        role=role,
+        bars=(),
+        forming_observation=None,
+        diagnostic=SourceDiagnostic(
+            symbol=symbol,
+            timeframe=timeframe,
+            role=role,
+            freshness="Unavailable",
+            as_of=as_of_dt,
+            session_basis=session_basis,
+            latest_bar_date=None,
+            latest_bar_timestamp=None,
+            expected_latest_date=expected_latest,
+            coverage_bars=0,
+            required_warmup_bars=eff_warmup,
+            warmup_complete=False,
+            reasons=(reason,),
+            cache_safe=False,
+        ),
+    )
+
+
+async def read_as_of_raw_rows(
+    symbol: str,
+    start: date,
+    end: date,
+    *,
+    as_of: datetime,
+    db: AsyncSession | None = None,
+) -> tuple[list[dict], dict | None]:
+    """Read raw (unscaled) ``ohlcv_daily`` rows plus provenance and ``verified_seam``.
+
+    Caps ``end`` at ``as_of``'s ET calendar date. Strictly read-only: never calls
+    a provider fetcher, never writes, and never commits.
+    """
+    from app.scoring.trend_assessment import _require_aware
+
+    as_of_dt = _require_aware(as_of, "as_of")
+    effective_end = min(end, as_of_dt.astimezone(MARKET_TZ).date())
+
+    async def _query(session: AsyncSession) -> tuple[list[dict], dict | None]:
+        result = await session.execute(
+            select(OhlcvDailyModel)
+            .where(
+                OhlcvDailyModel.symbol == symbol,
+                OhlcvDailyModel.date >= start,
+                OhlcvDailyModel.date <= effective_end,
+            )
+            .order_by(OhlcvDailyModel.date)
+        )
+        rows = result.scalars().all()
+        state = await session.get(OhlcvHistoryStateModel, symbol)
+        out = [
+            {
+                "time": row.date.isoformat(),
+                "open": float(row.open),
+                "high": float(row.high),
+                "low": float(row.low),
+                "close": float(row.close),
+                "volume": int(row.volume),
+                "adj_factor": float(row.adj_factor) if row.adj_factor is not None else None,
+                "split_factor": float(row.split_factor) if row.split_factor is not None else None,
+                "div_cash": float(row.div_cash) if row.div_cash is not None else None,
+                "source": row.source,
+                "fetched_at": _as_utc(row.fetched_at) if row.fetched_at is not None else None,
+            }
+            for row in rows
+        ]
+        verified_seam = state.verified_seam() if state is not None else None
+        return out, verified_seam
+
+    if db is not None:
+        return await _query(db)
+    async with AsyncSessionLocal() as session:
+        return await _query(session)
+
+
+async def get_as_of_series(
+    symbol: str,
+    start: date,
+    end: date,
+    *,
+    as_of: datetime,
+    timeframe: str = "daily",
+    role: str = "primary",
+    required_warmup_bars: int | None = None,
+    settle_lag: timedelta = _SETTLE,
+    allow_post_as_of_fetch: bool = False,
+    require_coherent_basis: bool = True,
+    db: AsyncSession | None = None,
+) -> AsOfSeries:
+    """Read-only as-of validated ``AsOfSeries`` for ``symbol``.
+
+    - ``"daily"``: reads raw rows via ``read_as_of_raw_rows`` and validates them.
+    - ``"weekly"`` / ``"monthly"``: widens the internal DB ``start`` back to the
+      first NYSE trading day of ``start``'s week/month without ever widening
+      ``end``, then resamples via ``aggregate_settled_bars``.
+    - intraday (``"5min"``, ``"15min"``, ``"1h"``, ``"4h"``): returns an
+      ``Unavailable`` series with reason ``"intraday_history_unavailable"``.
+    """
+    from app.scoring.trend_assessment import (
+        _INTRADAY_COMPLETION_SECONDS,
+        _require_aware,
+        _validate_timeframe,
+        aggregate_settled_bars,
+        first_trading_day_of_month,
+        first_trading_day_of_week,
+        validate_as_of_series,
+    )
+
+    as_of_dt = _require_aware(as_of, "as_of")
+    tf = _validate_timeframe(timeframe)
+    if tf in _INTRADAY_COMPLETION_SECONDS:
+        return _unavailable_series(
+            symbol,
+            tf,
+            role,
+            as_of_dt=as_of_dt,
+            reason="intraday_history_unavailable",
+            required_warmup_bars=required_warmup_bars,
+            settle_lag=settle_lag,
+        )
+
+    if tf == "daily":
+        raw_rows, seam = await read_as_of_raw_rows(
+            symbol, start, end, as_of=as_of_dt, db=db
+        )
+        return validate_as_of_series(
+            symbol,
+            raw_rows,
+            as_of=as_of_dt,
+            prices_are_raw=True,
+            timeframe="daily",
+            role=role,
+            required_warmup_bars=required_warmup_bars,
+            settle_lag=settle_lag,
+            requested_start=start,
+            requested_end=end,
+            allow_post_as_of_fetch=allow_post_as_of_fetch,
+            require_coherent_basis=require_coherent_basis,
+            verified_seam=seam,
+        )
+
+    # weekly / monthly: widen start to period start, never widen end past caller's end.
+    read_start = (
+        first_trading_day_of_week(start)
+        if tf == "weekly"
+        else first_trading_day_of_month(start.year, start.month)
+    )
+    raw_rows, seam = await read_as_of_raw_rows(
+        symbol, read_start, end, as_of=as_of_dt, db=db
+    )
+    daily_series = validate_as_of_series(
+        symbol,
+        raw_rows,
+        as_of=as_of_dt,
+        prices_are_raw=True,
+        timeframe="daily",
+        role=role,
+        required_warmup_bars=0,
+        settle_lag=settle_lag,
+        requested_start=read_start,
+        requested_end=end,
+        allow_post_as_of_fetch=allow_post_as_of_fetch,
+        require_coherent_basis=require_coherent_basis,
+        verified_seam=seam,
+    )
+    return aggregate_settled_bars(
+        daily_series,
+        tf,
+        as_of=as_of_dt,
+        role=role,
+        required_warmup_bars=required_warmup_bars,
+        settle_lag=settle_lag,
+    )
+
+
+async def get_as_of_benchmarks(
+    symbol: str,
+    start: date,
+    end: date,
+    *,
+    as_of: datetime,
+    market_symbol: str = "SPY",
+    timeframe: str = "daily",
+    required_warmup_bars: int | None = None,
+    allow_post_as_of_fetch: bool = False,
+    db: AsyncSession | None = None,
+) -> BenchmarkSet:
+    """Resolve broad market, sector (via ``sector_map``), and self-history series.
+
+    Unknown sectors return an ``Unavailable`` sector series with reason
+    ``"sector_benchmark_unknown"`` (never neutral).
+    """
+    from app.data.sector_map import sector_for_symbol
+    from app.scoring.trend_assessment import _require_aware, _validate_timeframe, build_benchmark_set
+
+    as_of_dt = _require_aware(as_of, "as_of")
+    tf = _validate_timeframe(timeframe)
+    sector_name, sector_etf = sector_for_symbol(symbol)
+
+    market_series = await get_as_of_series(
+        market_symbol,
+        start,
+        end,
+        as_of=as_of_dt,
+        timeframe=tf,
+        role="market_benchmark",
+        required_warmup_bars=required_warmup_bars,
+        allow_post_as_of_fetch=allow_post_as_of_fetch,
+        db=db,
+    )
+    if sector_etf is None:
+        sector_series = _unavailable_series(
+            "",
+            tf,
+            "sector_benchmark",
+            as_of_dt=as_of_dt,
+            reason="sector_benchmark_unknown",
+            required_warmup_bars=required_warmup_bars,
+            settle_lag=_SETTLE,
+        )
+    else:
+        sector_series = await get_as_of_series(
+            sector_etf,
+            start,
+            end,
+            as_of=as_of_dt,
+            timeframe=tf,
+            role="sector_benchmark",
+            required_warmup_bars=required_warmup_bars,
+            allow_post_as_of_fetch=allow_post_as_of_fetch,
+            db=db,
+        )
+    self_series = await get_as_of_series(
+        symbol,
+        start,
+        end,
+        as_of=as_of_dt,
+        timeframe=tf,
+        role="self_benchmark",
+        required_warmup_bars=required_warmup_bars,
+        allow_post_as_of_fetch=allow_post_as_of_fetch,
+        db=db,
+    )
+    return build_benchmark_set(
+        market_series,
+        sector_series,
+        self_series,
+        sector_name=sector_name,
+        sector_etf=sector_etf,
+    )
+
+
+async def get_as_of_trend_inputs(
+    symbol: str,
+    horizon_preset: str,
+    *,
+    as_of: datetime,
+    start: date | None = None,
+    market_symbol: str = "SPY",
+    intraday_bars: Mapping[str, list[dict]] | None = None,
+    intraday_prices_are_raw: bool | None = None,
+    feed_lag_seconds: Mapping[str, int] | int = 0,
+    allow_post_as_of_fetch: bool = False,
+    db: AsyncSession | None = None,
+) -> TrendInputBundle:
+    """Build a read-only ``TrendInputBundle`` for one symbol and ADR 0005 preset.
+
+    - Loads daily bars for ``symbol`` once (read-only) and derives daily, weekly,
+      monthly, and ``self_benchmark`` series from that single snapshot.
+    - When ``intraday_bars`` is provided, ``intraday_prices_are_raw`` MUST be an
+      explicit ``bool`` (otherwise raises ``ValueError``).
+    - ``feed_lag_seconds`` accepts either a per-timeframe ``Mapping[str, int]``
+      or a scalar ``int`` gated strictly to ``_TRADIER_INTRADAY_INTERVALS``
+      (``0`` for ``"1h"``/``"4h"``). Negative or ``bool`` values raise
+      ``ValueError``.
+    - Omitted intraday timeframes yield ``Unavailable`` with reason
+      ``"intraday_history_unavailable"``; daily bars are never substituted.
+    """
+    from app.data.market import _TRADIER_INTRADAY_INTERVALS
+    from app.data.sector_map import sector_for_symbol
+    from app.scoring.trend_assessment import (
+        _INTRADAY_COMPLETION_SECONDS,
+        _require_aware,
+        _validate_feed_lag_seconds,
+        aggregate_settled_bars,
+        build_benchmark_set,
+        build_trend_input_bundle,
+        first_trading_day_of_month,
+        first_trading_day_of_week,
+        resolve_timeframe_spec,
+        validate_as_of_series,
+    )
+
+    as_of_dt = _require_aware(as_of, "as_of")
+    spec = resolve_timeframe_spec(horizon_preset)
+
+    if intraday_bars is not None and not isinstance(intraday_prices_are_raw, bool):
+        raise ValueError(
+            "intraday_prices_are_raw must be an explicit bool when intraday_bars is provided"
+        )
+
+    if isinstance(feed_lag_seconds, Mapping):
+        for raw_lag in feed_lag_seconds.values():
+            _validate_feed_lag_seconds(raw_lag)
+    else:
+        _validate_feed_lag_seconds(feed_lag_seconds)
+
+    def _lag_for_tf(tf: str) -> int:
+        if isinstance(feed_lag_seconds, Mapping):
+            return _validate_feed_lag_seconds(feed_lag_seconds.get(tf, 0))
+        return feed_lag_seconds if tf in _TRADIER_INTRADAY_INTERVALS else 0
+
+    all_tfs = (*spec.primary, spec.pullback, spec.trigger)
+    end = as_of_dt.astimezone(MARKET_TZ).date()
+    if start is not None:
+        eff_start = start
+    elif "monthly" in all_tfs:
+        eff_start = end - timedelta(days=900)
+    elif "weekly" in all_tfs:
+        eff_start = end - timedelta(days=450)
+    else:
+        eff_start = end - timedelta(days=365)
+
+    start_by_tf: dict[str, date] = {"daily": eff_start}
+    if "monthly" in all_tfs:
+        start_by_tf["monthly"] = first_trading_day_of_month(eff_start.year, eff_start.month)
+    if "weekly" in all_tfs:
+        start_by_tf["weekly"] = first_trading_day_of_week(eff_start)
+    daily_read_start = min(start_by_tf.values())
+
+    raw_rows, seam = await read_as_of_raw_rows(
+        symbol, daily_read_start, end, as_of=as_of_dt, db=db
+    )
+    daily_base_cache: dict[date, AsOfSeries] = {}
+
+    def _daily_base_for(tf_start: date) -> AsOfSeries:
+        if tf_start not in daily_base_cache:
+            tf_start_iso = tf_start.isoformat()
+            sliced = raw_rows if tf_start == daily_read_start else [
+                r for r in raw_rows if r["time"] >= tf_start_iso
+            ]
+            daily_base_cache[tf_start] = validate_as_of_series(
+                symbol,
+                sliced,
+                as_of=as_of_dt,
+                prices_are_raw=True,
+                timeframe="daily",
+                role="daily_base",
+                settle_lag=_SETTLE,
+                requested_start=tf_start,
+                requested_end=end,
+                allow_post_as_of_fetch=allow_post_as_of_fetch,
+                verified_seam=seam,
+            )
+        return daily_base_cache[tf_start]
+
+    narrow_daily = _daily_base_for(eff_start)
+    agg_cache: dict[str, AsOfSeries] = {}
+
+    def _resolve_role_series(tf: str, role: str) -> AsOfSeries:
+        if tf in _INTRADAY_COMPLETION_SECONDS:
+            if intraday_bars is None or tf not in intraday_bars:
+                return _unavailable_series(
+                    symbol,
+                    tf,
+                    role,
+                    as_of_dt=as_of_dt,
+                    reason="intraday_history_unavailable",
+                    settle_lag=_SETTLE,
+                )
+            assert isinstance(intraday_prices_are_raw, bool)
+            return validate_as_of_series(
+                symbol,
+                intraday_bars[tf],
+                as_of=as_of_dt,
+                prices_are_raw=intraday_prices_are_raw,
+                timeframe=tf,
+                role=role,
+                settle_lag=_SETTLE,
+                feed_lag_seconds=_lag_for_tf(tf),
+                allow_post_as_of_fetch=allow_post_as_of_fetch,
+            )
+        if tf == "daily":
+            return _with_role(narrow_daily, role)
+        if tf not in agg_cache:
+            agg_cache[tf] = aggregate_settled_bars(
+                _daily_base_for(start_by_tf[tf]),
+                tf,
+                as_of=as_of_dt,
+                role=role,
+                settle_lag=_SETTLE,
+            )
+        return _with_role(agg_cache[tf], role)
+
+    primary_series = tuple(_resolve_role_series(tf, "primary") for tf in spec.primary)
+    pullback_series = _resolve_role_series(spec.pullback, "pullback")
+    trigger_series = _resolve_role_series(spec.trigger, "trigger")
+
+    sector_name, sector_etf = sector_for_symbol(symbol)
+    market_series = await get_as_of_series(
+        market_symbol,
+        eff_start,
+        end,
+        as_of=as_of_dt,
+        timeframe="daily",
+        role="market_benchmark",
+        allow_post_as_of_fetch=allow_post_as_of_fetch,
+        db=db,
+    )
+    if sector_etf is None:
+        sector_series = _unavailable_series(
+            "",
+            "daily",
+            "sector_benchmark",
+            as_of_dt=as_of_dt,
+            reason="sector_benchmark_unknown",
+            settle_lag=_SETTLE,
+        )
+    else:
+        sector_series = await get_as_of_series(
+            sector_etf,
+            eff_start,
+            end,
+            as_of=as_of_dt,
+            timeframe="daily",
+            role="sector_benchmark",
+            allow_post_as_of_fetch=allow_post_as_of_fetch,
+            db=db,
+        )
+    self_series = _with_role(narrow_daily, "self_benchmark")
+    benchmarks = build_benchmark_set(
+        market_series,
+        sector_series,
+        self_series,
+        sector_name=sector_name,
+        sector_etf=sector_etf,
+    )
+    return build_trend_input_bundle(
+        symbol=symbol,
+        horizon_preset=horizon_preset,
+        as_of=as_of_dt,
+        primary_series=primary_series,
+        pullback_series=pullback_series,
+        trigger_series=trigger_series,
+        benchmarks=benchmarks,
+        spec=spec,
+    )
