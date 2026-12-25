@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #940 (P02.3). Branch `board/trend-validation-p02-940-78e4e046`, base `integration/trend-validation-875` at `5e9a57418` (PR #1134 merged, #939 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a versioned, **disabled-by-default** multi-factor trend threshold file (`backend/config/trend_methods.yaml`), a pure multi-factor trend and cross-method comparison module (`backend/app/scoring/trend_methods.py`), opt-in gated dispatch in `backend/app/scoring/stock_scorer.py`, `horizon_preset` forwarding and fail-closed gating in `backend/app/routers/scan.py` and `backend/app/routers/stock_scan.py`, `'multi_factor'` enum admission in `backend/app/services/scan_report_lifecycle.py` (both `_DOMAINS['method']` and `_DOMAINS['trend_method']`), and regression/parity/fixture tests. It does **not** enable `multi_factor` in production, change Classic defaults or outputs, touch `scoring_rules.yaml` or `SCORING_VERSION`, touch money/broker orders/DB schema/deleting data/outbound messages/safety rules, or make any UI change. The door becomes **one-way** if the build enables `multi_factor` for live scans, changes any Classic score/status/weight/threshold, or edits any order/risk/notification/phone path.
 
-**Status: plan updated after Round 2 (6 findings R2-F1–R2-F6 fixed); awaiting fresh independent plan audit round 3.**
+**Status: plan audit reached 3-round cap with 5 open gate findings (R3-F1–R3-F5). Stopped before ticket-cutting and implementation per `audit_rule` hard cap. Waiting for Kenneth (`needs-kenneth`).**
 
 ## Authority
 
@@ -332,4 +332,10 @@ Zero I/O except `load_trend_methods_config(path=None)` (cached via `lru_cache(ma
 
 - **Plan audit round 1** (`13b63f713`, fresh independent auditor `5a5dba3b-7333-4137-84f3-fc1d231f0c1c`): **9 gate findings (F1–F9)** — all verified against real code and fixed above.
 - **Plan audit round 2** (`13b63f713..f4686f8fa`, fresh independent auditor `1b1be427-f907-4f08-b16f-5c0010001f25`): **6 gate findings (R2-F1–R2-F6)** — all verified against real code and fixed above.
-- **Plan audit round 3:** pending.
+- **Plan audit round 3** (`f4686f8fa..e65866258`, fresh independent auditor `9e074151-438a-42a0-80a1-3a43714e6777`): **5 gate findings (R3-F1–R3-F5) — OPEN at 3-round cap:**
+  - `R3-F1`: Calendar cross-TF `as_of_cutoff` leaks in-progress `weekly`/`monthly` bars on period-start timestamps (normalize via `last_trading_day_of_week`/`last_trading_day_of_month`, matching `trend_assessment.py:617-624`).
+  - `R3-F2`: Intraday cross-TF `as_of_cutoff` compares bar START epoch instead of bar END epoch (add `_INTRADAY_COMPLETION_SECONDS[tf]` vs `_INTRADAY_COMPLETION_SECONDS[bars_timeframe]`).
+  - `R3-F3`: `_effective_horizon_preset(req)` ignores `hold_max_days` on legacy `StockScanRequest`/`StockAnalysisRequest`, diverging from `_params_horizon(req)` (`stock_scan.py:242-246`).
+  - `R3-F4`: `scan_report_lifecycle.py` `_DOMAINS` still wipes `data_state`, `primary_direction`, `secondary_direction`, `short_term_momentum`, `directional_qualification`, `structural_state`, `direction_requested`, `approval_status`, `alignment_ceiling`, `threshold_version`, `confirmed_swings[].kind`, `factors[].reason`, `reasons[]`, and the 3 new `caps[].name` values (`trend_method_gate`, `multi_factor_incomplete`, `trend_alignment`).
+  - `R3-F5`: `StockExplanation` optional `None` fields still serialize as `null` in Pydantic v2 without a custom serializer/exclude, mutating Classic `card["stockExplanation"]` and breaking `backend/tests/test_scan_stop_cost.py:170`.
+  - Non-blocking T3 note from R3: in `stock_scan.py:1165-1171`, make `_is_trend_method_unmeasured(card)` replace the `if card.status == "REJECT": ... elif _min_score_drop(...)` branch and avoid duplicating the `direction_conviction` flag.
