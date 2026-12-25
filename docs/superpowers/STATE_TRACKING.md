@@ -10,43 +10,129 @@ This is the fix. It has three parts and one rule.
 
 ## The single source of truth
 
-**`docs/superpowers/PROJECT_STATE.json`** (the live file) **plus the archive
-files it lists in `archive_files`.** Phase status, audit status, decisions,
-open questions, what is waiting on Kenneth, the authoritative document list, and
-the traps.
+**`docs/superpowers/PROJECT_STATE.json`** (the shared file), **one record file
+per entry** next to it, **and the archive files** it lists in `archive_files`.
+`scripts/state.py` reads all of them as one state. Phase status, audit status,
+decisions, open questions, what is waiting on Kenneth, the authoritative
+document list, and the traps.
 
-The live file stays under 100 KB because it is read at every session start. It
-holds the `audit_rule` (the source of truth for the audit gate), the active
-target, work that is unmerged or not audit-clean, and everything new. Finished
-history lives in `docs/superpowers/archive/PROJECT_STATE-history-*.json`:
-shipped and audit-clean phases and `already_shipped` entries, all older
-`decisions`, `open_questions` and `pending_kenneth` items, per-round
-`audit_history` and the long notes of clean entries, and the old round-record
-dumps. Archive files are **read-only history**: never edit or delete them. New
-decisions and questions are appended to the live file's lists as before.
-`scripts/state.py` reads live and archive as one state (archive first), so
-nothing in the archive can drift unnoticed. Binding decisions are also written
-up as short ADRs in `docs/adr/`; work status belongs in GitHub issues.
+| Where | What |
+|---|---|
+| `PROJECT_STATE.json` | every field shared by all branches: `audit_rule` (the source of truth for the audit gate), `active_phase`, `working_branch`, `updated`, `updated_by`, `decisions`, `open_questions`, `pending_kenneth`, `traps`, ... Its `phases` and `already_shipped` lists stay **empty** |
+| `phases/<ID>.json` | one `phases[]` entry; the file name is its `id` |
+| `shipped/<SLUG>.json` | one `already_shipped[]` entry; the file name is its `name` with every run of characters outside `[A-Za-z0-9._-]` turned into `-`, leading and trailing `-` removed, cut to 100 characters |
+| `archive/PROJECT_STATE-history-*.json` | older finished entries, history keys and long records. **Read-only history**: never edit or delete them |
 
-**Moving more history out.** When the live file nears 100 KB: `python
+Wherever another document says "the phase entry in `PROJECT_STATE.json`" (or an
+`already_shipped` entry there), it means the entry's **record file** once it has
+one.
+
+**Adding an entry.** Create its record file: the fields of an entry plus a
+whole-number `seq`, which orders the entries. Use the highest `seq` in that
+folder plus 1; two branches picking the same number is fine. A record change
+does not need `updated` / `updated_by`; change them only when a shared field
+other than `active_phase` / `working_branch` changes.
+
+**Finishing an entry.** Set `"archived": true` in its record file once it is
+shipped and audit-clean. The table then hides its row (`--all` shows it) and
+every probe still runs. Do not move or rename a record file while its audit
+rounds are running (see "The accepted hole" below).
+
+A record file that does not parse, lacks `id` / `name` or `seq`, is misnamed,
+or repeats an entry that is also somewhere else, is STATE DRIFT.
+
+Binding decisions are also written up as short ADRs in `docs/adr/`; work status
+belongs in GitHub issues. New decisions and questions are appended to the shared
+file's lists.
+
+**Moving more history out.** The shared file stays under 100 KB because it is
+read at every session start. When it nears that: `python
 scripts/state_archive.py PROJECT_STATE-history-YYYY-MM.json` (dry run), then
-`--write`. It never moves the `active_phase` entry (the audit-bookkeeping check
-finds that entry's introducing commit in the live file), and it refuses to
-overwrite an existing archive.
+`--write`. It moves the shared file's history (`decisions`, `open_questions`,
+`pending_kenneth`, round records, the long `main` text) into a new archive file,
+never entries, and refuses to overwrite an existing archive.
 
-Besides finished entries it moves the prose records of audit-clean live
-entries (`note`, `notes`, `summary`, `code_stage`, `code_stages`) into the
-archive's `entry_details`; `state.py` puts them back on load, a live value
+It never moves an entry. Of entries still written inside the shared file it also
+moves the long records (`audit_history`; on audit-clean ones `note`, `notes`,
+and, except on the active target, `summary`, `code_stage`, `code_stages`) into
+the archive's `entry_details`; `state.py` puts them back on load, a live value
 winning, and a later archive winning over an earlier one for the same field.
-`plan_stage` / `plan_stages` never move (the hard cap reads them) and the
-active target keeps `summary` / `code_stage(s)` live. An entry made active
-again later shows its archived `summary` / `code_stage(s)` until you write a
-live value; the archived one stays in its file.
+`plan_stage` / `plan_stages` never move (the hard cap reads them).
 
 **Do not restate any of this in prose anywhere else.** A second copy is exactly
-how drift starts. Handoffs describe *what happened in a session*; the state file
+how drift starts. Handoffs describe *what happened in a session*; the state
 describes *where the project is*. When they would overlap, the handoff points
 here instead.
+
+## Merging when the ledger moved
+
+**Your own pointer.** Two branches that both set `active_phase` or
+`working_branch` conflict on those lines. While merging `main` into your branch,
+keep **your own** `active_phase` and `working_branch`.
+
+**Entries still inline.** A branch cut before the record files existed keeps
+working. `python3 scripts/state_split.py` (dry run), then `--write`, moves every
+inline entry into a new record file. It refuses, writing nothing, when an entry
+is already in a record or archive file; follow the case below, there is no flag.
+
+**The rule for both cases:** never finish a merge with an entry in two places.
+Take `main`'s `PROJECT_STATE.json` as the base, then put your own changes back.
+Finish it all in the **merge commit itself**: an entry missing from that commit
+and restored in a later one would make the audit bookkeeping count rounds only
+from that later commit.
+
+### Case 1: on the branch that migrates the ledger, `main` changed it afterwards
+
+**Redo the migration; do not patch it.** No record file is edited by hand on
+that branch, except the branch's own entry, so every other record file can be
+generated again.
+
+1. Before merging, list the branch's own edits to the shared file outside the
+   two lists:
+   `git diff $(git merge-base HEAD origin/main) HEAD -- docs/superpowers/PROJECT_STATE.json`
+2. `git merge --no-commit origin/main`. Keep a copy of the branch's own record
+   file outside the repo. Take `main`'s file:
+   `git checkout origin/main -- docs/superpowers/PROJECT_STATE.json`
+3. Remove all record files:
+   `git rm -r docs/superpowers/phases docs/superpowers/shipped`
+   Put the branch's own entry back **inline** in `phases` (without `seq`; it
+   replaces `main`'s copy if there is one) and re-apply the edits listed in
+   step 1, including the pointer.
+4. Run `python3 scripts/state_split.py --write`. It is a first run again, so the
+   full before/after check applies. Run `python3 scripts/state.py`, then
+   `git add docs/superpowers` and commit the merge.
+
+An entry that `main` changed, added or archived needs nothing extra: it comes
+from `main`'s own files.
+
+### Case 2: any other branch cut before the migration, merging `main` after it landed
+
+The merge always conflicts in the shared file, because the lists are now empty
+there.
+
+1. Before merging, list the branch's own changes to the ledger, **entries
+   included**:
+   `git diff $(git merge-base HEAD origin/main) HEAD -- docs/superpowers/PROJECT_STATE.json docs/superpowers/archive`
+   Entries it did not change are not its business.
+2. `git merge --no-commit origin/main`. Take `main`'s file
+   (`git checkout origin/main -- docs/superpowers/PROJECT_STATE.json`) and
+   re-apply the branch's edits outside the two lists, including its pointer.
+3. **An existing entry the branch changed:** edit `main`'s record file. Write
+   only the fields the branch changed. For a list both sides added to, keep the
+   items of both; for a single value both sides changed, decide by hand. If
+   `main` archived the entry and there is no record file, `main`'s copy stands:
+   drop yours, or correct that archive entry if yours holds something new.
+4. **An entry the branch moved into an archive file:** take it out of that
+   archive file again, apply step 3 to the record file, and set
+   `"archived": true` there.
+5. **An entry the branch added:** put it inline in `phases` or `already_shipped`
+   and run `python3 scripts/state_split.py --write`.
+6. Run `python3 scripts/state.py`: it shows the same drift as before the merge,
+   if there was any, and none that is new. Check that every item of the step 1
+   list is in the result, then `git add docs/superpowers` and commit the merge.
+
+A forgotten step that leaves an entry in two places is STATE DRIFT, never
+silent.
 
 ## The enforcer
 
@@ -72,7 +158,7 @@ python3 scripts/state.py --all     # render archived entries too
 Archived entries are probed exactly like live ones (the default, `--quiet` and
 `--brief` all check all of them and exit 1 on drift); only the rendering hides
 them. A probe that searches `PROJECT_STATE.json` itself also searches its
-archive files.
+record and archive files.
 
 Three probe kinds:
 
@@ -117,7 +203,7 @@ a green "No drift".
 - **Scoped to the active target.** `active_phase` names the phase (or
   `already_shipped` entry) being audited. The span starts at the commit that
   **introduced that entry** — found by its parents (the entry is in it and in
-  none of them), not by date, so merging a sibling cannot move it — and a
+  none of them, looked for in its record file and in the shared file), not by date, so merging a sibling cannot move it — and a
   branch carrying two pieces does not answer for the earlier one's round
   numbers. The pointer's value scopes nothing; if it resolves to no entry, the
   whole branch counts.
@@ -126,7 +212,7 @@ a green "No drift".
   a new entry and pointing `active_phase` at it silences the previous piece's
   undercount and its hard cap. Two attempted fixes (STATE-PROBE-FIXES rounds 3
   and 4) each failed review, so it was taken back out; see the
-  STATE-PROBE-TARGET-SCOPING record in PROJECT_STATE.json. Until it is fixed,
+  STATE-PROBE-TARGET-SCOPING record. Until it is fixed,
   record a piece's rounds BEFORE opening the next one on the same branch.
 - **Round notation also read:** `clean after 7 rounds` (number before the
   plural word), `rounds 1, 2 and 3`, `round #3`, `audit_r3`.
@@ -176,7 +262,8 @@ a green "No drift".
   **moving** an entry between `phases` and `already_shipped`, or **dropping and
   restoring** it makes every older commit read as absent and resets the
   scoping boundary to that commit — rounds before it stop counting. Don't do
-  any of the three to a piece whose rounds are still running.
+  any of the three to a piece whose rounds are still running (moving a record
+  file between `phases/` and `shipped/` is the same move).
 
 ### Explicitly authorized additional plan stages
 
@@ -288,8 +375,8 @@ Use the `k-adversarial-audit-loop` skill (plain copy for every agent: `docs/agen
 
 1. **Start:** read the state brief the hook printed (`python3 scripts/state.py` for the full table). If it reports drift, fix
    that before anything else — every other claim in the file is suspect.
-2. **During:** when you build, fix, or audit something, update
-   `PROJECT_STATE.json` in the *same commit* as the change. Bump `audit_rounds`
+2. **During:** when you build, fix, or audit something, update its record file
+   (shared fields: `PROJECT_STATE.json`) in the *same commit* as the change. Bump `audit_rounds`
    when a round runs; set `audit_clean` only when one comes back genuinely clean.
 3. **End:** set `updated` and `updated_by`, run `python3 scripts/state.py` to
    confirm no drift, and commit.
