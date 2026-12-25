@@ -53,8 +53,8 @@ export const manualRun = (over: Record<string, unknown> = {}) => job({
   summary: null, ...over,
 });
 
-export const manualRuns = (over: { options?: unknown; stocks?: unknown } = {}) => ({
-  options: manualRun(), stocks: null, ...over,
+export const manualRuns = (over: { options?: unknown; stocks?: unknown; income?: unknown } = {}) => ({
+  options: manualRun(), stocks: null, income: null, ...over,
 });
 
 export const manualDetail = (over: Record<string, unknown> = {}) => scanDetail({

@@ -1,0 +1,47 @@
+{
+  "id": "INDEX-SEED-REFRESH",
+  "name": "Refresh the S&P 500, Nasdaq-100 and Dow 30 seed lists, then every three months (#1101)",
+  "status": "shipped",
+  "tracking_issue": 1101,
+  "branch": "board/index-seed-refresh-e98e063c",
+  "size": "M",
+  "complexity": 2,
+  "completion_pct": 95,
+  "plan": "docs/superpowers/plans/2026-12-24-index-seed-refresh-plan.md",
+  "door": "one-way (new workflow under .github/; removes rows from committed lists)",
+  "audit_rounds": 5,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "plan_stages": [
+    {
+      "rounds": 3,
+      "closed_by": "INDEX-SEED-REFRESH-PLAN-STAGE-2-2026-12-24",
+      "reviewer": "three fresh auditors (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud). Round 1 (26349c6b): 1 gate finding (ISR-P1). Round 2 (26349c6b..ffcae8a8): 2 (R2-1, R2-2). Round 3 (ffcae8a8..005e8dd5): 1 (R3-1, held or rejected list skipped by the sector sync). All are in the sector handling of removed symbols.",
+      "clean": false
+    },
+    {
+      "rounds": 1,
+      "opened_by": "INDEX-SEED-REFRESH-PLAN-STAGE-2-2026-12-24",
+      "clean": true,
+      "closed_by": "clean",
+      "reviewer": "round 4: fresh auditor (Opus), 005e8dd5..c0f9e179: 0 gate findings."
+    }
+  ],
+  "verify": {
+    "kind": "present",
+    "path": "backend/scripts/refresh_seed_lists.py",
+    "pattern": "def refresh_seeds",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "tickets": "#1106 b4726687, #1107 7e78b33e, #1108 3140485d+479e929d, #1111 42a89adc+73c2b25a; owner-decision change 3d7879ab",
+  "review": "one /pocock-code-review of origin/main...3d7879ab (two fresh reviewers): Spec: no wrong behaviour (PR must list symbols; held lists can get sector corrections, per plan). Standards: a misleading comment, a test copying the exit-code rule, stale working_branch. Fixed once in d28aa401.",
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewed": "origin/main..d28aa401",
+    "reviewer": "round 5 (code round 1): fresh auditor (Opus, general-purpose with the gate-auditor brief): 0 gate findings. Sabotage: 18 of 19 mutations red; the green one (first validate_fetched call removed) is covered by the second check before a write."
+  },
+  "seq": 17,
+  "merged": "PR #1117 merged at 09475227 (2026-12-25T08:42:16Z); exact-head CI (6 checks) passed on 9997dfa8. Post-merge pending: Kenneth enables Settings -> Actions -> General -> 'Allow GitHub Actions to create and approve pull requests' (checked 2026-12-25: default_workflow_permissions=read, can_approve_pull_request_reviews=false), runs index-seed-refresh.yml once by hand (0 runs so far), and links the run in #1101 (#1101 stays open with waiting-merge)."
+}

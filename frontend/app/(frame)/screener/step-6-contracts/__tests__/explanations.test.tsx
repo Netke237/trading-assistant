@@ -172,7 +172,7 @@ describe('Step 6 contract score explanations & compact layout', () => {
     } }]);
     setupStore();
     render(<Step6Page />);
-    expect(await screen.findByText(/Liquidity 24.75%.*IV 15.25%/)).toBeInTheDocument();
+    expect(await screen.findByText(/Liquidity 24\.75%.*IV 15\.25%/)).toBeInTheDocument();
   });
 
   it('renders candidate spread snapshot banner for spread candidates', async () => {
@@ -187,10 +187,10 @@ describe('Step 6 contract score explanations & compact layout', () => {
     render(<Step6Page />);
 
     expect(await screen.findByText(/Candidate spread snapshot \(Bear Put Spread\):/)).toBeInTheDocument();
-    expect(screen.getByText(/−\$2.45/)).toBeInTheDocument();
-    expect(screen.getByText(/\$255.00/)).toBeInTheDocument();
-    expect(screen.getByText(/\$245.00/)).toBeInTheDocument();
-    expect(screen.getByText(/\$182.55/)).toBeInTheDocument();
+    expect(screen.getByText(/−\$2\.45/)).toBeInTheDocument();
+    expect(screen.getByText(/\$255\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/\$245\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/\$182\.55/)).toBeInTheDocument();
   });
 
   it('clicking Explain expands score explanation without selecting or starring the contract', async () => {

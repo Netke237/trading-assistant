@@ -2,7 +2,7 @@
 """SQLAlchemy model for user chart drawings."""
 from __future__ import annotations
 
-from sqlalchemy import Column, String, Integer, Text, Index
+from sqlalchemy import Boolean, Column, String, Integer, Text, Index, false
 from app.database import Base
 
 
@@ -17,6 +17,7 @@ class DrawingModel(Base):
     color = Column(String(20), nullable=False)
     width = Column(Integer(), nullable=False, default=1)
     text = Column(String, nullable=True)
+    locked = Column(Boolean(), nullable=False, default=False, server_default=false())
     created_at = Column(Text(), nullable=False)
 
     __table_args__ = (

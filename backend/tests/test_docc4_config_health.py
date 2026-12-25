@@ -21,6 +21,7 @@ import pytest
 import yaml
 from httpx import ASGITransport, AsyncClient
 
+from app.data import edgar
 from app.main import app
 from app.routers import risk_settings as rs_module
 from app.scoring import (contract_validator, entry_quality, signal_confidence,
@@ -32,7 +33,8 @@ from app.services.config_health import CanonicalError, canonical, config_health
 
 BACKEND = Path(__file__).resolve().parent.parent
 SHIPPED = BACKEND / "config"
-FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
+FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml",
+         "edgar_predecessor_ciks.yaml")
 
 REGISTERED = {
     "config_loader.load_scoring_cfg", "stock_scan._load_full_scoring_cfg",
@@ -44,7 +46,7 @@ REGISTERED = {
     "portfolio_risk._load_config", "alert_generator._load_risk_config",
     "auto_trader.AutoTradeService._max_arm_age_minutes",
     "auto_trader.AutoTradeService._risk_config",
-    "contract_validator._load_config",
+    "contract_validator._load_config", "edgar._load_predecessor_ciks",
 }
 
 CHECKED = [
@@ -56,6 +58,7 @@ CHECKED = [
     "risk_rules.yaml parses", "risk_rules.yaml: unknown keys",
     "contract_rules.yaml parses", "contract_rules.yaml: unknown keys",
     "valuation.yaml parses", "valuation.yaml: unknown keys", "valuation.yaml: keys and values",
+    "edgar_predecessor_ciks.yaml parses", "edgar_predecessor_ciks.yaml: symbols and CIKs",
     "duplicate keys", "running config vs disk",
 ]
 NOT_CHECKED = [
@@ -93,6 +96,7 @@ def cfg_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(alert_generator, "_CONFIG_PATH", d / "risk_rules.yaml")
     monkeypatch.setattr(contract_validator, "CONFIG_PATH", d / "contract_rules.yaml")
     monkeypatch.setattr(rs_module, "_RISK_PATH", d / "risk_rules.yaml")
+    monkeypatch.setattr(edgar, "PREDECESSOR_CIKS_PATH", d / "edgar_predecessor_ciks.yaml")
     _clear_all()
     yield d
     _clear_all()
@@ -203,6 +207,8 @@ def test_t7_unparseable_and_empty(cfg_dir):
                               "contract_rules.yaml parses", "contract_rules.yaml: unknown keys",
                               "valuation.yaml parses", "valuation.yaml: unknown keys",
                               "valuation.yaml: keys and values",
+                              "edgar_predecessor_ciks.yaml parses",
+                              "edgar_predecessor_ciks.yaml: symbols and CIKs",
                               "duplicate keys", "running config vs disk"]
     (cfg_dir / "scoring_rules.yaml").write_text("")
     rep = config_health.report()
@@ -417,11 +423,11 @@ def test_t14_memo_parses_once_per_content(cfg_dir, monkeypatch):
     monkeypatch.setattr(ch_mod.yaml, "safe_load", spy)
     config_health.report()
     config_health.report()
-    assert len(calls) == 4              # one per file, once
+    assert len(calls) == 5              # one per file, once
     with open(cfg_dir / "risk_rules.yaml", "a") as f:
         f.write("\n# changed\n")
     config_health.report()
-    assert len(calls) == 5
+    assert len(calls) == 6
 
 
 # ── T15: the endpoint ──────────────────────────────────────────────────────
@@ -536,6 +542,7 @@ def test_t17_registration_identity_and_reload():
             "stock_scorer": "scoring", "entry_quality": "scoring",
             "signal_confidence": "scoring", "portfolio_risk": "services",
             "alert_generator": "services", "contract_validator": "scoring",
+            "edgar": "data",
         }[name.split(".")[0]] + "." + name.split(".")[0])
         obj = mod
         for part in name.split(".")[1:]:
@@ -547,7 +554,7 @@ def test_t17_registration_identity_and_reload():
         from app.services.config_health import config_health
         importlib.reload(config_loader)
         reg = config_health.registered()
-        assert len(reg) == 16, len(reg)
+        assert len(reg) == 17, len(reg)
         assert reg["config_loader.load_scoring_cfg"][1] is config_loader.load_scoring_cfg
         print("ok")
     ''')
@@ -717,6 +724,8 @@ SECTION_EDIT = {
     "scoring_rules.yaml": lambda d: d["horizons"]["swing"]["event"].__setitem__("caution_days", 61),
     "contract_rules.yaml": lambda d: d.__setitem__("dte_holding_multiplier", 2.5),
     "valuation.yaml": lambda d: d.__setitem__("k", 2),
+    "edgar_predecessor_ciks.yaml":
+        lambda d: d.__setitem__("ZZZ", {"cik": "0000000001"}),
 }
 RISK_SECTION = {
     "config_loader.load_reward_risk_cfg": "reward_risk",

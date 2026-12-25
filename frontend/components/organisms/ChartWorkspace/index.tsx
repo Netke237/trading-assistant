@@ -39,6 +39,7 @@ import { buildTargetLines } from '@/lib/chartTargets';
 import DrawingOverlays from '@/components/organisms/DrawingOverlays';
 import ChartRightPanel, { type DataValues } from '@/components/organisms/ChartRightPanel';
 import { useChartDrawings } from '@/lib/chart/useChartDrawings';
+import { channelText } from '@/lib/chart/channel';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { buildPaperStockPosition } from '@/lib/paperTrade';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
@@ -579,6 +580,8 @@ export default function ChartWorkspace() {
                 onEditText={editSelectedText}
                 onDuplicate={duplicateSelectedDrawing}
                 onDelete={deleteSelectedDrawing}
+                onToggleLock={() => updateSelectedDrawing({ locked: !selectedDrawing.locked })}
+                onExtendRightChange={(on) => updateSelectedDrawing({ text: channelText(on) })}
               />
             )}
             {mtfRows.length > 0 && <MtfDashboard rows={mtfRows} />}
@@ -663,8 +666,8 @@ export default function ChartWorkspace() {
       )}
       {clearConfirm && (
         <ConfirmDialog
-          title={`Remove all ${clearConfirm.count} ${clearConfirm.count === 1 ? 'drawing' : 'drawings'} on ${clearConfirm.symbol}, on every interval?`}
-          confirmLabel="Remove all"
+          title={clearConfirm.title}
+          confirmLabel={clearConfirm.kept > 0 ? 'Remove' : 'Remove all'}
           onConfirm={confirmClearDrawings}
           onCancel={cancelClearDrawings}
         />

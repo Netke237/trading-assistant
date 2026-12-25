@@ -1,0 +1,18 @@
+{
+  "id": "BG-SCHEDULE-MAINT",
+  "name": "Background schedule: artifact expiry sweep, weekly history health check, strategy-watch EOD at 21:30 ET",
+  "status": "built",
+  "size": "S",
+  "complexity": 2,
+  "completion_pct": 90,
+  "audit_rounds": 2,
+  "audit_clean": true,
+  "plan_audit_clean": null,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/history_health.py",
+    "pattern": "run_history_health_check",
+    "note": "Presence probe only; behaviour is pinned by tests/test_history_health.py and tests/test_historical_store_settle.py."
+  },
+  "seq": 7
+}

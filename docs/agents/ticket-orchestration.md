@@ -4,7 +4,7 @@ Multi-ticket builds here run on Pocock's skills (`/to-spec`, `/to-tickets`, `/im
 
 ## Who does what
 
-- **Coordinator** = the session that runs `/implement-spec` (the board worker, or the session Kenneth is talking to). Only it edits `docs/superpowers/PROJECT_STATE.json`, the tracking issue, and runs audits.
+- **Coordinator** = the session that runs `/implement-spec` (the board worker, or the session Kenneth is talking to). Only it edits `docs/superpowers/PROJECT_STATE.json` and the record files (`docs/superpowers/phases/`, `shipped/`), the tracking issue, and runs audits.
 - **Implementer** = one fresh subagent per ticket, spawned by `/implement-spec`, building test-first with `/tdd`. Where installed, the `ticket-implementer` agent type; else `general-purpose` with the implementer brief in `docs/agents/agent-briefs.md`.
 - **Gate auditor** = one fresh subagent per audit round: the `gate-auditor` agent type where installed, else `general-purpose` with the auditor brief in `docs/agents/agent-briefs.md`, applying `docs/agents/audit/bmad-review-adversarial-general.md`.
 
@@ -19,7 +19,7 @@ Multi-ticket builds here run on Pocock's skills (`/to-spec`, `/to-tickets`, `/im
 
 ## Units
 
-- **Phase** (a `phases[]` entry in `PROJECT_STATE.json`, e.g. `STOCKS-STEP-MERGE-S1`) = the claim, the branch, the **audit target**, the round counter.
+- **Phase** (a `phases[]` entry, kept in `docs/superpowers/phases/<ID>.json`, e.g. `STOCKS-STEP-MERGE-S1`) = the claim, the branch, the **audit target**, the round counter.
 - **Ticket** (a GitHub child issue) = one plan task = one build unit. Tickets are never audit targets.
 - One tracking issue per phase. When the phase is a **board item** (`docs/agents/board.md`), the board item issue *is* that tracking issue: do not create another; START mode cuts the tickets as its sub-issues and records Tickets / Audit / Needs Kenneth / Log as **comments** on the item, never body edits (only the `**Branch:**` value changes). For board items, `board.md` wins on branches, claims, ownership, labels and tracking.
 

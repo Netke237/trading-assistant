@@ -72,7 +72,7 @@ it('preserves fractional medians, returned Arithmetic reward, caveats and distin
   expect(within(arithmetic).getByText('$599.70')).toBeInTheDocument();
   expect(within(arithmetic).getByText('~9.5 trading days')).toBeInTheDocument();
   expect(arithmetic).toHaveTextContent('median time among paths that reach each barrier');
-  expect(within(arithmetic).getByText(/Target first 40% \(~7.5 trading days\)/)).toBeInTheDocument();
+  expect(within(arithmetic).getByText(/Target first 40% \(~7\.5 trading days\)/)).toBeInTheDocument();
   expect(arithmetic).toHaveTextContent('median time among paths where that barrier wins');
   expect(within(arithmetic).getByText('Arithmetic model caveat')).toBeInTheDocument();
   fireEvent.click(calculationButton('Estimate')); await screen.findByText('Latest: Monte Carlo');
@@ -760,7 +760,7 @@ it.each(['embedded', 'position'] as const)('shows real %s regime disclosure thro
   expect(screen.getByText('+27.4%')).toBeVisible();
   view.rerender(<StockPositionCard card={{ ...card('MSFT'), sentiment: { ...measuredSentiment, insufficient_data: true } }} strategyKey="pullback_ema" presentation={presentation} />);
   expect(screen.getByText('Regime: Unmeasured')).toBeVisible();
-  expect(screen.queryByText(/27.4%|State Bull|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/27\.4%|State Bull|Strong conviction|OMM\/HMM/)).not.toBeInTheDocument();
   view.rerender(<StockPositionCard card={{ ...card('MSFT'), sentiment: { ...measuredSentiment, conviction_pct: 0 } }} strategyKey="pullback_ema" presentation={presentation} />);
   expect(screen.getByText('0%')).toBeVisible();
   expect(screen.queryByText('Regime: Unmeasured')).not.toBeInTheDocument();

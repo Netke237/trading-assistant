@@ -1,0 +1,11 @@
+{
+ "cik": "2134688",
+ "entityName": "Sysco Holdings Corp",
+ "facts": {"ffd": {
+  "NetFeeAmt": {"units": {"USD": [
+   {"end": "2026-06-29", "val": 5388148.98, "accn": "0001104659-26-079973", "fy": null, "fp": null, "form": "S-4", "filed": "2026-07-02", "frame": "CY2026Q2I"},
+   {"end": "2026-10-06", "val": 40392.85, "accn": "0001104659-26-114109", "fy": null, "fp": null, "form": "S-4MEF", "filed": "2026-10-06", "frame": "CY2026Q3I"},
+   {"end": "2026-12-17", "val": 268694.69, "accn": "0001104659-26-138526", "fy": null, "fp": null, "form": "S-8", "filed": "2026-12-17", "frame": "CY2026Q4I"}
+  ]}}
+ }}
+}

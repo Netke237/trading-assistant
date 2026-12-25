@@ -3,7 +3,7 @@
  * so one cached document is enough offline.
  */
 import type { OrderOrigin, OrderRef } from './phoneOrders';
-import type { CardSource, ScanMode } from './scanJobs';
+import type { CardSource, RunMode, ScanMode } from './scanJobs';
 
 export type TabScreen = 'home' | 'portfolio' | 'watch' | 'scan' | 'more';
 
@@ -15,7 +15,7 @@ export type MobileRoute =
   /** `#/scan/scheduled/<runId>`: one scheduled run and its results (MOBILE-SCHEDULED-RESULTS). */
   | { screen: 'scan-run'; runId: string }
   /** `#/scan/manual/<mode>`: the PC's last manual run of that mode (MOBILE-SCAN-RESULTS-812). */
-  | { screen: 'scan-manual'; mode: ScanMode }
+  | { screen: 'scan-manual'; mode: RunMode }
   /** One candidate's read-only trade card, from a manual run, a phone job or a scheduled run. */
   | { screen: 'scan-card'; source: CardSource }
   /** `#/order/<origin>/<id>/<SYM>[/exit|/contract|/review]`: a paper order for one card (MOBILE-P3-PAPER-TRADE). */
@@ -61,6 +61,8 @@ function readCardSymbol(part: string): string | null {
 function parseScan(parts: string[]): MobileRoute | null {
   const [first, a, b, c, d] = parts;
   if (first === 'manual') {
+    // Income has no trade card, so nothing may follow it.
+    if (a === 'income') return b === undefined ? { screen: 'scan-manual', mode: a } : null;
     if (!isMode(a)) return null;
     if (b === undefined) return { screen: 'scan-manual', mode: a };
     const symbol = c !== undefined && d === undefined ? readCardSymbol(c) : null;
@@ -141,7 +143,7 @@ export function scanRunHash(runId: string): string {
   return `#/scan/scheduled/${runId}`;
 }
 
-export function scanManualHash(mode: ScanMode): string {
+export function scanManualHash(mode: RunMode): string {
   return `#/scan/manual/${mode}`;
 }
 

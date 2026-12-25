@@ -39,7 +39,8 @@ logger = logging.getLogger(__name__)
 # Read at call time, never bound in a default argument, so tests can patch it.
 CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
 
-FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml")
+FILES = ("scoring_rules.yaml", "risk_rules.yaml", "contract_rules.yaml", "valuation.yaml",
+         "edgar_predecessor_ciks.yaml")
 
 
 class _Raises:
@@ -66,6 +67,8 @@ CHECK_CONTRACT_KEYS = "contract_rules.yaml: unknown keys"
 CHECK_VALUATION_PARSES = "valuation.yaml parses"
 CHECK_VALUATION_KEYS = "valuation.yaml: unknown keys"
 CHECK_VALUATION_VALUES = "valuation.yaml: keys and values"
+CHECK_PREDECESSOR_PARSES = "edgar_predecessor_ciks.yaml parses"
+CHECK_PREDECESSOR_VALUES = "edgar_predecessor_ciks.yaml: symbols and CIKs"
 CHECK_DUPLICATES = "duplicate keys"
 CHECK_STALENESS = "running config vs disk"
 
@@ -73,14 +76,15 @@ CHECK_ORDER = (
     CHECK_SCORING_PARSES, CHECK_MONEY, CHECK_SIZING, CHECK_REGIME, CHECK_CONVICTION,
     CHECK_TOP_LEVEL, CHECK_HORIZONS, CHECK_SCORING_KEYS, CHECK_RISK_PARSES,
     CHECK_RISK_KEYS, CHECK_CONTRACT_PARSES, CHECK_CONTRACT_KEYS, CHECK_VALUATION_PARSES,
-    CHECK_VALUATION_KEYS, CHECK_VALUATION_VALUES, CHECK_DUPLICATES,
-    CHECK_STALENESS,
+    CHECK_VALUATION_KEYS, CHECK_VALUATION_VALUES, CHECK_PREDECESSOR_PARSES,
+    CHECK_PREDECESSOR_VALUES, CHECK_DUPLICATES, CHECK_STALENESS,
 )
 _PARSE_CHECK = {
     "scoring_rules.yaml": CHECK_SCORING_PARSES,
     "risk_rules.yaml": CHECK_RISK_PARSES,
     "contract_rules.yaml": CHECK_CONTRACT_PARSES,
     "valuation.yaml": CHECK_VALUATION_PARSES,
+    "edgar_predecessor_ciks.yaml": CHECK_PREDECESSOR_PARSES,
 }
 
 # What this slice does not check (§9.11: never an unscoped green). A literal;
@@ -103,6 +107,7 @@ _BLOCKS_FILE = {
     "risk_rules.yaml": "everything that reads risk_rules.yaml",
     "contract_rules.yaml": "everything that reads contract_rules.yaml",
     "valuation.yaml": "the valuation lines on the Analysis page",
+    "edgar_predecessor_ciks.yaml": "fundamentals read from a predecessor SEC filer",
 }
 
 _HORIZONS = ("intraday", "swing", "position")
@@ -491,6 +496,8 @@ class ConfigHealth:
         elif file == "valuation.yaml":
             checks = ((CHECK_VALUATION_KEYS, _check_valuation_keys),
                       (CHECK_VALUATION_VALUES, _check_valuation_values))
+        elif file == "edgar_predecessor_ciks.yaml":
+            checks = ((CHECK_PREDECESSOR_VALUES, _check_predecessor_ciks),)
         else:
             checks = ((CHECK_CONTRACT_KEYS, _check_contract_keys),)
         checks += ((CHECK_DUPLICATES, lambda _doc, res: _check_duplicates(file, text, res)),)
@@ -663,6 +670,16 @@ def _check_valuation_values(doc: dict, r: _FileResult) -> None:
         config_loader.validate_valuation_cfg(doc)
     except ValueError as exc:
         r.errors.append(_error("valuation.yaml", "", str(exc)))
+
+
+def _check_predecessor_ciks(doc: dict, r: _FileResult) -> None:
+    """One bad entry makes the loader drop EVERY override: reported as an error."""
+    from app.data import edgar
+    try:
+        edgar.parse_predecessor_ciks(doc)
+    except Exception as exc:
+        r.errors.append(_error("edgar_predecessor_ciks.yaml", "",
+                               f"no override is applied: {exc!r}"))
 
 
 def _check_duplicates(file: str, text: str, r: _FileResult) -> None:

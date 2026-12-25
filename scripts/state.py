@@ -55,7 +55,10 @@ Usage:
 The live file PROJECT_STATE.json is read together with every file in its
 `archive_files` list (see `load_state`): probes and the audit-bookkeeping check
 run over the merged whole, so archiving a finished entry never switches its
-probe off. Only the rendering hides archived entries.
+probe off. Only the rendering hides archived entries. A `phases` /
+`already_shipped` entry may also be its own record file, `phases/<id>.json` or
+`shipped/<slug of name>.json`, next to the state file; `"archived": true` in
+one hides its row the same way.
 
 Stdlib only, so it runs before any venv exists.
 """
@@ -65,7 +68,7 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / "docs" / "superpowers" / "PROJECT_STATE.json"
@@ -93,6 +96,100 @@ STATUS_STYLE = {
     "in_progress":        (YELLOW, "in progress"),
 }
 
+# One record file per entry, in folders next to the state file:
+# (pool in the state, folder, the entry's key field).
+_RECORD_POOLS = (("phases", "phases", "id"), ("already_shipped", "shipped", "name"))
+
+
+def _record_stem(pool: str, key: str) -> str:
+    """The file name (without `.json`) of one entry's record: a phase's id as it
+    is, an already-shipped entry's name reduced to a slug."""
+    if pool == "phases":
+        return key
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", key).strip("-")[:100]
+
+
+def _record_entries(live_path: Path, folder: str) -> list[Path]:
+    """Everything in one record folder, except names starting with a dot."""
+    root = live_path.parent / folder
+    if not root.is_dir():
+        return []
+    return sorted(p for p in root.iterdir() if not p.name.startswith("."))
+
+
+def _is_record(path: Path) -> bool:
+    # Not a `*.json` glob: that ignores letter case on Windows only.
+    return path.is_file() and path.name.endswith(".json")
+
+
+def _record_paths(live_path: Path, folder: str) -> list[Path]:
+    return [p for p in _record_entries(live_path, folder) if _is_record(p)]
+
+
+def _record_drift(message: str) -> None:
+    print(f"STATE DRIFT: {message}")
+    raise SystemExit(1)
+
+
+def _load_record_files(live_path: Path, live: dict, archived: dict) -> None:
+    """Append every record file's entry to its pool in `live` (in place), after
+    the inline entries, ordered by `(seq, key)`. An entry marked
+    `"archived": true` joins the archived set, which only rendering reads.
+
+    A record the loader cannot trust is drift, never skipped: skipping one
+    would switch its probe off.
+    """
+    for pool, folder, ident in _RECORD_POOLS:
+        records = []
+        for path in _record_entries(live_path, folder):
+            rel = f"{folder}/{path.name}"
+            if not _is_record(path):
+                _record_drift(f"{rel} is not a record file: only regular files "
+                              f"ending in `.json` belong there")
+            try:
+                entry = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                _record_drift(f"record file {rel} cannot be read: {exc}")
+            if not isinstance(entry, dict):
+                _record_drift(f"record file {rel} does not hold a JSON object")
+            key, seq = entry.get(ident), entry.get("seq")
+            if not isinstance(key, str) or not key:
+                _record_drift(f"record file {rel} has no `{ident}`")
+            if type(seq) is not int:
+                _record_drift(f"record file {rel} has no whole-number `seq`")
+            if path.stem != _record_stem(pool, key):
+                _record_drift(f"record file {rel} holds {key!r}, so it must be "
+                              f"named {folder}/{_record_stem(pool, key)}.json")
+            records.append((seq, key, entry))
+        if not records:
+            continue
+        records.sort(key=lambda r: r[:2])
+        live[pool] = live.get(pool, []) + [entry for _, _, entry in records]
+        archived[pool].update(key for _, key, entry in records if entry.get("archived") is True)
+
+
+def _check_unique_keys(state: dict) -> None:
+    """One entry per id/name, whichever of archive, inline or record file it
+    came from. Two `already_shipped` names may not share a slug either (letter
+    case ignored): they would need the same record file."""
+    for pool, _, ident in _RECORD_POOLS:
+        seen: set = set()
+        slugs: dict = {}
+        for entry in state.get(pool, []):
+            key = entry.get(ident)
+            if key is None:
+                continue
+            if key in seen:
+                _record_drift(f"{pool} holds {key!r} twice (archive file, state file "
+                              f"or record file): keep one")
+            seen.add(key)
+            if pool == "already_shipped":
+                slug = _record_stem(pool, key).casefold()
+                if slug in slugs:
+                    _record_drift(f"{pool} names {slugs[slug]!r} and {key!r} share one "
+                                  f"slug: rename one")
+                slugs[slug] = key
+
 
 def probe(v: dict) -> tuple[bool, str]:
     """Run one verify probe. Returns (code_exists, detail), not proof of merge or audit."""
@@ -102,12 +199,16 @@ def probe(v: dict) -> tuple[bool, str]:
     text = path.read_text(encoding="utf-8", errors="ignore")
     if path == STATE:
         # A probe may check the state file's own records (ledger-reconciliation
-        # entries do). Text moved into an archive file is still part of it.
+        # entries do). Text moved into an archive or record file is still part
+        # of it.
         try:
             for rel in json.loads(text).get("archive_files", []) or []:
                 text += "\n" + (STATE.parent / rel).read_text(encoding="utf-8", errors="ignore")
         except (OSError, ValueError):
             pass
+        for _, folder, _ in _RECORD_POOLS:
+            for record in _record_paths(STATE, folder):
+                text += "\n" + record.read_text(encoding="utf-8", errors="ignore")
     found = re.search(v["pattern"], text, re.M) is not None
     where = f"{v['pattern']!r} in {v['path']}"
     if v["kind"] == "present":
@@ -458,6 +559,33 @@ def _declared_rounds_at(blob: str, identity: tuple[str, str]):
     return _TARGET_ABSENT if rounds is None else rounds
 
 
+def _record_rounds_at(blob: str, identity: tuple[str, str]):
+    """This target's `audit_rounds` in one HISTORICAL record file.
+
+    Returns an int, `_TARGET_ABSENT` when the file holds a different entry (two
+    shipped names can share a file name), or `_TARGET_UNREADABLE` when it could
+    not be parsed, which is never proof that the entry did not exist yet.
+    """
+    try:
+        entry = json.loads(blob)
+    except ValueError:
+        return _TARGET_UNREADABLE
+    if not isinstance(entry, dict):
+        return _TARGET_UNREADABLE
+    pool, key = identity
+    rounds = _entry_rounds([entry], pool, key)
+    return _TARGET_ABSENT if rounds is None else rounds
+
+
+def _record_rel(identity: tuple[str, str], rel: str) -> str:
+    """The repo-relative path of the target's record file, next to the state
+    file at `rel`."""
+    pool = "phases" if identity[0] == "phase" else "already_shipped"
+    folder = next(f for p, f, _ in _RECORD_POOLS if p == pool)
+    return (PurePosixPath(rel).parent / folder
+            / f"{_record_stem(pool, identity[1])}.json").as_posix()
+
+
 def _target_scoped_base(base_ref: str, state: dict) -> str:
     """Narrow `base_ref..HEAD` to the span the ACTIVE TARGET'S OWN COUNT covers.
 
@@ -590,7 +718,8 @@ def _blob_ids(specs: list[str]) -> dict[str, str | None] | None:
 
 def _introducing_commit(base_ref: str, identity: tuple[str, str], rel: str) -> str | None:
     """The commit in `base_ref..HEAD` that INTRODUCED this entry: it carries
-    the entry and none of its parents do. None when no commit in range does
+    the entry (in the state file at `rel` or in its own record file) and none of
+    its parents do. None when no commit in range does
     (the entry predates the branch, or exists only in the working tree).
 
     BY ANCESTRY, NOT DATE (STATE-PROBE-FIXES, G2). It used to walk `git log`'s
@@ -606,27 +735,39 @@ def _introducing_commit(base_ref: str, identity: tuple[str, str], rel: str) -> s
     Past `_POINTER_SCAN_LIMIT` commits, falls back to the oldest commit walked
     that CONFIRMED carries the entry rather than widening to the full range.
     """
-    out = _git("log", "--topo-order", "--format=%H %P", f"{base_ref}..HEAD", "--", rel)
+    record = _record_rel(identity, rel)
+    out = _git("log", "--topo-order", "--format=%H %P", f"{base_ref}..HEAD",
+               "--", rel, record)
     if out is None:
         return None
     rows = [line.split() for line in out.splitlines() if line.strip()]
     truncated = len(rows) > _POINTER_SCAN_LIMIT
     rows = rows[:_POINTER_SCAN_LIMIT]
-    specs = sorted({f"{sha}:{rel}" for row in rows for sha in row})
+    specs = sorted({f"{sha}:{path}" for row in rows for sha in row
+                    for path in (rel, record)})
     oids = _blob_ids(specs)
     if oids is None:
         return None
-    parsed: dict[str, object] = {}
+    parsed: dict[tuple, object] = {}
+
+    def read(sha: str, path: str, reader):
+        oid = oids.get(f"{sha}:{path}")
+        if oid is None:
+            return _TARGET_ABSENT       # no such file at all in that commit
+        if (oid, reader) not in parsed:
+            blob = _git("cat-file", "-p", oid)
+            parsed[oid, reader] = (_TARGET_UNREADABLE if blob is None
+                                   else reader(blob, identity))
+        return parsed[oid, reader]
 
     def rounds_at(sha: str):
-        oid = oids.get(f"{sha}:{rel}")
-        if oid is None:
-            return _TARGET_ABSENT       # no state file at all in that commit
-        if oid not in parsed:
-            blob = _git("cat-file", "-p", oid)
-            parsed[oid] = (_TARGET_UNREADABLE if blob is None
-                           else _declared_rounds_at(blob, identity))
-        return parsed[oid]
+        # The record file when that commit has this entry there, else the
+        # state file's inline lists, so the commit that moves an entry from
+        # one to the other is not a boundary.
+        here = read(sha, record, _record_rounds_at)
+        if here is _TARGET_ABSENT:
+            return read(sha, rel, _declared_rounds_at)
+        return here
 
     oldest_carrier: str | None = None
     for sha, *parents in rows:
@@ -1288,20 +1429,24 @@ def _reattach_details(state: dict) -> None:
 
 
 def load_state(path: Path | None = None) -> dict:
-    """Read the live state file and fold in every file named by its
-    `archive_files` (paths relative to the live file's folder).
+    """Read the live state file and fold in its record files (`phases/`,
+    `shipped/`) and every file named by its `archive_files` (all relative to
+    the live file's folder).
 
     Everything downstream (probes, audit bookkeeping, decisions lookups) sees
     ONE merged dict, so moving a finished entry into the archive never turns off
     its probe. The merged dict carries a transient `_archived` key (ids and
-    counts of what came from archives) used only for rendering.
+    counts of what came from archives, plus records marked archived) used only
+    for rendering.
 
-    A listed archive that is missing or unreadable is an error, not a clean
-    bill: exits 1 with a message.
+    A listed archive that is missing or unreadable, a record file that cannot be
+    trusted, or a key held twice is an error, not a clean bill: exits 1 with a
+    message.
     """
     live_path = path or STATE
     live = json.loads(live_path.read_text(encoding="utf-8"))
     archived: dict = {"phases": set(), "already_shipped": set(), "counts": {}}
+    _load_record_files(live_path, live, archived)
     for rel in live.get("archive_files", []) or []:
         try:
             archive = json.loads((live_path.parent / rel).read_text(encoding="utf-8"))
@@ -1311,6 +1456,7 @@ def load_state(path: Path | None = None) -> dict:
             raise SystemExit(1)
         _merge_archive(live, archive, archived)
     _reattach_details(live)
+    _check_unique_keys(live)
     live["_archived"] = archived
     return live
 

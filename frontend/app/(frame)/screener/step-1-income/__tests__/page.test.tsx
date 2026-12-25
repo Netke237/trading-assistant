@@ -3,7 +3,7 @@
  * Unvalidated label and the "nothing is sent anywhere" text, runs the (empty) scan, and
  * lists candidates, paused, waiting and dropped stocks with the gate that dropped each.
  */
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Page from '../page';
 
 const EMPTY = {
@@ -16,15 +16,38 @@ const EMPTY = {
   config_warnings: [],
 };
 
+// INCOME-SCAN-JOB (#971): the screen starts a background job (POST /api/income/scan-jobs) and
+// polls it (GET /api/income/scan-jobs/{id}). The mock plays the backend: the job finishes on
+// the first poll, and its result echoes the request's mode and beginner_only, as the scan does.
+// A non-OK `ok`/`status` is returned for the start itself.
+const JOB_ID = 'f'.repeat(32);
+
 function mockFetch(body: unknown, ok = true, status = 200) {
-  const fn = jest.fn().mockResolvedValue({
-    ok, status, json: async () => body, text: async () => JSON.stringify(body),
+  let req: { mode: string; beginner_only: boolean } = { mode: 'monthly_churn', beginner_only: false };
+  const reply = (st: number, b: unknown) => ({
+    ok: st >= 200 && st < 300, status: st, json: async () => b, text: async () => JSON.stringify(b),
+  });
+  const fn = jest.fn().mockImplementation(async (_url: string, init?: { method?: string; body?: string }) => {
+    if (init?.method === 'POST') {
+      if (!ok) return reply(status, body);
+      req = JSON.parse(init.body ?? '{}');
+      return reply(202, { id: JOB_ID, status: 'running', ...req, result: null });
+    }
+    return reply(200, { id: JOB_ID, status: 'succeeded', ...req,
+      result: { ...(body as Record<string, unknown>), ...req } });
   });
   (global as unknown as { fetch: unknown }).fetch = fn;
   return fn;
 }
 
-afterEach(() => { jest.restoreAllMocks(); });
+beforeEach(() => { jest.useFakeTimers(); });
+
+/** Click Run, then let one poll interval pass so the job's result arrives. */
+async function runScan() {
+  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await act(async () => { await jest.advanceTimersByTimeAsync(1600); });
+}
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
 test('before any scan it already says Unvalidated and that nothing is sent anywhere', () => {
   mockFetch(EMPTY);
@@ -38,10 +61,11 @@ test('Run scan posts the chosen mode to the Income endpoint and shows the empty 
   const fetchMock = mockFetch(EMPTY);
   render(<Page />);
   fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'low_risk_weekly' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText(/no candidates/i)).toBeInTheDocument());
   const [url, init] = fetchMock.mock.calls[0];
-  expect(String(url)).toMatch(/\/api\/income\/scan$/);
+  expect(String(url)).toMatch(/\/api\/income\/scan-jobs$/);
+  expect(String(fetchMock.mock.calls[1][0])).toBe(`${String(url)}/${JOB_ID}`);
   expect(JSON.parse(init.body)).toEqual({ mode: 'low_risk_weekly', beginner_only: false });
   expect(init.method).toBe('POST');
 });
@@ -49,7 +73,7 @@ test('Run scan posts the chosen mode to the Income endpoint and shows the empty 
 test('unverified Ripster clouds are warned about on the screen', async () => {
   mockFetch(EMPTY);
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText(/cloud3, cloud4/)).toBeInTheDocument());
 });
 
@@ -61,7 +85,7 @@ test('a dropped stock is listed with the gate that dropped it', async () => {
     waiting: [{ symbol: 'DEF', reason: 'wait for a red day' }],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('XYZ')).toBeInTheDocument());
   expect(screen.getByText('universe')).toBeInTheDocument();
   expect(screen.getByText('market cap under 200B')).toBeInTheDocument();
@@ -82,7 +106,7 @@ test('an unsafe market is shown with its reasons and nothing is listed as a cand
     },
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('QQQ weekly trend is red')).toBeInTheDocument());
   expect(screen.getByText(/market unsafe: scan stopped/i)).toBeInTheDocument();
   expect(screen.getByText(/under 20% healthy, about 40% risky/i)).toBeInTheDocument();
@@ -106,7 +130,7 @@ test('a safe market shows QQQ weekly summary, VIX change, and cash-reserve text'
     },
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText(/market safe/i)).toBeInTheDocument());
   expect(screen.getByText(/3\/3 green/i)).toBeInTheDocument();
   expect(screen.getByText(/15\.50/)).toBeInTheDocument();
@@ -137,7 +161,7 @@ test('beginner list checkbox sends beginner_only true and candidate rows render 
   });
   render(<Page />);
   fireEvent.click(screen.getByLabelText('Beginner list (ETFs only)'));
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
   const [, init] = fetchMock.mock.calls[0];
   expect(JSON.parse(init.body)).toEqual({ mode: 'monthly_churn', beginner_only: true });
@@ -152,7 +176,7 @@ test('beginner list checkbox sends beginner_only true and candidate rows render 
 test('a failed scan shows an error, not an empty result', async () => {
   mockFetch({ detail: 'Income rules file is unusable' }, false, 503);
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/503/));
   expect(screen.queryByText(/no candidates/i)).toBeNull();
 });
@@ -177,7 +201,7 @@ test('renders IV statuses, boundary-safe display, config thresholds, and never s
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
   expect(screen.getByText(/IV: 49\.99% \(below 50%, sweet spot\)/)).toBeInTheDocument();
   expect(screen.queryByText(/IV: 50\.0%/)).toBeNull();
@@ -205,7 +229,7 @@ test('uses custom iv_thresholds from backend without hardcoding 50% or 70%', asy
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
   expect(screen.getByText(/IV: 42\.00% \(below 45%, sweet spot\)/)).toBeInTheDocument();
   expect(screen.getByText(/IV: 68\.00% \(quality check >65%\)/)).toBeInTheDocument();
@@ -230,7 +254,7 @@ test('candidate with complete fundamentals renders score, quality, and risk', as
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDA')).toBeInTheDocument());
   expect(screen.getByText(/Fundamentals: 82\/100 · Strong · Risk: Low/)).toBeInTheDocument();
 });
@@ -252,7 +276,7 @@ test('candidate with withheld score renders dash, quality, and caution flag pill
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('BA')).toBeInTheDocument());
   expect(screen.getByText(/Fundamentals: — · Strong/)).toBeInTheDocument();
   expect(screen.getByText('negative equity')).toBeInTheDocument();
@@ -274,7 +298,7 @@ test('a swapped candidate shows the partner numbers and "mapped from" the origin
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
   expect(screen.getByText(/mapped from NVDA/)).toBeInTheDocument();
   expect(screen.getByText(/IV: 62\.00% \(sweet spot\)/)).toBeInTheDocument();
@@ -288,7 +312,7 @@ test('trend gate (T7): a paused partner and a held-off stock show their full rea
     waiting: [{ symbol: 'QQQ', reason: 'Daily trend red: 1 of 3 Ripster clouds green (need at least 2); hold off today' }],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('NVDL')).toBeInTheDocument());
   expect(screen.getByText('Paused')).toBeInTheDocument();
   expect(screen.getByText(/Weekly trend red: 0 of 3 Ripster clouds green \(need at least 2\); mapped from NVDA/)).toBeInTheDocument();
@@ -310,7 +334,7 @@ test('entry timing and RSI tier (T8): a candidate shows its entry and weekly/dai
     ],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('TSLA')).toBeInTheDocument());
   expect(screen.getByText(/Entry: last session -6\.00% and 12\.50% below the recent high/)).toBeInTheDocument();
   expect(screen.getByText(/RSI: weekly 53\.52 \(ATM put\) · daily 18\.09/)).toBeInTheDocument();
@@ -323,7 +347,7 @@ test('entry timing and RSI tier (T8): a candidate the gates did not check shows 
     candidates: [{ symbol: 'QQQ', mapped_from: null, qualification: 'beginner_etf', iv_status: 'not_checked' }],
   });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText('QQQ')).toBeInTheDocument());
   expect(screen.queryByText(/Entry:/)).toBeNull();
   expect(screen.queryByText(/RSI:/)).toBeNull();
@@ -351,7 +375,7 @@ function putCandidate(extra: Record<string, unknown> = {}) {
 test('a ranked put shows its card numbers, earnings not yet checked and that nothing is sent', async () => {
   mockFetch({ ...EMPTY, nothing_sent_text: 'Nothing is sent anywhere. Numbers only.', candidates: [putCandidate()] });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   const card = await screen.findByTestId('income-put-TSLA');
   const text = card.textContent ?? '';
   expect(text).toContain('#1');
@@ -376,7 +400,7 @@ test('a not-live put carries the tag, a fill above the bid is named, two contrac
     credit_fill_pct: 50, credit: 4.95, contracts: 2, collateral: 18000, spread_pct: null, iv_pct: null };
   mockFetch({ ...EMPTY, candidates: [putCandidate({ put })] });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   const text = (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
   expect(text).toContain('not live');
   expect(text).toContain('Credit 4.95 (50% from bid to ask)');
@@ -389,7 +413,7 @@ test('an unranked candidate shows its note and no put card', async () => {
   mockFetch({ ...EMPTY, candidates: [putCandidate({ symbol: 'QQQ', put: null, put_rank: null,
     put_note: 'not ranked: no chain', iv_status: 'no_chain' })] });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   await waitFor(() => expect(screen.getByText(/not ranked: no chain/)).toBeInTheDocument());
   expect(screen.queryByTestId('income-put-QQQ')).toBeNull();
 });
@@ -399,7 +423,7 @@ test('an unranked candidate shows its note and no put card', async () => {
 async function scanCard(put: Record<string, unknown>) {
   mockFetch({ ...EMPTY, candidates: [putCandidate({ put: { ...PUT, ...put } })] });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   return (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
 }
 
@@ -431,7 +455,7 @@ test.each(['low_risk_weekly', 'set_and_forget', 'aggressive_assignment'])(
     const fetchMock = mockFetch(EMPTY);
     render(<Page />);
     fireEvent.change(screen.getByLabelText('Mode'), { target: { value: mode } });
-    fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+    await runScan();
     await waitFor(() => expect(screen.getByText(/no candidates/i)).toBeInTheDocument());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).mode).toBe(mode);
   });
@@ -441,7 +465,7 @@ test.each(['low_risk_weekly', 'set_and_forget', 'aggressive_assignment'])(
 async function earningsCard(extra: Record<string, unknown>) {
   mockFetch({ ...EMPTY, candidates: [putCandidate(extra)] });
   render(<Page />);
-  fireEvent.click(screen.getByRole('button', { name: 'Run Income Scan' }));
+  await runScan();
   return (await screen.findByTestId('income-put-TSLA')).textContent ?? '';
 }
 
