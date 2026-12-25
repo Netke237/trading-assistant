@@ -4,8 +4,9 @@ from app.schemas.payload_depth import validate_payload_depth
 import datetime as _dt
 from datetime import date
 from typing import Any, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.schemas import SentimentData, FundamentalsOut, StockExplanation
+from app.schemas.scan import HorizonSettings
 from app.services.horizon_profiles import TunedHorizon
 
 
@@ -45,6 +46,9 @@ class StockScanRequest(BaseModel):
     # Which tuned horizon's parameters this scan reads. None + a hold (and a
     # non-Intraday scoring horizon) -> horizon_profiles.tuned_params_horizon.
     params_horizon: Optional[TunedHorizon] = None
+    # The versioned horizon contract (#938). Absent on older bodies. When
+    # present, horizon, hold_max_days and params_horizon must repeat it.
+    horizon_settings: Optional[HorizonSettings] = None
     min_price:   Optional[float] = None
     max_price:   Optional[float] = None
     min_cap_usd: Optional[float] = None
@@ -124,6 +128,14 @@ class StockScanRequest(BaseModel):
     vwap_deviation_pct:  Optional[float] = Field(None, gt=0)
 
     _validate_payload_depth = field_validator('overrides', mode="before")(validate_payload_depth)
+
+    @model_validator(mode="after")
+    def _agree_with_horizon_settings(self) -> "StockScanRequest":
+        block = self.horizon_settings
+        if block is not None and (self.horizon, self.hold_max_days, self.params_horizon) != (
+                block.horizon, block.hold_max_days, block.params_horizon):
+            raise ValueError("horizon, hold_max_days and params_horizon must equal horizon_settings")
+        return self
 
 
 class StrategySignalOut(BaseModel):
