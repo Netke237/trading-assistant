@@ -1,6 +1,17 @@
 # Options search profiles: offline measurement (#712, OPTIONS-PROFILES-MEASURE)
 
-**Status: tooling built and tested; NO real-data evidence exists yet.** `fixture-example/` is a synthetic-data demonstration of the output format and is headed `FIXTURE - NOT EVIDENCE`. Every verdict below the real run is `pending real run`. No profile, `scoring_rules.yaml` or `contract_rules.yaml` value was changed by this phase.
+**Status: real-data offline run complete (2026-12-25, `--max-symbols 150`, #717); NO profile, `scoring_rules.yaml` or `contract_rules.yaml` value was changed.** Results are in `real-run/` (`measured 12`, `thin 59`, `judgement-only 25`, `0` candidate changes). `fixture-example/` remains as a synthetic-data demonstration headed `FIXTURE - NOT EVIDENCE`.
+
+## Real-run summary (2026-12-25, `real-run/`)
+- Universe: 150 deterministic symbols from local Postgres `ohlcv_daily` (2009-12-29 to 2026-12-24; selection `<= 2024-12-31`, held-out `2025`), CBOE VIX/VIX9D/VIX3M closes from `data/`. Runtime: ~188 min single-threaded (EXIT=0).
+- Script fix required for real data: `compute_outcome` now skips entries whose exit bar jumps more than `MAX_EXIT_GAP_DAYS` (10 calendar days) past `hold_max` (catching delisting/acquisition gaps such as `ANSS` 204d, `SGEN` 759d, and `FERG` 41d/50d), and `price_entry` returns `{"skipped": "no_data"}` when `rem_T <= 0` instead of asserting.
+- **Tier identity:** `tiers_identical_on_underlying = True` (all 3 tiers see identical underlying candidates; only liquidity overrides and `shortlistMaxCandidates` differ).
+- **Verdicts (`real-run/verdicts.md`):**
+  - **12 `measured` (`keep`):** all 6 `direction_conviction` values (`Intraday` n/a, `Swing` 30.0, `SemiAnnual` 40.0) and all 6 `Intraday` `shortlist_cap` values (`Loose` 20, `Baseline` 10, `Restrictive` 10; 661–672 sel / 49 held-out dates).
+  - **59 `thin` (`no evidence to change`):** all option-proxy values (`atr_target_stop`, `dte_multiplier`, `dte_band`, `dte_static_limits`, `delta_hard`, `delta_preferred`, `stop_premium_fraction`, `iv_abs_thresholds`, `max_iv_abs`), `min_stock_score` (no earnings/IV inputs), `hold_bounds` (outcome window, no sweep), and `Swing`/`SemiAnnual` `shortlist_cap`.
+  - **25 `judgement-only` (`Kenneth decides`):** `liquidity` (all 9 group/tier cells), `event_windows` (3), `iv_rank_thresholds` (3), `fundamentals_gate` (3), `confidence_gate` (3), `spreads_block` (3), and `universe/global` (1).
+- **Note on `--max-symbols 0` for `shortlist_cap`:** `Swing` (stride 21, 11–12 held-out dates in 2025 vs floor 20) and `SemiAnnual` (stride 63, 49–53 selection dates vs floor 60) are structurally date-limited by their strides, not just symbol count.
+- **Data-quality finding (separate follow-up, not fixed here):** `SGEN` (171 rows `>= 2025-07-01`, 759d gap) and `ANSS` (178 rows `>= 2025-07-01`, 204d gap) contain flat `volume=0` post-acquisition bars in 2026 inside `ohlcv_daily`.
 
 ## What it measures, and what it cannot
 - The three tiers (Loose / Baseline / Restrictive) differ only in option-liquidity overrides (spread, volume, open interest) and in `shortlistMaxCandidates` (Loose 20, Baseline and Restrictive 10). SemiAnnual event windows (7/30) are equal across tiers. So from stored daily bars the only tier effect measurable is the shortlist cap (top-10 vs ranks 11-20); liquidity tiers need historical option chains and are `judgement-only`.
@@ -21,6 +32,7 @@ Use `--max-symbols 0` for the full ~540 symbols (needed if the shortlist study r
 ## Files
 - `data/` CBOE VIX, VIX9D, VIX3M closes (free CSV) with `MANIFEST.json` (sha256, source, retrieval date).
 - `fixture-example/` synthetic demonstration output: `results.json`, `per-tier-table.md`, `verdicts.md`, `sweeps.md`, `LIMITS.md`.
+- `real-run/` real Postgres daily-bars output (2026-12-25, `--max-symbols 150`, #717): `results.json`, `per-tier-table.md`, `verdicts.md`, `sweeps.md`, `LIMITS.md`.
 
 ## Position / Quarterly / Annual (recommendation only, not created here)
 These presets have no profiles today and score as Position. The study's Position (SemiAnnual) measurements transfer for underlying-side gates (trend floor, ATR target/stop) but not for hold or DTE values, which depend on the preset's own hold length. Recommend: after the real run, decide whether to create profiles for them; if so, run the study with their own hold bounds before choosing values.

@@ -74,6 +74,21 @@ this folder holds the *output*, not the design discussion.
   - Strict omission of stocks-mode `strategy` and `strategyParams` fields on options profiles.
 - **Headless Mini PC Measurement Runner:** Added `backend/scripts/run_options_profiles_measurement.py` and `docs/search-profiles/MINI_PC_RUNBOOK.md` to automate live and dry-run profile execution on the mini PC with structured JSON and Markdown reporting.
 
+## Honest evidence basis (updated 2026-12-25, offline study #717)
+
+PR #508 synced the export envelope to schema v5 and added the measurement harness without changing any profile value. On 2026-12-25, the SELECT-only offline bars study (`backend/scripts/options_profiles_offline_study.py --max-symbols 150`) was run against real local Postgres `ohlcv_daily` history (2009-12-29 to 2026-12-24; results in `docs/superpowers/measurements/options-profiles/real-run/`). **No profile value or YAML default was changed.**
+
+- **`measured` → `keep` (12 values):**
+  - `direction_conviction` for all 6 horizon × direction cells (`Intraday` n/a, `Swing` 30.0, `SemiAnnual` 40.0; selection n 3,143–56,828, held-out n 268–4,095).
+  - `shortlist_cap` for all 6 `Intraday` profiles (Loose 20 / Baseline 10 / Restrictive 10; 661–672 selection dates / 49 held-out dates with ≥20 candidates).
+- **`thin` → `no evidence to change` (59 values):**
+  - `min_stock_score` 45 (offline score omits earnings/IV inputs, so scale differs from live).
+  - `hold_bounds` (outcome window, no sweep), `atr_target_stop`, `dte_multiplier`, `dte_band`, `dte_static_limits`, `delta_hard`, `delta_preferred`, `stop_premium_fraction`, `iv_abs_thresholds`, `max_iv_abs` (Black-Scholes proxy with modelled IV — no real bid/ask, skew, or IV crush).
+  - `Swing` and `SemiAnnual` `shortlist_cap` (date-count limited by strides 21 and 63).
+- **`judgement-only` → Kenneth decides (25 values):**
+  - Liquidity tiers (spread, OI, volume overrides), `event_windows` (SemiAnnual 7/30), `iv_rank_thresholds`, `fundamentals_gate` (D/E 3/10), `confidence_gate`, `spreads_block`, and `universe/global`.
+- **Still outstanding for #187:** at least one market-hours live run of `run_options_profiles_measurement.py --live` (2026-12-25 was Christmas Day, US markets closed), plus historical option chains via #689 (`OPTION-CHAIN-SNAPSHOT`) for liquidity tiers, delta/DTE, IV ceilings, and spreads.
+
 ## Files
 
 - `Bamendjou_Options_Search_Profiles.xlsx` — human-readable table of all 18

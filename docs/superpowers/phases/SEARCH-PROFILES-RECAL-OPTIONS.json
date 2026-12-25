@@ -14,7 +14,7 @@
     "why": "The phase goal was to re-derive every profile value from measured evidence; that was never done. search-profiles-export.json at f61399ad^1 vs f61399ad: 0 of 18 profiles differ in any value (only updatedAt; envelope version 3 -> 5). The acceptance line 'Measured profile runs recorded and independently recomputed' was never met: backend/scripts/run_options_profiles_measurement.py was never run live and no options_profiles_* output exists on any branch. The three audit rounds were real and returned what plan_stage/code_stage record, but they reviewed the plan text, schema sync and tests, not whether the values were measured, so they cannot close the phase goal.",
     "what_audit_clean_false_means": "Per audit_rule, status=shipped with audit_clean=false is NOT finished: the schema-v5 sync, harness and runbook are merged; the recalibration itself is outstanding. plan_stage/code_stage and audit_history are left as the historical record of the rounds that ran; no counter was reset.",
     "honest_basis_per_value": "Liquidity tiers, shortlist caps, SemiAnnual event 7/30, D/E 3/10: judgement (2026-09-15 / 09-29 / 10-11). SemiAnnual Restrictive volume 50: judgement from one Baseline run. Hold/DTE windows: design rule. Fundamentals gate, delta bands, IV ceilings, spreads block: seeds. min_stock_score 45: measured but thin (2 MEAS days, 5 names, Position, bearish). No MEAS scan has ever covered Intraday or SemiAnnual.",
-    "remaining_to_finish": "At least one live run of run_options_profiles_measurement.py recorded and independently recomputed, then each value re-derived or explicitly labelled judgement in the README; liquidity tiers, delta/DTE, IV ceilings and spreads additionally need historical option chains (not stored) or more live days. Whether and when to do this is Kenneth's call."
+    "remaining_to_finish": "At least one market-hours live run of run_options_profiles_measurement.py recorded and independently recomputed (2026-12-25 offline bars study #717 is now done: 12 measured/keep, 59 thin, 25 judgement-only, 0 candidate changes); liquidity tiers, delta/DTE, IV ceilings and spreads additionally need historical option chains via #689 (~8-12 weeks of snapshots once deployed). Whether and when to change any profile value is Kenneth's call."
   },
   "plan_stage": {
     "rounds": 2,
@@ -34,10 +34,10 @@
     "pattern": "run_options_profiles_measurement",
     "note": "PRESENCE ONLY of options search profiles measurement harness for the mini PC (#187)."
   },
-  "completion_pct": 35,
+  "completion_pct": 60,
   "size": "L",
   "complexity": 4,
-  "note": "NOT FINISHED, corrected 2026-11-26 (see record_correction): no profile value was re-derived; PR #508 synced the export to schema v5 and added the measurement harness + runbook, which has never been run live. completion_pct 35 = schema sync, harness, runbook and tests done; measured runs, independent recompute and per-value derivation not done. || Earlier text, kept for history: Code stage clean after 1 round (continuous round 3). 18 Options search profiles recalibrated to schema v5, harness + runbook complete. || SHIPPED, reconciled 2026-11-08: PR #508 merged at f61399ad. Earlier text in this field that says not merged or pending predates that merge.",
+  "note": "NOT FINISHED (audit_clean=false): 2026-12-25 offline real-data study (#717) completed with --max-symbols 150 (docs/superpowers/measurements/options-profiles/real-run/: measured 12 keep, thin 59, judgement-only 25, 0 candidate changes); bar-gap/expiry guard fixed in options_profiles_offline_study.py (270/270 tests pass). No profile value or YAML default changed. Still pending: market-hours live run of run_options_profiles_measurement.py (2026-12-25 was Christmas Day) and option-chain history (#689). completion_pct 60 = schema sync + harness/runbook + offline real-data run (#717) + README honest basis done; live run and option-side recalibration pending. || Corrected 2026-11-26 (see record_correction): PR #508 synced schema v5 and added harness + runbook without re-deriving values. || SHIPPED, reconciled 2026-11-08: PR #508 merged at f61399ad.",
   "merge_commit": "f61399add872107585d826b1f844aa354549d520",
   "seq": 5
 }
