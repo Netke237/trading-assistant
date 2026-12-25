@@ -9,7 +9,7 @@
   "completion_pct": 85,
   "plan": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md",
   "door": "one-way (safety rules: scripts/state.py runs the state-drift CI check and the audit bookkeeping)",
-  "audit_rounds": 7,
+  "audit_rounds": 8,
   "audit_clean": true,
   "verify": {
     "kind": "present",
@@ -85,6 +85,6 @@
       "closed_by": "clean"
     }
   ],
-  "code_audit": "round 7 (code round 1): fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, gate brief; reviewed git diff origin/main..8f3459c4 (main at 7d432c2c). 0 gate findings. Checked: live migration identical to main per entry, old-vs-new bookkeeping on 1600 random histories and 120 D10 merge runs with 0 differences, sabotage checks red, 550 state tests. Not covered: over 100 commits, plan_stages variation, Windows.",
+  "code_audit": "round 7 (code round 1): fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, gate brief; reviewed git diff origin/main..8f3459c4 (main at 7d432c2c). 0 gate findings. Checked: live migration identical to main per entry, old-vs-new bookkeeping on 1600 random histories and 120 D10 merge runs with 0 differences, sabotage checks red, 550 state tests. Not covered: over 100 commits, plan_stages variation, Windows. round 8 (code round 2): fresh independent subagent (opus) on the merge f1d33e87 (main 09475227, migration redone per D10 case 1), 0 gate findings.",
   "seq": 18
 }
