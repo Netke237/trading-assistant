@@ -65,6 +65,8 @@
 
 **7. Saved report.** In `scan_report_lifecycle._DOMAINS`, add `'engine': {'Classic','Enhanced','Comparison'}`, so the projected request keeps `horizon_settings` with no `*_unavailable` marker. The block's other strings use existing domain keys (`horizon`, `horizon_preset`, `params_horizon`). `scanReportInputsDiffer` skips `horizon_settings` when the **frozen** request lacks it, so an older run is compared on its legacy fields, exactly as today.
 
+**Amendment at build (#1121, 2026-12-25).** An existing test saves a profile with preset `Position` and holds 60–185, and old saved profiles may carry fixed presets off today's ranges (e.g. `Quarterly` 20–60). Refusing them would stop existing profiles and schedule entries from loading, a behaviour change that waits for Kenneth (question 2). So on **every** path (manual live, profile apply, schedule resolve) a `HorizonInputError` with code `unknown_preset`, `invalid_hold` or `preset_hold_mismatch` keeps today's behaviour exactly: today's store writes or body, no `horizon_settings` block, no new message. Only `engine_pending` and `engine_version_unknown` refuse on the profile and schedule paths. T3-3 becomes `a pending-engine profile can be neither applied nor scheduled; an off-range or unknown-preset profile keeps today's body with no block`. Noted, not changed: `analysisStore`'s last-scan replay spreads the saved stock request, so it forwards a saved `horizon_settings` unchanged to the analyze endpoint; it agrees with the fields it is sent with.
+
 ### Known answers (shared golden `backend/tests/fixtures/horizon_contract_cases.json`, hand-written)
 
 | Input | horizon (Classic) | options params | params_horizon (tuned) |
