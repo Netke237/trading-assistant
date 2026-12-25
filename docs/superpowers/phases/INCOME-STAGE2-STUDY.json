@@ -19,8 +19,18 @@
     "note": "Presence only; not proof of behaviour, audit or merge."
   },
   "plan_stage": {
-    "rounds": 0,
-    "clean": false
+    "rounds": 1,
+    "clean": false,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief; bmad-review-adversarial-general), plan bf02ee70",
+      "findings": [
+        "F1 unscheduled FOMC rows in the macro CSV would block Gate 1 before unannounced cuts (look-ahead in 2020-Q1)",
+        "F2 tail-adjusted return nulled when P5>=0, contrary to #1140, could flip part 3 of the adoption bar",
+        "F3 entry filled at the signal bar's close (same-bar look-ahead favouring red-day entries)"
+      ],
+      "fixes": "F1 scheduled FOMC only, moved releases only when announced in advance; F2 mean/|P5| whenever P5!=0, +inf when P5==0 and mean>0; F3 fill at the next session's close with all pricing inputs as of that session; Decimal buy-back comparison noted",
+      "outstanding": "none"
+    }
   },
   "seq": 19
 }
