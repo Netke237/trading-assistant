@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "gemini",
+      "branch": "docs/index-seed-refresh-shipped-7b36b349",
+      "claimed_at": "2026-12-25T10:09:18Z",
+      "expires_at": "2026-12-25T13:09:18Z",
+      "note": "Reconcile INDEX-SEED-REFRESH.json after PR #1117 merge (09475227)",
+      "task": "INDEX-SEED-REFRESH"
+    }
+  ]
 }
