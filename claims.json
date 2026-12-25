@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "gemini",
-      "branch": "board/stocks-horizon-t3-policy-20261225",
-      "claimed_at": "2026-12-25T15:41:03Z",
-      "expires_at": "2026-12-25T18:41:03Z",
-      "note": "Ticket 09 policy doc (Option A) and independent audit (#117)",
-      "task": "STOCKS-HORIZON-T3"
-    }
-  ]
+  "claims": []
 }
