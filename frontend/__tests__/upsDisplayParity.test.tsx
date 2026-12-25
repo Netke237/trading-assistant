@@ -293,7 +293,8 @@ it('a conflicting call (MSFT): both screens block it and keep its DTE and mid', 
   const p = await phone('checked', 'MSFT');
   expect(p.contract('Blocked')).toBe(REASON);
   expect(within(p.box).getByText(REASON)).toBeInTheDocument();
-  expect(screen.queryByText('BLOCKED')).toBeNull();
+  expect(p.headBadge()).toBe('BLOCKED');
+  expect(p.headField('Final status')).toBe('BLOCKED');
   expect(p.contract('Contract')).toBe(DASH);
   expect(p.contract('Strike')).toBe(DASH);
   expect(p.contract('Right')).toBe(DASH);
@@ -306,10 +307,9 @@ it('a conflicting call (MSFT): both screens block it and keep its DTE and mid', 
   for (const label of ['Contract score', 'DTE fit', 'Delta score', 'IV attractiveness', 'Liquidity', 'Spread score']) {
     expect(p.score(label)).toBe(DASH);
   }
-  // Listed differences: the phone keeps the contract confidence and the scan's verdict.
-  expect(p.score('Contract confidence')).toBe('PASS');
-  expect(p.headBadge()).toBe('PASS');
-  expect(p.headField('Final status')).toBe('PASS');
+  // #1105: the phone hides contract confidence and shows BLOCKED in the badge and Final status.
+  expect(p.score('Contract confidence')).toBe(DASH);
+  expect(p.score('Status before gates')).toBe('PASS');
   expect(p.prepare()).toBeNull();
 });
 
@@ -359,8 +359,8 @@ it.each(SYMBOLS)('an unchecked scan (%s): both screens refuse the contract with 
   const p = await phone('unchecked', symbol);
   expect(within(p.box).getByText(UNVERIFIED)).toBeInTheDocument();
   expect(p.contract('Blocked')).toBeUndefined();
-  // Listed difference: nothing on the phone card outside the order box says it is unverified.
-  expect(p.outsideBox()).not.toMatch(/verif/i);
+  // #1105: the phone card shows the unverified banner outside the Paper order box.
+  expect(p.outsideBox()).toContain('Unverified scan — saved before contracts were checked');
   for (const [label, value] of Object.entries(want.phone)) expect([label, p.contract(label)]).toEqual([label, value]);
   expect(p.headField('Score')).toBe(want.score);
   expect(p.score('Contract score')).toBe(want.contractScore);

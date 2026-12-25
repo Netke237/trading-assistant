@@ -13,7 +13,7 @@ export const yesNo = (value: boolean | null | undefined): string => {
   return value ? 'Yes' : 'No';
 };
 
-export const STATUS_TONE: Record<string, DataTone> = { PASS: 'pass', CAUTION: 'caution', REJECT: 'reject' };
+export const STATUS_TONE: Record<string, DataTone> = { PASS: 'pass', CAUTION: 'caution', REJECT: 'reject', BLOCKED: 'reject' };
 
 export function Field({ label, value, tone }: { label: string; value: string; tone?: DataTone }) {
   return (
