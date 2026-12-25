@@ -20,7 +20,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p02-940-78e4e046",
       "claimed_at": "2026-12-25T11:59:18Z",
-      "expires_at": "2026-12-25T15:10:47Z",
+      "expires_at": "2026-12-25T15:14:59Z",
       "note": "P02.3 (#940): compare four trend methods across Stocks and Options",
       "task": "TREND-VALIDATION-P02"
     }
