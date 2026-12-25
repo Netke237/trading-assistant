@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p02-938-389daf90",
       "claimed_at": "2026-12-25T05:05:43Z",
-      "expires_at": "2026-12-25T08:18:28Z",
+      "expires_at": "2026-12-25T08:23:08Z",
       "note": "#938 P02.1 horizon settings freeze, from integration/trend-validation-875",
       "task": "TREND-VALIDATION-P02"
     }
