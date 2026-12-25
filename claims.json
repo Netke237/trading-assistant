@@ -7,6 +7,14 @@
       "expires_at": "2026-12-25T13:52:11Z",
       "note": "P02.2 (#939): isolate settled trend inputs from forming candles",
       "task": "TREND-VALIDATION-P02"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/search-profiles-recal-options-run-187",
+      "claimed_at": "2026-12-25T10:54:20Z",
+      "expires_at": "2026-12-25T13:54:20Z",
+      "note": "Run offline study on real Postgres data (#717) and verify results (#187)",
+      "task": "SEARCH-PROFILES-RECAL-OPTIONS"
     }
   ]
 }
