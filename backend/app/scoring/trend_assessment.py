@@ -530,7 +530,7 @@ def _intraday_freshness(
         seconds=span + feed_lag_seconds
     )
     age = (as_of_dt - latest_end).total_seconds()
-    current_window = span + feed_lag_seconds
+    current_window = span
     if age <= current_window:
         return "Current"
     if age <= current_window + max_delay_sessions * span:
@@ -731,7 +731,12 @@ def _validate_core(
     intraday_span = _INTRADAY_COMPLETION_SECONDS[tf] if is_intraday else 0
 
     for p in parsed:
-        fetched_utc = _normalize_fetched_at(p.bar.fetched_at)
+        try:
+            fetched_utc = _normalize_fetched_at(p.bar.fetched_at)
+        except ValueError:
+            invalid_bar_count += 1
+            _add_reason(reasons, "invalid_timestamp")
+            continue
         published_aware = _normalize_published_at(p.bar.published_at)
         vbar = replace(p.bar, fetched_at=fetched_utc, published_at=published_aware)
 

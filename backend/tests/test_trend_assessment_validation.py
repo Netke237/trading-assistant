@@ -784,6 +784,57 @@ def test_q76_freshness_and_exact_session_basis_strings():
     assert s_il.diagnostic.session_basis == "intraday:5min+lag900s"
 
 
+def test_intraday_freshness_does_not_double_count_feed_lag():
+    """Code review fix: 5min bar with 900s feed lag settles at 14:20 UTC.
+    At 14:24:59 UTC it is Current; at 14:25:01 UTC (1 bar behind) it is Delayed;
+    at 14:30:01 UTC (2 bars behind) it is Stale."""
+    start = datetime(2026, 3, 10, 14, 0, tzinfo=UTC)
+    bar = {
+        "time": int(start.timestamp()),
+        "open": 100.0,
+        "high": 101.0,
+        "low": 99.0,
+        "close": 100.5,
+        "volume": 1000,
+        "source": "tradier",
+        "fetched_at": datetime(2026, 3, 10, 14, 21, tzinfo=UTC),
+    }
+    s_cur = validate_as_of_series(
+        "AAPL", [bar],
+        as_of=datetime(2026, 3, 10, 14, 24, 59, tzinfo=UTC),
+        prices_are_raw=False, timeframe="5min", feed_lag_seconds=900,
+    )
+    assert s_cur.diagnostic.freshness == "Current"
+
+    s_del = validate_as_of_series(
+        "AAPL", [bar],
+        as_of=datetime(2026, 3, 10, 14, 25, 1, tzinfo=UTC),
+        prices_are_raw=False, timeframe="5min", feed_lag_seconds=900,
+    )
+    assert s_del.diagnostic.freshness == "Delayed"
+
+    s_stale = validate_as_of_series(
+        "AAPL", [bar],
+        as_of=datetime(2026, 3, 10, 14, 30, 1, tzinfo=UTC),
+        prices_are_raw=False, timeframe="5min", feed_lag_seconds=900,
+    )
+    assert s_stale.diagnostic.freshness == "Stale"
+
+
+def test_non_datetime_fetched_at_excludes_bar_as_invalid_timestamp():
+    """Code review fix: non-datetime fetched_at drops only that bar with invalid_timestamp."""
+    good = _daily_bar(date(2026, 3, 9), close=100.0)
+    bad = _daily_bar(date(2026, 3, 10), close=101.0, fetched_at="2026-03-10T23:00:00Z")
+    s = validate_as_of_series(
+        "AAPL", [good, bad],
+        as_of=datetime(2026, 3, 10, 19, 0, tzinfo=ET),
+        prices_are_raw=False,
+    )
+    assert [b.bar_date for b in s.bars] == [date(2026, 3, 9)]
+    assert s.diagnostic.invalid_bar_count == 1
+    assert "invalid_timestamp" in s.diagnostic.reasons
+
+
 # ── Weekly / monthly resampling (aggregate_settled_bars) ─────────────────────
 
 def test_aggregate_settled_bars_weekly_complete_and_delayed_friday():
