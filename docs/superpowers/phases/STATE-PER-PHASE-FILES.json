@@ -1,0 +1,89 @@
+{
+  "id": "STATE-PER-PHASE-FILES",
+  "name": "One record file per phase, so parallel branches stop conflicting on the ledger (#1089)",
+  "status": "built",
+  "tracking_issue": "1089",
+  "branch": "board/state-per-phase-files-e52dad2f",
+  "size": "L",
+  "complexity": 4,
+  "completion_pct": 70,
+  "plan": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md",
+  "door": "one-way (safety rules: scripts/state.py runs the state-drift CI check and the audit bookkeeping)",
+  "audit_rounds": 6,
+  "audit_clean": false,
+  "verify": {
+    "kind": "present",
+    "path": "scripts/state_split.py",
+    "pattern": "def main",
+    "note": "Presence only; the migration script of the last ticket (plan D6)."
+  },
+  "plan_audit_history": [
+    {
+      "round": 1,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general",
+      "reviewed": "docs/superpowers/plans/2026-12-24-state-per-phase-files-plan.md at 270d24ab",
+      "findings": 2,
+      "detail": "F1 D10 conflict recipe could drop ledger edits (script refused on existing record files; taking main's side lost updates) -> D6 compares inline vs record and refuses with a field diff, D10 written as an exact procedure with tests. F2 detached HEAD lost the branch-file pointer and turned an undercount drift into a warn -> D2 resolves via refs pointing at HEAD, otherwise COULD NOT RUN warning, never the unphased path; test pinned.",
+      "outstanding": 0
+    },
+    {
+      "round": 2,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general",
+      "reviewed": "git diff 270d24ab..4a6bb750 of the plan",
+      "findings": 2,
+      "detail": "G1 an entry main archives during the migration window ends up in an archive and a record file, undetected (duplicate check ran before the archive merge) -> D3 checks duplicates after the merge across all sources; state_split compares record vs archive copy. G2 attached branch under another name lost the branch-file pointer (undercount drift became unphased warn) -> D2 resolves the branch file from branch files changed in base..HEAD first, name only as fallback; several unresolved -> COULD NOT RUN; tests pinned.",
+      "outstanding": 0
+    },
+    {
+      "round": 3,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general",
+      "reviewed": "git diff 4a6bb750..dc64710e of the plan",
+      "findings": 2,
+      "detail": "H1 D2 kept 'a branch file naming another branch is ignored', contradicting the range-first rule and bringing G2 back -> consistency check is now branch value vs own stem (mismatch = drift). H2 detached HEAD with no ref and no branch file in range fell to the unphased path -> unresolved (COULD NOT RUN) when no name resolves, branch files exist and the shared pointer is null. Both fixes written into the plan but NOT audited: plan stage at its 3-round cap.",
+      "outstanding": 2
+    },
+    {
+      "round": 4,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, prototype plus replay of real branch history",
+      "reviewed": "git diff dc64710e..46530b4c of the plan",
+      "findings": 3,
+      "detail": "All in D2 (branch file). R4-1 plain git log --name-only lists no files for merge commits, so a pointer written in a merge is missed. R4-2 the name match prefers the branch's own old file over a newer one it merged (false clean). R4-3 'several files, none matches' is routine (takeovers, integration branches) and turns a real verdict into COULD NOT RUN. Resolved by removing the branch file: the pointer stays in the shared file (plan rewritten, to be audited in full).",
+      "outstanding": 0
+    },
+    {
+      "round": 5,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, working prototype on a copy of the real ledger",
+      "reviewed": "the whole simplified plan at 0fa60e74",
+      "findings": 2,
+      "detail": "R5-F1 D6's before/after check needs load_state(), which exits on exactly the duplicates D10 sends to the script, and its order check refuses a later inline entry -> the script no longer compares copies; it refuses duplicates and ignores list order after the first run. R5-F2 the in-flight-branch procedure ended in permanent drift or in stale data replacing main's -> D10 rewritten: take main's file, put your own changes back, in the merge commit; the migration branch redoes the migration. Both procedures simulated on a clone of the real repo: result equals main plus the branch's own changes, undercounts still drift. Clean in this round: D5 (about 5,400 verdicts equal to today's), the migration itself, D2, the archived flag.",
+      "outstanding": 0
+    },
+    {
+      "round": 6,
+      "stage": "plan",
+      "reviewer": "fresh independent general-purpose subagent (opus), bmad-review-adversarial-general, D10 followed literally on real branches",
+      "reviewed": "git diff 0fa60e74..5469b1ca of the plan and its interactions",
+      "findings": 0,
+      "detail": "0 gate findings. Case 1 run twice on the real plan branch, case 2 on 7 real branches. Three wording points below the gate applied afterwards (D10 case 2: steps 4 and 5 swapped, entry archived on main, existing drift stays). GAP: the auditor's randomized old-vs-new comparison after these merges, and an introducing-commit check on trend-validation-875, were denied by the auto-mode permission check and not run; undercount and introducing commit after case 1 and 2 rest on code reading, one real drift case and the author's own simulation. The D10 tests must cover them.",
+      "outstanding": 0
+    }
+  ],
+  "plan_audit_clean": true,
+  "plan_stages": [
+    {
+      "rounds": 3,
+      "closed_by": "STATE-PER-PHASE-FILES-NEW-PLAN-STAGE-2026-12-24"
+    },
+    {
+      "rounds": 3,
+      "opened_by": "STATE-PER-PHASE-FILES-NEW-PLAN-STAGE-2026-12-24",
+      "closed_by": "clean"
+    }
+  ],
+  "seq": 17
+}

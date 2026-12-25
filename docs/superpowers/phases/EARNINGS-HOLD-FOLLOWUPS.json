@@ -1,0 +1,15 @@
+{
+  "id": "EARNINGS-HOLD-FOLLOWUPS",
+  "name": "Three fixes from the PR #840 visual check: Pre-Breakout sends the Step 3 hold; Step 4 labels a dividend date; stock red flag names the right window",
+  "status": "built",
+  "branch": "claude/earnings-followups-840",
+  "audit_rounds": 1,
+  "audit_clean": true,
+  "verify": {
+    "kind": "present",
+    "path": "frontend/app/(frame)/screener/step-4-prebreakout/page.tsx",
+    "pattern": "hold_max_days: holdMaxDays",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "seq": 2
+}
