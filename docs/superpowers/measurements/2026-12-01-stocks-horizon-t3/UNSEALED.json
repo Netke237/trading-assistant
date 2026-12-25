@@ -1,0 +1,7 @@
+{
+ "code_sha256": "bf2b62e791fa2bbc8f98a175bd3b3a5ffee43209c874d4384514afacff1491ed",
+ "command_line": "scorer_research.py holdout --signals-dir C:\\bamendjou-t3\\run\\signals --freeze C:\\bamendjou-t3\\run\\freeze.json --selection C:\\bamendjou-t3\\run\\report\\selection.json --out C:\\bamendjou-t3\\run\\holdout",
+ "freeze_sha256": "d76052f9301962cc8fd67fe8b482e4d729f8db136146f57effdedd54930e1e7a",
+ "out_dir": "C:\\bamendjou-t3\\run\\holdout",
+ "unsealed_at": "2026-12-25T11:58:15+00:00"
+}
