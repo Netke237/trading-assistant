@@ -2,7 +2,7 @@
 
 [claude · board-worker] Slice plan for #875 / #938 (P02.1). Branch `board/trend-validation-p02-938-389daf90`, base `integration/trend-validation-875` at 66c9e62e (#1103 merged, P01 parity done). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** The slice adds one optional, validated request block and a pure resolver. It does not touch money, broker orders, data deletion, the database schema, messages or the safety rules. The door becomes **one-way** if the build does any of the following: rewrites `scan_schedule.yaml` (a `scan_schedule_store` version bump or migration); adds a DB migration or changes `search_profiles` columns; bumps `CURRENT_SEARCH_PROFILES_SCHEMA_VERSION` (older builds would hide re-saved rows); lets the block reach an order or arm path (`phone_order`, `auto_trader`, `AutoTradeArm`, `StockSendDialog`, `ScanRequestContext`/`request_context`); or makes Enhanced or Comparison runnable.
 
-**Status: draft, awaiting plan audit.**
+**Status: plan audit round 1 clean (0 gate findings, 1f77cf83).**
 
 ## Authority
 

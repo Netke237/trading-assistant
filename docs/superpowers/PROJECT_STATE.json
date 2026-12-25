@@ -1,6 +1,6 @@
 {
   "_README": "SINGLE SOURCE OF TRUTH for stop-model work across sessions and accounts. Every session reads this first and updates it before ending. Do NOT restate this status in prose anywhere else -- a second copy is how drift starts. `python3 scripts/state.py` renders it as a table AND verifies every `verify` probe below against the real code, failing loudly when a claim and the codebase disagree. | `active_phase` names the phase OR the `already_shipped` entry (by its `name`) that the working branch is currently building -- BOTH pools, since 2026-09-16, because a scoped piece is not a phase and had nowhere to point. scripts/state.py's audit-bookkeeping probe scopes its git comparison to THAT target: rounds counted from `origin/main..HEAD` belong to the work this branch is doing, and to nothing else. Update it when the branch moves to new work. If it is missing, or names something in neither list, the probe NO LONGER STAYS SILENT -- it reports the rounds git can see as UNAUDITED work (a warning below three rounds, drift at three, matching audit_rule's HARD CAP). Silence there is exactly how four rounds ran under a rendered \"No drift\". | The probe takes its base ref FROM GIT, never from the `main` field below: that field is prose for a human reader, and when it stopped being a sha at 2242f36 the probe went silently dead for a week.",
-  "updated": "2026-12-25 TREND-VALIDATION-P02: #938 slice plan drafted, plan audit pending",
+  "updated": "2026-12-25 TREND-VALIDATION-P02: #938 plan round 1 clean",
   "updated_by": "claude (board worker)",
   "main": "MOBILE-SCHEDULED-RESULTS merged via PR #802 at 68d32964 (Kenneth merged): phone Scan tab shows the latest phone and scheduled run per saved scan with Phone/Scheduled labels, scheduled runs open with the same cards, older-version stored results show Result unavailable, finished scheduled runs send Web Push; plan2/code1 clean (0 gate findings), exact-head CI success; real-phone checks not done. [Earlier merge history: archive file, key `main`.]",
   "working_branch": "board/trend-validation-p01-937-966fb677",
@@ -1228,16 +1228,16 @@
       "size": "L",
       "complexity": 4,
       "priority": "P2",
-      "completion_pct": 10,
+      "completion_pct": 20,
       "plan": "docs/search-profiles/redesign/P02-938-horizon-contract-plan.md",
       "verify": {
         "kind": "absent",
         "path": "docs/search-profiles/redesign/baseline/P02-evidence.md"
       },
-      "audit_rounds": 0,
+      "audit_rounds": 1,
       "audit_clean": false,
-      "plan_audit_clean": false,
-      "note": "Slice 938 (P02.1): resolve and freeze horizon settings before dispatch. Plan drafted 2026-12-25, plan audit pending."
+      "plan_audit_clean": true,
+      "note": "Slice 938 (P02.1): resolve and freeze horizon settings before dispatch. Plan round 1 (fresh Opus auditor, 1f77cf83): 0 gate findings, clean. Next: tickets, then build."
     }
   ],
   "already_shipped": [
