@@ -14,6 +14,7 @@ from app.data.strike import canonical_strike
 from app.schemas.scan import (
     ContinuousScanConfig,
     ContinuousScanStatus,
+    HorizonSettings,
     ScanDelta,
     ScanHistoryEntry,
 )
@@ -944,6 +945,9 @@ class ScanRequest(BaseModel):
     # Untyped (plain str) on purpose: an unknown value resolves to Swing rather
     # than 422-ing a whole scan over a display detail.
     horizon_preset: Optional[str] = None
+    # The versioned horizon contract (#938). Absent on older bodies. When
+    # present, the horizon, preset and hold fields above must repeat it.
+    horizon_settings: Optional[HorizonSettings] = None
     # Per-scan confidence-gate overrides (snake_case, matching this model's style)
     confidence_caution_below: Optional[int] = None
     confidence_reject_below:  Optional[int] = None
@@ -1011,6 +1015,16 @@ class ScanRequest(BaseModel):
                 raise ValueError("hold_min_days and hold_max_days must be non-negative")
             if self.hold_max_days < self.hold_min_days:
                 raise ValueError("hold_max_days must be >= hold_min_days")
+        return self
+
+    @model_validator(mode="after")
+    def _agree_with_horizon_settings(self) -> "ScanRequest":
+        block = self.horizon_settings
+        if block is not None and (
+            self.horizon, self.horizon_preset, self.hold_min_days, self.hold_max_days,
+        ) != (block.horizon, block.horizon_preset, block.hold_min_days, block.hold_max_days):
+            raise ValueError(
+                "horizon, horizon_preset, hold_min_days and hold_max_days must equal horizon_settings")
         return self
 
     @model_validator(mode="after")

@@ -8,7 +8,7 @@ import { useScanParamsStore, type ScanParams } from '@/lib/scanParamsStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { buildStockScanRequestBody } from '@/lib/resolveStockScanRequest';
 import { StrategyScanValidationError } from './strategyScanValidation';
-import { tunedParamsHorizon } from '@/lib/horizonPresets';
+import { tunedParamsHorizon, readHorizon } from '@/lib/horizonPresets';
 import { useRiskStore, readyLimits, RISK_UNAVAILABLE_MESSAGE } from '@/lib/riskStore';
 import { useUniverseStore } from '@/lib/universeStore';
 import { useWatchlistStore } from './watchlistStore';
@@ -353,14 +353,19 @@ export async function runStockScanWithContinuation(
       return { kind: 'failure', reason, token };
     }
 
+    // #938: a readable context decides every horizon field; no context, or an
+    // unreadable one, sends the legacy fields alone.
+    const contract = context ? readHorizon(context) : undefined;
+
     const requestBody = buildStockScanRequestBody({
       universe: universeSymbols,
       direction: context?.direction ?? 'Bullish',
-      horizon: (context?.horizon ?? 'Swing (5–15d)').split(' ')[0],
+      horizon: contract?.scoringHorizon ?? (context?.horizon ?? 'Swing (5–15d)').split(' ')[0],
       strategy,
       params: p,
       // STOCKS-HORIZON-T1 H5: the backend profile the strategy fields follow.
-      paramsHorizon: context ? tunedParamsHorizon(context.horizonPreset, context.holdMax) : null,
+      paramsHorizon: contract ? contract.tunedParamsHorizon
+        : context ? tunedParamsHorizon(context.horizonPreset, context.holdMax) : null,
       requireReversal,
       scanOverrides: rawOverrides,
       confidenceGate,
@@ -375,6 +380,7 @@ export async function runStockScanWithContinuation(
       minCapRaw: uStore.minCapRaw,
       maxCapRaw: uStore.maxCapRaw,
       capUnit: uStore.capUnit,
+      horizonSettings: contract,
     });
     building = false;
 

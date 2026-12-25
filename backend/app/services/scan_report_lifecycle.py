@@ -31,6 +31,7 @@ _DOMAINS = {
     # app.schemas.PricingMethod values; a phone order's exit targets need it.
     'pricingMethod': {'Heston repriced', 'BS repriced (IV-derived)', 'Delta approximation', 'Unavailable'},
     'horizon': {'Intraday', 'Swing', 'Position'},
+    'engine': {'Classic', 'Enhanced', 'Comparison'},
     'horizon_preset': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual', 'Custom'},
     'params_horizon': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual'},
     'category': set(scan_reports.CATEGORIES), 'strategy': _STRATEGIES,

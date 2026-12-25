@@ -23,12 +23,42 @@ HOLD_MAX_DAYS: dict[str, int] = {
     "Annual": 200,
 }
 
+# (min, max) calendar days of every fixed preset, and the horizon the scorer
+# runs it as. Both mirror HORIZON_PRESETS and are read by the request contract
+# (check_horizon_settings). Intraday is here and not in HOLD_MAX_DAYS: it has
+# no tuned parameters.
+PRESET_HOLD_RANGES: dict[str, tuple[int, int]] = {
+    "Intraday": (0, 2),
+    "Swing": (5, 15),
+    "Position": (15, 45),
+    "Quarterly": (45, 60),
+    "SemiAnnual": (90, 105),
+    "Annual": (165, 200),
+}
+PRESET_SCORING_HORIZON: dict[str, str] = {
+    "Intraday": "Intraday",
+    "Swing": "Swing",
+    "Position": "Position",
+    "Quarterly": "Position",
+    "SemiAnnual": "Position",
+    "Annual": "Position",
+}
+
 # Strategies backtested on intraday bars: a calendar-day hold does not apply.
 _INTRADAY_STRATEGIES = frozenset({"mean_reversion_vwap"})
 
 # Upper hold bound at or below which a Custom range scores as Intraday
 # (horizonPresets.ts scoringHorizonForHold).
 _INTRADAY_HOLD_MAX = 4
+# Upper hold bound at or below which it scores as Swing (same function).
+_SWING_HOLD_MAX = 20
+
+
+def scoring_horizon_for_hold(hold_max_days: int) -> str:
+    """The scoring horizon of a Custom range with this upper bound."""
+    if hold_max_days <= _INTRADAY_HOLD_MAX:
+        return "Intraday"
+    return "Swing" if hold_max_days <= _SWING_HOLD_MAX else "Position"
 
 
 def tuned_params_horizon(hold_max_days: int) -> TunedHorizon | None:
@@ -45,6 +75,31 @@ def tuned_params_horizon(hold_max_days: int) -> TunedHorizon | None:
         if abs(hold_max_days - HOLD_MAX_DAYS[h]) < abs(hold_max_days - HOLD_MAX_DAYS[best]):
             best = h
     return best
+
+
+def check_horizon_settings(
+    preset: str, hold_min_days: int, hold_max_days: int,
+    horizon: str, params_horizon: str | None,
+) -> None:
+    """Raise ``ValueError`` unless the fields of a ``horizon_settings`` block
+    agree: a fixed preset holds its own range, and ``horizon`` and
+    ``params_horizon`` are the ones that preset (or the Custom range) gives.
+    ``preset`` is one of PRESET_HOLD_RANGES' keys or "Custom"."""
+    if hold_min_days > hold_max_days:
+        raise ValueError("hold_min_days must not be above hold_max_days")
+    if preset == "Custom":
+        scoring = scoring_horizon_for_hold(hold_max_days)
+        tuned = tuned_params_horizon(hold_max_days)
+    else:
+        if (hold_min_days, hold_max_days) != PRESET_HOLD_RANGES[preset]:
+            lo, hi = PRESET_HOLD_RANGES[preset]
+            raise ValueError(f"the {preset} preset holds {lo} to {hi} days")
+        scoring = PRESET_SCORING_HORIZON[preset]
+        tuned = preset if preset in TUNED_HORIZONS else None
+    if horizon != scoring:
+        raise ValueError(f"horizon must be {scoring!r} for this selection")
+    if params_horizon != tuned:
+        raise ValueError(f"params_horizon must be {tuned!r} for this selection")
 
 
 def hold_for_backtest(horizon: str, strategy: str, hold_max_days: int | None) -> int | None:
