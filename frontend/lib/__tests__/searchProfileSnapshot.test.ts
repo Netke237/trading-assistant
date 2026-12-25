@@ -200,3 +200,21 @@ describe('stableStringify', () => {
     expect(stableStringify(a)).not.toBe(stableStringify(b));
   });
 });
+
+describe('engine settings stay out of the capture (#1121)', () => {
+  it('capture writes no engineSettings, so an unchanged old profile is not dirty', () => {
+    for (const mode of ['options', 'stocks'] as const) {
+      const saved = captureCurrentSnapshot(mode);
+      applySearchProfile({ id: 'p', name: 'P', createdAt: '', updatedAt: '', ...saved });
+      const again = captureCurrentSnapshot(mode);
+      expect(again).not.toHaveProperty('engineSettings');
+      expect(stableStringify(again)).toBe(stableStringify(saved));
+    }
+  });
+
+  it('update keeps a stored engineSettings', () => {
+    const stored = { ...captureCurrentSnapshot('options'), engineSettings: { version: 1, engine: 'Classic' as const } };
+    // searchProfilesStore.updateProfile merges the snapshot over the stored profile.
+    expect({ ...stored, ...captureCurrentSnapshot('options') }.engineSettings).toEqual({ version: 1, engine: 'Classic' });
+  });
+});

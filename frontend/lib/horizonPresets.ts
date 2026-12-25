@@ -210,7 +210,7 @@ function isHoldDays(value: unknown): value is number {
 }
 
 /** A missing block is Classic. Only a well-formed version-1 Classic block can run. */
-function resolveEngineSettings(block: unknown): EngineSettings {
+export function resolveEngineSettings(block: unknown): EngineSettings {
   if (block === undefined) return DEFAULT_ENGINE_SETTINGS;
   if (typeof block === 'object' && block !== null) {
     const { version, engine, ...extra } = block as Record<string, unknown>;
@@ -258,6 +258,21 @@ export function resolveHorizon(input: {
     engine: resolveEngineSettings(input.engineSettings),
   });
 }
+
+/** resolveHorizon for the request paths: `undefined` when the horizon cannot
+ *  be read, and they then send their legacy fields with no block. A pending or
+ *  unknown engine still throws, whatever the horizon fields hold. */
+export function readHorizon(input: Parameters<typeof resolveHorizon>[0]): ResolvedHorizon | undefined {
+  resolveEngineSettings(input.engineSettings);
+  try {
+    return resolveHorizon(input);
+  } catch (err) {
+    if (err instanceof HorizonInputError) return undefined;
+    throw err;
+  }
+}
+
+export type HorizonSettingsWire = ReturnType<typeof horizonSettingsWire>;
 
 /** The `horizon_settings` request block for a resolved horizon. */
 export function horizonSettingsWire(r: ResolvedHorizon) {

@@ -21,7 +21,7 @@ import { useAlertStore } from '@/lib/alertStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { api } from '@/lib/api';
 import { runStockScanWithContinuation, isStockManualScanCurrent, stockScanFailureReason } from '@/lib/stockScan';
-import { presetByKey, resolveParamsHorizon } from '@/lib/horizonPresets';
+import { presetByKey, resolveParamsHorizon, readHorizon } from '@/lib/horizonPresets';
 import { buildOptionsScanRequestBody } from '@/lib/resolveOptionsScanRequest';
 import { parseSymbols, resolveUniverseSymbols, isUniverseEmpty, universeEmptyReason, universeScopeKey, UNIVERSE_CHANGED_MESSAGE } from '@/lib/universeResolution';
 import styles from './index.module.css';
@@ -155,6 +155,9 @@ export function RunScanButton() {
     // Equivalent to the old ternary for every presetKey value (same reasoning
     // as page.tsx's weightsKey/scoringHz).
     const horizon: string = presetByKey(resolveParamsHorizon(presetKey, holdMax)).scoringHorizon;
+    // #938: the same choice as one checked contract; it returns these inputs
+    // unchanged and derives the same scoring horizon.
+    const horizonSettings = readHorizon({ horizonPreset: presetKey, holdMin, holdMax });
 
 
     const scanOverrides = useScanStore.getState().scanOverrides;
@@ -174,6 +177,7 @@ export function RunScanButton() {
       fundamentalsGate,
       shortlistMaxCandidates,
       spreads,
+      horizonSettings,
     });
 
     const t0 = Date.now();

@@ -224,3 +224,14 @@ test('saved Options panels preserve the projected report and original choice pos
   expect(candidate.alternatives[0].identity_unavailable).toBe(true);
   expect(candidate.alternatives[1].expiry).toBe('2027-07-16');
 });
+test('an older run without the block is compared on legacy fields; a new run compares the block',()=>{
+ const block={contract_version:1,horizon_preset:'Swing',hold_min_days:5,hold_max_days:15,horizon:'Swing',params_horizon:'Swing',engine_settings:{version:1,engine:'Classic'}};
+ const current={horizon:'Swing',horizon_settings:block};
+ for (const frozen of [{horizon:'Swing'},{horizon:'Swing',horizon_settings:null}]) {
+  expect(scanReportInputsDiffer(frozen,current)).toBe(false);
+  expect(scanReportInputsDiffer({...frozen,horizon:'Position'},current)).toBe(true);
+ }
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:block},current)).toBe(false);
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:{...block,hold_max_days:16}},current)).toBe(true);
+ expect(scanReportInputsDiffer({horizon:'Swing',horizon_settings:block},{horizon:'Swing'})).toBe(true);
+});
