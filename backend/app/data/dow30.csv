@@ -1,31 +1,31 @@
 symbol,sector,liquidity,name,industry
-AAPL,Technology,,Apple Inc,
-AMGN,Health Care,,Amgen Inc,
-AXP,Financials,,American Express Co,
-BA,Industrials,,Boeing Co,
-CAT,Industrials,,Caterpillar Inc,
-CRM,Technology,,Salesforce Inc,
-CSCO,Technology,,,
-CVX,Energy,,Chevron Corp,
-DIS,Unknown,,Walt Disney Co,
-DOW,Materials,,,
-GS,Financials,,Goldman Sachs Group Inc,
-HD,Consumer Discretionary,,Home Depot Inc,
-HON,Industrials,,Honeywell International Inc,
-IBM,Technology,,,
-INTC,Technology,,Intel Corp,
-JNJ,Health Care,,Johnson & Johnson,
-JPM,Financials,,JPMorgan Chase & Co,
-KO,Consumer Staples,,Coca-Cola Co,
-MCD,Consumer Discretionary,,McDonald's Corp,
-MMM,Industrials,,3M Co,
-MRK,Health Care,,Merck & Co Inc,
-MSFT,Technology,,Microsoft Corp,
-NKE,Consumer Discretionary,,Nike Inc,
-PG,Consumer Staples,,Procter & Gamble Co,
-TRV,Financials,,,
-UNH,Health Care,,UnitedHealth Group Inc,
-V,Financials,,Visa Inc,
-VZ,Comm. Services,,Verizon Communications Inc,
-WBA,Unknown,,,
-WMT,Consumer Staples,,Walmart Inc,
+MMM,Industrials,,3M,Industrial Conglomerates
+GOOGL,Comm. Services,,Alphabet (Class A),Interactive Media & Services
+AXP,Financials,,American Express,Consumer Finance
+AMGN,Health Care,,Amgen,Biotechnology
+AMZN,Consumer Discretionary,,Amazon,Broadline Retail
+AAPL,Technology,,Apple,"Technology Hardware, Storage & Peripherals"
+BA,Industrials,,Boeing,Aerospace & Defense
+CAT,Industrials,,Caterpillar,Construction Machinery & Heavy Transportation Equipment
+CVX,Energy,,Chevron,Integrated Oil & Gas
+CSCO,Technology,,Cisco,Communications Equipment
+KO,Consumer Staples,,Coca-Cola,Soft Drinks & Non-alcoholic Beverages
+DIS,Comm. Services,,Disney,Movies & Entertainment
+GS,Financials,,Goldman Sachs,Investment Banking & Brokerage
+HD,Consumer Discretionary,,Home Depot,Home Improvement Retail
+HON,Industrials,,Honeywell Technologies,Industrial Conglomerates
+IBM,Technology,,IBM,IT Consulting & Other Services
+JNJ,Health Care,,Johnson & Johnson,Pharmaceuticals
+JPM,Financials,,JPMorgan Chase,Diversified Banks
+MCD,Consumer Discretionary,,McDonald's,Restaurants
+MRK,Health Care,,Merck,Pharmaceuticals
+MSFT,Technology,,Microsoft,Systems Software
+NKE,Consumer Discretionary,,Nike,"Apparel, Accessories & Luxury Goods"
+NVDA,Technology,,Nvidia,Semiconductors
+PG,Consumer Staples,,Procter & Gamble,Personal Care Products
+CRM,Technology,,Salesforce,Application Software
+SHW,Materials,,Sherwin-Williams,Specialty Chemicals
+TRV,Financials,,Travelers,Property & Casualty Insurance
+UNH,Health Care,,UnitedHealth Group,Managed Health Care
+V,Financials,,Visa,Transaction & Payment Processing Services
+WMT,Consumer Staples,,Walmart,Consumer Staples Merchandise Retail

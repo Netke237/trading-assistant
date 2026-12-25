@@ -3104,7 +3104,7 @@ describe('TradeCard — stop-vs-premium gate', () => {
     expect(section.getByText(/Selected contract only.*100 shares/)).toBeVisible();
     expect(section.getByText(/Calculation does not replace/)).toBeVisible();
     expect(screen.getByLabelText('Edit Invalidation')).toHaveTextContent('$179.64');
-    expect(section.getByText(/\$4.00 premium − \$1.80 at \$178.50/)).toBeVisible();
+    expect(section.getByText(/\$4\.00 premium − \$1\.80 at \$178\.50/)).toBeVisible();
     fireEvent.click(screen.getByLabelText('Edit Limit'));
     fireEvent.change(screen.getByLabelText('Edit Limit'), { target: { value: '8' } });
     fireEvent.blur(screen.getByLabelText('Edit Limit'));

@@ -1,0 +1,33 @@
+{
+  "id": "TREND-VALIDATION-SPEC",
+  "name": "Horizon screening redesign and preservation (#875)",
+  "status": "in_progress",
+  "tracking_issue": 875,
+  "branch": "integration/trend-validation-875",
+  "size": "XL",
+  "complexity": 5,
+  "priority": "P2",
+  "completion_pct": 20,
+  "plan": "docs/search-profiles/redesign/plan.md",
+  "audit_rounds": 1,
+  "audit_clean": false,
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh independent gate auditor screening_plan_audit",
+    "reviewed": "15de3a5d3329ff23988159616009abba14360efe..21c0568a029f47b40f1170ba4e45605202d75b0b (tree b5c012101c7e6e90ba6a4735840ac2614da63b10), all 11 changes against 3ec716fbdc5302d2bd3759a9671ab60f1c1b49ae",
+    "findings": 0,
+    "fixes": [],
+    "outstanding": [],
+    "closure_evidence": "Full plan reviewed and rechecked, including all 5686 index entries. Zero numeric or persistence gate findings."
+  },
+  "verify": {
+    "kind": "absent",
+    "path": "docs/search-profiles/redesign/baseline/P14-evidence.md",
+    "note": "Replaced placeholder trend_assessment.py presence probe once P02.2 (#939) added trend_assessment.py; #875 remains in_progress until P14 completion evidence lands."
+  },
+  "note": "Ticket creation approved on #875. P00 evidence underway. The original plan audit is separate from phase reviews. No release approval.",
+  "seq": 1
+}

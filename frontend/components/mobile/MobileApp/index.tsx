@@ -10,7 +10,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { cardHash, orderHash, parseRoute, type OrderStep, type TabScreen } from '@/lib/mobile/router';
 import type { OrderRef } from '@/lib/mobile/phoneOrders';
-import type { CardSource, ScanMode } from '@/lib/mobile/scanJobs';
+import type { CardSource, RunMode } from '@/lib/mobile/scanJobs';
 import { registerMobileServiceWorker } from '@/lib/mobile/registerServiceWorker';
 import { TabBar } from '@/components/mobile/TabBar';
 import { HomeScreen } from '@/components/mobile/HomeScreen';
@@ -36,7 +36,7 @@ type UnlockedRoute =
   | { screen: 'chart'; symbol: string }
   | { screen: 'scan-job'; jobId: string }
   | { screen: 'scan-run'; runId: string }
-  | { screen: 'scan-manual'; mode: ScanMode }
+  | { screen: 'scan-manual'; mode: RunMode }
   | { screen: 'scan-card'; source: CardSource }
   | { screen: 'order'; order: OrderRef; step: OrderStep }
   | { screen: 'order-status'; recId: string }

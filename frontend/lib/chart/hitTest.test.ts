@@ -196,3 +196,58 @@ describe('hitTestDrawing — measure', () => {
     expect(hitTestDrawing(d, 200, 70, toX, toY, 8).hit).toBe(false);
   });
 });
+
+describe('hitTestDrawing — fib', () => {
+  // 100% at (10, 100), 0% at (110, 200): the level lines sit at y = 200 - 100 * level.
+  const d: Drawing = {
+    id: 'f', symbol: 'S', interval: '1D' as const,
+    kind: 'fib',
+    points: [{ time: 10, price: 100 }, { time: 110, price: 200 }],
+    color: '#fff', width: 1, createdAt: '',
+  };
+  const toX = (t: number) => t;
+  const toY = (p: number) => p;
+
+  it('returns a handle at each point, whole on a level line, and misses between and beyond lines', () => {
+    expect(hitTestDrawing(d, 10, 100, toX, toY, 4)).toEqual({ hit: true, handle: 'p0' });
+    expect(hitTestDrawing(d, 110, 200, toX, toY, 4)).toEqual({ hit: true, handle: 'p1' });
+    expect(hitTestDrawing(d, 60, 161.8, toX, toY, 4)).toEqual({ hit: true, handle: 'whole' });
+    expect(hitTestDrawing(d, 60, 100, toX, toY, 4)).toEqual({ hit: true, handle: 'whole' });
+    expect(hitTestDrawing(d, 60, 169, toX, toY, 4).hit).toBe(false);
+    expect(hitTestDrawing(d, 130, 150, toX, toY, 4).hit).toBe(false);
+  });
+
+  it('hits an extra level only when extra levels are drawn', () => {
+    expect(hitTestDrawing(d, 60, 38.2, toX, toY, 4).hit).toBe(false);
+    expect(hitTestDrawing(d, 60, 38.2, toX, toY, 4, { fibExtraLevels: true })).toEqual({ hit: true, handle: 'whole' });
+  });
+});
+
+describe('hitTestDrawing — channel', () => {
+  // Main line (10, 100)->(110, 200), parallel 60 above it, middle 30 above.
+  const d: Drawing = {
+    id: 'c', symbol: 'S', interval: '1D' as const,
+    kind: 'channel',
+    points: [{ time: 10, price: 100 }, { time: 110, price: 200 }, { time: 10, price: 160 }],
+    color: '#fff', width: 1, createdAt: '',
+  };
+  const toX = (t: number) => t;
+  const toY = (p: number) => p;
+  const hit = (x: number, y: number) => hitTestDrawing(d, x, y, toX, toY, 4);
+
+  it('returns the three handles and whole on each of the three lines', () => {
+    expect(hit(10, 100)).toEqual({ hit: true, handle: 'p0' });
+    expect(hit(110, 200)).toEqual({ hit: true, handle: 'p1' });
+    expect(hit(60, 210)).toEqual({ hit: true, handle: 'width' });
+    expect(hit(30, 120)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 150)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 180)).toEqual({ hit: true, handle: 'whole' });
+    expect(hit(30, 135).hit).toBe(false);
+  });
+
+  it('hits past p1 only when the channel extends right', () => {
+    expect(hit(210, 300).hit).toBe(false);
+    expect(hitTestDrawing({ ...d, text: '{"extendRight":true}' }, 210, 300, toX, toY, 4))
+      .toEqual({ hit: true, handle: 'whole' });
+  });
+});

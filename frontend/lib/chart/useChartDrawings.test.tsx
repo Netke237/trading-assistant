@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-charts';
 import { useChartDrawings } from './useChartDrawings';
+import { channelExtendsRight, channelText } from './channel';
 import { buildFutureSlots, nyWallToUnix, timeToLogical, utcWallToUnix } from './futureTime';
 import { useDrawingStore } from '@/lib/drawingStore';
 import type { Interval } from '@/lib/chartStore';
@@ -8,7 +9,10 @@ import type { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import type { Drawing } from '@/types/overlays';
 
 interface MockChartEnv {
+  /** The price pane's row. */
   el: HTMLDivElement;
+  separator: HTMLDivElement;
+  subPane: HTMLDivElement;
   chartApi: IChartApi;
   mainSeries: ISeriesApi<'Candlestick'>;
   click: (param: Partial<MouseEventParams<Time>>) => void;
@@ -47,8 +51,10 @@ function createMockChartEnv(
   let priceNullWhen: ((y: number) => boolean) | null = null;
   let logicalNullWhen: ((x: number) => boolean) | null = null;
 
-  const el = document.createElement('div');
-  el.getBoundingClientRect = () =>
+  const chartElement = document.createElement('div');
+  const [el, separator, subPane] = [0, 1, 2].map(() => document.createElement('div'));
+  chartElement.append(el, separator, subPane);
+  chartElement.getBoundingClientRect = () =>
     ({ left: 0, top: 0, width: 800, height: 400, right: 800, bottom: 400, x: 0, y: 0, toJSON: () => {} }) as DOMRect;
 
   const applyOptionsSpy = jest.fn((opts: { rightOffset?: number }) => {
@@ -77,9 +83,10 @@ function createMockChartEnv(
   };
 
   const chartApi = {
-    chartElement: () => el,
+    chartElement: () => chartElement,
     timeScale: () => timeScale,
     applyOptions: jest.fn(),
+    panes: () => [{ getHTMLElement: () => el }, { getHTMLElement: () => subPane }],
     subscribeClick: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { clickCb = cb; }),
     unsubscribeClick: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { if (clickCb === cb) clickCb = null; }),
     subscribeCrosshairMove: jest.fn((cb: (p: MouseEventParams<Time>) => void) => { crosshairCb = cb; }),
@@ -98,6 +105,8 @@ function createMockChartEnv(
 
   return {
     el,
+    separator,
+    subPane,
     chartApi,
     mainSeries,
     click: (param) => clickCb?.(param as MouseEventParams<Time>),
@@ -240,6 +249,31 @@ describe('useChartDrawings (D2 future placement, stable toX, rightOffset)', () =
     expect(created[0].kind).toBe('measure');
     expect(created[0].points).toEqual([{ time: day0, price: 200 }, { time: day2, price: 220 }]);
     expect(result.current.measureLabel(created[0])).toEqual(['+20.00 (+10.00%)', '2 candles, 2 days']);
+  });
+
+  it('places a fib with two clicks: first click is 100%, second is 0%', () => {
+    const env = createMockChartEnv(baseCandles);
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: baseCandles,
+        onToolPopover: jest.fn(),
+      }),
+    );
+
+    act(() => { result.current.setDrawingTool('fib'); });
+    act(() => {
+      env.click({ point: { x: 0, y: 200 } as never, time: undefined });
+      env.click({ point: { x: 20, y: 180 } as never, time: undefined });
+    });
+
+    const created = useDrawingStore.getState().drawings;
+    expect(created).toHaveLength(1);
+    expect(created[0].kind).toBe('fib');
+    expect(created[0].points).toEqual([{ time: day0, price: 200 }, { time: day2, price: 220 }]);
   });
 
   it('commits a future-placed path when switching back to cursor', () => {
@@ -1645,7 +1679,9 @@ describe('useChartDrawings (D8 drawings shared across intervals)', () => {
     const { result } = setup();
 
     act(() => { result.current.clearDrawings(); });
-    expect(result.current.clearConfirm).toEqual({ count: 3, symbol: 'AAPL' });
+    expect(result.current.clearConfirm).toEqual({
+      count: 3, kept: 0, symbol: 'AAPL', title: 'Remove all 3 drawings on AAPL, on every interval?',
+    });
     expect(ids()).toEqual(['a', 'b', 'c', 'm']);
     act(() => { result.current.cancelClearDrawings(); });
     expect(result.current.clearConfirm).toBeNull();
@@ -2034,5 +2070,618 @@ describe('useChartDrawings (edits never write an ambiguous 00:00 UTC time)', () 
   it('a price-only drag of a 1D drawing on 15min keeps its stored times', () => {
     const points = drag(line('1D', utcDay(7), utcDay(8)), quarters, '15min', [960, 200], [960, 190]);
     expect(points).toEqual([{ time: utcDay(7), price: 210 }, { time: utcDay(8), price: 210 }]);
+  });
+});
+
+describe('useChartDrawings (parallel channel)', () => {
+  // 25 daily candles; in the mock chart candle i is at x = 10 i and price p at y = 400 - p.
+  const days = Array.from({ length: 25 }, (_, i) => utcWallToUnix(2026, 11, 2 + i, 0, 0));
+  const channel: Drawing = {
+    id: 'ch', symbol: 'SPY', interval: '1D', kind: 'channel',
+    points: [{ time: days[10], price: 100 }, { time: days[20], price: 110 }, { time: days[10], price: 96 }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z',
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  const stored = () => useDrawingStore.getState().drawings;
+  const posts = () => (global.fetch as jest.Mock).mock.calls.filter(
+    ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+  );
+
+  function setup(candleTimes: number[] = days, interval: Interval = '1D') {
+    const env = createMockChartEnv(candleTimes);
+    const hook = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval,
+        candleTimes,
+        onToolPopover: jest.fn(),
+      }),
+    );
+    return { env, ...hook };
+  }
+
+  function drag(env: MockChartEnv, from: [number, number], to: [number, number]) {
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: from[0], clientY: from[1] });
+      dispatchPointer(window, 'pointermove', { clientX: to[0], clientY: to[1] });
+      dispatchPointer(window, 'pointerup', { clientX: to[0], clientY: to[1] });
+    });
+  }
+
+  const click = (env: MockChartEnv, x: number, y: number) =>
+    act(() => { env.click({ point: { x, y } as never, time: undefined }); });
+
+  it('is placed with three clicks', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('channel'); });
+    click(env, 100, 300);
+    click(env, 200, 290);
+    expect(stored()).toEqual([]);
+    click(env, 150, 299);
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0].kind).toBe('channel');
+    expect(stored()[0].points).toEqual(channel.points);
+  });
+
+  it('ignores a second click on the first click\'s candle', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('channel'); });
+    click(env, 100, 300);
+    click(env, 102, 250);
+    click(env, 200, 290);
+    expect(stored()).toEqual([]);
+    click(env, 150, 299);
+    expect(stored()[0].points).toEqual(channel.points);
+  });
+
+  it('dragging p0 keeps the offset and points[2] follows its time', () => {
+    useDrawingStore.setState({ drawings: [channel] });
+    const { env } = setup();
+    drag(env, [100, 300], [80, 290]);
+    expect(stored()[0].points).toEqual([
+      { time: days[8], price: 110 }, channel.points[1], { time: days[8], price: 106 },
+    ]);
+  });
+
+  it('dragging the width handle sets the offset from the cursor', () => {
+    useDrawingStore.setState({ drawings: [channel] });
+    const { env } = setup();
+    drag(env, [150, 299], [200, 284]);
+    expect(stored()[0].points).toEqual([
+      channel.points[0], channel.points[1], { time: days[10], price: 106 },
+    ]);
+  });
+
+  it('a whole-body drag moves all three points and keeps the offset', () => {
+    useDrawingStore.setState({ drawings: [channel] });
+    const { env } = setup();
+    drag(env, [120, 298], [130, 288]);
+    expect(stored()[0].points).toEqual([
+      { time: days[11], price: 110 }, { time: days[21], price: 120 }, { time: days[11], price: 106 },
+    ]);
+  });
+
+  it('dragging p1 onto p0\'s candle leaves the points unchanged', () => {
+    useDrawingStore.setState({ drawings: [channel] });
+    const { env } = setup();
+    (global.fetch as jest.Mock).mockClear();
+    drag(env, [200, 290], [100, 250]);
+    expect(stored()[0].points).toEqual(channel.points);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it('keeps the extend-right switch through undo, a reload and a sync', async () => {
+    useDrawingStore.setState({ drawings: [channel] });
+    const { env, result } = setup();
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 120, clientY: 298 });
+      dispatchPointer(window, 'pointerup', { clientX: 120, clientY: 298 });
+    });
+    act(() => { result.current.updateSelectedDrawing({ text: channelText(true) }); });
+    expect(channelExtendsRight(stored()[0])).toBe(true);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); });
+    expect(channelExtendsRight(stored()[0])).toBe(false);
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true })); });
+    expect(channelExtendsRight(stored()[0])).toBe(true);
+
+    const saved = localStorage.getItem('bamendjou:drawings')!;
+    useDrawingStore.setState({ drawings: [] });
+    localStorage.setItem('bamendjou:drawings', saved);
+    await act(async () => { await useDrawingStore.persist.rehydrate(); });
+    expect(channelExtendsRight(stored()[0])).toBe(true);
+
+    const sent = JSON.parse((posts().at(-1)![1] as RequestInit).body as string);
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([sent]) } as Response),
+    );
+    await act(async () => { await useDrawingStore.getState().syncFromBackend('SPY'); });
+    expect(channelExtendsRight(stored()[0])).toBe(true);
+
+    act(() => { result.current.updateSelectedDrawing({ text: channelText(false) }); });
+    expect(channelExtendsRight(stored()[0])).toBe(false);
+  });
+
+  it('a 15min channel on 1D: width drag and extend-right change no stored point', () => {
+    const at = (h: number, m: number) => nyWallToUnix(2026, 11, 3, h, m);
+    const intraday: Drawing = {
+      ...channel, interval: '15min',
+      points: [{ time: at(10, 15), price: 100 }, { time: at(12, 15), price: 140 }, { time: at(10, 15), price: 160 }],
+    };
+    useDrawingStore.setState({ drawings: [intraday] });
+    const { env, result } = setup();
+    // Both main points are on candle 1 (x = 10); the width handle is at price 180 (y = 220).
+    drag(env, [10, 220], [60, 150]);
+    expect(stored()[0].points).toEqual(intraday.points);
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 280 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 280 });
+    });
+    expect(result.current.selectedId).toBe('ch');
+    act(() => { result.current.updateSelectedDrawing({ text: channelText(true) }); });
+    expect(stored()[0].points).toEqual(intraday.points);
+    expect(channelExtendsRight(stored()[0])).toBe(true);
+  });
+
+  it('refuses a handle drag onto the other end\'s candle when the stored times would differ', () => {
+    // Drawn on 15min, viewed on 1D: p0 keeps 10:15, a dragged p1 would take the daily candle's time.
+    const intraday: Drawing = {
+      ...channel, interval: '15min',
+      points: [
+        { time: nyWallToUnix(2026, 11, 3, 10, 15), price: 100 },
+        { time: nyWallToUnix(2026, 11, 5, 10, 15), price: 140 },
+        { time: nyWallToUnix(2026, 11, 3, 10, 15), price: 60 },
+      ],
+    };
+    useDrawingStore.setState({ drawings: [intraday] });
+    const { env } = setup();
+    (global.fetch as jest.Mock).mockClear();
+    drag(env, [30, 260], [10, 250]);
+    expect(env.chartApi.applyOptions).toHaveBeenCalledWith({ handleScroll: false, handleScale: false }); // it was hit
+    expect(stored()).toEqual([intraday]);
+    expect(posts()).toHaveLength(0);
+  });
+
+  describe('a whole-body move that would collapse the main line onto one time', () => {
+    // Friday's last candle, then Monday's.
+    const hourly = [nyWallToUnix(2026, 12, 18, 15, 30), ...[9, 10, 11].map((h) => nyWallToUnix(2026, 12, 21, h, 30))];
+    const saturday = nyWallToUnix(2026, 12, 19, 12, 0); // maps to Monday's first candle
+    // p0 and p1 are both on candle 1 (x = 10): prices 100, 140 and, offset +60, 160 to 200.
+    const collapsing: Drawing = {
+      ...channel, interval: '15min',
+      points: [{ time: saturday, price: 100 }, { time: hourly[1], price: 140 }, { time: saturday, price: 160 }],
+    };
+
+    it('leaves a drag\'s points unchanged and sends no POST', () => {
+      useDrawingStore.setState({ drawings: [collapsing] });
+      const { env } = setup(hourly, '1h');
+      (global.fetch as jest.Mock).mockClear();
+      drag(env, [10, 280], [20, 280]);
+      expect(env.chartApi.applyOptions).toHaveBeenCalledWith({ handleScroll: false, handleScale: false }); // it was hit
+      expect(stored()).toEqual([collapsing]);
+      expect(posts()).toHaveLength(0);
+    });
+
+    it('creates no duplicate and sends no POST', () => {
+      useDrawingStore.setState({ drawings: [collapsing] });
+      const { env, result } = setup(hourly, '1h');
+      act(() => {
+        dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 280 });
+        dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 280 });
+      });
+      expect(result.current.selectedId).toBe('ch');
+      (global.fetch as jest.Mock).mockClear();
+      act(() => { result.current.duplicateSelectedDrawing(); });
+      expect(stored()).toEqual([collapsing]);
+      expect(posts()).toHaveLength(0);
+    });
+  });
+});
+
+describe('useChartDrawings (locked drawings, #1035)', () => {
+  const day0 = utcWallToUnix(2026, 12, 16, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day2 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const days = [day0, day1, day2];
+
+  // hline at y = 300 - (price - 100)
+  const line = (id: string, price: number, over: Partial<Drawing> = {}): Drawing => ({
+    id, symbol: 'AAPL', interval: '1D', kind: 'hline', points: [{ time: day0, price }],
+    color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', ...over,
+  });
+  const locked = (id: string, price: number) => line(id, price, { locked: true });
+  const stored = () => useDrawingStore.getState().drawings;
+  const byId = (id: string) => stored().find((d) => d.id === id);
+  const key = (k: string, opts: KeyboardEventInit = {}) =>
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...opts })); });
+  const undo = () => key('z', { ctrlKey: true });
+  const redo = () => key('y', { ctrlKey: true });
+
+  beforeEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    global.fetch = jest.fn(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response),
+    );
+  });
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  function setup(initial: Drawing[]) {
+    useDrawingStore.setState({ drawings: initial });
+    const env = createMockChartEnv(days);
+    const hook = renderHook(
+      ({ interval }: { interval: Interval }) =>
+        useChartDrawings({
+          chartApi: env.chartApi,
+          mainSeries: env.mainSeries,
+          symbol: 'AAPL',
+          interval,
+          candleTimes: days,
+          onToolPopover: jest.fn(),
+        }),
+      { initialProps: { interval: '1D' as Interval } },
+    );
+    const click = (x: number, y: number) => act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: x, clientY: y });
+      dispatchPointer(window, 'pointerup', { clientX: x, clientY: y });
+    });
+    const drag = (x: number, y: number, toX: number, toY: number) => act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: x, clientY: y });
+      dispatchPointer(window, 'pointermove', { clientX: toX, clientY: toY });
+      dispatchPointer(window, 'pointerup', { clientX: toX, clientY: toY });
+    });
+    const toggleLock = () => act(() => {
+      result.current.updateSelectedDrawing({ locked: !result.current.selectedDrawing?.locked });
+    });
+    const { result } = hook;
+    return { env, click, drag, toggleLock, ...hook };
+  }
+
+  it('a click selects a locked drawing', () => {
+    const { click, result } = setup([locked('a', 200)]);
+    click(10, 200);
+    expect(result.current.selectedDrawing?.id).toBe('a');
+  });
+
+  it('press-and-drag on a locked drawing leaves it and the chart scrolling alone', () => {
+    const { env, drag, result } = setup([locked('a', 200)]);
+    drag(10, 200, 30, 150);
+    expect(byId('a')!.points).toEqual([{ time: day0, price: 200 }]);
+    expect(env.chartApi.applyOptions).not.toHaveBeenCalledWith({ handleScroll: false, handleScale: false });
+    expect(result.current.selectedId).toBeNull();
+    expect((global.fetch as jest.Mock).mock.calls.filter((c) => c[1]?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('no handle of a locked two-point drawing moves', () => {
+    const trend = line('t', 200, {
+      kind: 'trendline', locked: true, points: [{ time: day0, price: 200 }, { time: day2, price: 200 }],
+    });
+    const { click, drag } = setup([trend]);
+    click(0, 200);
+    drag(0, 200, 10, 150);
+    expect(byId('t')!.points).toEqual(trend.points);
+  });
+
+  it('the eraser leaves a locked drawing', () => {
+    const { env, result } = setup([locked('a', 200)]);
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(stored().map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('the eraser removes nothing when its first hit is a locked drawing over an unlocked one', () => {
+    const { env, result } = setup([locked('a', 200), line('b', 200)]);
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    expect(stored().map((d) => d.id)).toEqual(['a', 'b']);
+  });
+
+  it.each(['Delete', 'Backspace'])('the %s key leaves a locked drawing selected and stored', (k) => {
+    const { click, result } = setup([locked('a', 200)]);
+    click(10, 200);
+    key(k);
+    expect(stored().map((d) => d.id)).toEqual(['a']);
+    expect(result.current.selectedId).toBe('a');
+  });
+
+  it('the edit bar Delete leaves a locked drawing', () => {
+    const { click, result } = setup([locked('a', 200)]);
+    click(10, 200);
+    act(() => { result.current.deleteSelectedDrawing(); });
+    expect(stored().map((d) => d.id)).toEqual(['a']);
+  });
+
+  it('colour stays editable, and a duplicate starts unlocked', () => {
+    const { click, result } = setup([locked('a', 200)]);
+    click(10, 200);
+    act(() => { result.current.updateSelectedDrawing({ color: '#ff0000' }); });
+    expect(byId('a')).toMatchObject({ color: '#ff0000', locked: true });
+    act(() => { result.current.duplicateSelectedDrawing(); });
+    expect(stored()).toHaveLength(2);
+    expect(stored()[1].locked ?? false).toBe(false);
+  });
+
+  it('Clear all removes only unlocked drawings and says how many locked ones are kept', () => {
+    const { result } = setup([
+      line('a', 200), line('b', 210), line('c', 220), line('d', 230), line('e', 240),
+      locked('x', 250), locked('y', 260),
+    ]);
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm?.title).toBe(
+      'Remove 5 drawings on AAPL, on every interval? 2 locked drawings are kept.',
+    );
+    act(() => { result.current.confirmClearDrawings(); });
+    expect(stored().map((d) => d.id)).toEqual(['x', 'y']);
+    undo();
+    expect(stored().map((d) => d.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'x', 'y']);
+  });
+
+  it('Clear all uses the singular for one of each', () => {
+    const { result } = setup([line('a', 200), locked('x', 250)]);
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm?.title).toBe(
+      'Remove 1 drawing on AAPL, on every interval? 1 locked drawing is kept.',
+    );
+  });
+
+  it('Clear all with every drawing locked opens no dialog and removes nothing', () => {
+    const { result } = setup([locked('x', 250), locked('y', 260)]);
+    act(() => { result.current.clearDrawings(); });
+    expect(result.current.clearConfirm).toBeNull();
+    expect(stored()).toHaveLength(2);
+  });
+
+  it('undo of a lock is an unlock, and redo locks again', () => {
+    const { click, toggleLock } = setup([line('a', 200)]);
+    click(10, 200);
+    toggleLock();
+    expect(byId('a')!.locked).toBe(true);
+    undo();
+    expect(byId('a')!.locked).toBe(false);
+    redo();
+    expect(byId('a')!.locked).toBe(true);
+  });
+
+  it('undo of an unlock locks again', () => {
+    const { click, toggleLock } = setup([locked('a', 200)]);
+    click(10, 200);
+    toggleLock();
+    expect(byId('a')!.locked).toBe(false);
+    undo();
+    expect(byId('a')!.locked).toBe(true);
+  });
+
+  // A lock that is not in this undo history, e.g. one synced from another device.
+  const lockOutsideHistory = (id: string) =>
+    act(() => { useDrawingStore.getState().updateDrawing(id, { locked: true }); });
+
+  it('undo skips a move of a locked drawing and undoes the entry before it', () => {
+    const { drag, click, result } = setup([line('a', 200), line('b', 150)]);
+    click(10, 250);
+    act(() => { result.current.updateSelectedDrawing({ color: '#00ff00' }); });
+    drag(10, 200, 10, 180);
+    expect(byId('a')!.points[0].price).toBe(220);
+    lockOutsideHistory('a');
+    undo();
+    expect(byId('a')).toMatchObject({ locked: true, points: [{ time: day0, price: 220 }] });
+    expect(byId('b')!.color).toBe('#fff');
+    redo();
+    redo();
+    expect(byId('b')!.color).toBe('#00ff00');
+    expect(byId('a')!.points[0].price).toBe(220);
+  });
+
+  it('undo skips the removal of a locked drawing, and redo cannot add it twice', () => {
+    const { env, result } = setup([]);
+    act(() => { result.current.setDrawingTool('hline'); });
+    act(() => { env.click({ point: { x: 10, y: 200 } as never }); });
+    const id = stored()[0].id;
+    lockOutsideHistory(id);
+    undo();
+    redo();
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0]).toMatchObject({ id, locked: true });
+  });
+
+  it('undo of a colour change keeps a lock made outside this history', () => {
+    const { click, result } = setup([line('a', 200)]);
+    click(10, 200);
+    act(() => { result.current.updateSelectedDrawing({ color: '#00ff00' }); });
+    lockOutsideHistory('a');
+    undo();
+    expect(byId('a')).toMatchObject({ color: '#fff', locked: true });
+  });
+
+  it('redo skips a delete and a Clear all of drawings that are locked now', () => {
+    const { click, result } = setup([line('a', 200), line('b', 150)]);
+    click(10, 200);
+    key('Delete');
+    undo();
+    lockOutsideHistory('a');
+    redo();
+    expect(byId('a')).toBeDefined();
+
+    act(() => { result.current.clearDrawings(); });
+    act(() => { result.current.confirmClearDrawings(); });
+    undo();
+    lockOutsideHistory('b');
+    redo();
+    expect(stored().map((d) => d.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('a lock made on 1D shows locked on 1h', () => {
+    const { click, drag, toggleLock, rerender, result } = setup([line('a', 200)]);
+    click(10, 200);
+    toggleLock();
+    rerender({ interval: '1h' });
+    expect(result.current.filteredDrawings[0].locked).toBe(true);
+    click(10, 200);
+    expect(result.current.selectedDrawing?.locked).toBe(true);
+    drag(10, 200, 10, 150);
+    expect(byId('a')!.points).toEqual([{ time: day0, price: 200 }]);
+  });
+});
+
+describe('useChartDrawings (clicks in the volume/RSI pane, #1052)', () => {
+  const day0 = utcWallToUnix(2026, 12, 16, 0, 0);
+  const day1 = utcWallToUnix(2026, 12, 17, 0, 0);
+  const day2 = utcWallToUnix(2026, 12, 18, 0, 0);
+  const candles = [day0, day1, day2];
+
+  const at = (x: number, y: number, paneIndex: number) =>
+    ({ point: { x, y } as never, time: undefined, paneIndex });
+
+  function setup(drawings: Drawing[] = []) {
+    useDrawingStore.setState({ drawings });
+    const env = createMockChartEnv(candles);
+    const onToolPopover = jest.fn();
+    const { result } = renderHook(() =>
+      useChartDrawings({
+        chartApi: env.chartApi,
+        mainSeries: env.mainSeries,
+        symbol: 'SPY',
+        interval: '1D',
+        candleTimes: candles,
+        onToolPopover,
+      }),
+    );
+    return { env, result, onToolPopover };
+  }
+
+  function drawingAt(kind: 'hline' | 'text', price: number): Drawing {
+    return {
+      id: `d-${kind}`, symbol: 'SPY', interval: '1D', kind, points: [{ time: day1, price }],
+      color: '#fff', width: 1, createdAt: '2026-12-18T00:00:00Z', locked: false,
+      ...(kind === 'text' ? { text: 'note' } : {}),
+    };
+  }
+
+  beforeEach(() => {
+    global.fetch = jest.fn(() => new Promise<Response>(() => {}));
+  });
+
+  afterEach(() => {
+    useDrawingStore.setState({ drawings: [] });
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    'trendline', 'hline', 'rect', 'arrow', 'arrow_up', 'arrow_down', 'circle', 'path', 'text',
+    'measure', 'fib', 'channel',
+  ] as const)('%s: clicks in a sub-pane place nothing', (tool) => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool(tool); });
+    act(() => {
+      env.click(at(0, 60, 1));
+      env.click(at(10, 40, 1));
+      env.click(at(20, 20, 2));
+    });
+    expect(result.current.textDraft).toBeNull();
+    expect(env.getPreview()?.state.origin).toBeNull();
+    act(() => { result.current.setDrawingTool('cursor'); }); // a path is saved here
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+  });
+
+  it('keeps the first point when the second click misses into a sub-pane', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('measure'); });
+    act(() => {
+      env.click(at(0, 200, 0));
+      env.click(at(10, 40, 1));
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+    act(() => { env.click(at(20, 180, 0)); });
+    expect(useDrawingStore.getState().drawings.map((d) => d.points)).toEqual([
+      [{ time: day0, price: 200 }, { time: day2, price: 220 }],
+    ]);
+  });
+
+  it('hides the preview line while the crosshair is in a sub-pane', () => {
+    const { env, result } = setup();
+    act(() => { result.current.setDrawingTool('trendline'); });
+    act(() => { env.click(at(0, 200, 0)); });
+    act(() => { env.crosshairMove(at(10, 150, 0)); });
+    expect(env.getPreview()?.state.cursor).toEqual({ x: 10, y: 150 });
+    act(() => { env.crosshairMove(at(10, 40, 1)); });
+    expect(env.getPreview()?.state.cursor).toBeNull();
+    expect(env.getPreview()?.state.origin).toEqual({ x: 0, y: 200 });
+  });
+
+  it.each(['alert', 'buy'] as const)('%s: opens only for a click in the price pane', (tool) => {
+    const { env, result, onToolPopover } = setup();
+    act(() => { result.current.setDrawingTool(tool); });
+    act(() => { env.click(at(10, 40, 1)); });
+    expect(onToolPopover).not.toHaveBeenCalled();
+    act(() => { env.click(at(10, 200, 0)); });
+    expect(onToolPopover).toHaveBeenCalledWith({ kind: tool, price: 200, time: 0 });
+  });
+
+  it('eraser: a click in a sub-pane erases nothing', () => {
+    const line = drawingAt('hline', 200); // y = 200 in the price pane
+    const { env, result } = setup([line]);
+    act(() => { result.current.setDrawingTool('eraser'); });
+    act(() => { env.click(at(10, 200, 1)); });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+    act(() => { env.click(at(10, 200, 0)); });
+    expect(useDrawingStore.getState().drawings).toEqual([]);
+  });
+
+  // Price 80 is y = 320: below the price pane, so the line itself is not visible there.
+  it('cursor: a press in a sub-pane does not grab a drawing that lies below the price pane', () => {
+    const line = drawingAt('hline', 80);
+    const { env, result } = setup([line]);
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointermove', { clientX: 10, clientY: 350 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 350 });
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 320 });
+    });
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  // The separator's grab strip overlaps the last pixels of the price pane.
+  it('cursor: resizing the panes does not move a drawing under the separator', () => {
+    const line = drawingAt('hline', 200);
+    const { env } = setup([line]);
+    act(() => {
+      dispatchPointer(env.separator, 'pointerdown', { clientX: 10, clientY: 199 });
+      dispatchPointer(window, 'pointermove', { clientX: 10, clientY: 140 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 140 });
+    });
+    expect(useDrawingStore.getState().drawings).toEqual([line]);
+  });
+
+  it('cursor: a click in a sub-pane still clears the selection', () => {
+    const { env, result } = setup([drawingAt('hline', 200)]);
+    act(() => {
+      dispatchPointer(env.el, 'pointerdown', { clientX: 10, clientY: 200 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 200 });
+    });
+    expect(result.current.selectedId).toBe('d-hline');
+    act(() => {
+      dispatchPointer(env.subPane, 'pointerdown', { clientX: 10, clientY: 320 });
+      dispatchPointer(window, 'pointerup', { clientX: 10, clientY: 320 });
+    });
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  it('cursor: a double-click in a sub-pane opens no text editor', () => {
+    const { env, result } = setup([drawingAt('text', 80)]);
+    act(() => { dispatchPointer(env.subPane, 'dblclick', { clientX: 10, clientY: 320 }); });
+    expect(result.current.textDraft).toBeNull();
   });
 });

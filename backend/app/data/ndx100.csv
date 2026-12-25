@@ -1,102 +1,102 @@
 symbol,sector,liquidity,name,industry
-AAPL,Technology,,Apple Inc,
-MSFT,Technology,,Microsoft Corp,
-NVDA,Technology,,Nvidia Corp,
-AMZN,Consumer Discretionary,,Amazon.com Inc,
-META,Comm. Services,,Meta Platforms Inc,
-GOOGL,Comm. Services,,Alphabet Inc,
-GOOG,Comm. Services,,Alphabet Inc,
-TSLA,Consumer Discretionary,,Tesla Inc,
-AVGO,Technology,,Broadcom Inc,
-COST,Consumer Staples,,Costco Wholesale Corp,
-NFLX,Comm. Services,,Netflix Inc,
-ASML,Technology,,,
-AMD,Technology,,Advanced Micro Devices Inc,
-AZN,Health Care,,,
-TMUS,Comm. Services,,T-Mobile US Inc,
-PEP,Consumer Staples,,PepsiCo Inc,
-ADBE,Technology,,Adobe Inc,
-LIN,Materials,,Linde PLC,
-QCOM,Technology,,Qualcomm Inc,
-INTC,Technology,,Intel Corp,
-INTU,Technology,,Intuit Inc,
-AMAT,Technology,,Applied Materials Inc,
-TXN,Technology,,Texas Instruments Inc,
-AMGN,Health Care,,Amgen Inc,
-ISRG,Health Care,,Intuitive Surgical Inc,
-MU,Technology,,Micron Technology Inc,
-BKNG,Consumer Discretionary,,Booking Holdings Inc,
-VRTX,Health Care,,Vertex Pharmaceuticals Inc,
-LRCX,Technology,,Lam Research Corp,
-REGN,Health Care,,Regeneron Pharmaceuticals Inc,
-KLAC,Technology,,KLA Corp,
-MELI,Consumer Discretionary,,,
-PANW,Technology,,Palo Alto Networks Inc,
-SNPS,Technology,,Synopsys Inc,
-CDNS,Technology,,Cadence Design Systems Inc,
-CRWD,Technology,,CrowdStrike Holdings Inc,
-ORLY,Consumer Discretionary,,,
-MAR,Consumer Discretionary,,Marriott International Inc,
-FTNT,Technology,,Fortinet Inc,
-ABNB,Consumer Discretionary,,Airbnb Inc,
-CTAS,Industrials,,,
-WDAY,Technology,,,
-MRVL,Technology,,,
-MNST,Consumer Staples,,,
-PYPL,Financials,,,
-NXPI,Technology,,,
-KDP,Consumer Staples,,,
-PCAR,Industrials,,,
-ROST,Consumer Discretionary,,,
-CPRT,Industrials,,,
-ODFL,Industrials,,,
-AEP,Utilities,,American Electric Power Co,
-PAYX,Industrials,,,
-CHTR,Comm. Services,,,
-DXCM,Health Care,,,
-IDXX,Health Care,,,
-FANG,Energy,,,
-FAST,Industrials,,,
-EXC,Utilities,,,
-VRSK,Industrials,,,
-GEHC,Health Care,,,
-BKR,Energy,,Baker Hughes Co,
-CTSH,Technology,,,
-XEL,Utilities,,Xcel Energy Inc,
-BIIB,Health Care,,,
-GFS,Technology,,,
-EA,Comm. Services,,,
-LULU,Consumer Discretionary,,Lululemon Athletica Inc,
-CDW,Technology,,,
-DLTR,Consumer Discretionary,,,
-ZS,Technology,,Zscaler Inc,
-ON,Technology,,,
-ILMN,Health Care,,,
-WBD,Comm. Services,,,
-SGEN,Unknown,,,
-SBUX,Consumer Discretionary,,Starbucks Corp,
-TEAM,Technology,,,
-ANSS,Technology,,,
-CEG,Utilities,,,
-TTWO,Comm. Services,,,
-ENPH,Technology,,,
-DDOG,Technology,,Datadog Inc,
-ALGN,Health Care,,,
-LCID,Consumer Discretionary,,,
-PDD,Consumer Discretionary,,,
-RIVN,Consumer Discretionary,,,
-OKTA,Technology,,,
-SIRI,Comm. Services,,,
-MRNA,Health Care,,,
-ZM,Technology,,,
-EBAY,Consumer Discretionary,,,
-MTCH,Comm. Services,,,
-NTES,Comm. Services,,,
-JD,Consumer Discretionary,,,
-MCHP,Technology,,Microchip Technology Inc,
-HON,Industrials,,Honeywell International Inc,
-CSCO,Technology,,,
-ADSK,Technology,,,
-GILD,Health Care,,Gilead Sciences Inc,
-ADI,Technology,,Analog Devices Inc,
-CMCSA,Comm. Services,,Comcast Corp,
+ADBE,Technology,,Adobe Inc.,Application Software
+AMD,Technology,,Advanced Micro Devices,Semiconductors
+ABNB,Consumer Discretionary,,Airbnb,"Hotels, Resorts & Cruise Lines"
+GOOGL,Comm. Services,,Alphabet Inc. (Class A),Interactive Media & Services
+GOOG,Comm. Services,,Alphabet Inc. (Class C),Interactive Media & Services
+AMZN,Consumer Discretionary,,Amazon,Broadline Retail
+AEP,Utilities,,American Electric Power,Electric Utilities
+AMGN,Health Care,,Amgen,Biotechnology
+ADI,Technology,,Analog Devices,Semiconductors
+ANT,Unknown,,Anthropic,Software
+AAPL,Technology,,Apple Inc.,"Technology Hardware, Storage & Peripherals"
+AMAT,Technology,,Applied Materials,Semiconductor Materials & Equipment
+APP,Comm. Services,,AppLovin,Advertising
+ARM,Unknown,,Arm Holdings,Semiconductors
+ASML,Technology,,ASML Holding,Industrial Machinery
+ALAB,Unknown,,Astera Labs,Semiconductors
+ADSK,Technology,,Autodesk,Application Software
+ADP,Industrials,,Automatic Data Processing,Human Resource & Employment Services
+AXON,Industrials,,Axon Enterprise,Aerospace & Defense
+BKR,Energy,,Baker Hughes,Oil & Gas Equipment & Services
+BKNG,Consumer Discretionary,,Booking Holdings,"Hotels, Resorts & Cruise Lines"
+AVGO,Technology,,Broadcom,Semiconductors
+CDNS,Technology,,Cadence Design Systems,Application Software
+CTAS,Industrials,,Cintas,Diversified Support Services
+CSCO,Technology,,Cisco,Communications Equipment
+CCEP,Unknown,,Coca-Cola Europacific Partners,Soft Drinks
+CMCSA,Comm. Services,,Comcast,Cable & Satellite
+CEG,Utilities,,Constellation Energy,Electric Utilities
+CPRT,Industrials,,Copart,Diversified Support Services
+COST,Consumer Staples,,Costco,Consumer Staples Merchandise Retail
+CRWD,Technology,,CrowdStrike,Systems Software
+CSX,Industrials,,CSX Corporation,Rail Transportation
+DDOG,Technology,,Datadog,Application Software
+FANG,Energy,,Diamondback Energy,Oil & Gas Exploration & Production
+DASH,Consumer Discretionary,,DoorDash,Specialized Consumer Services
+EXC,Utilities,,Exelon,Electric Utilities
+FAST,Industrials,,Fastenal,Trading Companies & Distributors
+FER,Unknown,,Ferrovial,"Military, Government, Technical"
+FTNT,Technology,,Fortinet,Systems Software
+GEHC,Health Care,,GE HealthCare,Health Care Equipment
+GM,Consumer Discretionary,,General Motors,Automobile Manufacturers
+GILD,Health Care,,Gilead Sciences,Biotechnology
+HLT,Consumer Discretionary,,Hilton Worldwide,"Hotels, Resorts & Cruise Lines"
+HONA,Industrials,,Honeywell Aerospace,Aerospace & Defense
+HON,Industrials,,Honeywell Technologies,Industrial Conglomerates
+IDXX,Health Care,,Idexx Laboratories,Health Care Equipment
+INTC,Technology,,Intel,Semiconductors
+INTU,Technology,,Intuit,Application Software
+ISRG,Health Care,,Intuitive Surgical,Health Care Equipment
+KDP,Consumer Staples,,Keurig Dr Pepper,Soft Drinks & Non-alcoholic Beverages
+KMB,Consumer Staples,,Kimberly-Clark,Household Products
+KLAC,Technology,,KLA Corporation,Semiconductor Materials & Equipment
+LRCX,Technology,,Lam Research,Semiconductor Materials & Equipment
+LIN,Materials,,Linde plc,Industrial Gases
+LITE,Technology,,Lumentum,Communications Equipment
+MAR,Consumer Discretionary,,Marriott International,"Hotels, Resorts & Cruise Lines"
+MRVL,Technology,,Marvell Technology,Semiconductors
+MDLN,Unknown,,Medline Inc.,Medical Equipment
+MELI,Consumer Discretionary,,Mercado Libre,Catalog/Specialty Distribution
+META,Comm. Services,,Meta Platforms,Interactive Media & Services
+MU,Technology,,Micron Technology,Semiconductors
+MSFT,Technology,,Microsoft,Systems Software
+MSTR,Unknown,,MicroStrategy,Software
+MRNA,Health Care,,Moderna,Biotechnology
+MDLZ,Consumer Staples,,Mondelez International,Packaged Foods & Meats
+MPWR,Technology,,Monolithic Power Systems,Semiconductors
+MNST,Consumer Staples,,Monster Beverage,Soft Drinks & Non-alcoholic Beverages
+NBIS,Unknown,,Nebius Group,Computer Services
+NFLX,Comm. Services,,"Netflix, Inc.",Movies & Entertainment
+NVDA,Technology,,Nvidia,Semiconductors
+NXPI,Technology,,NXP Semiconductors,Semiconductors
+ORLY,Consumer Discretionary,,O'Reilly Automotive,Automotive Retail
+PCAR,Industrials,,Paccar,Construction Machinery & Heavy Transportation Equipment
+PLTR,Technology,,Palantir Technologies,Application Software
+PANW,Technology,,Palo Alto Networks,Systems Software
+PAYX,Industrials,,Paychex,Human Resource & Employment Services
+PYPL,Financials,,PayPal,Transaction & Payment Processing Services
+PDD,Consumer Discretionary,,PDD Holdings,EDP Services
+PEP,Consumer Staples,,PepsiCo,Soft Drinks & Non-alcoholic Beverages
+QCOM,Technology,,Qualcomm,Semiconductors
+REGN,Health Care,,Regeneron Pharmaceuticals,Biotechnology
+RKLB,Unknown,,Rocket Lab,Aerospace
+ROP,Technology,,Roper Technologies,Electronic Equipment & Instruments
+ROST,Consumer Discretionary,,Ross Stores,Apparel Retail
+SNDK,Technology,,Sandisk,"Technology Hardware, Storage & Peripherals"
+STX,Technology,,Seagate Technology,"Technology Hardware, Storage & Peripherals"
+SHOP,Unknown,,Shopify,Software
+SPCX,Unknown,,SpaceX,Telecommunications Services
+SBUX,Consumer Discretionary,,Starbucks,Restaurants
+SNPS,Technology,,Synopsys,Application Software
+TMUS,Comm. Services,,T-Mobile US,Wireless Telecommunication Services
+TTWO,Comm. Services,,Take-Two Interactive,Interactive Home Entertainment
+TER,Technology,,Teradyne,Semiconductor Materials & Equipment
+TSLA,Consumer Discretionary,,"Tesla, Inc.",Automobile Manufacturers
+TXN,Technology,,Texas Instruments,Semiconductors
+TRI,Unknown,,Thomson Reuters,Software
+VRTX,Health Care,,Vertex Pharmaceuticals,Biotechnology
+WMT,Consumer Staples,,Walmart,Consumer Staples Merchandise Retail
+WDC,Technology,,Western Digital,"Technology Hardware, Storage & Peripherals"
+WDAY,Technology,,"Workday, Inc.",Application Software
+XEL,Utilities,,Xcel Energy,Multi-Utilities

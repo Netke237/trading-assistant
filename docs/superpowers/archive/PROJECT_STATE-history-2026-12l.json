@@ -1,0 +1,22 @@
+{
+  "entry_details": {
+    "phases": {
+      "CHART-DRAWINGS-D8D9-S3": {
+        "code_stage": {
+          "rounds": 2,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "Fresh gate-auditor, code round 1, diff origin/main...811d7f5a2 (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the uncaught one (hit test not given the extra-levels switch) only makes the 127.2/161.8 lines unclickable, below the gate, logged as a test gap. Full record in #1027. Code round 2: fresh gate-auditor on 811d7f5a2..7093c4fab (state record + git merge origin/main whose add/add conflict was in archive -12i besides PROJECT_STATE.json): no hand-resolved code, S3 files unchanged, no state history lost, typecheck + 141 drawing tests green: 0 gate findings."
+        }
+      },
+      "CHART-DRAWINGS-D8D9-S4": {
+        "code_stage": {
+          "rounds": 1,
+          "clean": true,
+          "closed_by": "clean",
+          "reviewer": "Fresh general-purpose auditor (Opus), code round 1, origin/main...182397aa (whole stage): 0 gate findings. Sabotage: 9 breaks, 8 red; the green one (isSavableDrawing removed from the drag refusal check) is still caught by the hook's updateDrawing check, a test gap below the gate."
+        }
+      }
+    }
+  }
+}

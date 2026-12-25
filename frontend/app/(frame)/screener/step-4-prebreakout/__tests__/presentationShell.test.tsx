@@ -35,7 +35,7 @@ test('successful row snapshots retain exact thresholds across remount and are un
  expect(screen.getByTitle(/23-bar average ATR/)).toHaveAttribute('title',expect.stringContaining('0.875'));
  view.unmount();renderPage();
  expect(screen.getByTitle(/23-bar average ATR/)).toHaveAttribute('title',expect.stringContaining('0.875'));
- expect(screen.getByText(/within 7.25%/)).toBeInTheDocument();
+ expect(screen.getByText(/within 7\.25%/)).toBeInTheDocument();
  act(()=>useScanStore.setState({preBreakoutResults:[row('LEGACY')]}));
  expect(screen.getByTitle(/unknown-bar average ATR/)).toHaveAttribute('title',expect.stringContaining('scan snapshot unknown'));
 });

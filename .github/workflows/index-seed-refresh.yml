@@ -1,0 +1,83 @@
+# Refreshes the committed seed lists backend/app/data/{sp500,ndx100,dow30}.csv from Wikipedia and
+# opens a pull request (#1101). Logic: backend/scripts/refresh_seed_lists.py.
+# Plan: docs/superpowers/plans/2026-12-24-index-seed-refresh-plan.md, section 3.
+# It never writes to main and never merges: Kenneth does.
+#
+# Needs the repository setting Settings -> Actions -> General -> "Allow GitHub Actions to create and
+# approve pull requests". Without it the pull request step fails and the pushed branch stays.
+name: Index seed refresh
+
+on:
+  schedule:
+    # 8 Jan/Apr/Jul/Oct: after the quarterly index changes and the December reconstitution.
+    - cron: "23 5 8 1,4,7,10 *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Apply a held list: skip the change limit (look at the changes first)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: index-seed-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Refresh the seed lists
+        id: refresh
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=(--report "$RUNNER_TEMP/report.md")
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
+          status=0
+          python backend/scripts/refresh_seed_lists.py "${args[@]}" || status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          # No report means the script crashed: nothing it may have written is committed.
+          test -f "$RUNNER_TEMP/report.md"
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open a pull request when a list changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(git status --porcelain -- backend/app/data)" ]; then
+            echo "No seed file changed: no pull request."
+            exit 0
+          fi
+          branch="bot/index-seed-refresh-$GITHUB_RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -- backend/app/data
+          git commit -m "chore(index-lists): refresh the seed lists"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore(index-lists): refresh the seed lists" \
+            --body-file "$RUNNER_TEMP/report.md" \
+            --label waiting-merge --label door:one-way
+
+      - name: Fail when a list was held or rejected
+        if: steps.refresh.outputs.status != '0'
+        env:
+          STATUS: ${{ steps.refresh.outputs.status }}
+        run: |
+          echo "::error::The refresh script exited $STATUS: at least one list was held or rejected (see the summary)."
+          exit 1

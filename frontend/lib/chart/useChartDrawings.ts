@@ -13,10 +13,13 @@ import type { IChartApi, ISeriesApi, MouseEventParams, Time } from 'lightweight-
 import type { DrawingTool } from '@/components/organisms/DrawingToolbar';
 import { PreviewPrimitive } from '@/lib/chartPrimitives/PreviewPrimitive';
 import { useDrawingStore } from '@/lib/drawingStore';
+import { useDrawingPrefsStore } from '@/lib/drawingPrefsStore';
 import { hitTestDrawing } from '@/lib/chart/hitTest';
-import { buildChartTimeMapper, storedTimeFor } from '@/lib/chart/futureTime';
+import { buildChartTimeMapper, storedTimeFor, timeToLogical } from '@/lib/chart/futureTime';
+import { channelFromClicks, channelWidthPoints } from '@/lib/chart/channel';
 import {
   buildDuplicateDrawing,
+  isSavableDrawing,
   shiftDrawingPointsByLogicalDelta,
   updateDrawingHandlePoint,
   type DrawingHandle,
@@ -24,8 +27,8 @@ import {
 import {
   EMPTY_HISTORY,
   pushHistory,
-  redoHistory,
-  undoHistory,
+  samePoints,
+  stepHistory,
   type HistoryEntry,
   type HistoryState,
 } from '@/lib/chart/drawingHistory';
@@ -66,7 +69,7 @@ export interface UseChartDrawingsResult {
   /** Asks for confirmation; nothing is removed until `confirmClearDrawings`. */
   clearDrawings: () => void;
   /** Set while the Clear all confirmation is open. */
-  clearConfirm: { count: number; symbol: string } | null;
+  clearConfirm: { count: number; kept: number; symbol: string; title: string } | null;
   confirmClearDrawings: () => void;
   cancelClearDrawings: () => void;
   /** Hides every drawing of the current stock; not saved, and reset on a stock switch. */
@@ -89,6 +92,8 @@ interface EmptyClickState {
   startX: number;
   startY: number;
   wasDrag: boolean;
+  /** A locked drawing under the pointer: a click selects it, a drag pans. */
+  lockedId: string | null;
 }
 
 interface DragState {
@@ -112,6 +117,8 @@ const DRAWING_PLACEMENT_TOOLS = new Set<DrawingTool>([
   'path',
   'text',
   'measure',
+  'fib',
+  'channel',
 ]);
 
 const DRAWING_RIGHT_OFFSET = 20;
@@ -119,14 +126,23 @@ const DRAWING_RIGHT_OFFSET = 20;
 // Every other tool places or erases drawings, so picking it shows hidden drawings first.
 const TOOLS_KEEPING_HIDDEN = new Set<DrawingTool>(['cursor', 'alert', 'buy', 'zoom']);
 
+// Volume, RSI and other sub-panes have their own y axis: only a point in the price
+// pane (always pane 0, at the top) can be read as a price.
+const PRICE_PANE = 0;
+const isInSubPane = (param: MouseEventParams<Time>): boolean =>
+  param.paneIndex != null && param.paneIndex !== PRICE_PANE;
+
 const rid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function cloneDrawing(d: Drawing): Drawing {
   return { ...d, points: d.points.map((p) => ({ ...p })) };
 }
 
-function pointsEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint[]): boolean {
-  return a.length === b.length && a.every((p, i) => p.time === b[i].time && p.price === b[i].price);
+function clearTitle(count: number, kept: number, symbol: string): string {
+  const noun = (n: number) => (n === 1 ? 'drawing' : 'drawings');
+  if (kept === 0) return `Remove all ${count} ${noun(count)} on ${symbol}, on every interval?`;
+  return `Remove ${count} ${noun(count)} on ${symbol}, on every interval? ` +
+    `${kept} locked ${noun(kept)} ${kept === 1 ? 'is' : 'are'} kept.`;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -228,16 +244,39 @@ export function useChartDrawings({
       buildMeasureLabel(d.points, candleTimesRef.current, intervalRef.current, d.interval),
     [],
   );
+  // Whether two stored times of one drawing sit on the same candle of this view.
+  const sameCandle = useCallback((a: number, b: number, drawnOn: Interval): boolean => {
+    const logical = (t: number) => timeToLogical(t, candleTimesRef.current, intervalRef.current, drawnOn);
+    return logical(a) === logical(b);
+  }, []);
   const hitTest = useCallback(
     (d: Drawing, x: number, y: number, toY: (price: number) => number | null, tol: number) =>
-      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol),
+      hitTestDrawing(d, x, y, (t) => drawingToX(t, d.interval), toY, tol, useDrawingPrefsStore.getState()),
     [drawingToX],
   );
 
   const drawings = useDrawingStore((s) => s.drawings);
-  const addDrawing = useDrawingStore((s) => s.addDrawing);
   const removeDrawing = useDrawingStore((s) => s.removeDrawing);
-  const updateDrawing = useDrawingStore((s) => s.updateDrawing);
+  // Every write of a drawing goes through these two: what the backend would reject
+  // is refused. Only putting back a drag's start points skips the check.
+  const addDrawing = useCallback((d: Drawing): boolean => {
+    if (!isSavableDrawing(d)) return false;
+    useDrawingStore.getState().addDrawing(d);
+    return true;
+  }, []);
+  const updateDrawing = useCallback(
+    (id: string, patch: Partial<Drawing>, opts?: { persist?: boolean }): boolean => {
+      const store = useDrawingStore.getState();
+      const current = store.drawings.find((d) => d.id === id);
+      if (!current || !isSavableDrawing({ ...current, ...patch })) return false;
+      store.updateDrawing(id, patch, opts);
+      return true;
+    },
+    [],
+  );
+  const restorePoints = useCallback((start: Drawing) => {
+    useDrawingStore.getState().updateDrawing(start.id, { points: start.points }, { persist: false });
+  }, []);
   const clearForSymbol = useDrawingStore((s) => s.clearForSymbol);
 
   const updateDrawingRef = useRef(updateDrawing);
@@ -253,9 +292,9 @@ export function useChartDrawings({
 
   const replayUndo = useCallback(() => {
     showDrawings();
-    const { state, entry } = undoHistory(historyRef.current);
-    if (!entry) return;
+    const { state, entry } = stepHistory(historyRef.current, 'undo', useDrawingStore.getState().drawings);
     historyRef.current = state;
+    if (!entry) return;
     if (entry.kind === 'create') {
       removeDrawingRef.current(entry.drawing.id);
       setSelectedId((prev) => (prev === entry.drawing.id ? null : prev));
@@ -266,15 +305,16 @@ export function useChartDrawings({
         addDrawingRef.current(cloneDrawing(d));
       }
     } else if (entry.kind === 'update') {
-      updateDrawingRef.current(entry.before.id, cloneDrawing(entry.before));
+      // A drawing without `text` must clear the text the edit added.
+      updateDrawingRef.current(entry.before.id, { text: undefined, ...cloneDrawing(entry.before) });
     }
   }, [showDrawings]);
 
   const replayRedo = useCallback(() => {
     showDrawings();
-    const { state, entry } = redoHistory(historyRef.current);
-    if (!entry) return;
+    const { state, entry } = stepHistory(historyRef.current, 'redo', useDrawingStore.getState().drawings);
     historyRef.current = state;
+    if (!entry) return;
     if (entry.kind === 'create') {
       addDrawingRef.current(cloneDrawing(entry.drawing));
     } else if (entry.kind === 'delete') {
@@ -349,6 +389,7 @@ export function useChartDrawings({
         const target = useDrawingStore.getState().drawings.find((d) => d.id === id);
         if (target) {
           e.preventDefault();
+          if (target.locked) return;
           removeDrawingRef.current(id);
           recordHistory({ kind: 'delete', drawing: cloneDrawing(target) });
           setSelectedId(null);
@@ -459,6 +500,12 @@ export function useChartDrawings({
         return shifted.map((p) => ({ time: p.time, price: p.price + dp }));
       }
 
+      if (handle === 'width') {
+        const logical = chart.timeScale().coordinateToLogical(x);
+        if (logical == null) return null;
+        return channelWidthPoints(startDrawing, Math.round(logical), newPrice, candleTimesRef.current, intervalRef.current);
+      }
+
       const newTime = mapper.toTime(x);
       if (newTime == null || !Number.isFinite(newTime)) return null;
       const viewByDate = intervalRef.current === '1D' || intervalRef.current === '1W';
@@ -469,6 +516,19 @@ export function useChartDrawings({
     const toY = (p: number): number | null => {
       const coord = series.priceToCoordinate(p);
       return coord ?? null;
+    };
+
+    // Decided by the pressed element, not by `y`: `y` counts from the top of the whole
+    // chart, and the separator's grab strip overlaps the last pixels of the price pane.
+    const isInPricePane = (e: MouseEvent): boolean =>
+      chart.panes()[PRICE_PANE]?.getHTMLElement()?.contains(e.target as Node) ?? false;
+
+    // A move that is not saved: the backend would reject it, or it would put both
+    // ends of a channel's main line on one candle of this view.
+    const isRefused = ({ startDrawing, handle }: DragState, points: DrawingPoint[]): boolean => {
+      if (!isSavableDrawing({ ...startDrawing, points })) return true;
+      if (startDrawing.kind !== 'channel' || (handle !== 'p0' && handle !== 'p1')) return false;
+      return sameCandle(points[0].time, points[1].time, startDrawing.interval);
     };
 
     let listenersAttached = false;
@@ -494,7 +554,7 @@ export function useChartDrawings({
       }
       if (!wasDragRef.current) return;
       const updatedPoints = calcUpdatedPoints(drag, x, y);
-      if (!updatedPoints) return;
+      if (!updatedPoints || isRefused(drag, updatedPoints)) return;
       drag.lastValidPoints = updatedPoints;
       updateDrawingRef.current(drag.id, { points: updatedPoints }, { persist: false });
     };
@@ -521,7 +581,7 @@ export function useChartDrawings({
         detachWindowListeners();
         emptyClickRef.current = null;
         if (!emptyClick.wasDrag) {
-          setSelectedId(null);
+          setSelectedId(emptyClick.lockedId);
         }
         return;
       }
@@ -537,16 +597,18 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const finalPoints = calcUpdatedPoints(drag, x, y) ?? drag.lastValidPoints;
+      const dropped = calcUpdatedPoints(drag, x, y);
+      // A refused drop goes back to the start points.
+      const finalPoints = dropped && isRefused(drag, dropped) ? null : dropped ?? drag.lastValidPoints;
       if (finalPoints != null) {
         updateDrawingRef.current(drag.id, { points: finalPoints }, { persist: true });
-        if (!pointsEqual(drag.startDrawing.points, finalPoints)) {
+        if (!samePoints(drag.startDrawing.points, finalPoints)) {
           const before = cloneDrawing(drag.startDrawing);
           const after: Drawing = { ...before, points: finalPoints.map((p) => ({ ...p })) };
           recordHistory({ kind: 'update', before, after });
         }
       } else {
-        updateDrawingRef.current(drag.id, { points: drag.startDrawing.points }, { persist: false });
+        restorePoints(drag.startDrawing);
       }
     };
 
@@ -561,7 +623,7 @@ export function useChartDrawings({
       if (drag == null || e.pointerId !== drag.pointerId) return;
       detachWindowListeners();
       if (wasDragRef.current) {
-        updateDrawingRef.current(drag.id, { points: drag.startDrawing.points }, { persist: false });
+        restorePoints(drag.startDrawing);
       }
       dragRef.current = null;
       try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed */ }
@@ -573,7 +635,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      const candidates = hittableDrawings();
+      const candidates = isInPricePane(e) ? hittableDrawings() : [];
       let hit: Drawing | null = null;
       let hitHandle: DrawingHandle = null;
       for (const d of candidates) {
@@ -584,8 +646,10 @@ export function useChartDrawings({
           break;
         }
       }
-      if (!hit) {
+      // A locked drawing never starts a drag: the chart gets the press and pans.
+      if (!hit || hit.locked) {
         emptyClickRef.current = {
+          lockedId: hit?.id ?? null,
           pointerId: e.pointerId,
           startX: x,
           startY: y,
@@ -612,6 +676,7 @@ export function useChartDrawings({
       const rect = el.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
+      if (!isInPricePane(e)) return;
       const textDrawings = hittableDrawings().filter((d) => d.kind === 'text');
       const hitText = textDrawings.find((d) => hitTest(d, x, y, toY, 8).hit);
       if (hitText) {
@@ -630,11 +695,7 @@ export function useChartDrawings({
       emptyClickRef.current = null;
       const activeDrag = dragRef.current;
       if (activeDrag != null && wasDragRef.current) {
-        updateDrawingRef.current(
-          activeDrag.id,
-          { points: activeDrag.startDrawing.points },
-          { persist: false },
-        );
+        restorePoints(activeDrag.startDrawing);
       }
       dragRef.current = null;
       try { chart.applyOptions({ handleScroll: true, handleScale: true }); } catch { /* chart may be destroyed on unmount */ }
@@ -647,7 +708,7 @@ export function useChartDrawings({
     const chart = chartApi;
     const series = mainSeries;
     if (!chart || !series) return;
-    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path' && drawingTool !== 'measure') {
+    if (drawingTool !== 'cursor' && drawingTool !== 'trendline' && drawingTool !== 'hline' && drawingTool !== 'rect' && drawingTool !== 'alert' && drawingTool !== 'buy' && drawingTool !== 'text' && drawingTool !== 'eraser' && drawingTool !== 'arrow' && drawingTool !== 'arrow_up' && drawingTool !== 'arrow_down' && drawingTool !== 'circle' && drawingTool !== 'path' && drawingTool !== 'measure' && drawingTool !== 'fib' && drawingTool !== 'channel') {
       pendingPtsRef.current = [];
       // Clear any leftover preview when switching away from a drawing tool
       previewRef.current?.setState({ kind: null, origin: null, cursor: null });
@@ -661,7 +722,7 @@ export function useChartDrawings({
     const capturedKey = `${symbol}:${interval}`;
 
     const onClick = (param: MouseEventParams<Time>) => {
-      if (!param.point) return;
+      if (!param.point || isInSubPane(param)) return;
       const price = series.coordinateToPrice(param.point.y);
       if (price == null) return;
       if (drawingTool === 'cursor') {
@@ -682,7 +743,7 @@ export function useChartDrawings({
       if (drawingTool === 'eraser') {
         const toY = (p: number): number | null => mainSeries?.priceToCoordinate(p) ?? null;
         const hit = hittableDrawings().find(d => hitTest(d, param.point!.x, param.point!.y, toY, 6).hit);
-        if (hit) {
+        if (hit && !hit.locked) {
           recordHistory({ kind: 'delete', drawing: cloneDrawing(hit) });
           removeDrawing(hit.id);
           setSelectedId((prev) => (prev === hit.id ? null : prev));
@@ -699,23 +760,42 @@ export function useChartDrawings({
       if (drawingTool === 'text') { setTextDraft({ time, price }); return; }
       if (drawingTool === 'arrow_up') {
         const created: Drawing = { id: rid(), symbol, interval, kind: 'arrow_up', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
-        addDrawing(created);
-        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+        if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       if (drawingTool === 'arrow_down') {
         const created: Drawing = { id: rid(), symbol, interval, kind: 'arrow_down', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
-        addDrawing(created);
-        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+        if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       if (drawingTool === 'hline') {
         const created: Drawing = { id: rid(), symbol, interval, kind: 'hline', points: [{ time, price }], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
-        addDrawing(created);
-        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+        if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         return;
       }
       const snappedOriginX = mapper.toX(time) ?? param.point.x;
+      if (drawingTool === 'channel') {
+        const pending = pendingPtsRef.current;
+        if (pending.length === 0) {
+          pending.push({ time, price });
+          previewRef.current?.setState({ kind: 'trendline', origin: { x: snappedOriginX, y: param.point.y }, cursor: null });
+        } else if (pending.length === 1) {
+          // The main line needs two different candles.
+          if (sameCandle(pending[0].time, time, interval)) return;
+          pending.push({ time, price });
+          // Keep the main line on screen until the third click sets the width.
+          const origin = previewRef.current?.state.origin ?? null;
+          previewRef.current?.setState({ kind: 'trendline', origin, cursor: { x: snappedOriginX, y: param.point.y } });
+        } else {
+          const points = channelFromClicks(pending[0], pending[1], { time, price }, candleTimesRef.current, interval);
+          if (!points) return;
+          previewRef.current?.setState({ kind: null, origin: null, cursor: null });
+          const created: Drawing = { id: rid(), symbol, interval, kind: 'channel', points, color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
+          if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+          pendingPtsRef.current = [];
+        }
+        return;
+      }
       pendingPtsRef.current.push({ time, price });
       if (pendingPtsRef.current.length === 1) {
         // First point recorded — show origin marker
@@ -737,10 +817,9 @@ export function useChartDrawings({
           });
         } else {
           previewRef.current?.setState({ kind: null, origin: null, cursor: null });
-          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle' | 'measure';
+          const kind = drawingTool as 'trendline' | 'rect' | 'arrow' | 'circle' | 'measure' | 'fib';
           const created: Drawing = { id: rid(), symbol, interval, kind, points: [...pendingPtsRef.current], color: drawingColorRef.current, width: 1, createdAt: new Date().toISOString() };
-          addDrawing(created);
-          recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+          if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
           pendingPtsRef.current = [];
         }
       } else if (pendingPtsRef.current.length > 2 && drawingTool === 'path') {
@@ -756,7 +835,7 @@ export function useChartDrawings({
     // Crosshair subscription — active only while a first point is pending
     const onCrosshair = (param: MouseEventParams<Time>) => {
       if (pendingPtsRef.current.length !== 1) return;
-      if (!param.point) {
+      if (!param.point || isInSubPane(param)) {
         previewRef.current?.setState({
           ...previewRef.current.state,
           cursor: null,
@@ -786,8 +865,7 @@ export function useChartDrawings({
           width: 1,
           createdAt: new Date().toISOString(),
         };
-        addDrawing(created);
-        if (activeKeyRef.current === capturedKey) {
+        if (addDrawing(created) && activeKeyRef.current === capturedKey) {
           recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
         }
       }
@@ -812,15 +890,14 @@ export function useChartDrawings({
       if (!existing) return;
       const changed = (Object.keys(patch) as Array<keyof Drawing>).some((key) => {
         if (key === 'points' && patch.points) {
-          return !pointsEqual(existing.points, patch.points);
+          return !samePoints(existing.points, patch.points);
         }
         return patch[key] !== existing[key];
       });
       if (!changed) return;
       const before = cloneDrawing(existing);
       const after = cloneDrawing({ ...existing, ...patch });
-      updateDrawing(selectedId, patch);
-      recordHistory({ kind: 'update', before, after });
+      if (updateDrawing(selectedId, patch)) recordHistory({ kind: 'update', before, after });
     },
     [selectedId, updateDrawing, recordHistory],
   );
@@ -842,7 +919,7 @@ export function useChartDrawings({
       intervalRef.current,
       rid(),
     );
-    addDrawing(dup);
+    if (!addDrawing(dup)) return;
     recordHistory({ kind: 'create', drawing: cloneDrawing(dup) });
     setSelectedId(dup.id);
   }, [selectedDrawing, addDrawing, recordHistory]);
@@ -850,6 +927,7 @@ export function useChartDrawings({
   const deleteSelectedDrawing = useCallback(() => {
     if (!selectedId) return;
     const existing = useDrawingStore.getState().drawings.find((d) => d.id === selectedId);
+    if (existing?.locked) return;
     if (existing) {
       recordHistory({ kind: 'delete', drawing: cloneDrawing(existing) });
     }
@@ -869,10 +947,7 @@ export function useChartDrawings({
         if (existing) {
           const before = cloneDrawing(existing);
           const after = cloneDrawing({ ...existing, text });
-          updateDrawing(textDraft.editId, { text });
-          recordHistory({ kind: 'update', before, after });
-        } else {
-          updateDrawing(textDraft.editId, { text });
+          if (updateDrawing(textDraft.editId, { text })) recordHistory({ kind: 'update', before, after });
         }
       } else {
         const created: Drawing = {
@@ -886,8 +961,7 @@ export function useChartDrawings({
           text,
           createdAt: new Date().toISOString(),
         };
-        addDrawing(created);
-        recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
+        if (addDrawing(created)) recordHistory({ kind: 'create', drawing: cloneDrawing(created) });
       }
       setTextDraft(null);
     },
@@ -901,8 +975,12 @@ export function useChartDrawings({
   // Counted at render so the dialog stays right if a sync or a key changes the set.
   const clearConfirm = useMemo(() => {
     if (clearSymbol == null) return null;
-    const count = drawings.filter((d) => d.symbol === clearSymbol).length;
-    return count > 0 ? { count, symbol: clearSymbol } : null;
+    const all = drawings.filter((d) => d.symbol === clearSymbol);
+    const count = all.filter((d) => !d.locked).length;
+    const kept = all.length - count;
+    return count > 0
+      ? { count, kept, symbol: clearSymbol, title: clearTitle(count, kept, clearSymbol) }
+      : null;
   }, [drawings, clearSymbol]);
 
   // Forget a confirmation whose drawings are gone, or it would reappear with the next one.
@@ -911,7 +989,7 @@ export function useChartDrawings({
   }, [clearSymbol, clearConfirm]);
 
   const clearDrawings = useCallback(() => {
-    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol)) return;
+    if (!useDrawingStore.getState().drawings.some((d) => d.symbol === symbol && !d.locked)) return;
     showDrawings();
     setClearSymbol(symbol);
   }, [symbol, showDrawings]);
@@ -920,7 +998,7 @@ export function useChartDrawings({
     if (clearSymbol == null) return;
     const scopeDrawings = useDrawingStore
       .getState()
-      .drawings.filter((d) => d.symbol === clearSymbol)
+      .drawings.filter((d) => d.symbol === clearSymbol && !d.locked)
       .map(cloneDrawing);
     if (scopeDrawings.length > 0) {
       recordHistory({ kind: 'clear', drawings: scopeDrawings });
