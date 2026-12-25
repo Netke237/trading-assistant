@@ -7,6 +7,14 @@
       "expires_at": "2026-12-25T12:01:02Z",
       "note": "Board #1089: redo migration after #1117, Kenneth asked to put it on main",
       "task": "STATE-PER-PHASE-FILES"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/fundamentals-short-term-debt-3ec0956f",
+      "claimed_at": "2026-12-25T09:02:52Z",
+      "expires_at": "2026-12-25T12:02:52Z",
+      "note": "#1082: sabotage check and PR (Kenneth, chat 2026-12-25)",
+      "task": "FUNDAMENTALS-SHORT-TERM-DEBT"
     }
   ]
 }
