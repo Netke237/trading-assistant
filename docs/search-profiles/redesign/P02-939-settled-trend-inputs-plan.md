@@ -2,7 +2,7 @@
 
 [gemini · board-worker] Slice plan for #875 / #939 (P02.2). Branch `board/trend-validation-p02-939-cc0afced`, base `integration/trend-validation-875` at `013091bc2` (#1123 and #1127 merged, #938 closed). Claim `TREND-VALIDATION-P02`. PR into `integration/trend-validation-875`. **Door: two-way.** This slice adds a pure, zero-I/O as-of candle and benchmark adapter (`backend/app/scoring/trend_assessment.py`), moves the pure stale-adjustment rule into `backend/app/services/history_basis.py` (re-exported unchanged from `historical_store.py`), adds strictly read-only as-of adapter functions to `backend/app/services/historical_store.py`, and adds additive settled-only cache/confidence guards to `backend/app/services/confidence_history.py` and `backend/app/data/confidence_cache.py`. It does not touch money, broker orders, database schema, deleting data, outbound messages, or safety rules. The door becomes **one-way** if the build changes `ohlcv_daily` writes/deletions/migrations, changes `BARS_BASIS_VERSION` (`"b5"`), changes Classic scan scoring outputs, or edits any order/risk/notification/phone path.
 
-**Status: plan audit round 1 returned 8 gate findings (F1–F8, all fixed below); plan audit round 2 pending.**
+**Status: plan audit round 1 (8 findings, fixed) and round 2 (3 findings R2-F1..R2-F3, fixed below); plan audit round 3 pending.**
 
 ## Authority
 
@@ -142,9 +142,9 @@ Reuses `is_nyse_trading_day`, `get_nyse_trading_days`, `detect_history_gaps` fro
       - `bars_are_cache_safe(bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> tuple[bool, tuple[str, ...]]`:
         - Always strict point-in-time (`allow_post_as_of_fetch=False` hard-coded — no bypass parameter!).
         - Returns `(True, ())` iff the input is non-empty AND contains zero forming, provisional, future, late-published (`published_at > as_of` or `fetched_at > as_of`), non-trading-day, duplicate, invalid/non-finite, incoherent-adjustment bars, AND `is_point_in_time` is `True`, AND (when `require_provenance=True`) zero bars are missing `fetched_at` or `source` (`"missing_provenance"`).
-      - `filter_settled_for_confidence(bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, verified_seam: dict | None = None) -> list[dict]`:
+      - `filter_settled_for_confidence(bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> list[dict]`:
         - Always strict point-in-time (`allow_post_as_of_fetch=False`).
-        - Returns a new list of original bar dicts containing ONLY settled, valid, non-provisional, non-future, non-late bars (never mutates input dicts). If `adjustment_issues` is non-empty, returns `[]` so compromised series never feed confidence history.
+        - Returns a new list of original bar dicts **sorted ascending by canonical key** (`bar_date` / `period_end` / unix second, matching `validate_as_of_series`), containing ONLY settled, valid, non-provisional, non-future, non-late bars (never mutates input dicts). Returns `[]` if `adjustment_issues` is non-empty OR (when `require_provenance=True`) `missing_provenance` is `True`, so compromised or provenance-free series never feed confidence history.
 
 ### 3. Read-only as-of adapter (`backend/app/services/historical_store.py`)
 
@@ -160,15 +160,15 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
 - `get_as_of_benchmarks(symbol, start, end, *, as_of, market_symbol="SPY", timeframe="daily", required_warmup_bars=None, allow_post_as_of_fetch=False, db=None) -> BenchmarkSet`:
   - Resolves sector via `app.data.sector_map.sector_for_symbol(symbol)`.
   - Loads `market_series` (`market_symbol`), `sector_series` (via `sector_etf`, or `Unavailable` with reason `"sector_benchmark_unknown"` if `sector_etf` is `None`), and `self_series` (`symbol`).
-- `get_as_of_trend_inputs(symbol, horizon_preset, *, as_of, start=None, market_symbol="SPY", intraday_bars=None, allow_post_as_of_fetch=False, db=None) -> TrendInputBundle`:
+- `get_as_of_trend_inputs(symbol, horizon_preset, *, as_of, start=None, market_symbol="SPY", intraday_bars=None, intraday_prices_are_raw: bool | None = None, feed_lag_seconds: int = 0, allow_post_as_of_fetch=False, db=None) -> TrendInputBundle`:
   - Resolves timeframes with `resolve_timeframe_spec(horizon_preset)`.
-  - Loads daily bars once (read-only) and derives primary/pullback/trigger series; if `intraday_bars` (mapping timeframe → list of bar dicts) is supplied, validates those through `validate_as_of_series` without touching DB or caches.
+  - Loads daily bars once (read-only) and derives primary/pullback/trigger series; if `intraday_bars` (mapping timeframe → list of bar dicts) is supplied, `intraday_prices_are_raw` MUST be an explicit `bool` (raises `ValueError` if `None`), and each intraday timeframe is validated through `validate_as_of_series(..., prices_are_raw=intraday_prices_are_raw, feed_lag_seconds=feed_lag_seconds, allow_post_as_of_fetch=allow_post_as_of_fetch)` without touching DB or caches. Callers reading Tradier sandbox `5min`/`15min` bars pass `feed_lag_seconds=intraday_feed_lag_seconds()`.
 
 ### 4. Settled-cache & confidence-history guards (additive)
 
 - **`backend/app/services/confidence_history.py`**:
   - Keep `has_complete_history(horizon, bars)` **100% unchanged** (preserves `test_confidence_history.py`).
-  - Add `has_complete_settled_history(horizon, bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> bool`: always strict point-in-time; returns True iff `bars_are_cache_safe(...)` is True AND `len(filter_settled_for_confidence(...)) >= _max_bars(horizon)`.
+  - Add `has_complete_settled_history(horizon, bars, *, as_of, prices_are_raw: bool, timeframe="daily", settle_lag=timedelta(hours=2), feed_lag_seconds=0, require_provenance: bool = True, verified_seam: dict | None = None) -> bool`: always strict point-in-time; returns True iff `bars_are_cache_safe(...)` is True AND `len(filter_settled_for_confidence(..., require_provenance=require_provenance, verified_seam=verified_seam)) >= _max_bars(horizon)`.
 - **`backend/app/data/confidence_cache.py`**:
   - Keep `BARS_BASIS_VERSION = "b5"`, `cache_key`, `get_cached`, and existing `set_cached(key, value, *, bars_generation=None)` calls 100% backward-compatible.
   - Add optional keyword-only `is_settled_input: bool = True` to `set_cached`: if `False`, returns immediately without writing to `_store` or SQLite (logs debug).
@@ -201,7 +201,8 @@ Strictly additive — zero change to `get_bars`, `_read_bars`, `_store_bars`, `r
 - Benchmarks Q12: market (`SPY`), sector (resolved via `sector_map`), unknown sector (`Unavailable`, never neutral), self history.
 - Weekly/monthly resampling: completed weeks/months settled; in-progress week/month isolated in `forming_observation`.
 - `SourceDiagnostic` fields include: `excluded_incomplete_periods: int`, `is_point_in_time: bool`, `missing_provenance: bool`, `basis_coherent: bool`.
-- Cache/confidence contamination: `bars_are_cache_safe` rejects forming/provisional/future/late/invalid/incoherent/missing-provenance/post-`as_of`-fetch; `filter_settled_for_confidence` strips them; `set_cached(..., is_settled_input=False)` and `set_cached_if_settled` leave both memory and SQLite untouched; `has_complete_settled_history` returns `False` when forming bars push length over `max_bars` while settled count is short (or when any forming bar or missing provenance is present).
+- Cache/confidence contamination: `bars_are_cache_safe` rejects forming/provisional/future/late/invalid/incoherent/missing-provenance/post-`as_of`-fetch; `filter_settled_for_confidence` strips them, rejects missing provenance when `require_provenance=True`, and returns surviving dicts sorted ascending by canonical key; `set_cached(..., is_settled_input=False)` and `set_cached_if_settled` leave both memory and SQLite untouched; `has_complete_settled_history` returns `False` when forming bars push length over `max_bars` while settled count is short (or when any forming bar or missing provenance is present).
+- `get_as_of_trend_inputs` intraday contract: raises `ValueError` when `intraday_bars` is provided without explicit `intraday_prices_are_raw: bool`; threads `feed_lag_seconds` into `validate_as_of_series` so Tradier sandbox delayed `5min`/`15min` bars cannot pass early.
 - Weekly/monthly edge cases: delayed Friday bar keeps Mon–Thu in `forming_observation`; mid-period `start` in `get_as_of_series` widens to period start; internal Tuesday gap drops the incomplete week (`"incomplete_period"`) rather than emitting a 4-day settled bar; forming weekly bar stamped Monday/Friday is refused by `validate_as_of_series` and `set_cached_if_settled`.
 - Intraday edge cases: partial bar with `fetched_at < bar_end` is excluded as `"provisional_row"`; `allow_post_as_of_fetch=True` marks `is_point_in_time=False`.
 - `prices_are_raw=False` with `adj_factor` does not double-scale; newest-first input is sorted ascending before duplicate/stale/resampling/freshness checks; `datetime` passed for daily `"time"` is rejected as `"invalid_timestamp"`.
