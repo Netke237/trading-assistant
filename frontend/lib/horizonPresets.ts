@@ -152,3 +152,122 @@ export function scoringHorizonFromLabel(label: string | null | undefined): Scori
   if (label?.startsWith('Position')) return 'Position';
   return 'Swing';
 }
+
+/*
+ * The horizon contract (#938): the horizon choice and the engine settings of a
+ * run, checked once and frozen. The wire block is mirrored by the backend; both
+ * sides test against backend/tests/fixtures/horizon_contract_cases.json.
+ */
+
+export type EngineKind = 'Classic' | 'Enhanced' | 'Comparison';
+
+export const ENGINE_SETTINGS_VERSION = 1;
+export const HORIZON_CONTRACT_VERSION = 1;
+
+export interface EngineSettings {
+  readonly version: number;
+  readonly engine:  EngineKind;
+}
+
+/** What a profile with no engine settings runs. */
+export const DEFAULT_ENGINE_SETTINGS: EngineSettings = Object.freeze({
+  version: ENGINE_SETTINGS_VERSION,
+  engine:  'Classic',
+});
+
+export interface ResolvedHorizon {
+  readonly contractVersion:      number;
+  readonly preset:               HorizonKey;
+  readonly holdMin:              number;
+  readonly holdMax:              number;
+  readonly scoringHorizon:       ScoringHorizon;
+  /** Row of the options parameter defaults table; it has no wire field. */
+  readonly optionsParamsHorizon: HorizonKey;
+  readonly tunedParamsHorizon:   TunedHorizon | null;
+  readonly engine:               EngineSettings;
+}
+
+export type HorizonInputErrorCode =
+  | 'unknown_preset' | 'invalid_hold' | 'preset_hold_mismatch'
+  | 'engine_pending' | 'engine_version_unknown';
+
+export class HorizonInputError extends Error {
+  readonly code: HorizonInputErrorCode;
+
+  constructor(code: HorizonInputErrorCode, message: string) {
+    super(message);
+    this.name = 'HorizonInputError';
+    this.code = code;
+  }
+}
+
+export function isHorizonKey(value: unknown): value is HorizonKey {
+  return HORIZON_PRESETS.some((p) => p.key === value);
+}
+
+function isHoldDays(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** A missing block is Classic. Only a well-formed version-1 Classic block can run. */
+function resolveEngineSettings(block: unknown): EngineSettings {
+  if (block === undefined) return DEFAULT_ENGINE_SETTINGS;
+  if (typeof block === 'object' && block !== null) {
+    const { version, engine, ...extra } = block as Record<string, unknown>;
+    if (version === ENGINE_SETTINGS_VERSION && Object.keys(extra).length === 0) {
+      if (engine === 'Classic') return DEFAULT_ENGINE_SETTINGS;
+      if (engine === 'Enhanced' || engine === 'Comparison') {
+        throw new HorizonInputError('engine_pending', `The ${engine} engine is not available yet. Only Classic can run.`);
+      }
+    }
+  }
+  throw new HorizonInputError('engine_version_unknown', 'These engine settings cannot be read by this version of the app.');
+}
+
+/**
+ * Check a horizon choice and derive every horizon field a request carries.
+ * Throws HorizonInputError instead of falling back or rounding. A SearchProfile
+ * and a ScanContext both fit the input.
+ */
+export function resolveHorizon(input: {
+  horizonPreset:   unknown;
+  holdMin:         unknown;
+  holdMax:         unknown;
+  engineSettings?: unknown;
+}): ResolvedHorizon {
+  const { horizonPreset: preset, holdMin, holdMax } = input;
+  if (!isHorizonKey(preset)) {
+    throw new HorizonInputError('unknown_preset', 'The holding horizon is not one this app knows.');
+  }
+  if (!isHoldDays(holdMin) || !isHoldDays(holdMax) || holdMin > holdMax) {
+    throw new HorizonInputError('invalid_hold', 'The holding period must be whole days, from 0 up, with the minimum not above the maximum.');
+  }
+  const fixed = presetByKey(preset);
+  if (preset !== 'Custom' && (holdMin !== fixed.holdMin || holdMax !== fixed.holdMax)) {
+    throw new HorizonInputError('preset_hold_mismatch', `The ${fixed.label} horizon holds ${fixed.hint}.`);
+  }
+  const optionsParamsHorizon = resolveParamsHorizon(preset, holdMax);
+  return Object.freeze({
+    contractVersion: HORIZON_CONTRACT_VERSION,
+    preset,
+    holdMin,
+    holdMax,
+    scoringHorizon: presetByKey(optionsParamsHorizon).scoringHorizon,
+    optionsParamsHorizon,
+    tunedParamsHorizon: tunedParamsHorizon(preset, holdMax),
+    engine: resolveEngineSettings(input.engineSettings),
+  });
+}
+
+/** The `horizon_settings` request block for a resolved horizon. */
+export function horizonSettingsWire(r: ResolvedHorizon) {
+  return {
+    contract_version: r.contractVersion,
+    horizon_preset:   r.preset,
+    hold_min_days:    r.holdMin,
+    hold_max_days:    r.holdMax,
+    horizon:          r.scoringHorizon,
+    params_horizon:   r.tunedParamsHorizon,
+    engine_settings:  { version: r.engine.version, engine: r.engine.engine },
+  };
+}
