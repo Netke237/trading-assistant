@@ -835,6 +835,57 @@ def test_non_datetime_fetched_at_excludes_bar_as_invalid_timestamp():
     assert "invalid_timestamp" in s.diagnostic.reasons
 
 
+def test_post_scaling_underflow_overflow_and_raw_close_inf_rejected():
+    """Code audit F1: post-scaling 0.0 / inf / inf raw_close must be rejected as invalid_bar."""
+    as_of = datetime(2026, 3, 10, 19, 0, tzinfo=ET)
+    # 1. Underflow via Numeric(12, 8) adj_factor -> round(x * 1e-4, 6) == 0.0
+    under = _daily_bar(
+        date(2026, 3, 10),
+        open_=0.001, high=0.002, low=0.0005, close=0.001,
+        adj_factor=1e-4,
+    )
+    s_under = validate_as_of_series("TEST", [under], as_of=as_of, prices_are_raw=True)
+    assert s_under.bars == ()
+    assert s_under.diagnostic.invalid_bar_count == 1
+    assert "invalid_bar" in s_under.diagnostic.reasons
+
+    # 2. Overflow on raw scaling -> inf
+    over = _daily_bar(
+        date(2026, 3, 10),
+        open_=100.0, high=102.0, low=99.0, close=100.0,
+        adj_factor=1e308,
+    )
+    s_over = validate_as_of_series("TEST", [over], as_of=as_of, prices_are_raw=True)
+    assert s_over.bars == ()
+    assert s_over.diagnostic.invalid_bar_count == 1
+    assert "invalid_bar" in s_over.diagnostic.reasons
+
+    # 3. prices_are_raw=False where c / adj_factor overflows to inf (would turn stale_reasons into nan)
+    b1 = _daily_bar(date(2026, 3, 9), open_=100.0, high=102.0, low=99.0, close=100.0, adj_factor=1e-320)
+    b2 = _daily_bar(date(2026, 3, 10), open_=500.0, high=505.0, low=495.0, close=500.0, adj_factor=1e-320)
+    s_inf = validate_as_of_series("TEST", [b1, b2], as_of=as_of, prices_are_raw=False)
+    assert s_inf.bars == ()
+    assert s_inf.diagnostic.invalid_bar_count == 2
+    assert "invalid_bar" in s_inf.diagnostic.reasons
+
+
+def test_aggregate_settled_bars_rejects_earlier_as_of_than_parent():
+    """Code audit F2: cannot back-evaluate a daily series to an earlier as_of (Q10)."""
+    b1 = _daily_bar(date(2026, 1, 5), open_=100.0, high=101.0, low=99.0, close=100.0)
+    b2 = _daily_bar(date(2026, 1, 6), open_=100.0, high=130.0, low=80.0, close=125.0)
+    parent = validate_as_of_series(
+        "TEST", [b1, b2],
+        as_of=datetime(2026, 1, 6, 19, 0, tzinfo=ET),
+        prices_are_raw=True,
+        required_warmup_bars=0,
+    )
+    with pytest.raises(ValueError, match="earlier as_of"):
+        aggregate_settled_bars(
+            parent, "weekly",
+            as_of=datetime(2026, 1, 5, 19, 0, tzinfo=ET),
+        )
+
+
 # ── Weekly / monthly resampling (aggregate_settled_bars) ─────────────────────
 
 def test_aggregate_settled_bars_weekly_complete_and_delayed_friday():

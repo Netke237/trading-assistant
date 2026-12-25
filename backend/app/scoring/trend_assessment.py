@@ -677,6 +677,15 @@ def _validate_core(
             out_o, out_h, out_l, out_c = o, h, low_, c
             raw_close = c
 
+        if (
+            not all(math.isfinite(x) and x > 0.0 for x in (out_o, out_h, out_l, out_c, raw_close))
+            or out_h < max(out_o, out_c, out_l)
+            or out_l > min(out_o, out_c, out_h)
+        ):
+            invalid_bar_count += 1
+            _add_reason(reasons, "invalid_bar")
+            continue
+
         src_raw = raw.get("source")
         source = src_raw if isinstance(src_raw, str) and src_raw.strip() else None
 
@@ -1085,6 +1094,10 @@ def aggregate_settled_bars(
 
     parent_diag = daily_series.diagnostic
     as_of_dt = _require_aware(as_of if as_of is not None else parent_diag.as_of, "as_of")
+    if as_of_dt < parent_diag.as_of:
+        raise ValueError(
+            "aggregate_settled_bars cannot back-evaluate to an earlier as_of than its daily series"
+        )
     eff_role = role if role is not None else daily_series.role
     eff_warmup = (
         TRIAL_WARMUP_BARS[target_timeframe]

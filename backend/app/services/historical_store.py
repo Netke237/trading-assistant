@@ -1110,49 +1110,40 @@ async def get_as_of_trend_inputs(
     else:
         eff_start = end - timedelta(days=365)
 
-    daily_read_start = eff_start
+    start_by_tf: dict[str, date] = {"daily": eff_start}
     if "monthly" in all_tfs:
-        daily_read_start = min(
-            daily_read_start, first_trading_day_of_month(eff_start.year, eff_start.month)
-        )
+        start_by_tf["monthly"] = first_trading_day_of_month(eff_start.year, eff_start.month)
     if "weekly" in all_tfs:
-        daily_read_start = min(daily_read_start, first_trading_day_of_week(eff_start))
+        start_by_tf["weekly"] = first_trading_day_of_week(eff_start)
+    daily_read_start = min(start_by_tf.values())
 
     raw_rows, seam = await read_as_of_raw_rows(
         symbol, daily_read_start, end, as_of=as_of_dt, db=db
     )
-    wide_daily = validate_as_of_series(
-        symbol,
-        raw_rows,
-        as_of=as_of_dt,
-        prices_are_raw=True,
-        timeframe="daily",
-        role="daily_base",
-        settle_lag=_SETTLE,
-        requested_start=daily_read_start,
-        requested_end=end,
-        allow_post_as_of_fetch=allow_post_as_of_fetch,
-        verified_seam=seam,
-    )
-    if daily_read_start < eff_start:
-        eff_start_iso = eff_start.isoformat()
-        narrow_rows = [r for r in raw_rows if r["time"] >= eff_start_iso]
-        narrow_daily = validate_as_of_series(
-            symbol,
-            narrow_rows,
-            as_of=as_of_dt,
-            prices_are_raw=True,
-            timeframe="daily",
-            role="daily_base",
-            settle_lag=_SETTLE,
-            requested_start=eff_start,
-            requested_end=end,
-            allow_post_as_of_fetch=allow_post_as_of_fetch,
-            verified_seam=seam,
-        )
-    else:
-        narrow_daily = wide_daily
+    daily_base_cache: dict[date, AsOfSeries] = {}
 
+    def _daily_base_for(tf_start: date) -> AsOfSeries:
+        if tf_start not in daily_base_cache:
+            tf_start_iso = tf_start.isoformat()
+            sliced = raw_rows if tf_start == daily_read_start else [
+                r for r in raw_rows if r["time"] >= tf_start_iso
+            ]
+            daily_base_cache[tf_start] = validate_as_of_series(
+                symbol,
+                sliced,
+                as_of=as_of_dt,
+                prices_are_raw=True,
+                timeframe="daily",
+                role="daily_base",
+                settle_lag=_SETTLE,
+                requested_start=tf_start,
+                requested_end=end,
+                allow_post_as_of_fetch=allow_post_as_of_fetch,
+                verified_seam=seam,
+            )
+        return daily_base_cache[tf_start]
+
+    narrow_daily = _daily_base_for(eff_start)
     agg_cache: dict[str, AsOfSeries] = {}
 
     def _resolve_role_series(tf: str, role: str) -> AsOfSeries:
@@ -1182,7 +1173,7 @@ async def get_as_of_trend_inputs(
             return _with_role(narrow_daily, role)
         if tf not in agg_cache:
             agg_cache[tf] = aggregate_settled_bars(
-                wide_daily,
+                _daily_base_for(start_by_tf[tf]),
                 tf,
                 as_of=as_of_dt,
                 role=role,

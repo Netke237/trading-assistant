@@ -797,3 +797,34 @@ async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inpu
     ) is True
     assert conf_cache.get_cached(k_ok) == {"confidence": 0.81, "sample_size": 120}
     assert _cache_db_keys(conf_cache) == {k_ok}
+
+
+@pytest.mark.asyncio
+async def test_trend_inputs_semiannual_midweek_month_start_has_zero_incomplete_periods(db_factory, monkeypatch):
+    """Code audit F3: SemiAnnual/Annual on a month starting mid-week (2025-01-02 Thu)
+    must not feed a mid-week start into weekly resampling and falsely report
+    excluded_incomplete_periods=1 on a clean settled history."""
+    _forbid_providers(monkeypatch)
+    days = get_nyse_trading_days(date(2024, 12, 26), date(2025, 2, 28))
+    await _seed_rows(db_factory, "AAPL", [_raw_row_dict(d, 150.0 + i * 0.1) for i, d in enumerate(days)])
+    await _seed_rows(db_factory, "SPY", [_raw_row_dict(d, 500.0 + i * 0.1) for i, d in enumerate(days)])
+    await _seed_rows(db_factory, "XLK", [_raw_row_dict(d, 200.0 + i * 0.1) for i, d in enumerate(days)])
+
+    monkeypatch.setattr(
+        "app.data.sector_map.sector_for_symbol",
+        lambda sym: ("Technology", "XLK") if sym == "AAPL" else (None, None),
+    )
+
+    bundle = await hs.get_as_of_trend_inputs(
+        "AAPL",
+        "SemiAnnual",
+        as_of=_et(date(2025, 2, 28), 19, 0),
+        start=date(2025, 1, 15),
+    )
+    weekly, monthly = bundle.primary_series
+    assert weekly.timeframe == "weekly"
+    assert monthly.timeframe == "monthly"
+    assert weekly.diagnostic.excluded_incomplete_periods == 0
+    assert monthly.diagnostic.excluded_incomplete_periods == 0
+    assert "incomplete_period" not in weekly.diagnostic.reasons
+    assert "incomplete_period" not in monthly.diagnostic.reasons
