@@ -180,6 +180,17 @@ def test_weekend_entry_exit_mapping():
     assert ops.exit_index(sb.ords, len(sb) - 1, 3) is None
 
 
+def test_compute_outcome_skips_bar_gap_past_hold_window():
+    # Models a delisting/acquisition gap (e.g. ANSS 2025-07-17 -> 2026-02-06 = 204d)
+    gapped = _hand_bars([("2025-07-17", 100, 101, 99, 100),
+                         ("2026-02-06", 100, 100, 100, 100)])
+    assert ops.compute_outcome(gapped, 0, 2.0, "Bearish", 2, 2.0, 1.5) is None
+    # A normal 3-day weekend gap stays intact
+    wknd = _hand_bars([("2024-01-05", 100, 101, 99, 100),
+                       ("2024-01-08", 100, 101, 99, 101)])
+    assert ops.compute_outcome(wknd, 0, 2.0, "Bullish", 2, 2.0, 1.5) is not None
+
+
 def test_first_touch_and_same_bar_stop_first():
     base = [("2024-01-01", 100, 100, 100, 100)]
     # target = 100 + 3*2 = 106, stop = 100 - 1.5*2 = 97

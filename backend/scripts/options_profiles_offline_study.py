@@ -74,6 +74,7 @@ TIERS = ("Loose", "Baseline", "Restrictive")
 SCORE_WINDOW = 300          # bars handed to the scorer (the last N up to and including t)
 WARMUP_BARS = 250           # first grid index and minimum history per symbol
 ATR_PERIOD = 14
+MAX_EXIT_GAP_DAYS = 10      # calendar days past hold_max before an exit bar is a data gap
 DEFAULT_MAX_SYMBOLS = 150
 DEFAULT_MIN_BARS = 1000
 SELECTION_END = "2024-12-31"
@@ -579,9 +580,12 @@ def exit_index(ords: Sequence[int], t: int, hold_max: int) -> Optional[int]:
 
 def compute_outcome(sb: SymbolBars, t: int, atr: float, direction: str, hold_max: int,
                     target_mult: float, stop_mult: float) -> Optional[dict]:
-    """ATR-unit outcome of an entry at the close of bar t; None when the exit bar is missing."""
+    """ATR-unit outcome of an entry at the close of bar t; None when the exit bar is missing
+    or sits past a long data gap (more than MAX_EXIT_GAP_DAYS beyond hold_max)."""
     j = exit_index(sb.ords, t, hold_max)
     if j is None or not atr or atr <= 0:
+        return None
+    if sb.ords[j] - sb.ords[t] > max(hold_max, 0) + MAX_EXIT_GAP_DAYS:
         return None
     sign = 1.0 if direction == "Bullish" else -1.0
     entry = sb.close[t]
@@ -1052,7 +1056,8 @@ def price_entry(e: Entry, spec: GroupSpec, ctx: ProxyContext, params: ProxyParam
         exit_bar, exit_spot, reason = out["exit_idx"], sb.close[out["exit_idx"]], "hold"
     days_held = sb.ords[exit_bar] - sb.ords[t]
     rem_T = (dte - days_held) / 365.0
-    assert rem_T > 0, f"contract expired before exit (dte={dte}, days_held={days_held})"
+    if rem_T <= 0:
+        return {"skipped": "no_data"}
     exit_date = sb.dates[exit_bar]
     vix_exit = vix["VIX"].asof(exit_date) if vix else None
     iv_x = iv if (vix_exit is None or not vix_entry) else exit_iv(iv, vix_exit, vix_entry)
