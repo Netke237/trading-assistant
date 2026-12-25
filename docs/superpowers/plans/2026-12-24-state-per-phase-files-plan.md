@@ -96,7 +96,7 @@ Consequences, each pinned by a test:
 - Migration: on a copy of the real files, `state_split.py --write` leaves `state.py --all` output and exit code byte-identical (with colour), and `load_state()` equal after removing `seq`; a second run is a no-op.
 - Two branches: in a temporary git repo with the new layout, branch X adds `phases/X.json`, branch Y updates `phases/Y.json`, neither touches the shared file; both merge into `main` with no conflict, and `load_state()` on the result holds both.
 - Two branches that also set `active_phase`: the merge conflicts only in `PROJECT_STATE.json`, never in a record file; after keeping the branch's own pointer, the bookkeeping verdict equals the one before the merge.
-- Sabotage check for the code audit: revert the two-path read in D5; test (a) must go red.
+- Sabotage check for the code audit: revert the two-path read in D5; tests (b) and (c) must go red. Read the record file without the shared-file fallback; test (a) must go red. (Corrected in the build: a full revert alone leaves (a) green, because the old code never sees the migration commit as a boundary.)
 
 ## Out of scope
 
