@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/state-per-phase-files-e52dad2f",
       "claimed_at": "2026-12-24T22:52:51Z",
-      "expires_at": "2026-12-25T02:46:28Z",
+      "expires_at": "2026-12-25T03:35:51Z",
       "note": "Board #1089: one record file per phase",
       "task": "STATE-PER-PHASE-FILES"
     },
