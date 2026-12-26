@@ -64,6 +64,7 @@ from app.scoring.stock_scorer import (
     score_stock, _atr, resolve_rs_benchmark, effective_event_window, effective_veto_days,
     effective_hold_caution_days, Horizon as ScoringHorizon,
 )
+from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
 from app.services.strategy_engine import (
     pullback_ema_signal, breakout_base_signal,
     ma_crossover_signal, mean_reversion_rsi_signal,
@@ -244,6 +245,35 @@ def _params_horizon(req: StockScanRequest) -> str | None:
     H4): ``req.params_horizon``, else the tuned horizon nearest the request's
     hold when the scoring horizon is not Intraday, else None (baseline)."""
     return resolve_params_horizon(req.params_horizon, req.horizon, req.hold_max_days)
+
+
+def _effective_horizon_preset(req) -> str | None:
+    """Resolve the holding preset key shared across both scan routers."""
+    hs = getattr(req, "horizon_settings", None)
+    if hs is not None:
+        return hs.horizon_preset
+    hp = getattr(req, "horizon_preset", None)
+    if hp is not None:
+        return hp
+    if getattr(req, "params_horizon", None) is not None or getattr(req, "hold_max_days", None) is not None:
+        return resolve_params_horizon(
+            getattr(req, "params_horizon", None),
+            req.horizon,
+            getattr(req, "hold_max_days", None),
+        )
+    return None
+
+
+def _is_trend_method_unmeasured(card) -> bool:
+    """True when multi_factor or an unknown trend_method withheld measurement."""
+    trend = next((r for r in card.rules if r.name == "trend"), None)
+    if trend is None or getattr(trend, "measured", True):
+        return False
+    detail = getattr(trend, "detail", None) or {}
+    return (
+        detail.get("method") == "multi_factor"
+        or detail.get("reason") == "unknown_trend_method"
+    )
 
 
 def _merge_strategy_params(strategy: str, direction: str, request_kwargs: dict,
@@ -1154,21 +1184,43 @@ async def _analyze_core(symbol: str, req: "StockAnalysisRequest") -> "_AnalyzeCo
     if (_drop := _regime_data_drop(symbol, req, full_cfg, _regime_gate, rcfg,
                                    regime_bars, _intraday_fetch_exc)):
         gate_flags.append(_scan_drop_flag("regime_data", _drop))
-    card = score_stock(
-        symbol=symbol, direction=req.direction, horizon=req.horizon, bars=bars[-120:],
-        scoring_mode="stock", regime_signal=regime_signal,
-        regime_gate=(_regime_gate or None) if regime_signal else None,
-        fundamentals=_fh, fundamentals_gate=fund_gate,
-        overrides=req.overrides,
-        benchmark_candles=_aligned_benchmark(await _rs_benchmark_candles(req), bars[-120:]),
-    )
-    if card.status == "REJECT":
-        gate_flags.append({"gate": "score", "status": "REJECT", "detail": f"score={card.score}"})
-    elif (_drop := _min_score_drop(symbol, card, req.min_stock_score)):
-        gate_flags.append(_scan_drop_flag("score", _drop))
+    _is_mf = (req.overrides or {}).get("trend_method") == "multi_factor"
+    if _is_mf:
+        _mf_bars = bars[-MULTI_FACTOR_TREND_WINDOW_BARS:]
+        card = score_stock(
+            symbol=symbol, direction=req.direction, horizon=req.horizon, bars=bars[-120:],
+            scoring_mode="stock", regime_signal=regime_signal,
+            regime_gate=(_regime_gate or None) if regime_signal else None,
+            fundamentals=_fh, fundamentals_gate=fund_gate,
+            overrides=req.overrides,
+            benchmark_candles=_aligned_benchmark(await _rs_benchmark_candles(req), _mf_bars),
+            horizon_preset=_effective_horizon_preset(req),
+            bars_timeframe="daily",
+            trend_bars=_mf_bars,
+        )
+    else:
+        card = score_stock(
+            symbol=symbol, direction=req.direction, horizon=req.horizon, bars=bars[-120:],
+            scoring_mode="stock", regime_signal=regime_signal,
+            regime_gate=(_regime_gate or None) if regime_signal else None,
+            fundamentals=_fh, fundamentals_gate=fund_gate,
+            overrides=req.overrides,
+            benchmark_candles=_aligned_benchmark(await _rs_benchmark_candles(req), bars[-120:]),
+            horizon_preset=_effective_horizon_preset(req),
+            bars_timeframe="daily",
+        )
+    if _is_trend_method_unmeasured(card):
+        _mf_reason = f"direction_conviction_unmeasured: no trend measurement for {req.direction} {req.horizon}"
+        gate_flags.append({"gate": "score", "status": "REJECT", "detail": _mf_reason})
+        gate_flags.append(_scan_drop_flag("direction_conviction", {"symbol": symbol, "reason": _mf_reason}))
+    else:
+        if card.status == "REJECT":
+            gate_flags.append({"gate": "score", "status": "REJECT", "detail": f"score={card.score}"})
+        elif (_drop := _min_score_drop(symbol, card, req.min_stock_score)):
+            gate_flags.append(_scan_drop_flag("score", _drop))
 
-    if (_drop := _direction_conviction_drop(symbol, card, _min_trend, req.direction, req.horizon)):
-        gate_flags.append(_scan_drop_flag("direction_conviction", _drop))
+        if (_drop := _direction_conviction_drop(symbol, card, _min_trend, req.direction, req.horizon)):
+            gate_flags.append(_scan_drop_flag("direction_conviction", _drop))
 
     if _regime_headwind(regime_signal, _regime_gate):
         _conv = regime_signal["conviction_pct"]
@@ -1513,7 +1565,8 @@ async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundT
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         earnings_veto=core.earnings_veto, earnings_hold=getattr(core, "earnings_hold", False),
         earnings_days=core.earnings_days, valuation=valuation_out, price=core.price,
-        stretched_percentile=_stretched_pct)
+        stretched_percentile=_stretched_pct,
+        composite_score_unavailable=bool((card.explanation or {}).get("composite_score_unavailable")))
 
     result = StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
@@ -1731,19 +1784,47 @@ async def _process_stock(
                 observe_terminal(symbol, "error" if _intraday_fetch_exc is not None else "no_data", "regime_fetch_failed" if _intraday_fetch_exc is not None else "regime_data_unavailable")
                 return _drop
 
-            card = score_stock(
-                symbol=symbol,
-                direction=req.direction,
-                horizon=req.horizon,
-                bars=bars[-120:],
-                scoring_mode="stock",
-                regime_signal=regime_signal,
-                regime_gate=(_regime_gate or None) if regime_signal else None,
-                fundamentals=_fh,
-                fundamentals_gate=fund_gate,
-                overrides=req.overrides,
-                benchmark_candles=_aligned_benchmark(rs_benchmark_candles, bars[-120:]),
-            )
+            _is_mf = (req.overrides or {}).get("trend_method") == "multi_factor"
+            if _is_mf:
+                _mf_bars = bars[-MULTI_FACTOR_TREND_WINDOW_BARS:]
+                card = score_stock(
+                    symbol=symbol,
+                    direction=req.direction,
+                    horizon=req.horizon,
+                    bars=bars[-120:],
+                    scoring_mode="stock",
+                    regime_signal=regime_signal,
+                    regime_gate=(_regime_gate or None) if regime_signal else None,
+                    fundamentals=_fh,
+                    fundamentals_gate=fund_gate,
+                    overrides=req.overrides,
+                    benchmark_candles=_aligned_benchmark(rs_benchmark_candles, _mf_bars),
+                    horizon_preset=_effective_horizon_preset(req),
+                    bars_timeframe="daily",
+                    trend_bars=_mf_bars,
+                )
+            else:
+                card = score_stock(
+                    symbol=symbol,
+                    direction=req.direction,
+                    horizon=req.horizon,
+                    bars=bars[-120:],
+                    scoring_mode="stock",
+                    regime_signal=regime_signal,
+                    regime_gate=(_regime_gate or None) if regime_signal else None,
+                    fundamentals=_fh,
+                    fundamentals_gate=fund_gate,
+                    overrides=req.overrides,
+                    benchmark_candles=_aligned_benchmark(rs_benchmark_candles, bars[-120:]),
+                    horizon_preset=_effective_horizon_preset(req),
+                    bars_timeframe="daily",
+                )
+            if _is_trend_method_unmeasured(card):
+                observe_terminal(symbol, "no_data", "trend_unmeasured", observations={"direction": req.direction})
+                return {
+                    "symbol": symbol,
+                    "reason": f"direction_conviction_unmeasured: no trend measurement for {req.direction} {req.horizon}",
+                }
             if card.status == "REJECT":
                 observe_terminal(symbol, "filtered", "score_status", observations={"score": card.score, "status": card.status})
                 return {"symbol": symbol, "reason": f"REJECT score={card.score}"}

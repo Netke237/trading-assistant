@@ -9,6 +9,7 @@ import asyncio
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field, asdict, is_dataclass
+from datetime import date
 import logging
 import math
 import re
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 from app.data.option_identity import PARTS, projection_text
 from app.database import AsyncSessionLocal
 from app.schemas import AlternativeIdentity, ContractIdentity
+from app.scoring.trend_methods import MULTI_FACTOR_REASONS
 from app.services import scan_reports
 
 log = logging.getLogger(__name__)
@@ -26,6 +28,9 @@ _TICKER = re.compile(r'[A-Z][A-Z0-9.\-^]{0,14}\Z')
 _KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,80}\Z')
 _NUMBER = r'-?\d+(?:\.\d+)?'
 _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_multi'}
+_TREND_TIMEFRAMES = {'5min', '15min', '1h', '4h', 'daily', 'weekly', 'monthly'}
+_THRESHOLD_VERSION = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\.[A-Za-z0-9._-]{1,32}')
+_ISO_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
     # app.schemas.PricingMethod values; a phone order's exit targets need it.
@@ -37,14 +42,19 @@ _DOMAINS = {
     'category': set(scan_reports.CATEGORIES), 'strategy': _STRATEGIES,
     'mean_reversion_variants': {'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_vwap_daily'},
     'variants': {'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_vwap_daily'},
-    'state': {'IDLE', 'SCANNING', 'COMPLETED', 'FAILED', 'PARTIAL', 'CANCELLED', 'Bull', 'Bear', 'Choppy', 'Trending', 'Mean-reverting'},
+    'state': {'IDLE', 'SCANNING', 'COMPLETED', 'FAILED', 'PARTIAL', 'CANCELLED', 'Bull', 'Bear', 'Choppy', 'Trending', 'Mean-reverting', 'Complete', 'Partial', 'Unavailable'},
+    'data_state': {'Complete', 'Partial', 'Unavailable'},
     'status': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA', 'Unvalidated'},
     'stock_status': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA'},
     'finalStatus': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA'},
-    'method': {'crossover', 'additive', 'relative_strength', 'Markov', 'HMM', 'markov', 'hmm', 'fixed', 'structural'},
-    'trend_method': {'crossover', 'additive', 'relative_strength'},
+    'method': {'crossover', 'additive', 'relative_strength', 'multi_factor', 'Markov', 'HMM', 'markov', 'hmm', 'fixed', 'structural'},
+    'trend_method': {'crossover', 'additive', 'relative_strength', 'multi_factor'},
     'ma_type': {'EMA', 'SMA'}, 'additive_ma_type': {'EMA', 'SMA'}, 'pullback_ma_type': {'EMA', 'SMA'},
     'timeframe': {'15min', 'daily', '1d', '1D', 'weekly', '1W'},
+    'dominant_timeframe': _TREND_TIMEFRAMES,
+    'primary_timeframes': _TREND_TIMEFRAMES,
+    'pullback_timeframe': _TREND_TIMEFRAMES,
+    'trigger_timeframe': _TREND_TIMEFRAMES,
     'backtest_artifact_status': {'available', 'unsupported', 'insufficient_history', 'invalid_input', 'failed', 'invalid_evidence', 'storage_unavailable', 'capture_unavailable', 'original_unavailable'},
     'params_source': {'tuned', 'baseline'}, 'next_event_label': {'earnings', 'dividend'},
     'right': {'C', 'P', 'call', 'put'}, 'sizing_basis': {'off', 'measured', 'floor:unmeasured'},
@@ -58,11 +68,22 @@ _DOMAINS = {
     'trendDir': {'up', 'flat', 'down'}, 'rrModel': {'Heston repriced', 'BS repriced (IV-derived)', 'Delta approximation'},
     'tpMethod': {'ladder', 'monte_carlo', 'exit_plan_2r', 'exit_plan_3r'},
     'pickedMethod': {'arithmetic', 'monte_carlo', 'ladder', 'barrier_race'},
-    'pickedStopBasis': {'stock', 'premium'}, 'alignment': {'Aligned', 'Diverging', 'Unavailable'},
+    'pickedStopBasis': {'stock', 'premium'},
+    'alignment': {'Aligned', 'Diverging', 'Unavailable', 'Fully aligned', 'Partially aligned', 'Conflicting', 'Emerging', 'Countertrend', 'Opposite', 'Indeterminate'},
+    'alignment_ceiling': {'Usual checks', 'Conditional on validated profile rules', 'No PASS for conflicting primary frames', 'Review only', 'Diagnostics', 'Cannot establish direction', 'Missing primary evidence'},
+    'primary_direction': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'secondary_direction': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'short_term_momentum': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'directional_qualification': {'qualified', 'unqualified', 'unavailable'},
+    'structural_state': {'rising', 'falling', 'expanding', 'consolidating', 'reversal_risk', 'unavailable'},
+    'structure': {'rising', 'falling', 'expanding', 'consolidating', 'reversal_risk', 'unavailable'},
+    'direction_requested': {'Bullish', 'Bearish'},
+    'approval_status': {'trial', 'approved'},
+    'kind': {'high', 'low'},
     'iv_basis': {'rank', 'absolute', 'none'}, 'basis': {'rank', 'absolute', 'none'},
     'outcome': {'blocked', 'aggregate'}, 'scoring_mode': {'stock', 'options'},
     'rounding': {'python_round_ties_to_even'}, 'stability': {'Stable', 'Fragile'},
-    'source': {'broker', 'manual', 'final_stop', 'flat_fallback'}, 'sentiment': {'bull', 'bear', 'neutral'},
+    'source': {'broker', 'manual', 'final_stop', 'flat_fallback', 'input_bars'}, 'sentiment': {'bull', 'bear', 'neutral'},
     'stopSource': {'structural', 'atr_widened'}, 'structuralSource': {'order_block', 'swing_low', 'swing_high'},
     'rrRiskBasis': {'premium_stop', 'stock_stop', 'full_premium'},
     'targetSource': {'structural_snap', 'arithmetic', 'flat_fallback', 'capped'},
@@ -73,7 +94,7 @@ _DOMAINS = {
     'identityParts': set(PARTS),
 
     'trend': {'up', 'flat', 'down'},
-    'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence'},
+    'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence', 'ma_alignment', 'slopes', 'market_structure', 'directional_strength', 'relative_strength', 'higher_timeframe', 'trend_method_gate', 'multi_factor_incomplete', 'trend_alignment'},
     'gate': {'regime', 'fundamentals', 'confidence', 'backtest', 'earnings', 'bearish'},
 }
 # Fixed scanner field names only. Values are separately typed below.
@@ -108,8 +129,20 @@ def _safe_key(key):
 def _safe_string(key, value):
     if key in _DOMAINS:
         return value in _DOMAINS[key]
-    if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'benchmark'}:
+    if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'rs_market_benchmark', 'benchmark'}:
         return bool(_TICKER.fullmatch(value))
+    if key == 'threshold_version':
+        return bool(_THRESHOLD_VERSION.fullmatch(value))
+    if key in _TREND_TIMEFRAMES:
+        if not _ISO_DATE.fullmatch(value):
+            return False
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
+    if key in {'market_reason', 'sector_reason', 'self_reason'}:
+        return value in MULTI_FACTOR_REASONS
     if key == 'universe':
         from app.data.universe_presets import PRESET_UNIVERSES, SECTOR_ETF_TO_NAME
         return bool(_TICKER.fullmatch(value)) or value in PRESET_UNIVERSES or value in {'SECTOR:'+s for s in SECTOR_ETF_TO_NAME}
@@ -122,8 +155,11 @@ def _safe_string(key, value):
         return bool(re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', value))
     if key == 'timestamp':
         return bool(re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.+Z\-]{8,30}', value))
-    if key in {'reason', 'detail'}:
-        return any(re.fullmatch(p, value) for p in _REASON_PATTERNS)
+    if key in {'reason', 'detail', 'reasons'}:
+        return value in MULTI_FACTOR_REASONS or (
+            key in {'reason', 'detail'}
+            and any(re.fullmatch(p, value) for p in _REASON_PATTERNS)
+        )
     return False
 
 

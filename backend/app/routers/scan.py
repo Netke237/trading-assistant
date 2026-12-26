@@ -75,6 +75,7 @@ from app.data.option_identity import (
     AltVerdict, ProducerVerdict, check_chain_row, check_spread_leg, ordered_parts,
 )
 from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
+from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache
 from app.services.confidence_history import has_complete_history, window_start as _confidence_window_start
@@ -96,6 +97,7 @@ from types import SimpleNamespace
 # which imports this module, so there is no cycle.
 from app.routers.stock_scan import (
     _regime_data_drop, _direction_conviction_drop, _rs_benchmark_candles, _aligned_benchmark,
+    _effective_horizon_preset, _is_trend_method_unmeasured,
 )
 from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
 from app.services.audit import new_rec_id, log_event
@@ -869,6 +871,11 @@ async def _process_symbol(
     _bench = _aligned_benchmark(rs_benchmark, candles)
     if rs_benchmark is not None and _bench is None and rs_misaligned is not None:
         rs_misaligned.append(symbol)   # one event loop (gather): no lock needed
+    _mf_trend_bars = (
+        candles[-MULTI_FACTOR_TREND_WINDOW_BARS:]
+        if (overrides or {}).get("trend_method") == "multi_factor"
+        else None
+    )
     card_pre: StockScoreCard = score_stock(
         symbol, direction, horizon, candles,
         benchmark_candles=_bench,
@@ -880,9 +887,16 @@ async def _process_symbol(
         regime_gate=_regime_gate if _regime_signal else None,
         fundamentals=_fh,
         fundamentals_gate=fund_gate,
+        horizon_preset=horizon_preset,
+        bars_timeframe="daily",
+        trend_bars=_mf_trend_bars,
     )
     if card_pre.status == "REJECT":
         bd = {r.name: r.score for r in card_pre.rules}
+        if _is_trend_method_unmeasured(card_pre):
+            _mf_reason = f"direction_conviction_unmeasured: no trend measurement for {direction} {horizon}"
+            log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": _mf_reason})
+            return RejectedCandidate(symbol=symbol, reason=_mf_reason, breakdown=bd)
         log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": f"Pre-screen: score {card_pre.score} rejected"})
         return RejectedCandidate(symbol=symbol, reason=f"Pre-screen: score {card_pre.score} rejected", breakdown=bd)
 
@@ -896,6 +910,10 @@ async def _process_symbol(
     if _dc and _dc["reason"].startswith("direction_conviction_unmeasured:"):
         log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": _dc["reason"]})
         return RejectedCandidate(symbol=symbol, reason=_dc["reason"])
+    if _is_trend_method_unmeasured(card_pre):
+        _mf_reason = f"direction_conviction_unmeasured: no trend measurement for {direction} {horizon}"
+        log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": _mf_reason})
+        return RejectedCandidate(symbol=symbol, reason=_mf_reason)
 
     # ── Pass 2: fetch option chain only for survivors ─────────────────────────
     # The fetch must only consider expiries the validator will accept, so it
@@ -991,6 +1009,9 @@ async def _process_symbol(
         regime_gate=_regime_gate if _regime_signal else None,
         fundamentals=_fh,
         fundamentals_gate=fund_gate,
+        horizon_preset=horizon_preset,
+        bars_timeframe="daily",
+        trend_bars=_mf_trend_bars,
     )
     if card.status == "REJECT":
         bd = {r.name: r.score for r in card.rules}
@@ -2130,7 +2151,7 @@ async def _execute_scan_core(
                 hold_max_days=req.hold_max_days,
                 veto_days=veto_days,
                 hold_caution_days=hold_caution_days,
-                horizon_preset=req.horizon_preset,
+                horizon_preset=_effective_horizon_preset(req),
                 gate=gate,
                 atr_mult_target=_atr_target,
                 atr_mult_stop=_atr_stop,
