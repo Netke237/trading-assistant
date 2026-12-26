@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Sora, DM_Sans, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { StoreHydration } from '@/components/StoreHydration';
 import { MinWidthGate } from '@/components/MinWidthGate';
@@ -12,23 +12,23 @@ import './globals.css';
  *   - components/primitives/Text.tsx   (DM Sans)
  *   - components/primitives/Data.tsx   (JetBrains Mono)
  */
-const sora = Sora({
-  subsets: ['latin'],
-  weight: ['700'],
+const sora = localFont({
+  src: './fonts/Sora-700-latin.woff2',
+  weight: '700',
   variable: '--font-sora',
   display: 'swap',
 });
 
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const dmSans = localFont({
+  src: './fonts/DMSans-400-600-latin.woff2',
+  weight: '400 600',
   variable: '--font-dm',
   display: 'swap',
 });
 
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
+const jetBrainsMono = localFont({
+  src: './fonts/JetBrainsMono-400-500-latin.woff2',
+  weight: '400 500',
   variable: '--font-mono',
   display: 'swap',
 });
