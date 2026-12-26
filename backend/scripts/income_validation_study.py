@@ -107,6 +107,11 @@ def _cell(val: Any) -> str:
     return str(val).replace("|", "/").replace("\n", " ")
 
 
+def _fmt_float(val: float | None, digits: int = 4) -> str:
+    rounded = round_floats(val, digits)
+    return "n/a" if rounded is None else f"{rounded:.{digits}f}"
+
+
 def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
     out = ["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
     out += ["| " + " | ".join(_cell(c) for c in row) + " |" for row in rows]
@@ -226,6 +231,106 @@ def render_report_md(report: dict) -> str:
         ],
         tr_rows,
     )
+    t3 = report["track3"]
+    t3_horizons = [str(h) for h in t3["horizons"]]
+    lines += [
+        "",
+        "## Track 3: Underlying Entry Study",
+        "",
+        f"- `base_symbols` ({len(t3['base_symbols'])}): {', '.join(t3['base_symbols'])}",
+        f"- `horizons`: {', '.join(t3_horizons)}",
+        f"- `atr_period`: {t3['atr_period']}",
+        f"- `excursion_sign`: {t3['excursion_sign']}",
+        f"- `evaluation`: {t3['eval_start']}..{t3['eval_end']} (entries with `t + h <= {t3['eval_end']}`)",
+        f"- `holdout`: {t3['holdout_start']}..{t3['holdout_end']}",
+        "",
+        "### Pooled Forward Outcomes",
+        "",
+    ]
+    t3_outcome_head = [
+        "Split", "Horizon", "Cohort", "Count", "Mean Fwd %", "Med Fwd %",
+        "Mean Fwd ATR", "Med Fwd ATR", "Mean MFE %", "Mean MAE %",
+        "Mean MFE ATR", "Mean MAE ATR", "Missing", "Purged",
+    ]
+    pooled = t3["pooled"]
+    t3_pooled_rows = [
+        [
+            split,
+            h_str,
+            cohort,
+            st["count"],
+            _fmt_float(st["mean_fwd_ret_pct"]),
+            _fmt_float(st["median_fwd_ret_pct"]),
+            _fmt_float(st["mean_fwd_ret_atr"]),
+            _fmt_float(st["median_fwd_ret_atr"]),
+            _fmt_float(st["mean_mfe_pct"]),
+            _fmt_float(st["mean_mae_pct"]),
+            _fmt_float(st["mean_mfe_atr"]),
+            _fmt_float(st["mean_mae_atr"]),
+            pooled["missing_horizon_counts"][h_str],
+            pooled["purged_counts"][h_str],
+        ]
+        for split in ("evaluation", "holdout")
+        for h_str in t3_horizons
+        for cohort in ("signal", "all")
+        for st in (pooled["splits"][split][h_str][cohort],)
+    ]
+    lines += _table(t3_outcome_head, t3_pooled_rows)
+    lines += ["", "### Per-Symbol Coverage and Data Gaps", ""]
+    t3_cov_rows = [
+        [
+            sym,
+            ps["in_bars"],
+            ps["sessions"],
+            ps["signal_sessions"],
+            ps["warmup_skipped"],
+            ps["gate_no_data_counts"]["gate3_no_data"],
+            ps["gate_no_data_counts"]["gate4_no_data"],
+            ps["gate_no_data_counts"]["gate5_no_data"],
+            "/".join(str(ps["missing_horizon_counts"][h_str]) for h_str in t3_horizons),
+            "/".join(str(ps["purged_counts"][h_str]) for h_str in t3_horizons),
+        ]
+        for sym in t3["base_symbols"]
+        for ps in (t3["per_symbol"][sym],)
+    ]
+    h_label = "/".join(t3_horizons)
+    lines += _table(
+        [
+            "Symbol", "In Bars", "Sessions", "Signals", "Warmup Skipped",
+            "G3 No Data", "G4 No Data", "G5 No Data",
+            f"Missing ({h_label})", f"Purged ({h_label})",
+        ],
+        t3_cov_rows,
+    )
+    loaded_syms = [sym for sym in t3["base_symbols"] if t3["per_symbol"][sym]["in_bars"]]
+    if loaded_syms:
+        lines += ["", "### Per-Symbol Forward Outcomes", ""]
+        t3_sym_rows = [
+            [
+                sym,
+                split,
+                h_str,
+                cohort,
+                st["count"],
+                _fmt_float(st["mean_fwd_ret_pct"]),
+                _fmt_float(st["median_fwd_ret_pct"]),
+                _fmt_float(st["mean_fwd_ret_atr"]),
+                _fmt_float(st["median_fwd_ret_atr"]),
+                _fmt_float(st["mean_mfe_pct"]),
+                _fmt_float(st["mean_mae_pct"]),
+                _fmt_float(st["mean_mfe_atr"]),
+                _fmt_float(st["mean_mae_atr"]),
+                ps["missing_horizon_counts"][h_str],
+                ps["purged_counts"][h_str],
+            ]
+            for sym in loaded_syms
+            for ps in (t3["per_symbol"][sym],)
+            for split in ("evaluation", "holdout")
+            for h_str in t3_horizons
+            for cohort in ("signal", "all")
+            for st in (ps["splits"][split][h_str][cohort],)
+        ]
+        lines += _table(["Symbol"] + t3_outcome_head, t3_sym_rows)
     lines += ["", "## Limits", ""]
     lines += [f"{idx}. {item}" for idx, item in enumerate(report["limits"], start=1)]
     return "\n".join(lines) + "\n"
@@ -276,6 +381,16 @@ def _build_report(
         macro_valid_through=macro.coverage_end or macro.last_date,
     )
     trade_result = iv.simulate_trades(cfg, replay, bars_by_symbol, vix)
+    track3_result = iv.run_underlying_entry_study(
+        cfg,
+        bars_by_symbol,
+        vix,
+        macro.events,
+        start=start,
+        end=end,
+        gate1_by_date=replay.gate1_by_date,
+        macro_valid_through=macro.coverage_end or macro.last_date,
+    )
     return {
         "header": header,
         "source": source,
@@ -313,6 +428,7 @@ def _build_report(
         "sample_chains": chain_summary["sample_chains"],
         "gate_replay": iv.gate_replay_summary(replay),
         "trades": iv.trades_summary_for_report(trade_result),
+        "track3": iv.track3_summary_for_report(track3_result),
         "limits": list(STUDY_LIMITS),
     }
 

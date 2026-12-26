@@ -471,6 +471,46 @@ def test_pre_launch_partner_drops_cleanly_without_synthetic_bars():
     assert res.funnels["mechanical"]["gate2_partner_not_listed"] == launch_idx - 20
     assert res.funnels["mechanical"]["gate2_no_bars"] == 5
 
+    # Track 3 underlying-study half: AAPL stays on its own adjusted bars across
+    # pre-launch sessions (no swap, no IV gate, no synthetic bars), and AAPU is excluded.
+    t3 = iv.run_underlying_entry_study(
+        cfg,
+        bars_map,
+        vix,
+        macro_events=[],
+        start=dates[20].isoformat(),
+        end=dates[-1].isoformat(),
+        gate1_by_date=res.gate1_by_date,
+    )
+    assert "AAPL" in t3.base_symbols
+    assert "AAPL" in t3.per_symbol
+    assert "AAPU" not in t3.base_symbols
+    assert "AAPU" not in t3.per_symbol
+    assert bars_map["AAPU"].first_date == launch_date.isoformat()
+    assert len(bars_map["AAPU"]) == len(dates) - launch_idx
+
+    pre_launch_aapl = [
+        o for o in t3.observations
+        if o["symbol"] == "AAPL" and o["date"] < launch_date.isoformat()
+    ]
+    assert [o["date"] for o in pre_launch_aapl] == [
+        dates[i].isoformat() for i in range(20, launch_idx)
+    ]
+    assert all(10 in o["outcomes"] for o in pre_launch_aapl)
+    assert t3.per_symbol["AAPL"]["sessions"] == len(dates) - 20  # indices 20..59
+    assert t3.per_symbol["AAPL"]["splits"]["evaluation"]["10"]["all"]["count"] == len(dates) - 20 - 10
+    assert t3.missing_horizon_counts["AAPL"][10] == 10
+    assert t3.missing_horizon_counts["AAPL"][30] == 30
+    assert t3.missing_horizon_counts["AAPL"][75] == 40
+    # MSFT dropped 5 bars (25..29), so it has 35 evaluated sessions (no synthetic fills)
+    assert t3.per_symbol["MSFT"]["sessions"] == len(dates) - 20 - 5
+    missing_msft_dates = {dates[i].isoformat() for i in range(25, 30)}
+    assert all(
+        o["date"] not in missing_msft_dates
+        for o in t3.observations
+        if o["symbol"] == "MSFT"
+    )
+
 
 # ---------------------------------------------------------------------------
 # Acceptance test: strict no look-ahead

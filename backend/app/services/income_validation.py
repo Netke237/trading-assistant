@@ -1511,3 +1511,408 @@ def trades_summary_for_report(result: TradeSimulationResult) -> dict[str, Any]:
         }
         for run in RUN_NAMES
     }
+
+
+# ---------------------------------------------------------------------------
+# §2.2 Track 3: all-14-symbol underlying entry study (T4)
+# ---------------------------------------------------------------------------
+
+TRACK3_HORIZONS: tuple[int, ...] = (10, 30, 75)
+ATR_PERIOD = 14
+TRACK3_EVAL_START = "2009-01-01"
+TRACK3_EVAL_END = "2024-12-31"
+TRACK3_HOLDOUT_START = "2025-01-01"
+TRACK3_HOLDOUT_END = "2026-12-31"
+TRACK3_EXCURSION_SIGN = (
+    "long_underlying: mfe=(high-close_t)/denom, mae=(close_t-low)/denom (positive=adverse)"
+)
+_TRACK3_SPLITS: tuple[str, ...] = ("evaluation", "holdout")
+_TRACK3_COHORTS: tuple[str, ...] = ("signal", "all")
+
+
+@dataclass
+class Track3Result:
+    horizons: tuple[int, ...]
+    base_symbols: tuple[str, ...]
+    excursion_sign: str
+    atr_period: int
+    per_symbol: dict[str, dict[str, Any]]
+    pooled: dict[str, Any]
+    missing_horizon_counts: dict[str, dict[int, int]]
+    purged_counts: dict[str, dict[int, int]]
+    warmup_skipped: dict[str, int]
+    gate_no_data_counts: dict[str, dict[str, int]]
+    observations: list[dict[str, Any]]
+
+
+def wilder_atr(
+    high: Sequence[float],
+    low: Sequence[float],
+    close: Sequence[float],
+    period: int = ATR_PERIOD,
+) -> list[float | None]:
+    """Wilder ATR; entry i uses only bars <= i (None before index ``period``).
+
+    Copied from ``options_profiles_offline_study.wilder_atr`` so this module never
+    imports the script package.
+    """
+    n = len(close)
+    if len(high) != n or len(low) != n:
+        raise ValueError(f"OHLC lengths must match (high={len(high)}, low={len(low)}, close={n})")
+    out: list[float | None] = [None] * n
+    if period <= 0 or n <= period:
+        return out
+    tr = [0.0] * n
+    for i in range(1, n):
+        tr[i] = max(
+            high[i] - low[i],
+            abs(high[i] - close[i - 1]),
+            abs(low[i] - close[i - 1]),
+        )
+    atr = sum(tr[1 : period + 1]) / period
+    out[period] = atr
+    for i in range(period + 1, n):
+        atr = (atr * (period - 1) + tr[i]) / period
+        out[i] = atr
+    return out
+
+
+def base_universe_symbols(cfg: dict[str, Any]) -> list[str]:
+    """Deduplicated uppercased ``mega_caps + beginner_etfs`` preserving config order."""
+    uni = cfg["universe"]
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in (*uni["mega_caps"], *uni["beginner_etfs"]):
+        sym = raw.strip().upper()
+        if sym and sym not in seen:
+            seen.add(sym)
+            out.append(sym)
+    return out
+
+
+def _track3_split(entry_iso: str, exit_iso: str) -> str | None:
+    if TRACK3_EVAL_START <= entry_iso <= TRACK3_EVAL_END:
+        return "evaluation" if exit_iso <= TRACK3_EVAL_END else "purged"
+    if TRACK3_HOLDOUT_START <= entry_iso <= TRACK3_HOLDOUT_END:
+        return "holdout"
+    return None
+
+
+def _summarize_track3_cohort(rows: Sequence[dict[str, float]]) -> dict[str, int | float | None]:
+    if not rows:
+        return {
+            "count": 0,
+            "mean_fwd_ret_pct": None,
+            "median_fwd_ret_pct": None,
+            "mean_fwd_ret_atr": None,
+            "median_fwd_ret_atr": None,
+            "mean_mfe_pct": None,
+            "mean_mae_pct": None,
+            "mean_mfe_atr": None,
+            "mean_mae_atr": None,
+        }
+    fwd_pct = [r["fwd_ret_pct"] for r in rows]
+    fwd_atr = [r["fwd_ret_atr"] for r in rows]
+    return {
+        "count": len(rows),
+        "mean_fwd_ret_pct": statistics.fmean(fwd_pct),
+        "median_fwd_ret_pct": statistics.median(fwd_pct),
+        "mean_fwd_ret_atr": statistics.fmean(fwd_atr),
+        "median_fwd_ret_atr": statistics.median(fwd_atr),
+        "mean_mfe_pct": statistics.fmean(r["mfe_pct"] for r in rows),
+        "mean_mae_pct": statistics.fmean(r["mae_pct"] for r in rows),
+        "mean_mfe_atr": statistics.fmean(r["mfe_atr"] for r in rows),
+        "mean_mae_atr": statistics.fmean(r["mae_atr"] for r in rows),
+    }
+
+
+def _empty_track3_buckets(
+    horizons: Sequence[int],
+) -> dict[str, dict[int, dict[str, list[dict[str, float]]]]]:
+    return {
+        split: {h: {cohort: [] for cohort in _TRACK3_COHORTS} for h in horizons}
+        for split in _TRACK3_SPLITS
+    }
+
+
+def _build_track3_scope_summary(
+    *,
+    horizons: Sequence[int],
+    buckets: dict[str, dict[int, dict[str, list[dict[str, float]]]]],
+    sessions: int,
+    signal_sessions: int,
+    warmup_skipped: int,
+    gate_no_data_counts: dict[str, int],
+    missing_horizon_counts: dict[int, int],
+    purged_counts: dict[int, int],
+    in_bars: bool | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if in_bars is not None:
+        out["in_bars"] = in_bars
+    out.update({
+        "sessions": sessions,
+        "signal_sessions": signal_sessions,
+        "warmup_skipped": warmup_skipped,
+        "gate_no_data_counts": dict(gate_no_data_counts),
+        "missing_horizon_counts": {str(h): missing_horizon_counts[h] for h in horizons},
+        "purged_counts": {str(h): purged_counts[h] for h in horizons},
+        "splits": {
+            split: {
+                str(h): {
+                    cohort: _summarize_track3_cohort(buckets[split][h][cohort])
+                    for cohort in _TRACK3_COHORTS
+                }
+                for h in horizons
+            }
+            for split in _TRACK3_SPLITS
+        },
+    })
+    return out
+
+
+def run_underlying_entry_study(
+    cfg: dict[str, Any],
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    vix: ivd.VixSeries,
+    macro_events: Sequence[dict[str, str]],
+    *,
+    start: str,
+    end: str,
+    gate1_by_date: dict[str, dict[str, Any]] | None = None,
+    macro_valid_through: str | None = None,
+    horizons: Sequence[int] = TRACK3_HORIZONS,
+    atr_period: int = ATR_PERIOD,
+) -> Track3Result:
+    """Run Track 3 underlying entry study on the 14 base symbols (adjusted bars only).
+
+    No leveraged swap, no IV filter, and no synthetic option chain are applied; leveraged
+    partner tickers outside ``mega_caps + beginner_etfs`` are never evaluated here. Forward
+    outcomes use adjusted OHLC only, with Wilder ATR(``atr_period``) computed strictly from
+    bars ``<= t`` over each symbol's full loaded history (including pre-``start`` warm-up).
+    """
+    start_iso = ivd.parse_strict_iso_date(start, field_name="start")
+    end_iso = ivd.parse_strict_iso_date(end, field_name="end")
+    if start_iso > end_iso:
+        raise ValueError(f"start ({start_iso}) is after end ({end_iso})")
+    if not isinstance(atr_period, int) or isinstance(atr_period, bool) or atr_period <= 0:
+        raise ValueError(f"atr_period must be a positive int (got {atr_period!r})")
+    horizon_list: list[int] = []
+    for h in horizons:
+        if not isinstance(h, int) or isinstance(h, bool) or h <= 0:
+            raise ValueError(f"horizon must be a positive int (got {h!r})")
+        if h not in horizon_list:
+            horizon_list.append(h)
+    horizon_tuple = tuple(horizon_list)
+
+    base_syms = tuple(base_universe_symbols(cfg))
+    lookback = daily_lookback_days(cfg)
+
+    g1_cache: dict[str, dict[str, Any]] = dict(gate1_by_date) if gate1_by_date is not None else {}
+    cfg_macro: dict[str, Any] | None = None
+
+    def _gate1_safe(t_iso: str, t_day: date) -> bool:
+        nonlocal cfg_macro
+        cached = g1_cache.get(t_iso)
+        if cached is None:
+            if cfg_macro is None:
+                cfg_macro = _cfg_with_macro(
+                    cfg, macro_events, macro_valid_through=macro_valid_through
+                )
+            daily_start_iso = (t_day - timedelta(days=lookback)).isoformat()
+            vix_start_iso = (t_day - timedelta(days=VIX_WINDOW_DAYS)).isoformat()
+            qqq_daily = _symbol_daily_window(bars_by_symbol, "QQQ", daily_start_iso, t_iso)
+            vix_daily = vix.window(vix_start_iso, t_iso)
+            cached = income_market_safety.evaluate_market_safety(
+                cfg_macro,
+                qqq_daily=qqq_daily,
+                vix_daily=vix_daily,
+                live_vix=None,
+                now=session_now_et(t_day),
+            ).model_dump()
+            g1_cache[t_iso] = cached
+        return cached["verdict"] == "safe"
+
+    pooled_buckets = _empty_track3_buckets(horizon_tuple)
+    pooled_sessions = 0
+    pooled_signals = 0
+    pooled_warmup = 0
+    pooled_no_data = {"gate3_no_data": 0, "gate4_no_data": 0, "gate5_no_data": 0}
+    pooled_missing = {h: 0 for h in horizon_tuple}
+    pooled_purged = {h: 0 for h in horizon_tuple}
+
+    per_symbol: dict[str, dict[str, Any]] = {}
+    missing_by_sym: dict[str, dict[int, int]] = {}
+    purged_by_sym: dict[str, dict[int, int]] = {}
+    warmup_by_sym: dict[str, int] = {}
+    no_data_by_sym: dict[str, dict[str, int]] = {}
+    observations: list[dict[str, Any]] = []
+
+    for sym in base_syms:
+        sym_buckets = _empty_track3_buckets(horizon_tuple)
+        sym_sessions = 0
+        sym_signals = 0
+        sym_warmup = 0
+        sym_no_data = {"gate3_no_data": 0, "gate4_no_data": 0, "gate5_no_data": 0}
+        sym_missing = {h: 0 for h in horizon_tuple}
+        sym_purged = {h: 0 for h in horizon_tuple}
+
+        sb = bars_by_symbol.get(sym)
+        in_bars = sb is not None
+        if sb is not None:
+            atr_series = wilder_atr(sb.high, sb.low, sb.close, period=atr_period)
+            lo_idx = bisect.bisect_left(sb.dates, start_iso)
+            hi_idx = bisect.bisect_right(sb.dates, end_iso)
+            n_bars = len(sb.dates)
+
+            for idx in range(lo_idx, hi_idx):
+                atr_t = atr_series[idx]
+                entry = sb.close[idx]
+                if atr_t is None or not _is_finite_num(atr_t) or atr_t <= 0 or not _is_finite_num(entry) or entry <= 0:
+                    sym_warmup += 1
+                    continue
+
+                t_iso = sb.dates[idx]
+                t_day = date.fromisoformat(t_iso)
+                now_t = session_now_et(t_day)
+                daily_start_iso = (t_day - timedelta(days=lookback)).isoformat()
+                candles = sb.candles_in_range(daily_start_iso, t_iso)
+
+                g1_safe = _gate1_safe(t_iso, t_day)
+                t_res = income_trend.evaluate_stock_trend(cfg, candles, now=now_t)
+                e_res = income_entry.evaluate_entry(cfg, candles, now=now_t)
+
+                if t_res["verdict"] == "no_data":
+                    sym_no_data["gate3_no_data"] += 1
+                g4_no_data = e_res["verdict"] == "no_data" and e_res["gate"] != "rsi_tier"
+                g5_no_data = e_res["verdict"] == "no_data" and e_res["gate"] == "rsi_tier"
+                if g4_no_data:
+                    sym_no_data["gate4_no_data"] += 1
+                if g5_no_data:
+                    sym_no_data["gate5_no_data"] += 1
+
+                g3_pass = t_res["verdict"] == "pass"
+                g4_pass = not (e_res["verdict"] == "wait_red_day" or g4_no_data)
+                g5_pass = e_res["verdict"] == "pass"
+                is_signal = g1_safe and g3_pass and g4_pass and g5_pass
+
+                sym_sessions += 1
+                if is_signal:
+                    sym_signals += 1
+
+                outcomes: dict[int, dict[str, Any]] = {}
+                for h in horizon_tuple:
+                    j = idx + h
+                    if j >= n_bars:
+                        sym_missing[h] += 1
+                        continue
+                    exit_date = sb.dates[j]
+                    split = _track3_split(t_iso, exit_date)
+                    close_j = sb.close[j]
+                    hi = max(sb.high[idx + 1 : j + 1])
+                    lo = min(sb.low[idx + 1 : j + 1])
+                    rec = {
+                        "exit_date": exit_date,
+                        "split": split,
+                        "fwd_ret_pct": (close_j - entry) / entry * 100.0,
+                        "fwd_ret_atr": (close_j - entry) / atr_t,
+                        "mfe_pct": (hi - entry) / entry * 100.0,
+                        "mae_pct": (entry - lo) / entry * 100.0,
+                        "mfe_atr": (hi - entry) / atr_t,
+                        "mae_atr": (entry - lo) / atr_t,
+                    }
+                    outcomes[h] = rec
+                    if split == "purged":
+                        sym_purged[h] += 1
+                    elif split in ("evaluation", "holdout"):
+                        sym_buckets[split][h]["all"].append(rec)
+                        pooled_buckets[split][h]["all"].append(rec)
+                        if is_signal:
+                            sym_buckets[split][h]["signal"].append(rec)
+                            pooled_buckets[split][h]["signal"].append(rec)
+
+                observations.append({
+                    "symbol": sym,
+                    "date": t_iso,
+                    "atr": atr_t,
+                    "g1_safe": g1_safe,
+                    "g3_pass": g3_pass,
+                    "g4_pass": g4_pass,
+                    "g5_pass": g5_pass,
+                    "is_signal": is_signal,
+                    "outcomes": outcomes,
+                })
+
+        pooled_sessions += sym_sessions
+        pooled_signals += sym_signals
+        pooled_warmup += sym_warmup
+        for k in pooled_no_data:
+            pooled_no_data[k] += sym_no_data[k]
+        for h in horizon_tuple:
+            pooled_missing[h] += sym_missing[h]
+            pooled_purged[h] += sym_purged[h]
+
+        missing_by_sym[sym] = sym_missing
+        purged_by_sym[sym] = sym_purged
+        warmup_by_sym[sym] = sym_warmup
+        no_data_by_sym[sym] = sym_no_data
+        per_symbol[sym] = _build_track3_scope_summary(
+            horizons=horizon_tuple,
+            buckets=sym_buckets,
+            sessions=sym_sessions,
+            signal_sessions=sym_signals,
+            warmup_skipped=sym_warmup,
+            gate_no_data_counts=sym_no_data,
+            missing_horizon_counts=sym_missing,
+            purged_counts=sym_purged,
+            in_bars=in_bars,
+        )
+
+    pooled = _build_track3_scope_summary(
+        horizons=horizon_tuple,
+        buckets=pooled_buckets,
+        sessions=pooled_sessions,
+        signal_sessions=pooled_signals,
+        warmup_skipped=pooled_warmup,
+        gate_no_data_counts=pooled_no_data,
+        missing_horizon_counts=pooled_missing,
+        purged_counts=pooled_purged,
+    )
+
+    return Track3Result(
+        horizons=horizon_tuple,
+        base_symbols=base_syms,
+        excursion_sign=TRACK3_EXCURSION_SIGN,
+        atr_period=atr_period,
+        per_symbol=per_symbol,
+        pooled=pooled,
+        missing_horizon_counts=missing_by_sym,
+        purged_counts=purged_by_sym,
+        warmup_skipped=warmup_by_sym,
+        gate_no_data_counts=no_data_by_sym,
+        observations=observations,
+    )
+
+
+def track3_summary_for_report(result: Track3Result) -> dict[str, Any]:
+    """JSON-safe Track 3 summary for ``report.json`` (omits per-session observations)."""
+    return {
+        "horizons": list(result.horizons),
+        "base_symbols": list(result.base_symbols),
+        "excursion_sign": result.excursion_sign,
+        "atr_period": result.atr_period,
+        "eval_start": TRACK3_EVAL_START,
+        "eval_end": TRACK3_EVAL_END,
+        "holdout_start": TRACK3_HOLDOUT_START,
+        "holdout_end": TRACK3_HOLDOUT_END,
+        "pooled": copy.deepcopy(result.pooled),
+        "per_symbol": copy.deepcopy(result.per_symbol),
+        "warmup_skipped": dict(result.warmup_skipped),
+        "gate_no_data_counts": {s: dict(v) for s, v in result.gate_no_data_counts.items()},
+        "missing_horizon_counts": {
+            s: {str(h): c for h, c in v.items()} for s, v in result.missing_horizon_counts.items()
+        },
+        "purged_counts": {
+            s: {str(h): c for h, c in v.items()} for s, v in result.purged_counts.items()
+        },
+    }
