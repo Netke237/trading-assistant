@@ -1457,3 +1457,25 @@ class TestT3LifecycleAllowlists:
         assert rs_row.score is None
         assert rs_row.detail["reason"] == "no_benchmark_data"
 
+        # Extra trailing/future benchmark bars, missing interior bar, and reversed order
+        # must also drop classic_bench because Classic _roc indexes by position.
+        trailing_extra = list(fx["market_bars"][:105])
+        missing_interior = list(fx["market_bars"][:95]) + list(fx["market_bars"][96:100])
+        reversed_bench = list(reversed(fx["market_bars"][:100]))
+        for bad_bench in (trailing_extra, missing_interior, reversed_bench):
+            bad_rows = compare_trend_methods(
+                "TEST",
+                direction="Bullish",
+                horizon="Swing",
+                horizon_preset="Swing",
+                bars=bars,
+                benchmark_candles=bad_bench,
+                bars_timeframe="daily",
+                as_of_index=None,
+                allow_trial_multi_factor=True,
+            )
+            bad_rs = {r.method: r for r in bad_rows}["relative_strength"]
+            assert bad_rs.measured is False
+            assert bad_rs.score is None
+            assert bad_rs.detail["reason"] == "no_benchmark_data"
+

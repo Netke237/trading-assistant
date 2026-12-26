@@ -1537,7 +1537,14 @@ def compare_trend_methods(
     if bars_timeframe is not None and classic_bench:
         ov_rs = (overrides or {}).get("rs_period")
         rs_p = int(ov_rs) if ov_rs is not None else int(classic_trend_cfg["relative_strength"]["rs_period"])
-        if _aligned_roc_pair(classic_bars, classic_bench, rs_p, timeframe=bars_timeframe) is None:
+        if (
+            rs_p < 1
+            or len(classic_bars) <= rs_p
+            or len(classic_bench) <= rs_p
+            or _aligned_roc_pair(classic_bars, classic_bench, rs_p, timeframe=bars_timeframe) is None
+            or _bar_key(classic_bench[-1], bars_timeframe) != _bar_key(classic_bars[-1], bars_timeframe)
+            or _bar_key(classic_bench[-(rs_p + 1)], bars_timeframe) != _bar_key(classic_bars[-(rs_p + 1)], bars_timeframe)
+        ):
             classic_bench = None
     for method in ("additive", "crossover", "relative_strength"):
         ov = dict(overrides or {})
