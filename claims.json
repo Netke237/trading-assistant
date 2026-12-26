@@ -2,18 +2,10 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/trend-validation-p02-940-78e4e046",
-      "claimed_at": "2026-12-25T20:32:21Z",
-      "expires_at": "2026-12-25T23:48:30Z",
-      "note": "P02.3 (#940): resumed after Kenneth approved R3-F1..R3-F5 fix + follow-up plan audit stage",
-      "task": "TREND-VALIDATION-P02"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/income-stage2-study-cdbbb0ed",
-      "claimed_at": "2026-12-25T20:45:51Z",
-      "expires_at": "2026-12-25T23:50:50Z",
-      "note": "#1140: Kenneth approved XL single-phase ticket cut + build",
+      "branch": "board/income-stage2-study-149e937b",
+      "claimed_at": "2026-12-26T05:05:11Z",
+      "expires_at": "2026-12-26T08:05:11Z",
+      "note": "resume: build T1 #1145 (scheduled board session)",
       "task": "INCOME-STAGE2-STUDY"
     }
   ]
