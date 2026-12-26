@@ -2,11 +2,11 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/income-stage2-study-149e937b",
-      "claimed_at": "2026-12-26T05:05:11Z",
-      "expires_at": "2026-12-26T08:05:11Z",
-      "note": "resume: build T1 #1145 (scheduled board session)",
-      "task": "INCOME-STAGE2-STUDY"
+      "branch": "board/trend-validation-p02-940-78e4e046",
+      "claimed_at": "2026-12-26T08:22:23Z",
+      "expires_at": "2026-12-26T11:22:23Z",
+      "note": "P02.3 (#940): resume T2 verification + T3 after quota reset",
+      "task": "TREND-VALIDATION-P02"
     }
   ]
 }
