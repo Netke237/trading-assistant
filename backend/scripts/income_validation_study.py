@@ -195,6 +195,37 @@ def render_report_md(report: dict) -> str:
         ],
         gr_rows,
     )
+    tr = report["trades"]
+    lines += [
+        "",
+        "## Trades",
+        "",
+        "- `contracts_per_trade`: 1 (collateral = `strike * 100`)",
+        "",
+    ]
+    tr_rows = [
+        [
+            run,
+            variant,
+            c["candidates"],
+            c["no_fill"],
+            c["no_put"],
+            c["skipped_overlap"],
+            c["incomplete"],
+            c["vix_missing"],
+            c["completed"],
+        ]
+        for run in iv.RUN_NAMES
+        for variant in iv.VARIANTS
+        for c in (tr[run][variant]["counts"],)
+    ]
+    lines += _table(
+        [
+            "Run", "Variant", "Candidates", "No Fill", "No Put",
+            "Skipped Overlap", "Incomplete", "VIX Missing", "Completed",
+        ],
+        tr_rows,
+    )
     lines += ["", "## Limits", ""]
     lines += [f"{idx}. {item}" for idx, item in enumerate(report["limits"], start=1)]
     return "\n".join(lines) + "\n"
@@ -244,6 +275,7 @@ def _build_report(
         symbols=gate_symbols,
         macro_valid_through=macro.coverage_end or macro.last_date,
     )
+    trade_result = iv.simulate_trades(cfg, replay, bars_by_symbol, vix)
     return {
         "header": header,
         "source": source,
@@ -280,6 +312,7 @@ def _build_report(
         "no_iv_inputs": chain_summary["no_iv_inputs"],
         "sample_chains": chain_summary["sample_chains"],
         "gate_replay": iv.gate_replay_summary(replay),
+        "trades": iv.trades_summary_for_report(trade_result),
         "limits": list(STUDY_LIMITS),
     }
 

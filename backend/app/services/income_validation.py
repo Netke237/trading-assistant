@@ -1,6 +1,6 @@
-"""INCOME-STAGE2-STUDY T2a/T2 (#1147/#1148): synthetic put chain, IV model, and gate replay.
+"""INCOME-STAGE2-STUDY T2a/T2/T3 (#1147/#1148/#1149): synthetic chain, gate replay, and trades.
 
-Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.3:
+Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.7:
   * synthetic weekly (<= 60d) and 3rd-Friday monthly (<= 130d) expiries adjusted
     backward to the preceding NYSE trading day when a Friday is closed;
   * strictly no-look-ahead 20-session realized vol, VIX/RV_SPY scaling ratio k_t,
@@ -10,7 +10,10 @@ Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.3:
   * Stage 1 Gate 1-5 + Gate 2 IV/swap replay through shipped functions with live
     lookback windows (now = t 20:00 America/New_York), Gate 1 checked on both signal
     session t and fill session f, clean pre-launch partner drops, ablations, and the
-    mechanical baseline (skipping Gates 1, 3, 4, and 5).
+    mechanical baseline (skipping Gates 1, 3, 4, and 5);
+  * next-session trade simulation with fill-day raw pricing scale, contracts=1 put
+    selection via apply_put_selection, greedy per-(run, variant, post_swap_symbol)
+    de-overlap, Decimal early buy-back vs expiry settlement, and daily marks.
 
 SAFETY: Income code never imports an order, broker, exposure, daily-risk or auto-trade
 module (tests/test_income_never_reaches_orders.py). To avoid running app/models/__init__.py
@@ -19,6 +22,7 @@ via importlib.util.spec_from_file_location. No database import, no network.
 """
 from __future__ import annotations
 
+import bisect
 import copy
 import importlib.util
 import math
@@ -32,11 +36,13 @@ from pathlib import Path
 from typing import Any
 
 from app.data.strike import canonical_strike
+from app.schemas.income import IncomeCandidate
 from app.scoring.contract_validator import hard_reject_liquidity_limits
 from app.services import income_chain
 from app.services import income_config
 from app.services import income_entry
 from app.services import income_market_safety
+from app.services import income_put_selection
 from app.services import income_swap
 from app.services import income_trend
 from app.services import income_universe
@@ -48,8 +54,16 @@ from app.services.scheduling_tz import MARKET_TZ
 RISK_FREE_RATE = 0.05
 DEFAULT_SPREAD_PCT = 8.0
 MIN_OPTION_BID = Decimal("0.05")
+OPTION_FEE_PER_LEG = Decimal("0.65")
 _CENT = Decimal("0.01")
 _HUNDRED = Decimal("100")
+
+VARIANTS: tuple[str, ...] = (
+    "monthly_churn",
+    "low_risk_weekly",
+    "set_and_forget",
+    "aggressive_assignment",
+)
 
 RV_WINDOW = 20
 RV_MIN_CLOSES = RV_WINDOW + 1
@@ -1050,4 +1064,450 @@ def gate_replay_summary(result: GateReplayResult) -> dict[str, Any]:
         "partner_not_listed_drops": sum(
             1 for d in result.universe_drops if d.reason == PARTNER_NOT_LISTED_REASON
         ),
+    }
+
+
+# ---------------------------------------------------------------------------
+# §3.4-3.7 Trade simulation, de-overlap, pricing scale, and daily marks (T3)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class TradeSimulationResult:
+    variants: tuple[str, ...]
+    counts: dict[str, dict[str, dict[str, int]]]
+    trades: dict[str, dict[str, list[dict[str, Any]]]]
+
+
+def _empty_trade_counts(candidates: int) -> dict[str, int]:
+    return {
+        "candidates": candidates,
+        "no_fill": 0,
+        "no_put": 0,
+        "skipped_overlap": 0,
+        "incomplete": 0,
+        "vix_missing": 0,
+        "completed": 0,
+    }
+
+
+def _vix_close_for_mark(vix: ivd.VixSeries | None, date_iso: str) -> float | None:
+    """Return ``vix.asof(date_iso)`` only while ``date_iso <= vix.last_date``."""
+    if vix is None or vix.last_date is None or date_iso > vix.last_date:
+        return None
+    return vix.asof(date_iso)
+
+
+def simulate_single_put_lifecycle(
+    *,
+    symbol: str,
+    bars: ivd.SymbolBars,
+    vix: ivd.VixSeries | None,
+    fill_date: str,
+    expiry: str,
+    strike: float,
+    credit: float,
+    sell_ask_fill: float,
+    buy_back_price: float,
+    scale: float,
+    iv_entry: float | None = None,
+    vix_entry: float | None = None,
+    spread_pct: float = DEFAULT_SPREAD_PCT,
+    risk_free_rate: float = RISK_FREE_RATE,
+    skew_enabled: bool = False,
+    mid_fn: Callable[[str, float, float], float] | None = None,
+) -> tuple[str, dict[str, Any] | None]:
+    """Simulate one open short put from fill session ``fill_date`` to exit.
+
+    Requires ``bars.last_date >= settlement_d`` (the last NYSE trading day on or before
+    ``expiry``) upfront so late-dataset early buy-back winners cannot enter the sample
+    while unclosed expiry-loss peers are excluded as ``incomplete``.
+
+    Early buy-back checks run on every bar strictly between ``fill_date`` and the
+    settlement bar (last bar dated ``<= expiry``) using exact ``Decimal`` comparison
+    ``sell_ask_u <= Decimal(str(buy_back_price))`` and charge 2x ``$0.65``. Otherwise
+    the put settles at expiry intrinsic value on the settlement bar and charges 1x
+    ``$0.65``.
+    """
+    _sym = symbol.strip().upper()
+    if not _is_finite_num(scale) or scale <= 0:
+        raise ValueError(f"{_sym}: scale must be finite and > 0 (got {scale!r})")
+    fill_d = date.fromisoformat(ivd.parse_strict_iso_date(fill_date, field_name="fill_date"))
+    expiry_d = date.fromisoformat(ivd.parse_strict_iso_date(expiry, field_name="expiry"))
+    settlement_d = _adjust_to_trading_day(expiry_d)
+    if settlement_d <= fill_d:
+        return "incomplete", None
+    if bars.last_date is None or bars.last_date < settlement_d.isoformat():
+        return "incomplete", None
+
+    lo = bisect.bisect_right(bars.dates, fill_date)
+    hi_incl = bisect.bisect_right(bars.dates, expiry)
+    if hi_incl <= lo:
+        return "incomplete", None
+    expiry_idx = hi_incl - 1
+
+    credit_d = Decimal(str(credit))
+    sell_ask_fill_d = Decimal(str(sell_ask_fill))
+    buy_back_d = Decimal(str(buy_back_price))
+    strike_d = Decimal(str(strike))
+    collateral_d = strike_d * _HUNDRED
+
+    m_f_d = (credit_d - sell_ask_fill_d) * _HUNDRED - OPTION_FEE_PER_LEG
+    marks: list[dict[str, Any]] = [
+        {"date": fill_date, "sell_ask": float(sell_ask_fill_d), "m": float(m_f_d)}
+    ]
+
+    for idx in range(lo, expiry_idx):
+        u_iso = bars.dates[idx]
+        u_d = date.fromisoformat(u_iso)
+        spot_p_u = bars.close[idx] * scale
+        t_u = (expiry_d - u_d).days / 365.0
+
+        if mid_fn is not None:
+            mid_u = float(mid_fn(u_iso, spot_p_u, t_u))
+        else:
+            vix_u = _vix_close_for_mark(vix, u_iso)
+            if vix_u is None:
+                return "vix_missing", None
+            iv_u_atm = iv_on_day(iv_entry, vix_u, vix_entry)
+            if iv_u_atm is None:
+                return "vix_missing", None
+            iv_u = skewed_iv(iv_u_atm, spot_p_u, float(strike), skew_enabled=skew_enabled)
+            mid_u = float(bs_price(spot_p_u, float(strike), t_u, risk_free_rate, iv_u, is_call=False))
+
+        _bid_u_d, sell_ask_u_d = haircut_bid_ask(mid_u, spread_pct)
+        if sell_ask_u_d <= buy_back_d:
+            net_pnl_d = (credit_d - buy_back_d) * _HUNDRED - OPTION_FEE_PER_LEG * 2
+            marks.append({"date": u_iso, "sell_ask": float(sell_ask_u_d), "m": float(net_pnl_d)})
+            days_held = max(1, (u_d - fill_d).days)
+            roc = float(net_pnl_d / collateral_d)
+            return "completed", {
+                "exit_date": u_iso,
+                "days_held": days_held,
+                "exit_reason": "early_buyback",
+                "assigned": False,
+                "assignment_loss": 0.0,
+                "net_pnl": float(net_pnl_d),
+                "collateral": float(collateral_d),
+                "return_on_collateral": roc,
+                "annualized_roc": roc * (365.0 / days_held),
+                "marks": marks,
+            }
+
+        m_u_d = (credit_d - sell_ask_u_d) * _HUNDRED - OPTION_FEE_PER_LEG
+        marks.append({"date": u_iso, "sell_ask": float(sell_ask_u_d), "m": float(m_u_d)})
+
+    exp_iso = bars.dates[expiry_idx]
+    exp_d = date.fromisoformat(exp_iso)
+    close_p_exp = bars.close[expiry_idx] * scale
+    assignment_loss_d = max(Decimal("0"), strike_d - Decimal(str(close_p_exp)))
+    net_pnl_d = (credit_d - assignment_loss_d) * _HUNDRED - OPTION_FEE_PER_LEG
+    assigned = assignment_loss_d > 0
+    exit_reason = "assigned_at_expiry" if assigned else "expired_worthless"
+    marks.append({"date": exp_iso, "sell_ask": float(assignment_loss_d), "m": float(net_pnl_d)})
+    days_held = max(1, (exp_d - fill_d).days)
+    roc = float(net_pnl_d / collateral_d)
+    return "completed", {
+        "exit_date": exp_iso,
+        "days_held": days_held,
+        "exit_reason": exit_reason,
+        "assigned": assigned,
+        "assignment_loss": float(assignment_loss_d),
+        "net_pnl": float(net_pnl_d),
+        "collateral": float(collateral_d),
+        "return_on_collateral": roc,
+        "annualized_roc": roc * (365.0 / days_held),
+        "marks": marks,
+    }
+
+
+def simulate_trades(
+    cfg: dict[str, Any],
+    replay: GateReplayResult,
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    vix: ivd.VixSeries,
+    *,
+    variants: Sequence[str] = VARIANTS,
+    spread_pct: float = DEFAULT_SPREAD_PCT,
+    risk_free_rate: float = RISK_FREE_RATE,
+    skew_enabled: bool = False,
+) -> TradeSimulationResult:
+    """Simulate trades across every run and variant from ``replay.fill_candidates``.
+
+    Prices everything on fill session ``f`` using a constant per-trade raw pricing scale
+    ``s = raw_close_f / adj_close_f`` (``1.0`` when ``raw_scale_unknown``), deep-copies
+    ``cfg`` with ``put_selection.contracts = 1``, and applies greedy de-overlap per
+    ``(run, variant, post_swap_symbol)`` over completed trades (``open_fill <= f <= open_exit``).
+    Excluded ``incomplete`` and ``vix_missing`` trades are counted, omitted from ``trades``,
+    and do not block ``open_until`` for later signals.
+    """
+    variant_tuple = tuple(variants)
+    cfg_1 = copy.deepcopy(cfg)
+    cfg_1["put_selection"]["contracts"] = 1
+
+    counts: dict[str, dict[str, dict[str, int]]] = {}
+    trades_out: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    open_until: dict[tuple[str, str, str], str] = {}
+
+    # Pure memoization across runs/variants within one simulate_trades call (all pricing
+    # parameters are fixed for this call). Open-position state stays strictly per
+    # (run, variant, post_swap_symbol).
+    expiries_by_date: dict[date, list[str]] = {}
+    chain_by_expiry: dict[tuple[str, str, str], dict[str, Any]] = {}
+    entry_inputs_cache: dict[tuple[str, str], tuple[float, float, float, float] | None] = {}
+    put_cache: dict[tuple[str, str, str, str], Any] = {}
+    lifecycle_cache: dict[
+        tuple[str, str, str, float, float, float, float, float],
+        tuple[str, dict[str, Any] | None],
+    ] = {}
+
+    def _entry_inputs(sym: str, f_iso: str) -> tuple[float, float, float, float] | None:
+        ekey = (sym, f_iso)
+        if ekey in entry_inputs_cache:
+            return entry_inputs_cache[ekey]
+        sb = bars_by_symbol.get(sym)
+        if sb is None or f_iso not in sb.index:
+            entry_inputs_cache[ekey] = None
+            return None
+        scale = pricing_scale(sb, f_iso)
+        iv_pair = compute_entry_iv(sb, bars_by_symbol, vix, f_iso)
+        if scale is None or iv_pair is None:
+            entry_inputs_cache[ekey] = None
+            return None
+        spot_p_f = (
+            sb.adj_close_by_date(f_iso)
+            if sb.raw_scale_unknown
+            else sb.raw_close_by_date(f_iso)
+        )
+        if spot_p_f is None or not _is_finite_num(spot_p_f) or spot_p_f <= 0:
+            entry_inputs_cache[ekey] = None
+            return None
+        iv_entry, vix_entry = iv_pair
+        val = (scale, iv_entry, vix_entry, float(spot_p_f))
+        entry_inputs_cache[ekey] = val
+        return val
+
+    def _cached_chain_fn(
+        base_chain_fn: Callable[..., dict[str, Any]],
+        sym: str,
+        f_iso: str,
+        f_date: date,
+    ) -> Callable[..., dict[str, Any]]:
+        def _fetch(
+            symbol: str,
+            dte_min: int,
+            dte_max: int,
+            today_et: date | None = None,
+        ) -> dict[str, Any]:
+            eff_date = today_et if today_et is not None else f_date
+            if eff_date not in expiries_by_date:
+                expiries_by_date[eff_date] = synthetic_expiries(eff_date)
+            exp = income_chain.pick_income_expiration(
+                expiries_by_date[eff_date], int(dte_min), int(dte_max), eff_date
+            )
+            if exp is None:
+                return {
+                    "status": "no_expiry_in_window",
+                    "expiry": None,
+                    "dte": None,
+                    "rows": [],
+                    "reason": "no expiry in window",
+                }
+            ckey = (sym, f_iso, exp)
+            if ckey not in chain_by_expiry:
+                chain_by_expiry[ckey] = base_chain_fn(symbol, dte_min, dte_max, today_et=eff_date)
+            return chain_by_expiry[ckey]
+
+        return _fetch
+
+    for run in RUN_NAMES:
+        raw_cands = replay.fill_candidates.get(run, [])
+        sorted_cands = sorted(
+            raw_cands,
+            key=lambda c: (c.fill_date, c.signal_date, c.symbol.strip().upper()),
+        )
+        counts[run] = {}
+        trades_out[run] = {}
+
+        for variant in variant_tuple:
+            bucket_counts = _empty_trade_counts(len(sorted_cands))
+            bucket_trades: list[dict[str, Any]] = []
+
+            for cand in sorted_cands:
+                sym = cand.symbol.strip().upper()
+                f_iso = cand.fill_date
+                key = (run, variant, sym)
+
+                open_exit = open_until.get(key)
+                if open_exit is not None and f_iso <= open_exit:
+                    bucket_counts["skipped_overlap"] += 1
+                    continue
+
+                entry = _entry_inputs(sym, f_iso)
+                if entry is None:
+                    bucket_counts["no_fill"] += 1
+                    continue
+                scale, iv_entry, vix_entry, spot_p_f = entry
+                sb = bars_by_symbol[sym]
+
+                pkey = (variant, sym, f_iso, cand.rsi_tier)
+                if pkey in put_cache:
+                    put = put_cache[pkey]
+                else:
+                    f_date = date.fromisoformat(f_iso)
+                    base_chain_fn, spot_fn = make_chain_and_spot_fns(
+                        bars_by_symbol,
+                        vix,
+                        as_of=f_date,
+                        spread_pct=spread_pct,
+                        risk_free_rate=risk_free_rate,
+                        skew_enabled=skew_enabled,
+                        spot_override=spot_p_f,
+                        scale_override=scale,
+                    )
+                    cand_obj = IncomeCandidate(
+                        symbol=sym,
+                        mapped_from=cand.mapped_from,
+                        iv_status="pass",
+                        rsi_tier=cand.rsi_tier,
+                        weekly_rsi=cand.weekly_rsi,
+                    )
+                    selected, _dropped = income_put_selection.apply_put_selection(
+                        cfg_1,
+                        [cand_obj],
+                        mode=variant,
+                        chain_fn=_cached_chain_fn(base_chain_fn, sym, f_iso, f_date),
+                        spot_fn=spot_fn,
+                        today_et=f_date,
+                    )
+                    put = selected[0].put if selected else None
+                    put_cache[pkey] = put
+
+                if put is None or put.ask is None or put.expiry is None:
+                    bucket_counts["no_put"] += 1
+                    continue
+
+                lkey = (
+                    sym,
+                    f_iso,
+                    put.expiry,
+                    float(put.strike),
+                    float(put.credit),
+                    float(put.ask),
+                    float(put.buy_back_price),
+                    scale,
+                )
+                if lkey in lifecycle_cache:
+                    status, cached_outcome = lifecycle_cache[lkey]
+                    outcome = None if cached_outcome is None else copy.deepcopy(cached_outcome)
+                else:
+                    status, outcome_raw = simulate_single_put_lifecycle(
+                        symbol=sym,
+                        bars=sb,
+                        vix=vix,
+                        fill_date=f_iso,
+                        expiry=put.expiry,
+                        strike=float(put.strike),
+                        credit=float(put.credit),
+                        sell_ask_fill=float(put.ask),
+                        buy_back_price=float(put.buy_back_price),
+                        scale=scale,
+                        iv_entry=iv_entry,
+                        vix_entry=vix_entry,
+                        spread_pct=spread_pct,
+                        risk_free_rate=risk_free_rate,
+                        skew_enabled=skew_enabled,
+                    )
+                    lifecycle_cache[lkey] = (status, outcome_raw)
+                    outcome = None if outcome_raw is None else copy.deepcopy(outcome_raw)
+
+                if status != "completed" or outcome is None:
+                    bucket_counts[status] += 1
+                    continue
+
+                open_until[key] = outcome["exit_date"]
+                bucket_counts["completed"] += 1
+                bucket_trades.append({
+                    "run": run,
+                    "variant": variant,
+                    "signal_date": cand.signal_date,
+                    "fill_date": f_iso,
+                    "entry_date": f_iso,
+                    "symbol": sym,
+                    "mapped_from": cand.mapped_from,
+                    "rsi_tier": cand.rsi_tier,
+                    "strike": float(put.strike),
+                    "expiry": put.expiry,
+                    "dte": put.dte,
+                    "credit": float(put.credit),
+                    "buy_back_price": float(put.buy_back_price),
+                    "collateral": outcome["collateral"],
+                    "scale": scale,
+                    "raw_scale_unknown": sb.raw_scale_unknown,
+                    "exit_date": outcome["exit_date"],
+                    "days_held": outcome["days_held"],
+                    "exit_reason": outcome["exit_reason"],
+                    "assigned": outcome["assigned"],
+                    "assignment_loss": outcome["assignment_loss"],
+                    "net_pnl": outcome["net_pnl"],
+                    "return_on_collateral": outcome["return_on_collateral"],
+                    "annualized_roc": outcome["annualized_roc"],
+                    "iv_entry": iv_entry,
+                    "vix_entry": vix_entry,
+                    "marks": outcome["marks"],
+                })
+
+            counts[run][variant] = bucket_counts
+            trades_out[run][variant] = bucket_trades
+
+    return TradeSimulationResult(
+        variants=variant_tuple,
+        counts=counts,
+        trades=trades_out,
+    )
+
+
+def _summarize_trade_for_report(trade: dict[str, Any]) -> dict[str, Any]:
+    marks = trade["marks"]
+    return {
+        "signal_date": trade["signal_date"],
+        "fill_date": trade["fill_date"],
+        "symbol": trade["symbol"],
+        "mapped_from": trade["mapped_from"],
+        "rsi_tier": trade["rsi_tier"],
+        "strike": trade["strike"],
+        "expiry": trade["expiry"],
+        "dte": trade["dte"],
+        "credit": trade["credit"],
+        "buy_back_price": trade["buy_back_price"],
+        "collateral": trade["collateral"],
+        "scale": trade["scale"],
+        "raw_scale_unknown": trade["raw_scale_unknown"],
+        "exit_date": trade["exit_date"],
+        "days_held": trade["days_held"],
+        "exit_reason": trade["exit_reason"],
+        "assigned": trade["assigned"],
+        "assignment_loss": trade["assignment_loss"],
+        "net_pnl": trade["net_pnl"],
+        "return_on_collateral": trade["return_on_collateral"],
+        "annualized_roc": trade["annualized_roc"],
+        "marks_count": len(marks),
+        "min_mark": min((m["m"] for m in marks), default=None),
+        "final_mark": marks[-1]["m"] if marks else None,
+    }
+
+
+def trades_summary_for_report(result: TradeSimulationResult) -> dict[str, Any]:
+    """JSON-safe per-run, per-variant trade counts and summaries (omits raw daily marks)."""
+    return {
+        run: {
+            variant: {
+                "counts": dict(result.counts[run][variant]),
+                "trades_summary": [
+                    _summarize_trade_for_report(t)
+                    for t in result.trades[run][variant]
+                ],
+            }
+            for variant in result.variants
+        }
+        for run in RUN_NAMES
     }
