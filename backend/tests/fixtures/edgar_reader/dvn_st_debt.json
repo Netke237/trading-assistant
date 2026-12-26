@@ -1,0 +1,24 @@
+{
+ "cik": 1090012,
+ "entityName": "DEVON ENERGY CORP/DE",
+ "facts": {"us-gaap": {
+  "NetIncomeLoss": {"units": {"USD": [
+   {"start": "2025-01-01", "end": "2025-12-31", "val": 2642000000, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18"}
+  ]}},
+  "LongTermDebtNoncurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 7391000000, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18"}
+  ]}},
+  "LongTermDebtCurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 998000000, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18"}
+  ]}},
+  "LongTermDebt": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 8389000000, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18"}
+  ]}},
+  "ShortTermBorrowings": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 998000000, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18"}
+  ]}},
+  "CommercialPaper": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 0, "accn": "0001193125-26-056485", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-18", "frame": "CY2025Q4I"}
+  ]}}
+ }}
+}

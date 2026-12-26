@@ -1,0 +1,30 @@
+{
+ "cik": 76334,
+ "entityName": "PARKER-HANNIFIN CORPORATION",
+ "facts": {"us-gaap": {
+  "RevenueFromContractWithCustomerExcludingAssessedTax": {"units": {"USD": [
+   {"start": "2024-07-01", "end": "2025-06-30", "val": 19850000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"start": "2024-07-01", "end": "2025-06-30", "val": 19850000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025"}
+  ]}},
+  "LongTermDebt": {"units": {"USD": [
+   {"end": "2025-06-30", "val": 7501000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"end": "2025-06-30", "val": 7501000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025Q2I"}
+  ]}},
+  "LongTermDebtAndCapitalLeaseObligations": {"units": {"USD": [
+   {"end": "2025-06-30", "val": 7494000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"end": "2025-06-30", "val": 7494000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025Q2I"}
+  ]}},
+  "LongTermDebtAndCapitalLeaseObligationsCurrent": {"units": {"USD": [
+   {"end": "2025-06-30", "val": 1791000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"end": "2025-06-30", "val": 1791000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025Q2I"}
+  ]}},
+  "CommercialPaper": {"units": {"USD": [
+   {"end": "2025-06-30", "val": 1800000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"end": "2025-06-30", "val": 1800000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025Q2I"}
+  ]}},
+  "DebtCurrent": {"units": {"USD": [
+   {"end": "2025-06-30", "val": 7000000, "accn": "0000076334-25-000035", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2025-08-22"},
+   {"end": "2025-06-30", "val": 7000000, "accn": "0000076334-26-000105", "fy": 2026, "fp": "FY", "form": "10-K", "filed": "2026-08-21", "frame": "CY2025Q2I"}
+  ]}}
+ }}
+}

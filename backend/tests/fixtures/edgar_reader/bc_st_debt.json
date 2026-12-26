@@ -1,0 +1,27 @@
+{
+ "cik": 14930,
+ "entityName": "Brunswick Corporation",
+ "facts": {"us-gaap": {
+  "NetIncomeLoss": {"units": {"USD": [
+   {"start": "2025-01-01", "end": "2025-12-31", "val": -137300000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13", "frame": "CY2025"}
+  ]}},
+  "LongTermDebtNoncurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 1806800000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13"}
+  ]}},
+  "LongTermDebtCurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 295400000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13"}
+  ]}},
+  "LongTermDebt": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 2120800000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13", "frame": "CY2025Q4I"}
+  ]}},
+  "DebtLongtermAndShorttermCombinedAmount": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 2102200000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13"}
+  ]}},
+  "CommercialPaper": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 290000000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13", "frame": "CY2025Q4I"}
+  ]}},
+  "DebtCurrent": {"units": {"USD": [
+   {"end": "2025-12-31", "val": 295400000, "accn": "0000014930-26-000027", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-13"}
+  ]}}
+ }}
+}
