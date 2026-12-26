@@ -459,6 +459,145 @@ def _trend_relative_strength(
     return RuleResult("trend", "REJECT", 10, detail)
 
 
+_HORIZON_TO_PRESET: dict[str, str] = {
+    "Intraday": "Intraday",
+    "Swing": "Swing",
+    "Position": "Position",
+}
+_TREND_GATE_REASONS = frozenset({
+    "formula_not_enabled",
+    "unknown_trend_method",
+    "invalid_trend_methods_config",
+    "unsupported_horizon_preset",
+})
+_TREND_Q43_CAUTION_ALIGNMENTS = frozenset({
+    "Conflicting",
+    "Countertrend",
+    "Opposite",
+    "Emerging",
+})
+
+
+def _frozen_mf_config(cfg_mf: dict, preset: str) -> dict:
+    return copy.deepcopy({
+        "threshold_version": cfg_mf["threshold_version"],
+        "approval_status": cfg_mf["approval_status"],
+        "enabled": cfg_mf["enabled"],
+        "weights": cfg_mf["weights"],
+        "status_thresholds": cfg_mf["status_thresholds"],
+        "minimum_trend_qualification": cfg_mf["minimum_trend_qualification"],
+        "preset_params": cfg_mf["horizons"][preset],
+    })
+
+
+def _trend_multi_factor(
+    bars: list[dict],
+    direction: Direction,
+    horizon: Horizon,
+    *,
+    horizon_preset: str | None = None,
+    bars_timeframe: str | None = None,
+    trend_bars: list[dict] | None = None,
+    benchmark_candles: list[dict] | None = None,
+    sector_benchmark_candles: list[dict] | None = None,
+    primary_series_bars: dict[str, list[dict]] | None = None,
+    trend_methods_config: dict | None = None,
+    allow_trial_multi_factor: bool = False,
+) -> tuple[RuleResult, dict | None]:
+    from app.scoring.trend_assessment import TIMEFRAME_SPECS
+    from app.scoring.trend_methods import (
+        evaluate_multi_factor_trend,
+        load_trend_methods_config,
+        validate_trend_methods_config,
+    )
+
+    try:
+        cfg_mf = (
+            validate_trend_methods_config(trend_methods_config)
+            if trend_methods_config is not None
+            else load_trend_methods_config()
+        )
+    except (ValueError, OSError, yaml.YAMLError) as exc:
+        return (
+            RuleResult(
+                "trend",
+                "REJECT",
+                0,
+                {
+                    "method": "multi_factor",
+                    "reason": "invalid_trend_methods_config",
+                    "error": str(exc),
+                    "score": None,
+                    "unrounded_score": None,
+                },
+                measured=False,
+            ),
+            None,
+        )
+
+    resolved_preset = (
+        horizon_preset if horizon_preset is not None else _HORIZON_TO_PRESET.get(horizon)
+    )
+    frozen_cfg = (
+        _frozen_mf_config(cfg_mf, resolved_preset)
+        if isinstance(resolved_preset, str) and resolved_preset in TIMEFRAME_SPECS
+        else None
+    )
+
+    if not cfg_mf["enabled"] and not allow_trial_multi_factor:
+        return (
+            RuleResult(
+                "trend",
+                "REJECT",
+                0,
+                {
+                    "method": "multi_factor",
+                    "reason": "formula_not_enabled",
+                    "threshold_version": cfg_mf["threshold_version"],
+                    "approval_status": cfg_mf["approval_status"],
+                    "approved": False,
+                    "score": None,
+                    "unrounded_score": None,
+                },
+                measured=False,
+            ),
+            frozen_cfg,
+        )
+
+    if not isinstance(resolved_preset, str) or resolved_preset not in TIMEFRAME_SPECS:
+        return (
+            RuleResult(
+                "trend",
+                "REJECT",
+                0,
+                {
+                    "method": "multi_factor",
+                    "reason": "unsupported_horizon_preset",
+                    "horizon_preset": horizon_preset,
+                    "score": None,
+                    "unrounded_score": None,
+                },
+                measured=False,
+            ),
+            None,
+        )
+
+    eval_bars = trend_bars if trend_bars is not None else bars
+    mf = evaluate_multi_factor_trend(
+        eval_bars,
+        direction=direction,
+        horizon_preset=resolved_preset,
+        config=cfg_mf,
+        bars_timeframe=bars_timeframe,
+        market_benchmark_bars=benchmark_candles,
+        sector_benchmark_bars=sector_benchmark_candles,
+        primary_series_bars=primary_series_bars,
+    )
+    if not mf.measured:
+        return RuleResult("trend", "CAUTION", 0, mf.to_detail_dict(), measured=False), frozen_cfg
+    return RuleResult("trend", mf.status, mf.score, mf.to_detail_dict(), measured=True), frozen_cfg
+
+
 def _rule_trend(
     closes: list[float],
     cfg: dict,
@@ -467,13 +606,50 @@ def _rule_trend(
     ma_func=None,
     bars: list[dict] | None = None,
     benchmark_closes: list[float] | None = None,
+    horizon: Horizon = "Swing",
+    horizon_preset: str | None = None,
+    bars_timeframe: str | None = None,
+    trend_bars: list[dict] | None = None,
+    benchmark_candles: list[dict] | None = None,
+    sector_benchmark_candles: list[dict] | None = None,
+    primary_series_bars: dict[str, list[dict]] | None = None,
+    trend_methods_config: dict | None = None,
+    allow_trial_multi_factor: bool = False,
 ) -> RuleResult:
     method = cfg["trend"].get("method", "additive")
     if method == "additive":
         return _trend_additive(closes, cfg, direction, bars=bars)
+    if method == "crossover":
+        return _trend_crossover(closes, cfg, direction, ma_func=ma_func)
     if method == "relative_strength":
         return _trend_relative_strength(closes, cfg, direction, benchmark_closes=benchmark_closes)
-    return _trend_crossover(closes, cfg, direction, ma_func=ma_func)
+    if method == "multi_factor":
+        result, _ = _trend_multi_factor(
+            bars or [],
+            direction,
+            horizon,
+            horizon_preset=horizon_preset,
+            bars_timeframe=bars_timeframe,
+            trend_bars=trend_bars,
+            benchmark_candles=benchmark_candles,
+            sector_benchmark_candles=sector_benchmark_candles,
+            primary_series_bars=primary_series_bars,
+            trend_methods_config=trend_methods_config,
+            allow_trial_multi_factor=allow_trial_multi_factor,
+        )
+        return result
+    return RuleResult(
+        "trend",
+        "REJECT",
+        0,
+        {
+            "method": method,
+            "reason": "unknown_trend_method",
+            "score": None,
+            "unrounded_score": None,
+        },
+        measured=False,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1146,6 +1322,14 @@ def score_stock(
     regime_gate: dict | None = None,
     fundamentals: "FundamentalHealth | None" = None,
     fundamentals_gate: "dict | None" = None,
+    *,
+    horizon_preset: str | None = None,
+    bars_timeframe: str | None = None,
+    trend_bars: list[dict] | None = None,
+    sector_benchmark_candles: list[dict] | None = None,
+    primary_series_bars: dict[str, list[dict]] | None = None,
+    trend_methods_config: dict | None = None,
+    allow_trial_multi_factor: bool = False,
 ) -> StockScoreCard:
     """
     Score a stock for the given direction and horizon.
@@ -1238,7 +1422,25 @@ def score_stock(
     volumes = [b["volume"] for b in bars]
     benchmark_closes = [b["close"] for b in benchmark_candles] if benchmark_candles else None
 
-    trend_result            = _rule_trend(closes, cfg, direction, ma_func=ma_func, bars=bars, benchmark_closes=benchmark_closes)
+    frozen_mf_config: dict | None = None
+    if cfg["trend"].get("method", "additive") == "multi_factor":
+        trend_result, frozen_mf_config = _trend_multi_factor(
+            bars,
+            direction,
+            horizon,
+            horizon_preset=horizon_preset,
+            bars_timeframe=bars_timeframe,
+            trend_bars=trend_bars,
+            benchmark_candles=benchmark_candles,
+            sector_benchmark_candles=sector_benchmark_candles,
+            primary_series_bars=primary_series_bars,
+            trend_methods_config=trend_methods_config,
+            allow_trial_multi_factor=allow_trial_multi_factor,
+        )
+    else:
+        trend_result = _rule_trend(
+            closes, cfg, direction, ma_func=ma_func, bars=bars, benchmark_closes=benchmark_closes
+        )
     pullback_result         = _rule_pullback(bars, cfg, direction)
     trigger_result, vol_bonus = _rule_trigger(bars, cfg, volumes, direction, scoring_mode=scoring_mode)
     event_result            = _rule_event(earnings_date, dividend_date, cfg, scoring_mode=scoring_mode)
@@ -1280,6 +1482,29 @@ def score_stock(
         caps.append({"name": name, "status": cap, "before": before,
                      "after": final_status, "detail": copy.deepcopy(detail),
                      "config": copy.deepcopy(config)})
+
+    trend_score_withheld = False
+    composite_score_unavailable = False
+    _trend_detail = trend_result.detail
+    if _trend_detail.get("method") == "multi_factor" or _trend_detail.get("reason") == "unknown_trend_method":
+        _mf_cfg_or_empty = frozen_mf_config if frozen_mf_config is not None else {}
+        _trend_reason = _trend_detail.get("reason")
+        if _trend_reason in _TREND_GATE_REASONS:
+            before = final_status
+            final_status = _worse(final_status, "REJECT")
+            record_cap("trend_method_gate", "REJECT", before, _trend_detail, _mf_cfg_or_empty)
+            trend_score_withheld = True
+            composite_score_unavailable = True
+        elif not trend_result.measured:
+            before = final_status
+            final_status = _worse(final_status, "CAUTION")
+            record_cap("multi_factor_incomplete", "CAUTION", before, _trend_detail, _mf_cfg_or_empty)
+            trend_score_withheld = True
+            composite_score_unavailable = True
+        elif _trend_detail.get("alignment") in _TREND_Q43_CAUTION_ALIGNMENTS:
+            before = final_status
+            final_status = _worse(final_status, "CAUTION")
+            record_cap("trend_alignment", "CAUTION", before, _trend_detail, _mf_cfg_or_empty)
 
     # Pullback timing veto: a REJECT pullback means the setup timing is wrong.
     # Cap at CAUTION so the candidate remains visible but cannot PASS.
@@ -1383,12 +1608,15 @@ def score_stock(
     # Gate RuleResults are not weighted components, even when they have scores.
     components = {}
     for r in rules[:5]:
-        rule_config = copy.deepcopy(cfg[r.name])
-        if r.name == "trend":
-            rule_config["crossover"]["ma_type"] = ma_type
-        elif r.name == "vol" and scoring_mode == "stock":
-            rule_config = {"volume_lookback_bars": cfg["trigger"]["volume_lookback_bars"],
-                           "rvol_bands": [2.0, 1.2, 0.8]}
+        if r.name == "trend" and r.detail.get("method") == "multi_factor" and frozen_mf_config is not None:
+            rule_config = copy.deepcopy(frozen_mf_config)
+        else:
+            rule_config = copy.deepcopy(cfg[r.name])
+            if r.name == "trend":
+                rule_config["crossover"]["ma_type"] = ma_type
+            elif r.name == "vol" and scoring_mode == "stock":
+                rule_config = {"volume_lookback_bars": cfg["trigger"]["volume_lookback_bars"],
+                               "rvol_bands": [2.0, 1.2, 0.8]}
         components[r.name] = {
             "name": r.name, "wire_name": "volatility" if r.name == "vol" else r.name,
             "raw_score": r.score, "status": r.status, "measured": r.measured,
@@ -1407,6 +1635,10 @@ def score_stock(
         "gate_config": copy.deepcopy({"confidence": confidence_gate, "regime": regime_gate,
                                       "fundamentals": fundamentals_gate}),
     }
+    if trend_score_withheld:
+        explanation["trend_score_withheld"] = True
+    if composite_score_unavailable:
+        explanation["composite_score_unavailable"] = True
 
     return StockScoreCard(
         symbol=symbol,
