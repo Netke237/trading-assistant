@@ -1,14 +1,6 @@
 {
   "claims": [
     {
-      "agent": "claude",
-      "branch": "board/trend-validation-p02-940-78e4e046",
-      "claimed_at": "2026-12-26T08:22:23Z",
-      "expires_at": "2026-12-26T11:53:53Z",
-      "note": "P02.3 (#940): resume T2 verification + T3 after quota reset",
-      "task": "TREND-VALIDATION-P02"
-    },
-    {
       "agent": "gemini",
       "branch": "board/income-stage2-study-164addb9",
       "claimed_at": "2026-12-26T08:26:36Z",
