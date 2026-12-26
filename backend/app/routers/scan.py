@@ -894,6 +894,7 @@ async def _process_symbol(
     if card_pre.status == "REJECT":
         bd = {r.name: r.score for r in card_pre.rules}
         if _is_trend_method_unmeasured(card_pre):
+            bd["trend"] = None
             _mf_reason = f"direction_conviction_unmeasured: no trend measurement for {direction} {horizon}"
             log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": _mf_reason})
             return RejectedCandidate(symbol=symbol, reason=_mf_reason, breakdown=bd)
@@ -1015,6 +1016,11 @@ async def _process_symbol(
     )
     if card.status == "REJECT":
         bd = {r.name: r.score for r in card.rules}
+        if _is_trend_method_unmeasured(card):
+            bd["trend"] = None
+            _mf_reason = f"direction_conviction_unmeasured: no trend measurement for {direction} {horizon}"
+            log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": _mf_reason})
+            return RejectedCandidate(symbol=symbol, reason=_mf_reason, breakdown=bd)
         log_event("candidate_rejected", scan_id, {"symbol": symbol, "reason": f"Score gate: score {card.score} rejected"})
         return RejectedCandidate(symbol=symbol, reason=f"Score gate: score {card.score} rejected", breakdown=bd)
 

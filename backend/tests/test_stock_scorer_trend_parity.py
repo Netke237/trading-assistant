@@ -596,6 +596,7 @@ class TestFourMethodDispatchAndGating:
         assert card.explanation is not None
         assert card.explanation["trend_score_withheld"] is True
         assert card.explanation["composite_score_unavailable"] is True
+        assert card.explanation["components"]["trend"]["config"] == {}
         assert any(c["name"] == "trend_method_gate" and c["status"] == "REJECT" for c in card.explanation["caps"])
 
     @pytest.mark.parametrize("bad_preset", ["Custom", "UnknownPreset", ""])
@@ -1232,6 +1233,8 @@ class TestT3RouterWiringAndFailClosed:
             in out.verdict.entry_note
         )
         assert f"score {card.score}" not in out.verdict.entry_note
+        trend_rule = next(r for r in out.rules if r.name == "trend")
+        assert trend_rule.score is None
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("horizon", ["Intraday", "Swing", "Position"])
@@ -1280,6 +1283,7 @@ class TestT3RouterWiringAndFailClosed:
 
         assert isinstance(res, RejectedCandidate)
         assert res.reason == f"direction_conviction_unmeasured: no trend measurement for Bullish {horizon}"
+        assert res.breakdown is not None and res.breakdown["trend"] is None
         chain.assert_not_awaited()
         assert len(captured) == 1
         kw = captured[0]["kwargs"]

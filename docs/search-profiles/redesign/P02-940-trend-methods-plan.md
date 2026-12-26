@@ -95,7 +95,7 @@ All horizon parameters above are explicitly **trial** values (uncalibrated). Str
 
 ### 2. Pure Multi-Factor Trend Engine & Cross-Method Comparison (`backend/app/scoring/trend_methods.py`)
 
-Zero I/O except `load_trend_methods_config(path=None)` (cached via `lru_cache(maxsize=1)` when `path is None`, never mutates returned dicts via `copy.deepcopy`). Uses `trend_assessment.TIMEFRAME_SPECS` for preset timeframes and reuses `stock_scorer._ema`, `_sma`, `_slope`, `_wilder_smooth`, `_roc` (imported inside helper functions with zero circular imports).
+Zero I/O except `load_trend_methods_config(path=None)` (cached via content-keyed `_DEFAULT_CONFIG_CACHE` matching disk bytes when `path is None`, never mutates returned dicts via `copy.deepcopy`; avoids unregistered `@lru_cache` per DOCC-4 / `test_t16_every_cached_function_is_registered_or_allowlisted`). Uses `trend_assessment.TIMEFRAME_SPECS` for preset timeframes and reuses `stock_scorer._ema`, `_sma`, `_slope`, `_wilder_smooth`, `_roc` (imported inside helper functions with zero circular imports).
 
 #### Dataclasses (all `@dataclass(frozen=True)`)
 - `SwingPoint(index: int, price: float, kind: Literal["high", "low"], confirmed_at_index: int)`

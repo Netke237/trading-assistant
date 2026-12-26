@@ -1608,8 +1608,8 @@ def score_stock(
     # Gate RuleResults are not weighted components, even when they have scores.
     components = {}
     for r in rules[:5]:
-        if r.name == "trend" and r.detail.get("method") == "multi_factor" and frozen_mf_config is not None:
-            rule_config = copy.deepcopy(frozen_mf_config)
+        if r.name == "trend" and r.detail.get("method") == "multi_factor":
+            rule_config = copy.deepcopy(frozen_mf_config) if frozen_mf_config is not None else {}
         else:
             rule_config = copy.deepcopy(cfg[r.name])
             if r.name == "trend":

@@ -1579,8 +1579,15 @@ async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundT
         next_event_days=core.next_event_days, next_event_label=core.next_event_label,
         earnings_days=core.earnings_days, earnings_veto=core.earnings_veto,
         earnings_hold=getattr(core, "earnings_hold", False),
-        rules=[RuleContribution(name=r.name, status=r.status, score=r.score, detail=r.detail or {})
-               for r in card.rules],
+        rules=[
+            RuleContribution(
+                name=r.name,
+                status=r.status,
+                score=None if (r.name == "trend" and _is_trend_method_unmeasured(card)) else r.score,
+                detail=r.detail or {},
+            )
+            for r in card.rules
+        ],
         gate_flags=[GateFlag(**g) for g in core.gate_flags],
         ema_trend=_ema_trend(closes), iv_rank=None,
         regime_by_horizon=regime_by_horizon, sector=sector_tile, sector_rs=sector_rs,

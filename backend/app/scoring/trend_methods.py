@@ -696,17 +696,15 @@ def _aligned_roc_pair(
     return stock_roc, ref_roc
 
 
-def directional_adx_di(
+def _directional_adx_di_with_reason(
     bars: list[dict] | None,
     period: int = 14,
-) -> tuple[float, float, float] | None:
-    """Return ``(adx, plus_di, minus_di)`` using Wilder smoothing, or ``None``.
-
-    Requires ``len(bars) >= 2 * period + 1`` and strictly positive finite
-    ``atr_s[-1]`` (never carries forward stale DI from an earlier non-flat bar).
-    """
-    if bars is None or len(bars) < 2 * period + 1 or not _all_bars_valid(bars):
-        return None
+) -> tuple[tuple[float, float, float] | None, str]:
+    """Return ``((adx, plus_di, minus_di), 'ok')`` or ``(None, reason)``."""
+    if bars is None or len(bars) < 2 * period + 1:
+        return None, "insufficient_bars_for_adx"
+    if not _all_bars_valid(bars):
+        return None, "invalid_bar_data"
 
     from app.scoring.stock_scorer import _wilder_smooth
 
@@ -730,7 +728,7 @@ def directional_adx_di(
     mdm_s = _wilder_smooth(minus_dm, period)
     n = min(len(atr_s), len(pdm_s), len(mdm_s))
     if n == 0 or not math.isfinite(atr_s[-1]) or atr_s[-1] <= 0.0:
-        return None
+        return None, "zero_atr_latest_bar"
 
     dx_vals: list[float] = []
     for i in range(n):
@@ -743,18 +741,31 @@ def directional_adx_di(
         dx_vals.append(100.0 * abs(dp - dm) / di_sum if di_sum > 0.0 else 0.0)
 
     if len(dx_vals) < period:
-        return None
+        return None, "insufficient_bars_for_adx"
     adx_s = _wilder_smooth(dx_vals, period)
     if not adx_s:
-        return None
+        return None, "insufficient_bars_for_adx"
 
     latest_atr = atr_s[-1]
     plus_di = 100.0 * pdm_s[-1] / latest_atr
     minus_di = 100.0 * mdm_s[-1] / latest_atr
     adx_val = adx_s[-1]
     if not (math.isfinite(adx_val) and math.isfinite(plus_di) and math.isfinite(minus_di)):
-        return None
-    return (adx_val, plus_di, minus_di)
+        return None, "invalid_bar_data"
+    return (adx_val, plus_di, minus_di), "ok"
+
+
+def directional_adx_di(
+    bars: list[dict] | None,
+    period: int = 14,
+) -> tuple[float, float, float] | None:
+    """Return ``(adx, plus_di, minus_di)`` using Wilder smoothing, or ``None``.
+
+    Requires ``len(bars) >= 2 * period + 1`` and strictly positive finite
+    ``atr_s[-1]`` (never carries forward stale DI from an earlier non-flat bar).
+    """
+    result, _ = _directional_adx_di_with_reason(bars, period)
+    return result
 
 
 def _detect_confirmed_swings(
@@ -1107,10 +1118,10 @@ def evaluate_multi_factor_trend(
             "directional_strength", None, w_ds, None, "Unavailable", "insufficient_bars_for_adx", {}
         )
     else:
-        adx_di = directional_adx_di(eval_bars, adx_period)
+        adx_di, adx_reason = _directional_adx_di_with_reason(eval_bars, adx_period)
         if adx_di is None:
             f_ds = TrendFactorResult(
-                "directional_strength", None, w_ds, None, "Unavailable", "zero_atr_latest_bar", {}
+                "directional_strength", None, w_ds, None, "Unavailable", adx_reason, {}
             )
         else:
             adx_val, plus_di, minus_di = adx_di
@@ -1189,6 +1200,8 @@ def evaluate_multi_factor_trend(
             stock_roc = _roc(closes, rs_period)
             ref_roc = _roc([float(v) for v in ref_closes], rs_period)
             diff = (stock_roc - ref_roc) if direction == "Bullish" else -(stock_roc - ref_roc)
+            if not math.isfinite(diff):
+                return False, None, None, False, "invalid_bar_data"
             return True, diff, _scale_rs_diff(diff, rs_caution_pct, rs_pass_pct), False, "ok"
 
         return False, None, None, False, missing_reason
@@ -1410,12 +1423,15 @@ def evaluate_multi_factor_trend(
             reasons=tuple(reasons_list),
         )
 
+    recomputed_sum = sum(
+        f.raw_score * f.weight for f in factors if f.raw_score is not None
+    )
     unrounded_score = sum(f.contribution for f in factors if f.contribution is not None)
     score = max(0, min(100, round(unrounded_score)))
-    reconciles = math.isclose(
-        sum(f.contribution for f in factors if f.contribution is not None),
-        unrounded_score,
-        abs_tol=1e-9,
+    reconciles = (
+        math.isfinite(unrounded_score)
+        and math.isfinite(recomputed_sum)
+        and math.isclose(recomputed_sum, unrounded_score, abs_tol=1e-9)
     )
     data_state = "Partial" if any(f.state == "Partial" for f in factors) else "Complete"
 
