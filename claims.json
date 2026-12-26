@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p02-940-78e4e046",
       "claimed_at": "2026-12-26T08:22:23Z",
-      "expires_at": "2026-12-26T11:32:00Z",
+      "expires_at": "2026-12-26T11:38:27Z",
       "note": "P02.3 (#940): resume T2 verification + T3 after quota reset",
       "task": "TREND-VALIDATION-P02"
     },
