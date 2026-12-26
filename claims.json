@@ -12,7 +12,7 @@
       "agent": "gemini",
       "branch": "board/income-stage2-study-164addb9",
       "claimed_at": "2026-12-26T08:26:36Z",
-      "expires_at": "2026-12-26T11:27:27Z",
+      "expires_at": "2026-12-26T11:35:05Z",
       "note": "Resume #1140: build #1145-#1153, code audit, PR, self-merge",
       "task": "INCOME-STAGE2-STUDY"
     }
