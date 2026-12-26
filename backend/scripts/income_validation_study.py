@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""income_validation_study.py -- offline Stage 2A validation study CLI (INCOME-STAGE2-STUDY).
+
+T1 (#1145) implements the CLI skeleton, input loading, manifest/coverage checks, and the
+deterministic ``inputs`` section of ``report.json`` and ``report.md``. Later tickets attach
+synthetic chains (T2a), gate replay (T2), trades (T3), Track 3 (T4), statistics (T5a), and
+crash/sensitivity/verdicts/full reports (T5b).
+
+Safety: strictly read-only. Never prints or writes database connection URLs.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import math
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+_BACKEND = Path(__file__).resolve().parents[1]
+_REPO = _BACKEND.parent
+if str(_BACKEND) not in sys.path:
+    sys.path[:0] = [str(_BACKEND)]
+
+from app.services import income_config  # noqa: E402
+from app.services import income_validation_data as ivd  # noqa: E402
+from app.services.scheduling_tz import MARKET_TZ  # noqa: E402
+
+FLOAT_DIGITS = 6
+HEADER_FIXTURE = "FIXTURE - NOT EVIDENCE"
+HEADER_REAL = "REAL DATA"
+
+STUDY_LIMITS = [
+    "Offline read-only study; live Income scan code and Unvalidated labels are untouched.",
+    "Gate 7 (earnings dates) and live open-interest history are not replayed.",
+    "Fixed current universe (survivorship bias biases bullish results upward).",
+    "Single-stock weeklies are modelled before ~2011-2013 listing availability.",
+    "Entries fill at the next NYSE session close after the signal session.",
+    "Option premiums are haircutted Black-Scholes estimates from modelled IV, not real quotes.",
+    "No dividends or early assignment are modelled.",
+    "Leveraged partner bars exist only from each fund's listing date (never fabricated).",
+]
+
+
+def round_floats(obj: Any, digits: int = FLOAT_DIGITS) -> Any:
+    """Recursively round floats; NaN / inf become None."""
+    if isinstance(obj, bool) or obj is None:
+        return obj
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            return None
+        rounded = round(obj, digits)
+        return 0.0 if rounded == 0 else rounded
+    if isinstance(obj, dict):
+        return {str(k): round_floats(v, digits) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [round_floats(v, digits) for v in obj]
+    return obj
+
+
+def dumps_canonical(obj: Any) -> str:
+    """Byte-stable JSON: sorted keys, rounded floats, ASCII escapes, trailing LF."""
+    return json.dumps(round_floats(obj), sort_keys=True, indent=1, ensure_ascii=True) + "\n"
+
+
+def _safe_write(out_dir: Path, name: str, text: str) -> Path:
+    """Write UTF-8 LF text to ``out_dir/name``; ``name`` must be a plain file name."""
+    if (
+        not name
+        or name in (".", "..")
+        or any(c in name for c in "/\\:")
+        or name != Path(name).name
+    ):
+        raise ValueError(f"refusing to write outside the output directory: {name!r}")
+    root = Path(out_dir).resolve()
+    target = (root / name).resolve()
+    if target.parent != root:
+        raise ValueError(f"refusing to write outside the output directory: {name!r}")
+    target.write_bytes(text.replace("\r\n", "\n").encode("utf-8"))
+    return target
+
+
+def _git_commit() -> str:
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=_REPO,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return res.stdout.strip() or "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
+
+
+def _cell(val: Any) -> str:
+    if val is None:
+        return "n/a"
+    if isinstance(val, (list, dict)):
+        return json.dumps(round_floats(val), sort_keys=True, separators=(",", ":")).replace("|", "/")
+    return str(val).replace("|", "/").replace("\n", " ")
+
+
+def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
+    out = ["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
+    out += ["| " + " | ".join(_cell(c) for c in row) + " |" for row in rows]
+    return out
+
+
+def render_report_md(report: dict) -> str:
+    """Render deterministic Markdown summary from ``report`` dict."""
+    inp = report["inputs"]
+    vix = inp["vix"]
+    macro = inp["macro"]
+    lines = [
+        report["header"],
+        "",
+        "# Income Stage 2A Validation Study",
+        "",
+        "## Inputs",
+        "",
+    ]
+    kv_rows = [
+        ["bar_source", inp["bar_source"]],
+        ["bars_file", inp["bars_file"]],
+        ["start", inp["start"]],
+        ["end", inp["end"]],
+        ["skip_sensitivity", inp["skip_sensitivity"]],
+        ["git_commit", inp["git_commit"]],
+        ["raw_scale_unknown", ", ".join(inp["raw_scale_unknown"]) or "none"],
+        ["missing_symbols", ", ".join(inp["missing_symbols"]) or "none"],
+        ["vix_file", vix["file"]],
+        ["vix_sha256", vix["sha256"]],
+        ["vix_range", f"{vix['first_date']}..{vix['last_date']} ({vix['rows']} rows, verified={vix['manifest_verified']})"],
+        ["macro_file", macro["file"]],
+        ["macro_sha256", macro["sha256"]],
+        ["macro_range", f"{macro['first_date']}..{macro['last_date']} ({macro['rows']} rows, verified={macro['manifest_verified']})"],
+        ["macro_coverage", f"{macro['coverage_start'] or 'n/a'}..{macro['coverage_end'] or 'n/a'}"],
+    ]
+    lines += _table(["Field", "Value"], kv_rows)
+    lines += ["", "### Symbol Coverage", ""]
+    sym_rows = [
+        [sym, meta["bars"], meta["first_date"], meta["last_date"], meta["raw_scale_unknown"]]
+        for sym, meta in sorted(inp["symbols"].items())
+    ]
+    lines += _table(["Symbol", "Bars", "First Date", "Last Date", "raw_scale_unknown"], sym_rows)
+    lines += ["", "## Limits", ""]
+    lines += [f"{idx}. {item}" for idx, item in enumerate(report["limits"], start=1)]
+    return "\n".join(lines) + "\n"
+
+
+def _build_report(
+    *,
+    source: str,
+    bar_source: str,
+    bars_file: str | None,
+    start: str,
+    end: str,
+    requested_symbols: Sequence[str],
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    vix: ivd.VixSeries,
+    macro: ivd.MacroEventsData,
+    skip_sensitivity: bool,
+) -> dict:
+    if source == "fixture":
+        header = HEADER_FIXTURE
+    elif source == "real":
+        header = HEADER_REAL
+    else:
+        raise ValueError(f"invalid source {source!r}")
+
+    symbols_meta = {
+        sym: {
+            "bars": len(sb),
+            "first_date": sb.first_date,
+            "last_date": sb.last_date,
+            "raw_scale_unknown": sb.raw_scale_unknown,
+        }
+        for sym, sb in sorted(bars_by_symbol.items())
+    }
+    raw_scale_unknown = sorted(sym for sym, sb in bars_by_symbol.items() if sb.raw_scale_unknown)
+    missing_symbols = sorted(sym for sym in requested_symbols if sym not in bars_by_symbol)
+    return {
+        "header": header,
+        "source": source,
+        "inputs": {
+            "bar_source": bar_source,
+            "bars_file": bars_file,
+            "start": start,
+            "end": end,
+            "requested_symbols": list(requested_symbols),
+            "missing_symbols": missing_symbols,
+            "raw_scale_unknown": raw_scale_unknown,
+            "symbols": symbols_meta,
+            "vix": {
+                "file": vix.filename,
+                "sha256": vix.sha256,
+                "first_date": vix.first_date,
+                "last_date": vix.last_date,
+                "rows": vix.rows,
+                "manifest_verified": vix.manifest_verified,
+            },
+            "macro": {
+                "file": macro.filename,
+                "sha256": macro.sha256,
+                "first_date": macro.first_date,
+                "last_date": macro.last_date,
+                "coverage_start": macro.coverage_start,
+                "coverage_end": macro.coverage_end,
+                "rows": macro.rows,
+                "manifest_verified": macro.manifest_verified,
+            },
+            "git_commit": _git_commit(),
+            "skip_sensitivity": bool(skip_sensitivity),
+        },
+        "limits": list(STUDY_LIMITS),
+    }
+
+
+def _infer_fixture_end(raw: dict[str, list[dict]], requested_symbols: Sequence[str], start: str) -> str:
+    allowed = set(requested_symbols)
+    latest: str | None = None
+    for sym, rows in raw.items():
+        if sym not in allowed:
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError(f"{sym}: bar row must be a mapping")
+            d = ivd._extract_bar_date(row, sym)
+            if latest is None or d > latest:
+                latest = d
+    if latest is None:
+        raise ValueError("fixture bars contain no rows for requested symbols")
+    if latest < start:
+        raise ValueError(f"fixture bars end at {latest}, before requested start {start}")
+    return latest
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    src_group = ap.add_mutually_exclusive_group()
+    src_group.add_argument("--bars-json", type=Path, help="fixture bars JSON (no database access)")
+    src_group.add_argument("--dsn", help="Postgres DSN (falls back to DATABASE_URL env var)")
+    ap.add_argument("--vix-dir", type=Path, default=ivd.DEFAULT_VIX_DIR)
+    ap.add_argument("--macro-dir", type=Path, default=ivd.DEFAULT_MACRO_DIR)
+    ap.add_argument("--macro-csv", type=Path, help="fixture macro CSV (fixture runs only)")
+    ap.add_argument("--start", default=ivd.DEFAULT_START, help="start date YYYY-MM-DD")
+    ap.add_argument("--end", help="end date YYYY-MM-DD")
+    ap.add_argument("--symbols", nargs="+", help="symbol override (SPY and QQQ are always kept)")
+    ap.add_argument("--skip-sensitivity", action="store_true", help="skip sensitivity runs")
+    ap.add_argument("--out", type=Path, help="directory for report.json and report.md (required)")
+    return ap
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = _build_parser()
+    args = ap.parse_args(argv)
+
+    if args.out is None:
+        print("error: --out DIR is required", file=sys.stderr)
+        return 2
+    if args.out.exists() and not args.out.is_dir():
+        print("error: --out must be a directory, not a file", file=sys.stderr)
+        return 2
+
+    is_fixture_bars = args.bars_json is not None
+    dsn: str | None = None
+    if not is_fixture_bars:
+        dsn = args.dsn if args.dsn is not None else os.environ.get("DATABASE_URL")
+        if not dsn:
+            print("error: pass --bars-json, --dsn, or set DATABASE_URL", file=sys.stderr)
+            return 2
+        if args.macro_csv is not None:
+            print("error: --macro-csv is only allowed with --bars-json", file=sys.stderr)
+            return 2
+
+    try:
+        start = ivd.parse_strict_iso_date(args.start, field_name="start")
+        end = ivd.parse_strict_iso_date(args.end, field_name="end") if args.end else None
+        if end is not None and start > end:
+            raise ValueError(f"start ({start}) is after end ({end})")
+
+        cfg = income_config.load_income_rules()
+        requested_symbols = ivd.study_universe_symbols(cfg, args.symbols)
+
+        vix = ivd.load_vix(args.vix_dir, verify=True)
+        if args.macro_csv is not None:
+            macro = ivd.load_macro_events_csv(args.macro_csv)
+        else:
+            macro = ivd.load_macro_events(args.macro_dir, verify=True)
+
+        if not is_fixture_bars:
+            if end is None:
+                end = dt.datetime.now(MARKET_TZ).date().isoformat()
+                if start > end:
+                    raise ValueError(f"start ({start}) is after end ({end})")
+            cov_problems = ivd.check_macro_coverage(macro, start, end)
+            if cov_problems:
+                raise ValueError("macro coverage check failed: " + "; ".join(cov_problems))
+    except (OSError, ValueError, income_config.IncomeConfigError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if is_fixture_bars:
+        try:
+            raw = ivd.load_bars_json(args.bars_json)
+            if end is None:
+                end = _infer_fixture_end(raw, requested_symbols, start)
+            bars_by_symbol = ivd.build_symbol_bars_map(
+                raw, symbols=requested_symbols, start=start, end=end
+            )
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        source = "fixture"
+        bar_source = "bars_json"
+        bars_file: str | None = args.bars_json.name
+    else:
+        assert dsn is not None and end is not None
+        try:
+            raw = ivd.read_bars_db(dsn, requested_symbols, start=start, end=end)
+        except Exception as exc:
+            print(f"error: database read failed ({type(exc).__name__})", file=sys.stderr)
+            return 2
+        try:
+            bars_by_symbol = ivd.build_symbol_bars_map(
+                raw, symbols=requested_symbols, start=start, end=end
+            )
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        source = "fixture" if args.macro_csv is not None else "real"
+        bar_source = "postgres"
+        bars_file = None
+
+    report = _build_report(
+        source=source,
+        bar_source=bar_source,
+        bars_file=bars_file,
+        start=start,
+        end=end,
+        requested_symbols=requested_symbols,
+        bars_by_symbol=bars_by_symbol,
+        vix=vix,
+        macro=macro,
+        skip_sensitivity=args.skip_sensitivity,
+    )
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, text in (
+        ("report.json", dumps_canonical(report)),
+        ("report.md", render_report_md(report)),
+    ):
+        written = _safe_write(out_dir, name, text)
+        print(f"wrote {written.name}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
