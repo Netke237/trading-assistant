@@ -26,6 +26,7 @@ if str(_BACKEND) not in sys.path:
     sys.path[:0] = [str(_BACKEND)]
 
 from app.services import income_config  # noqa: E402
+from app.services import income_validation as iv  # noqa: E402
 from app.services import income_validation_data as ivd  # noqa: E402
 from app.services.scheduling_tz import MARKET_TZ  # noqa: E402
 
@@ -148,6 +149,12 @@ def render_report_md(report: dict) -> str:
         for sym, meta in sorted(inp["symbols"].items())
     ]
     lines += _table(["Symbol", "Bars", "First Date", "Last Date", "raw_scale_unknown"], sym_rows)
+    lines += ["", "## Synthetic Chains", "", f"- `no_iv_inputs`: {report['no_iv_inputs']}", ""]
+    chain_rows = [
+        [sym, sc["as_of"], sc["status"], sc["spot"], sc["expiry"], sc["dte"], sc["row_count"]]
+        for sym, sc in sorted(report["sample_chains"].items())
+    ]
+    lines += _table(["Symbol", "As Of", "Status", "Spot", "Expiry", "DTE", "Rows"], chain_rows)
     lines += ["", "## Limits", ""]
     lines += [f"{idx}. {item}" for idx, item in enumerate(report["limits"], start=1)]
     return "\n".join(lines) + "\n"
@@ -155,6 +162,7 @@ def render_report_md(report: dict) -> str:
 
 def _build_report(
     *,
+    cfg: dict,
     source: str,
     bar_source: str,
     bars_file: str | None,
@@ -184,6 +192,7 @@ def _build_report(
     }
     raw_scale_unknown = sorted(sym for sym, sb in bars_by_symbol.items() if sb.raw_scale_unknown)
     missing_symbols = sorted(sym for sym in requested_symbols if sym not in bars_by_symbol)
+    chain_summary = iv.summarize_chains_for_report(cfg, bars_by_symbol, vix, start=start, end=end)
     return {
         "header": header,
         "source": source,
@@ -217,6 +226,8 @@ def _build_report(
             "git_commit": _git_commit(),
             "skip_sensitivity": bool(skip_sensitivity),
         },
+        "no_iv_inputs": chain_summary["no_iv_inputs"],
+        "sample_chains": chain_summary["sample_chains"],
         "limits": list(STUDY_LIMITS),
     }
 
@@ -338,6 +349,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         bars_file = None
 
     report = _build_report(
+        cfg=cfg,
         source=source,
         bar_source=bar_source,
         bars_file=bars_file,
