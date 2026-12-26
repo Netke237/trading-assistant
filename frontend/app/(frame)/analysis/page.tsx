@@ -604,7 +604,7 @@ export default function AnalysisPage() {
               </div>
               <div className={styles.row}>
                 <Data size={12} weight={500}>{result.symbol}</Data>
-                <Data size={12}>{result.stock_score}</Data>
+                <Data size={12}>{result.stock_score ?? 'Unavailable'}</Data>
                 <Data size={12}>{result.backtest ? `${(result.backtest.win_rate * 100).toFixed(0)}%` : 'N/A'}</Data>
                 <Data size={12}>{result.backtest?.n_trades ?? 'N/A'}</Data>
                 <Data size={12}>{result.backtest ? `${result.backtest.total_return_pct.toFixed(1)}%` : 'N/A'}</Data>

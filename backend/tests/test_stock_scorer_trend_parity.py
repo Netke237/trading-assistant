@@ -1233,8 +1233,13 @@ class TestT3RouterWiringAndFailClosed:
             in out.verdict.entry_note
         )
         assert f"score {card.score}" not in out.verdict.entry_note
+        assert out.stock_score is None
         trend_rule = next(r for r in out.rules if r.name == "trend")
         assert trend_rule.score is None
+        from app.services.verdict_history import build_snapshot
+        snap = build_snapshot(out, "pullback_ema")
+        assert snap["inputs"]["stock_score"] is None
+        assert snap["inputs"]["composite_score_unavailable"] is True
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("horizon", ["Intraday", "Swing", "Position"])
@@ -1411,4 +1416,44 @@ class TestT3LifecycleAllowlists:
             "threshold_version": "2026-12-25.trial-1",
             "reasons": ["formula_not_enabled", "partial_rs_references"],
         }
+
+    def test_project_round_trips_intraday_latest_frame_keys(self):
+        from app.services.scan_report_lifecycle import project
+
+        unavail: list[str] = []
+        payload = {
+            "latest_frame_keys": {
+                "5min": 1736173500,
+                "15min": 1736173800,
+                "1h": 1736173800,
+                "4h": 1736173800,
+            }
+        }
+        projected = project(payload, path="result", unavailable=unavail)
+        assert projected == payload
+        assert unavail == []
+
+    def test_compare_trend_methods_drops_unaligned_classic_benchmark(self):
+        from app.scoring.trend_methods import compare_trend_methods
+
+        fx = _load_fixture()["strong_bullish"]
+        bars = fx["bars"][:100]
+        # Drop the final matching day from the benchmark so end dates differ.
+        bench_gap = [b for b in fx["market_bars"] if b["time"] != bars[-1]["time"]]
+        rows = compare_trend_methods(
+            "TEST",
+            direction="Bullish",
+            horizon="Swing",
+            horizon_preset="Swing",
+            bars=bars,
+            benchmark_candles=bench_gap,
+            bars_timeframe="daily",
+            as_of_index=len(bars) - 1,
+            allow_trial_multi_factor=True,
+        )
+        by_method = {r.method: r for r in rows}
+        rs_row = by_method["relative_strength"]
+        assert rs_row.measured is False
+        assert rs_row.score is None
+        assert rs_row.detail["reason"] == "no_benchmark_data"
 

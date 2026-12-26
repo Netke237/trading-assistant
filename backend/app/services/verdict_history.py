@@ -26,8 +26,10 @@ def build_snapshot(out, strategy: str) -> dict:
     lanes = {"setup": v.setup.model_dump(mode="json"), "valuation": v.valuation.model_dump(mode="json"),
              "timing": v.timing.model_dump(mode="json")}
     val = out.valuation
+    _score_unavailable = bool(getattr(out.stock_explanation, "composite_score_unavailable", False))
     inputs = {
-        "stock_status": out.stock_status, "stock_score": out.stock_score,
+        "stock_status": out.stock_status,
+        "stock_score": None if _score_unavailable else out.stock_score,
         "cell_state": getattr(getattr(out, "cell_verdict", None), "state", None),
         "gate_flags": [{"gate": g.gate, "status": g.status} for g in out.gate_flags],
         "earnings_veto": out.earnings_veto, "earnings_hold": out.earnings_hold,
@@ -35,6 +37,8 @@ def build_snapshot(out, strategy: str) -> dict:
         "reasons": list(v.reasons),
         "held_back": [h.model_dump(mode="json") for h in v.held_back],
     }
+    if _score_unavailable:
+        inputs["composite_score_unavailable"] = True
     snap = {
         "symbol": out.symbol, "horizon": v.horizon, "direction": v.direction, "strategy": strategy,
         "verdict": v.outcome, "scoring_version": v.scoring_version,

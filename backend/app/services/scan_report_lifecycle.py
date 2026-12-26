@@ -181,8 +181,9 @@ def project(value, *, path='', unavailable=None, key='', _identity=None):
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
-            p = f'{path}.{k}' if _safe_key(k) else f'{path}.[unavailable_field]'
-            if not _safe_key(k) or (key in {'overrides', 'params_override'} and k not in _OVERRIDE_KEYS):
+            key_ok = _safe_key(k) or (key == 'latest_frame_keys' and k in _TREND_TIMEFRAMES)
+            p = f'{path}.{k}' if key_ok else f'{path}.[unavailable_field]'
+            if not key_ok or (key in {'overrides', 'params_override'} and k not in _OVERRIDE_KEYS):
                 unavailable.append(p)
                 continue
             # A caller-supplied false marker must never undo a rejection.

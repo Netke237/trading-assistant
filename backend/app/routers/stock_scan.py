@@ -1559,6 +1559,7 @@ async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundT
     except Exception as exc:  # noqa: BLE001 -- a bad valuation.yaml must not take the page down
         logger.warning("ANALYZE %s: valuation.yaml unreadable, percentile not used: %s", symbol, exc)
         _stretched_pct = None
+    _composite_unavailable = bool((card.explanation or {}).get("composite_score_unavailable"))
     verdict_out = build_verdict(
         direction=req.direction, horizon=_params_horizon(req) or req.horizon,
         stock_status=card.status, stock_score=card.score, cell_state=_cell.get("state"),
@@ -1566,11 +1567,12 @@ async def analyze_stock(req: StockAnalysisRequest, background_tasks: BackgroundT
         earnings_veto=core.earnings_veto, earnings_hold=getattr(core, "earnings_hold", False),
         earnings_days=core.earnings_days, valuation=valuation_out, price=core.price,
         stretched_percentile=_stretched_pct,
-        composite_score_unavailable=bool((card.explanation or {}).get("composite_score_unavailable")))
+        composite_score_unavailable=_composite_unavailable)
 
     result = StockAnalysisOut(
         symbol=symbol, company=core.company, price=core.price, direction=req.direction,
-        stock_score=card.score, stock_status=card.status, is_index=is_index,
+        stock_score=None if _composite_unavailable else card.score,
+        stock_status=card.status, is_index=is_index,
         stock_explanation=_stock_explanation_out(symbol, card),
         strategy=strategy_out, backtest=backtest_out,
         confidence=core.conf_val, confidence_text=core.conf_txt,
