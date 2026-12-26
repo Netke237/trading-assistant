@@ -26,6 +26,7 @@ if str(_BACKEND) not in sys.path:
     sys.path[:0] = [str(_BACKEND)]
 
 from app.services import income_config  # noqa: E402
+from app.services import income_universe  # noqa: E402
 from app.services import income_validation as iv  # noqa: E402
 from app.services import income_validation_data as ivd  # noqa: E402
 from app.services.scheduling_tz import MARKET_TZ  # noqa: E402
@@ -155,6 +156,45 @@ def render_report_md(report: dict) -> str:
         for sym, sc in sorted(report["sample_chains"].items())
     ]
     lines += _table(["Symbol", "As Of", "Status", "Spot", "Expiry", "DTE", "Rows"], chain_rows)
+    gr = report["gate_replay"]
+    lines += [
+        "",
+        "## Gate Replay",
+        "",
+        f"- `daily_lookback_days`: {gr['daily_lookback_days']}",
+        f"- `trading_days`: {gr['trading_days']}",
+        f"- `signal_sessions`: {gr['signal_sessions']}",
+        f"- `partner_not_listed_drops`: {gr['partner_not_listed_drops']}",
+        "",
+    ]
+    gr_rows = [
+        [
+            run,
+            f["sessions"],
+            f["gate1_pass_sessions"],
+            f["gate1_unsafe_sessions"],
+            f["gate2_pass"],
+            f["gate2_no_iv"],
+            f["gate2_no_bars"],
+            f["gate2_partner_not_listed"],
+            f["gate3_pass"],
+            f["gate4_pass"],
+            f["gate5_pass"],
+            f["signals"],
+            f["no_fill_gate1"],
+            f["fill_candidates"],
+        ]
+        for run in iv.RUN_NAMES
+        for f in (gr["runs"][run],)
+    ]
+    lines += _table(
+        [
+            "Run", "Sessions", "G1 Pass", "G1 Unsafe", "G2 Pass", "G2 No IV",
+            "G2 No Bars", "G2 Partner Unlisted", "G3 Pass", "G4 Pass", "G5 Pass",
+            "Signals", "No Fill G1", "Fill Candidates",
+        ],
+        gr_rows,
+    )
     lines += ["", "## Limits", ""]
     lines += [f"{idx}. {item}" for idx, item in enumerate(report["limits"], start=1)]
     return "\n".join(lines) + "\n"
@@ -169,6 +209,7 @@ def _build_report(
     start: str,
     end: str,
     requested_symbols: Sequence[str],
+    gate_symbols: Sequence[str] | None = None,
     bars_by_symbol: dict[str, ivd.SymbolBars],
     vix: ivd.VixSeries,
     macro: ivd.MacroEventsData,
@@ -193,6 +234,16 @@ def _build_report(
     raw_scale_unknown = sorted(sym for sym, sb in bars_by_symbol.items() if sb.raw_scale_unknown)
     missing_symbols = sorted(sym for sym in requested_symbols if sym not in bars_by_symbol)
     chain_summary = iv.summarize_chains_for_report(cfg, bars_by_symbol, vix, start=start, end=end)
+    replay = iv.replay_gates(
+        cfg,
+        bars_by_symbol,
+        vix,
+        macro.events,
+        start=start,
+        end=end,
+        symbols=gate_symbols,
+        macro_valid_through=macro.coverage_end or macro.last_date,
+    )
     return {
         "header": header,
         "source": source,
@@ -228,6 +279,7 @@ def _build_report(
         },
         "no_iv_inputs": chain_summary["no_iv_inputs"],
         "sample_chains": chain_summary["sample_chains"],
+        "gate_replay": iv.gate_replay_summary(replay),
         "limits": list(STUDY_LIMITS),
     }
 
@@ -316,13 +368,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    load_start = (
+        dt.date.fromisoformat(start) - dt.timedelta(days=iv.daily_lookback_days(cfg))
+    ).isoformat()
+
     if is_fixture_bars:
         try:
             raw = ivd.load_bars_json(args.bars_json)
             if end is None:
                 end = _infer_fixture_end(raw, requested_symbols, start)
             bars_by_symbol = ivd.build_symbol_bars_map(
-                raw, symbols=requested_symbols, start=start, end=end
+                raw, symbols=requested_symbols, start=load_start, end=end
             )
         except (OSError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -333,13 +389,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         assert dsn is not None and end is not None
         try:
-            raw = ivd.read_bars_db(dsn, requested_symbols, start=start, end=end)
+            raw = ivd.read_bars_db(dsn, requested_symbols, start=load_start, end=end)
         except Exception as exc:
             print(f"error: database read failed ({type(exc).__name__})", file=sys.stderr)
             return 2
         try:
             bars_by_symbol = ivd.build_symbol_bars_map(
-                raw, symbols=requested_symbols, start=start, end=end
+                raw, symbols=requested_symbols, start=load_start, end=end
             )
         except ValueError as exc:
             print(f"error: {exc}", file=sys.stderr)
@@ -347,6 +403,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         source = "fixture" if args.macro_csv is not None else "real"
         bar_source = "postgres"
         bars_file = None
+
+    if args.symbols is None:
+        gate_symbols: list[str] | None = None
+    else:
+        allowed_universe = set(income_universe.select_universe(cfg)) | {
+            s.strip().upper() for s in (cfg.get("leveraged_mapping") or {}).values()
+            if isinstance(s, str) and s.strip()
+        }
+        gate_symbols = [s for s in requested_symbols if s.strip().upper() in allowed_universe]
 
     report = _build_report(
         cfg=cfg,
@@ -356,6 +421,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         start=start,
         end=end,
         requested_symbols=requested_symbols,
+        gate_symbols=gate_symbols,
         bars_by_symbol=bars_by_symbol,
         vix=vix,
         macro=macro,

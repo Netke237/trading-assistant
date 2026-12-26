@@ -1,12 +1,16 @@
-"""INCOME-STAGE2-STUDY T2a (#1147): synthetic put chain and VIX-scaled IV model.
+"""INCOME-STAGE2-STUDY T2a/T2 (#1147/#1148): synthetic put chain, IV model, and gate replay.
 
-Pure offline pricing module implementing plan sections 3.1-3.3:
+Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.3:
   * synthetic weekly (<= 60d) and 3rd-Friday monthly (<= 130d) expiries adjusted
     backward to the preceding NYSE trading day when a Friday is closed;
   * strictly no-look-ahead 20-session realized vol, VIX/RV_SPY scaling ratio k_t,
     entry and mark-day IV clipping, and optional linear OTM put skew;
   * pricing-scale strike grid (Decimal endpoints) and Cent-rounded Decimal bid/ask
-    haircuts around Black-Scholes put mid prices, with live income_chain row keys.
+    haircuts around Black-Scholes put mid prices, with live income_chain row keys;
+  * Stage 1 Gate 1-5 + Gate 2 IV/swap replay through shipped functions with live
+    lookback windows (now = t 20:00 America/New_York), Gate 1 checked on both signal
+    session t and fill session f, clean pre-launch partner drops, ablations, and the
+    mechanical baseline (skipping Gates 1, 3, 4, and 5).
 
 SAFETY: Income code never imports an order, broker, exposure, daily-risk or auto-trade
 module (tests/test_income_never_reaches_orders.py). To avoid running app/models/__init__.py
@@ -15,13 +19,14 @@ via importlib.util.spec_from_file_location. No database import, no network.
 """
 from __future__ import annotations
 
+import copy
 import importlib.util
 import math
 import statistics
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_DOWN, ROUND_FLOOR, ROUND_UP
 from pathlib import Path
 from typing import Any
@@ -29,8 +34,15 @@ from typing import Any
 from app.data.strike import canonical_strike
 from app.scoring.contract_validator import hard_reject_liquidity_limits
 from app.services import income_chain
+from app.services import income_config
+from app.services import income_entry
+from app.services import income_market_safety
+from app.services import income_swap
+from app.services import income_trend
+from app.services import income_universe
 from app.services import income_validation_data as ivd
 from app.services.history_gap_detector import get_nyse_trading_days, is_nyse_trading_day
+from app.services.scheduling_tz import MARKET_TZ
 
 # Pinned to app.scoring.stop_cost.RISK_FREE_RATE (verified by test, never imported here).
 RISK_FREE_RATE = 0.05
@@ -605,4 +617,437 @@ def summarize_chains_for_report(
     return {
         "no_iv_inputs": no_iv_inputs,
         "sample_chains": sample_chains,
+    }
+
+
+# ---------------------------------------------------------------------------
+# §2 & §2.1 Stage 1 gate replay, ablations, and mechanical baseline (T2)
+# ---------------------------------------------------------------------------
+
+RUN_NAMES: tuple[str, ...] = (
+    "full",
+    "drop_gate1",
+    "drop_gate3",
+    "drop_gate4",
+    "drop_gate5",
+    "mechanical",
+)
+GATE2_SWAP_MODE = "monthly_churn"
+MIN_DAILY_BARS = 650
+VIX_WINDOW_DAYS = 30
+PARTNER_NOT_LISTED_REASON = "leveraged partner not yet listed"
+NO_BARS_REASON = "no bars"
+
+_SKIP_GATE1 = frozenset({"drop_gate1", "mechanical"})
+_SKIP_GATE3 = frozenset({"drop_gate3"})
+
+
+@dataclass(frozen=True)
+class UniverseDropRecord:
+    date: str
+    symbol: str
+    mapped_from: str | None
+    gate: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class FillCandidate:
+    signal_date: str
+    fill_date: str
+    symbol: str
+    mapped_from: str | None
+    rsi_tier: str
+    iv_status: str
+    atm_iv_pct: float | None
+    weekly_rsi: float | None
+    daily_rsi: float | None
+    day_change_pct: float | None
+    pullback_pct: float | None
+    weekly_green_clouds: int | None
+    daily_green_clouds: int | None
+
+
+@dataclass
+class GateReplayResult:
+    start: str
+    end: str
+    trading_days: list[str]
+    signal_days: list[str]
+    daily_lookback_days: int
+    funnels: dict[str, dict[str, int]]
+    fill_candidates: dict[str, list[FillCandidate]]
+    gate1_by_date: dict[str, dict[str, Any]]
+    universe_drops: list[UniverseDropRecord]
+
+
+def daily_lookback_days(cfg: dict[str, Any]) -> int:
+    """Live daily candle lookback window in calendar days from loaded Ripster config."""
+    max_slow = max(int(cfg["ripster"][c]["slow"]) for c in income_config.CLOUD_IDS)
+    return max(400, int(max(MIN_DAILY_BARS, max_slow * 7) * 1.75))
+
+
+def session_now_et(session: date) -> datetime:
+    """Canonical post-close timestamp (20:00 America/New_York) for a completed NYSE session."""
+    return datetime(session.year, session.month, session.day, 20, 0, tzinfo=MARKET_TZ)
+
+
+def _cfg_with_macro(
+    cfg: dict[str, Any],
+    macro_events: Sequence[dict[str, str]],
+    *,
+    macro_valid_through: str | None = None,
+) -> dict[str, Any]:
+    cfg_t = copy.deepcopy(cfg)
+    events = [{"name": e["name"], "date": e["date"]} for e in macro_events]
+    cfg_t["market_safety"]["macro_events"] = events
+    if macro_valid_through is not None:
+        cfg_t["market_safety"]["macro_events_valid_through"] = macro_valid_through
+    else:
+        cfg_t["market_safety"]["macro_events_valid_through"] = (
+            max(e["date"] for e in events) if events else None
+        )
+    return cfg_t
+
+
+def _cfg_drop_gate4(cfg: dict[str, Any]) -> dict[str, Any]:
+    cfg_g4 = copy.deepcopy(cfg)
+    cfg_g4["entry_timing"]["day_drop_min_pct"] = -1e9
+    cfg_g4["entry_timing"]["day_drop_max_pct"] = 1e9
+    return cfg_g4
+
+
+def _cfg_drop_gate5(cfg: dict[str, Any]) -> dict[str, Any]:
+    cfg_g5 = copy.deepcopy(cfg)
+    rt = cfg_g5["rsi_tiers"]
+    rt["wait_at_or_above"] = 1e9
+    rt["atm_put"] = -1e9
+    rt["buy_shares"] = -1e9 - 1
+    rt["long_call"] = -1e9 - 2
+    return cfg_g5
+
+
+def _empty_funnel(sessions: int) -> dict[str, int]:
+    return {
+        "sessions": sessions,
+        "gate1_unsafe_sessions": 0,
+        "gate1_pass_sessions": 0,
+        "gate2_no_bars": 0,
+        "gate2_partner_not_listed": 0,
+        "gate2_swap_dropped": 0,
+        "gate2_no_iv": 0,
+        "gate2_pass": 0,
+        "gate3_pass": 0,
+        "gate3_paused": 0,
+        "gate3_hold": 0,
+        "gate3_no_data": 0,
+        "gate4_pass": 0,
+        "gate4_wait_red_day": 0,
+        "gate4_no_data": 0,
+        "gate5_pass": 0,
+        "gate5_wait_rsi": 0,
+        "gate5_other_instrument": 0,
+        "gate5_no_data": 0,
+        "signals": 0,
+        "no_fill_gate1": 0,
+        "fill_candidates": 0,
+    }
+
+
+def _symbol_daily_window(
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    symbol: str,
+    start_iso: str,
+    end_iso: str,
+) -> list[dict[str, Any]]:
+    sb = bars_by_symbol.get(symbol)
+    if sb is None:
+        return []
+    return sb.candles_in_range(start_iso, end_iso)
+
+
+def replay_gates(
+    cfg: dict[str, Any],
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    vix: ivd.VixSeries,
+    macro_events: Sequence[dict[str, str]],
+    *,
+    start: str,
+    end: str,
+    symbols: Sequence[str] | None = None,
+    macro_valid_through: str | None = None,
+    spread_pct: float = DEFAULT_SPREAD_PCT,
+    risk_free_rate: float = RISK_FREE_RATE,
+    skew_enabled: bool = False,
+) -> GateReplayResult:
+    """Replay Stage 1 Gates 1-5 + Gate 2 IV/swap across ``[start, end]`` for all 6 runs.
+
+    Gate 1 is checked on both signal session ``t`` and fill session ``f`` (the next NYSE
+    session) for ``full``, ``drop_gate3``, ``drop_gate4``, and ``drop_gate5``; ``drop_gate1``
+    and ``mechanical`` skip both Gate 1 checks. ``mechanical`` skips Gates 1, 3, 4, and 5
+    (without computing weekly RSI) and sets ``rsi_tier="atm_put"``.
+    """
+    start_d = date.fromisoformat(ivd.parse_strict_iso_date(start, field_name="start"))
+    end_d = date.fromisoformat(ivd.parse_strict_iso_date(end, field_name="end"))
+    if start_d > end_d:
+        raise ValueError(f"start ({start}) is after end ({end})")
+
+    trading_days = get_nyse_trading_days(start_d, end_d)
+    signal_days = trading_days[:-1] if len(trading_days) >= 2 else []
+    lookback = daily_lookback_days(cfg)
+
+    cfg_macro = _cfg_with_macro(cfg, macro_events, macro_valid_through=macro_valid_through)
+    cfg_entry_variants = {
+        "default": cfg,
+        "drop_gate4": _cfg_drop_gate4(cfg),
+        "drop_gate5": _cfg_drop_gate5(cfg),
+    }
+
+    mega_caps = {s.strip().upper() for s in cfg["universe"]["mega_caps"]}
+    partner_symbols = {
+        s.strip().upper()
+        for s in (cfg.get("leveraged_mapping") or {}).values()
+        if isinstance(s, str) and s.strip()
+    }
+    qualified_base, _init_drops = income_universe.qualify_universe(
+        cfg,
+        symbols=None if symbols is None else list(symbols),
+        market_cap_fn=lambda s: 1e15 if s.strip().upper() in mega_caps else None,
+        fundamentals_fn=lambda _s: None,
+    )
+
+    # Gate 1 once per trading day (includes the final day so it serves as fill session f).
+    gate1_by_date: dict[str, dict[str, Any]] = {}
+    for day in trading_days:
+        d_iso = day.isoformat()
+        daily_start_iso = (day - timedelta(days=lookback)).isoformat()
+        vix_start_iso = (day - timedelta(days=VIX_WINDOW_DAYS)).isoformat()
+        qqq_daily = _symbol_daily_window(bars_by_symbol, "QQQ", daily_start_iso, d_iso)
+        vix_daily = vix.window(vix_start_iso, d_iso)
+        safety = income_market_safety.evaluate_market_safety(
+            cfg_macro,
+            qqq_daily=qqq_daily,
+            vix_daily=vix_daily,
+            live_vix=None,
+            now=session_now_et(day),
+        )
+        gate1_by_date[d_iso] = safety.model_dump()
+
+    funnels = {run: _empty_funnel(len(signal_days)) for run in RUN_NAMES}
+    fill_candidates: dict[str, list[FillCandidate]] = {run: [] for run in RUN_NAMES}
+    universe_drops: list[UniverseDropRecord] = []
+
+    for idx, t_day in enumerate(signal_days):
+        f_day = trading_days[idx + 1]
+        t_iso = t_day.isoformat()
+        f_iso = f_day.isoformat()
+        now_t = session_now_et(t_day)
+        daily_start_iso = (t_day - timedelta(days=lookback)).isoformat()
+
+        # Gate 2 IV + swap once per signal session (reused across all 4 variants and 6 runs).
+        chain_fn, spot_fn = make_chain_and_spot_fns(
+            bars_by_symbol,
+            vix,
+            as_of=t_day,
+            spread_pct=spread_pct,
+            risk_free_rate=risk_free_rate,
+            skew_enabled=skew_enabled,
+        )
+        enriched = income_chain.enrich_candidates_with_iv(
+            cfg,
+            qualified_base,
+            mode=GATE2_SWAP_MODE,
+            chain_fn=chain_fn,
+            spot_fn=spot_fn,
+            today_et=t_day,
+        )
+        post_swap, swap_drops = income_swap.apply_leveraged_swap(
+            cfg,
+            enriched,
+            mode=GATE2_SWAP_MODE,
+            chain_fn=chain_fn,
+            spot_fn=spot_fn,
+            today_et=t_day,
+        )
+
+        sess_no_bars = 0
+        sess_partner_unlisted = 0
+        sess_swap_dropped = len(swap_drops)
+        for sd in swap_drops:
+            universe_drops.append(UniverseDropRecord(
+                date=t_iso,
+                symbol=sd.symbol,
+                mapped_from=None,
+                gate=sd.gate,
+                reason=sd.reason,
+            ))
+
+        with_bars = []
+        for cand in post_swap:
+            sym = cand.symbol.strip().upper()
+            sb = bars_by_symbol.get(sym)
+            if sb is None or t_iso not in sb.index:
+                if sym in partner_symbols:
+                    sess_partner_unlisted += 1
+                    reason = PARTNER_NOT_LISTED_REASON
+                else:
+                    sess_no_bars += 1
+                    reason = NO_BARS_REASON
+                universe_drops.append(UniverseDropRecord(
+                    date=t_iso,
+                    symbol=sym,
+                    mapped_from=cand.mapped_from,
+                    gate="universe",
+                    reason=reason,
+                ))
+                continue
+            with_bars.append(cand)
+
+        g2_pass_cands = [c for c in with_bars if c.iv_status == "pass"]
+        sess_no_iv = len(with_bars) - len(g2_pass_cands)
+
+        # Lazy per-session caches so shared gates run at most once per (symbol, t).
+        stock_candles_cache: dict[str, list[dict[str, Any]]] = {}
+        trend_cache: dict[str, dict[str, Any]] = {}
+        entry_cache: dict[tuple[str, str], dict[str, Any]] = {}
+
+        def _get_candles(sym: str) -> list[dict[str, Any]]:
+            if sym not in stock_candles_cache:
+                stock_candles_cache[sym] = _symbol_daily_window(
+                    bars_by_symbol, sym, daily_start_iso, t_iso
+                )
+            return stock_candles_cache[sym]
+
+        def _get_trend(sym: str) -> dict[str, Any]:
+            if sym not in trend_cache:
+                trend_cache[sym] = income_trend.evaluate_stock_trend(
+                    cfg, _get_candles(sym), now=now_t
+                )
+            return trend_cache[sym]
+
+        def _get_entry(variant_key: str, sym: str) -> dict[str, Any]:
+            key = (variant_key, sym)
+            if key not in entry_cache:
+                entry_cache[key] = income_entry.evaluate_entry(
+                    cfg_entry_variants[variant_key], _get_candles(sym), now=now_t
+                )
+            return entry_cache[key]
+
+        g1_t_safe = gate1_by_date[t_iso]["verdict"] == "safe"
+        g1_f_safe = gate1_by_date[f_iso]["verdict"] == "safe"
+
+        for run in RUN_NAMES:
+            fc = funnels[run]
+            if run not in _SKIP_GATE1 and not g1_t_safe:
+                fc["gate1_unsafe_sessions"] += 1
+                continue
+            fc["gate1_pass_sessions"] += 1
+            fc["gate2_no_bars"] += sess_no_bars
+            fc["gate2_partner_not_listed"] += sess_partner_unlisted
+            fc["gate2_swap_dropped"] += sess_swap_dropped
+            fc["gate2_no_iv"] += sess_no_iv
+            fc["gate2_pass"] += len(g2_pass_cands)
+
+            for cand in g2_pass_cands:
+                sym = cand.symbol.strip().upper()
+                if run == "mechanical":
+                    fc["signals"] += 1
+                    fc["fill_candidates"] += 1
+                    fill_candidates[run].append(FillCandidate(
+                        signal_date=t_iso,
+                        fill_date=f_iso,
+                        symbol=sym,
+                        mapped_from=cand.mapped_from,
+                        rsi_tier="atm_put",
+                        iv_status=cand.iv_status,
+                        atm_iv_pct=cand.atm_iv_pct,
+                        weekly_rsi=None,
+                        daily_rsi=None,
+                        day_change_pct=None,
+                        pullback_pct=None,
+                        weekly_green_clouds=None,
+                        daily_green_clouds=None,
+                    ))
+                    continue
+
+                if run not in _SKIP_GATE3:
+                    t_res = _get_trend(sym)
+                    t_verdict = t_res["verdict"]
+                    if t_verdict != "pass":
+                        fc[f"gate3_{t_verdict}"] += 1
+                        continue
+                    w_green = t_res["weekly_green"]
+                    d_green = t_res["daily_green"]
+                else:
+                    w_green = None
+                    d_green = None
+                fc["gate3_pass"] += 1
+
+                entry_key = run if run in ("drop_gate4", "drop_gate5") else "default"
+                e_res = _get_entry(entry_key, sym)
+                e_verdict = e_res["verdict"]
+                if e_verdict == "wait_red_day":
+                    fc["gate4_wait_red_day"] += 1
+                    continue
+                if e_verdict == "no_data" and e_res["gate"] != "rsi_tier":
+                    fc["gate4_no_data"] += 1
+                    continue
+                fc["gate4_pass"] += 1
+
+                if e_verdict == "wait_rsi":
+                    fc["gate5_wait_rsi"] += 1
+                    continue
+                if e_verdict == "other_instrument":
+                    fc["gate5_other_instrument"] += 1
+                    continue
+                if e_verdict == "no_data":
+                    fc["gate5_no_data"] += 1
+                    continue
+                fc["gate5_pass"] += 1
+                fc["signals"] += 1
+
+                if run not in _SKIP_GATE1 and not g1_f_safe:
+                    fc["no_fill_gate1"] += 1
+                    continue
+                fc["fill_candidates"] += 1
+                fill_candidates[run].append(FillCandidate(
+                    signal_date=t_iso,
+                    fill_date=f_iso,
+                    symbol=sym,
+                    mapped_from=cand.mapped_from,
+                    rsi_tier=e_res["rsi_tier"],
+                    iv_status=cand.iv_status,
+                    atm_iv_pct=cand.atm_iv_pct,
+                    weekly_rsi=e_res["weekly_rsi"],
+                    daily_rsi=e_res["daily_rsi"],
+                    day_change_pct=e_res["day_change_pct"],
+                    pullback_pct=e_res["pullback_pct"],
+                    weekly_green_clouds=w_green,
+                    daily_green_clouds=d_green,
+                ))
+
+    return GateReplayResult(
+        start=start_d.isoformat(),
+        end=end_d.isoformat(),
+        trading_days=[d.isoformat() for d in trading_days],
+        signal_days=[d.isoformat() for d in signal_days],
+        daily_lookback_days=lookback,
+        funnels=funnels,
+        fill_candidates=fill_candidates,
+        gate1_by_date=gate1_by_date,
+        universe_drops=universe_drops,
+    )
+
+
+def gate_replay_summary(result: GateReplayResult) -> dict[str, Any]:
+    """Compact JSON-safe summary of a ``GateReplayResult`` for ``report.json``."""
+    return {
+        "daily_lookback_days": result.daily_lookback_days,
+        "trading_days": len(result.trading_days),
+        "signal_sessions": len(result.signal_days),
+        "runs": result.funnels,
+        "universe_drops_count": len(result.universe_drops),
+        "partner_not_listed_drops": sum(
+            1 for d in result.universe_drops if d.reason == PARTNER_NOT_LISTED_REASON
+        ),
     }
