@@ -3,8 +3,8 @@
 
 T1 (#1145) implements the CLI skeleton, input loading, manifest/coverage checks, and the
 deterministic ``inputs`` section of ``report.json`` and ``report.md``. Later tickets attach
-synthetic chains (T2a), gate replay (T2), trades (T3), Track 3 (T4), statistics (T5a), and
-crash/sensitivity/verdicts/full reports (T5b).
+synthetic chains (T2a), gate replay (T2), trades (T3), Track 3 (T4), and statistics (T5a);
+crash/sensitivity/verdicts/full reports (T5b) come later.
 
 Safety: strictly read-only. Never prints or writes database connection URLs.
 """
@@ -231,6 +231,53 @@ def render_report_md(report: dict) -> str:
         ],
         tr_rows,
     )
+    lines += [
+        "",
+        "## Statistics",
+        "",
+        "- Splits: evaluation = entry from 2009-01-01 with expiry <= 2024-12-31; purged = entry before "
+        "2025-01-01 with expiry on or after it (counted only); holdout = entry 2025-01-01..2026-12-31.",
+        "- Returns are net return on collateral as fractions. CI = 95% bootstrap of the mean, "
+        "resampling entry months.",
+        "- Skipped Overlap is split by the skipped signal's entry date.",
+        "",
+    ]
+    st_rows = []
+    for run in iv.RUN_NAMES:
+        for variant in iv.VARIANTS:
+            for split in ("evaluation", "purged", "holdout"):
+                st = report["statistics"][run][variant][split]
+                tail = st.get("tail_adjusted_return")
+                ci = st.get("ci95") or (None, None)
+                st_rows.append(
+                    [run, variant, split, st["trades"], st.get("symbols")]
+                    + [
+                        _fmt_float(st.get(k))
+                        for k in (
+                            "mean_return_on_collateral",
+                            "median_return_on_collateral",
+                            "mean_annualized_roc",
+                            "assignment_rate",
+                            "early_exit_rate",
+                            "p5_return_on_collateral",
+                            "worst_return_on_collateral",
+                        )
+                    ]
+                    + [
+                        tail if tail == "inf" else _fmt_float(tail),
+                        _fmt_float(ci[0]),
+                        _fmt_float(ci[1]),
+                        st.get("skipped_overlap"),
+                    ]
+                )
+    lines += _table(
+        [
+            "Run", "Variant", "Split", "Trades", "Symbols", "Mean RoC", "Med RoC",
+            "Mean Ann RoC", "Assign Rate", "Early Exit Rate", "P5 RoC", "Worst RoC",
+            "Tail Adj", "CI Low", "CI High", "Skipped Overlap",
+        ],
+        st_rows,
+    )
     t3 = report["track3"]
     t3_horizons = [str(h) for h in t3["horizons"]]
     lines += [
@@ -428,6 +475,7 @@ def _build_report(
         "sample_chains": chain_summary["sample_chains"],
         "gate_replay": iv.gate_replay_summary(replay),
         "trades": iv.trades_summary_for_report(trade_result),
+        "statistics": iv.statistics_for_report(trade_result),
         "track3": iv.track3_summary_for_report(track3_result),
         "limits": list(STUDY_LIMITS),
     }

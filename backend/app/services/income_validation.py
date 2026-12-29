@@ -1,4 +1,4 @@
-"""INCOME-STAGE2-STUDY T2a/T2/T3 (#1147/#1148/#1149): synthetic chain, gate replay, and trades.
+"""INCOME-STAGE2-STUDY T2a-T5a (#1147-#1151): synthetic chain, gate replay, trades, and statistics.
 
 Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.7:
   * synthetic weekly (<= 60d) and 3rd-Friday monthly (<= 130d) expiries adjusted
@@ -11,6 +11,8 @@ Pure offline study engine implementing plan sections 2, 2.1, and 3.1-3.7:
     lookback windows (now = t 20:00 America/New_York), Gate 1 checked on both signal
     session t and fill session f, clean pre-launch partner drops, ablations, and the
     mechanical baseline (skipping Gates 1, 3, 4, and 5);
+  * purged evaluation/holdout splits, per-(run, variant, split) statistics and a
+    month-clustered bootstrap CI (section 4);
   * next-session trade simulation with fill-day raw pricing scale, contracts=1 put
     selection via apply_put_selection, greedy per-(run, variant, post_swap_symbol)
     de-overlap, Decimal early buy-back vs expiry settlement, and daily marks.
@@ -26,10 +28,11 @@ import bisect
 import copy
 import importlib.util
 import math
+import random
 import statistics
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_DOWN, ROUND_FLOOR, ROUND_UP
 from pathlib import Path
@@ -1076,6 +1079,8 @@ class TradeSimulationResult:
     variants: tuple[str, ...]
     counts: dict[str, dict[str, dict[str, int]]]
     trades: dict[str, dict[str, list[dict[str, Any]]]]
+    # Fill dates of the signals counted in ``skipped_overlap``, per run and variant.
+    skipped_overlap_fills: dict[str, dict[str, list[str]]] = field(default_factory=dict)
 
 
 def _empty_trade_counts(candidates: int) -> dict[str, int]:
@@ -1247,6 +1252,7 @@ def simulate_trades(
     counts: dict[str, dict[str, dict[str, int]]] = {}
     trades_out: dict[str, dict[str, list[dict[str, Any]]]] = {}
     open_until: dict[tuple[str, str, str], str] = {}
+    skipped_fills: dict[str, dict[str, list[str]]] = {}
 
     # Pure memoization across runs/variants within one simulate_trades call (all pricing
     # parameters are fixed for this call). Open-position state stays strictly per
@@ -1340,6 +1346,7 @@ def simulate_trades(
                 open_exit = open_until.get(key)
                 if open_exit is not None and f_iso <= open_exit:
                     bucket_counts["skipped_overlap"] += 1
+                    skipped_fills.setdefault(run, {}).setdefault(variant, []).append(f_iso)
                     continue
 
                 entry = _entry_inputs(sym, f_iso)
@@ -1463,6 +1470,7 @@ def simulate_trades(
         variants=variant_tuple,
         counts=counts,
         trades=trades_out,
+        skipped_overlap_fills=skipped_fills,
     )
 
 
@@ -1511,6 +1519,120 @@ def trades_summary_for_report(result: TradeSimulationResult) -> dict[str, Any]:
         }
         for run in RUN_NAMES
     }
+
+
+# ---------------------------------------------------------------------------
+# §4 Purged splits, per-split statistics, and month-clustered bootstrap (T5a)
+# ---------------------------------------------------------------------------
+
+BOOTSTRAP_RESAMPLES = 2000
+BOOTSTRAP_SEED = 20261225
+
+
+def trade_split(fill_date: str, expiry: str) -> str | None:
+    """Split of one trade by fill date and EXPIRY (not exit date); ``None`` if outside both."""
+    if TRACK3_EVAL_START <= fill_date <= TRACK3_EVAL_END:
+        return "evaluation" if expiry <= TRACK3_EVAL_END else "purged"
+    if TRACK3_HOLDOUT_START <= fill_date <= TRACK3_HOLDOUT_END:
+        return "holdout"
+    return None
+
+
+def _percentile(sorted_vals: Sequence[float], p: float) -> float:
+    """Linear interpolation (p in 0..100), as in ``options_profiles_offline_study.percentile``."""
+    pos = (p / 100.0) * (len(sorted_vals) - 1)
+    lo = int(math.floor(pos))
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    return float(sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo))
+
+
+def bootstrap_mean_ci(trades: Sequence[dict[str, Any]]) -> tuple[float, float] | None:
+    """95% CI of mean return on collateral, resampling whole entry calendar months.
+
+    ``None`` with fewer than 2 entry months.
+    """
+    months: dict[str, list[float]] = {}
+    for t in trades:
+        months.setdefault(t["fill_date"][:7], []).append(t["return_on_collateral"])
+    if len(months) < 2:
+        return None
+    clusters = [(math.fsum(months[m]), len(months[m])) for m in sorted(months)]
+    rng = random.Random(BOOTSTRAP_SEED)
+    means: list[float] = []
+    for _ in range(BOOTSTRAP_RESAMPLES):
+        sample = rng.choices(clusters, k=len(clusters))
+        means.append(math.fsum(c[0] for c in sample) / sum(c[1] for c in sample))
+    means.sort()
+    return _percentile(means, 2.5), _percentile(means, 97.5)
+
+
+def summarize_split_trades(trades: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Statistics of one trade list; every value but the two counts is ``None`` when empty.
+
+    ``tail_adjusted_return`` is ``mean / |P5|`` when ``P5 != 0``; at ``P5 == 0`` it is
+    ``math.inf`` for a positive mean, else ``None``.
+    """
+    n = len(trades)
+    out: dict[str, Any] = {
+        "trades": n,
+        "symbols": len({t["symbol"] for t in trades}),
+        "mean_return_on_collateral": None,
+        "median_return_on_collateral": None,
+        "mean_annualized_roc": None,
+        "assignment_rate": None,
+        "early_exit_rate": None,
+        "p5_return_on_collateral": None,
+        "worst_return_on_collateral": None,
+        "tail_adjusted_return": None,
+        "ci95": None,
+    }
+    if n == 0:
+        return out
+    rocs = sorted(t["return_on_collateral"] for t in trades)
+    mean = math.fsum(rocs) / n
+    p5 = _percentile(rocs, 5.0)
+    if p5 != 0:
+        tail = mean / abs(p5)
+    else:
+        tail = math.inf if mean > 0 else None
+    out.update(
+        mean_return_on_collateral=mean,
+        median_return_on_collateral=float(statistics.median(rocs)),
+        mean_annualized_roc=math.fsum(t["annualized_roc"] for t in trades) / n,
+        assignment_rate=sum(1 for t in trades if t["assignment_loss"] > 0) / n,
+        early_exit_rate=sum(1 for t in trades if t["exit_reason"] == "early_buyback") / n,
+        p5_return_on_collateral=p5,
+        worst_return_on_collateral=rocs[0],
+        tail_adjusted_return=tail,
+        ci95=bootstrap_mean_ci(trades),
+    )
+    return out
+
+
+def statistics_for_report(result: TradeSimulationResult) -> dict[str, Any]:
+    """JSON-safe per-(run, variant, split) statistics; ``+inf`` is written as ``"inf"``.
+
+    A skipped-overlap signal never gets an expiry, so it is assigned to evaluation or
+    holdout by its fill date alone; the purged split carries only its trade count.
+    """
+    out: dict[str, Any] = {}
+    for run in RUN_NAMES:
+        out[run] = {}
+        for variant in result.variants:
+            by_split: dict[str | None, list[dict[str, Any]]] = {}
+            for t in result.trades[run][variant]:
+                by_split.setdefault(trade_split(t["fill_date"], t["expiry"]), []).append(t)
+            skipped = result.skipped_overlap_fills.get(run, {}).get(variant, [])
+            buckets: dict[str, Any] = {"purged": {"trades": len(by_split.get("purged", []))}}
+            for split in _TRACK3_SPLITS:
+                st = summarize_split_trades(by_split.get(split, []))
+                if st["tail_adjusted_return"] == math.inf:
+                    st["tail_adjusted_return"] = "inf"
+                # A fill date is its own latest possible expiry: only evaluation/holdout result.
+                st["skipped_overlap"] = sum(1 for f in skipped if trade_split(f, f) == split)
+                buckets[split] = st
+            out[run][variant] = buckets
+    return out
 
 
 # ---------------------------------------------------------------------------
