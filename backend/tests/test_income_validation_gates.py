@@ -692,6 +692,7 @@ def test_all_six_runs_produce_distinct_funnel_counts_in_cli_report(tmp_path, mon
         "--symbols", "TSLA", "NVDA", "SMH",
         "--start", dates[idx_ok].isoformat(),
         "--end", dates[idx_ok + 3].isoformat(),
+        "--skip-sensitivity",
         "--out", str(out_dir),
     ])
     assert rc == 0

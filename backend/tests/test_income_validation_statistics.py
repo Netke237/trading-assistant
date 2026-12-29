@@ -218,6 +218,7 @@ def test_cli_report_includes_split_statistics(tmp_path, monkeypatch):
         "--symbols", "TSLA",
         "--start", dates[25].isoformat(),
         "--end", dates[-1].isoformat(),
+        "--skip-sensitivity",
         "--out", str(out_dir),
     ])
     assert rc == 0

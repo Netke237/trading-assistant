@@ -8,7 +8,9 @@ import ast
 import datetime as dt
 import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,10 +22,14 @@ if str(_BACKEND) not in sys.path:
     sys.path.insert(0, str(_BACKEND))
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
+if str(_BACKEND / "tests") not in sys.path:
+    sys.path.insert(0, str(_BACKEND / "tests"))
 
 from app.services import income_config  # noqa: E402
+from app.services import income_validation as iv  # noqa: E402
 from app.services import income_validation_data as ivd  # noqa: E402
 import income_validation_study as study  # noqa: E402
+from test_income_validation_report import write_report_fixture  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -151,12 +157,14 @@ def _fake_db_connector(rows: list[dict], seen: dict, *, fail_fetch: Exception | 
 
 
 # ---------------------------------------------------------------------------
-# Read-only guarantee (T1 half; T5b adds determinism half to this exact test)
+# Read-only guarantee (T1 half) and determinism (T5b half), one test name
 # ---------------------------------------------------------------------------
 
-def test_study_is_read_only_and_deterministic():
+def test_study_is_read_only_and_deterministic(tmp_path):
     """Read-only half (T1): static SQL scan, import hygiene, read-only DB session,
     no min_bars drop of short-history partners, and live Income label untouched.
+    Determinism half (T5b): two CLI processes with different hash seeds write
+    byte-identical ``report.json`` and ``report.md``.
     """
     forbidden_sql = re.compile(
         r"\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|TRUNCATE|COPY|GRANT)\b",
@@ -238,6 +246,144 @@ def test_study_is_read_only_and_deterministic():
             connect=_fake_db_connector([], seen_err, fail_fetch=RuntimeError("boom")),
         )
     assert seen_err["closed"] is True
+
+    args = write_report_fixture(tmp_path / "in")
+    env = {k: v for k, v in os.environ.items() if k != "DATABASE_URL"}
+    outputs = []
+    for seed in ("1", "2"):
+        out_dir = tmp_path / f"run{seed}"
+        subprocess.run(
+            [sys.executable, str(cli_path), *args, "--out", str(out_dir)],
+            check=True,
+            capture_output=True,
+            env=env | {"PYTHONHASHSEED": seed},
+        )
+        outputs.append([(out_dir / n).read_bytes() for n in ("report.json", "report.md")])
+    assert outputs[0] == outputs[1]
+
+
+# ---------------------------------------------------------------------------
+# Verdicts, purged holdout, and the full report (#1140 Acceptance 6)
+# ---------------------------------------------------------------------------
+
+def _stats(trades=60, symbols=3, mean=0.01, ci=(0.001, 0.02), ann=0.20, tail=0.5):
+    return {
+        "trades": trades,
+        "symbols": symbols,
+        "mean_return_on_collateral": mean,
+        "ci95": ci,
+        "mean_annualized_roc": ann,
+        "tail_adjusted_return": tail,
+    }
+
+
+def _crash(q1=-0.10, y2022=-0.10, complete=True):
+    return {
+        "2020-Q1": {"max_drawdown": q1, "complete": complete},
+        "2022": {"max_drawdown": y2022, "complete": complete},
+    }
+
+
+CANDIDATE = "Backtested (estimated premiums) candidate"
+UNVALIDATED = "Unvalidated (Income)"
+INCONCLUSIVE = "Inconclusive"
+
+
+@pytest.mark.parametrize(
+    "evaluation, holdout, mechanical, crash, verdict",
+    [
+        (_stats(), _stats(trades=15), _stats(ann=0.10, tail=0.5), _crash(), CANDIDATE),
+        # 1. sample size
+        (_stats(trades=59), _stats(trades=15), _stats(ann=0.10), _crash(), INCONCLUSIVE),
+        (_stats(symbols=2), _stats(trades=15), _stats(ann=0.10), _crash(), INCONCLUSIVE),
+        (_stats(), _stats(trades=14), _stats(ann=0.10), _crash(), INCONCLUSIVE),
+        # 2. edge
+        (_stats(ci=(0.0, 0.02)), _stats(trades=15), _stats(ann=0.10), _crash(), UNVALIDATED),
+        (_stats(ci=None), _stats(trades=15), _stats(ann=0.10), _crash(), UNVALIDATED),
+        (_stats(), _stats(trades=15, mean=0.0), _stats(ann=0.10), _crash(), UNVALIDATED),
+        # 3. beats mechanical on either measure, strictly
+        (_stats(), _stats(trades=15), _stats(ann=0.20, tail=0.5), _crash(), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=0.30, tail=0.4), _crash(), CANDIDATE),
+        (_stats(ann=None, tail=None), _stats(trades=15), _stats(), _crash(), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=None, tail=None), _crash(), CANDIDATE),
+        (_stats(tail=float("inf")), _stats(trades=15), _stats(ann=0.30, tail=float("inf")), _crash(),
+         UNVALIDATED),
+        # 4. crash drawdown
+        (_stats(), _stats(trades=15), _stats(ann=0.10), _crash(q1=-0.25), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=0.10), _crash(y2022=-0.30), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=0.10), _crash(q1=None), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=0.10), _crash(complete=False), UNVALIDATED),
+        (_stats(), _stats(trades=15), _stats(ann=0.10), _crash(q1=-0.2499), CANDIDATE),
+    ],
+)
+def test_adoption_bar_rules(evaluation, holdout, mechanical, crash, verdict):
+    assert iv.adoption_verdict(evaluation, holdout, mechanical, crash)["verdict"] == verdict
+
+
+def test_verdict_table_and_purged_holdout_split(tmp_path, monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    args = write_report_fixture(tmp_path / "in")
+    out = tmp_path / "out"
+    assert study.main(args + ["--out", str(out)]) == 0
+    rj = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    rm = (out / "report.md").read_text(encoding="utf-8")
+
+    variants = {"monthly_churn", "low_risk_weekly", "set_and_forget", "aggressive_assignment"}
+    assert set(iv.VARIANTS) == variants
+    runs = {"full", "drop_gate1", "drop_gate3", "drop_gate4", "drop_gate5", "mechanical"}
+    windows = {"2011", "2018-Q4", "2020-Q1", "2022"}
+    # Full run, ablations and mechanical baseline, purged vs holdout.
+    assert set(rj["statistics"]) == runs == set(rj["crash_windows"])
+    for run in runs:
+        for variant in variants:
+            assert set(rj["statistics"][run][variant]) == {"evaluation", "purged", "holdout"}
+            assert set(rj["crash_windows"][run][variant]) == windows
+    mech = rj["statistics"]["mechanical"]["monthly_churn"]
+    assert mech["purged"]["trades"] >= 1 and mech["holdout"]["trades"] >= 1
+    # The fixture's data (2024-10..2025-04) covers no crash window: missing, not zero.
+    assert rj["crash_windows"]["full"]["monthly_churn"]["2022"]["max_drawdown"] is None
+
+    # Sensitivity: baseline plus the eight runs, per variant.
+    names = [
+        "baseline", "spread_4pct", "spread_16pct", "r_0", "skew_on", "vix_spike_pct_15",
+        "vix_spike_pct_25", "pullback_lookback_42", "pullback_lookback_126",
+    ]
+    sens = rj["sensitivity"]
+    assert sens["skipped"] is False
+    assert set(sens["runs"]) == set(names)
+    for name in names:
+        assert set(sens["runs"][name]) == variants
+        for row in sens["runs"][name].values():
+            assert {"trades", "mean_return_on_collateral", "ci95", "verdict"} <= set(row)
+    # Each pricing change reaches the mechanical baseline it is compared with.
+    def _mechanical(name):
+        return sens["runs"][name]["monthly_churn"]["mechanical_mean_return_on_collateral"]
+
+    for name in ("spread_4pct", "spread_16pct", "r_0", "skew_on"):
+        assert _mechanical(name) != _mechanical("baseline"), name
+
+    # Verdicts: every variant, too few trades in the fixture, so Inconclusive.
+    assert set(rj["verdicts"]) == variants
+    for variant in variants:
+        assert rj["verdicts"][variant]["verdict"] == INCONCLUSIVE
+        assert sens["runs"]["baseline"][variant]["verdict"] == INCONCLUSIVE
+    assert set(rj["track2"]["variants"]) == variants
+    assert rj["track3"]["pooled"]
+
+    for heading in (
+        "## Verdicts", "## Crash Windows", "## Sensitivity", "## Track 2", "## Track 3", "## Limits",
+    ):
+        assert heading in rm, heading
+    assert "| monthly_churn | Inconclusive |" in rm
+    for name in names:
+        assert f"| {name} | monthly_churn |" in rm
+
+    skipped = tmp_path / "skipped"
+    assert study.main(args + ["--skip-sensitivity", "--out", str(skipped)]) == 0
+    rj2 = json.loads((skipped / "report.json").read_text(encoding="utf-8"))
+    assert rj2["sensitivity"] == {"skipped": True, "runs": {}}
+    assert rj2["verdicts"] == rj["verdicts"]
+    assert "Skipped (`--skip-sensitivity`)" in (skipped / "report.md").read_text(encoding="utf-8")
 
 
 def test_income_validation_data_is_in_income_files():

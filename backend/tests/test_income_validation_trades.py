@@ -737,6 +737,7 @@ def test_cli_report_includes_trades_summary_and_markdown_table(tmp_path, monkeyp
         "--symbols", "TSLA",
         "--start", dates[25].isoformat(),
         "--end", dates[-1].isoformat(),
+        "--skip-sensitivity",
         "--out", str(out_dir),
     ])
     assert rc == 0

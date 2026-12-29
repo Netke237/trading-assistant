@@ -796,6 +796,7 @@ def replay_gates(
     spread_pct: float = DEFAULT_SPREAD_PCT,
     risk_free_rate: float = RISK_FREE_RATE,
     skew_enabled: bool = False,
+    runs: Sequence[str] = RUN_NAMES,
 ) -> GateReplayResult:
     """Replay Stage 1 Gates 1-5 + Gate 2 IV/swap across ``[start, end]`` for all 6 runs.
 
@@ -953,7 +954,7 @@ def replay_gates(
         g1_t_safe = gate1_by_date[t_iso]["verdict"] == "safe"
         g1_f_safe = gate1_by_date[f_iso]["verdict"] == "safe"
 
-        for run in RUN_NAMES:
+        for run in runs:
             fc = funnels[run]
             if run not in _SKIP_GATE1 and not g1_t_safe:
                 fc["gate1_unsafe_sessions"] += 1
@@ -1235,6 +1236,7 @@ def simulate_trades(
     spread_pct: float = DEFAULT_SPREAD_PCT,
     risk_free_rate: float = RISK_FREE_RATE,
     skew_enabled: bool = False,
+    runs: Sequence[str] = RUN_NAMES,
 ) -> TradeSimulationResult:
     """Simulate trades across every run and variant from ``replay.fill_candidates``.
 
@@ -1325,7 +1327,7 @@ def simulate_trades(
 
         return _fetch
 
-    for run in RUN_NAMES:
+    for run in runs:
         raw_cands = replay.fill_candidates.get(run, [])
         sorted_cands = sorted(
             raw_cands,
@@ -2038,3 +2040,299 @@ def track3_summary_for_report(result: Track3Result) -> dict[str, Any]:
             s: {str(h): c for h, c in v.items()} for s, v in result.purged_counts.items()
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# §4-5 Crash windows, sensitivity runs, adoption bar, and Track 2 slice (T5b)
+# ---------------------------------------------------------------------------
+
+CRASH_WINDOWS: tuple[tuple[str, str, str], ...] = (
+    ("2011", "2011-05-01", "2011-10-31"),
+    ("2018-Q4", "2018-10-01", "2018-12-31"),
+    ("2020-Q1", "2020-02-01", "2020-04-30"),
+    ("2022", "2022-01-01", "2022-12-31"),
+)
+ADOPTION_CRASH_WINDOWS = ("2020-Q1", "2022")
+ADOPTION_MIN_EVAL_TRADES = 60
+ADOPTION_MIN_EVAL_SYMBOLS = 3
+ADOPTION_MIN_HOLDOUT_TRADES = 15
+ADOPTION_MAX_DRAWDOWN = -0.25
+VERDICT_CANDIDATE = "Backtested (estimated premiums) candidate"
+VERDICT_UNVALIDATED = "Unvalidated (Income)"
+VERDICT_INCONCLUSIVE = "Inconclusive"
+TRACK2_START = "2022-01-01"
+TRACK2_FLAG = "short history / single regime"
+TRACK2_NO_SWAP = "(no swap)"
+
+
+def crash_window_drawdown(
+    trades: Sequence[dict[str, Any]], sessions: Sequence[str]
+) -> float | None:
+    """Max drawdown of the active-collateral equity curve over ``sessions`` (``None`` if empty).
+
+    A put is open from its fill session through its exit session. Its day return is the
+    change of its mark over ``strike * 100`` (the mark before the fill is 0; a session
+    without a bar keeps the last mark). The day return of the book is the equal-weighted
+    mean over the open puts, 0 when none. Equity and its running max start at 1.
+    """
+    if not sessions:
+        return None
+    book = [
+        (
+            t["fill_date"],
+            t["exit_date"],
+            [m["date"] for m in t["marks"]],
+            [m["m"] for m in t["marks"]],
+            t["strike"] * 100.0,
+        )
+        for t in trades
+        if t["fill_date"] <= sessions[-1] and t["exit_date"] >= sessions[0]
+    ]
+    equity = peak = 1.0
+    worst = 0.0
+    for u in sessions:
+        returns = []
+        for fill, exit_date, dates, marks, collateral in book:
+            if not fill <= u <= exit_date:
+                continue
+            now_i = bisect.bisect_right(dates, u)
+            prev_i = bisect.bisect_left(dates, u)
+            m_now = marks[now_i - 1] if now_i else 0.0
+            m_prev = marks[prev_i - 1] if prev_i else 0.0
+            returns.append((m_now - m_prev) / collateral)
+        if returns:
+            equity *= 1.0 + math.fsum(returns) / len(returns)
+        peak = max(peak, equity)
+        worst = min(worst, equity / peak - 1.0)
+    return worst
+
+
+def crash_window_stats(
+    trades: Sequence[dict[str, Any]],
+    *,
+    data_first: str | None,
+    data_last: str | None,
+) -> dict[str, dict[str, Any]]:
+    """Per crash window: drawdown over the sessions the data covers, plus entered-trade stats.
+
+    ``complete`` is False when the data does not span the whole window; ``max_drawdown``
+    is ``None`` (not 0) when it covers none of it.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for name, start, end in CRASH_WINDOWS:
+        all_sessions = [
+            d.isoformat()
+            for d in get_nyse_trading_days(date.fromisoformat(start), date.fromisoformat(end))
+        ]
+        sessions = [
+            u for u in all_sessions
+            if data_first is not None and data_last is not None and data_first <= u <= data_last
+        ]
+        entered = [t for t in trades if start <= t["fill_date"] <= end]
+        rocs = sorted(t["return_on_collateral"] for t in entered)
+        out[name] = {
+            "start": start,
+            "end": end,
+            "sessions": len(sessions),
+            "sessions_total": len(all_sessions),
+            "complete": len(sessions) == len(all_sessions),
+            "max_drawdown": crash_window_drawdown(trades, sessions),
+            "trades": len(entered),
+            "assignment_rate": (
+                sum(1 for t in entered if t["assignment_loss"] > 0) / len(entered)
+                if entered else None
+            ),
+            "worst_return_on_collateral": rocs[0] if rocs else None,
+            "p5_return_on_collateral": _percentile(rocs, 5.0) if rocs else None,
+        }
+    return out
+
+
+def crash_windows_for_report(
+    result: TradeSimulationResult, *, data_first: str | None, data_last: str | None
+) -> dict[str, Any]:
+    return {
+        run: {
+            variant: crash_window_stats(trades, data_first=data_first, data_last=data_last)
+            for variant, trades in by_variant.items()
+        }
+        for run, by_variant in result.trades.items()
+    }
+
+
+def adoption_verdict(
+    evaluation: dict[str, Any],
+    holdout: dict[str, Any],
+    mechanical: dict[str, Any],
+    crash: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """The 4-part Income adoption bar (plan section 5) for one variant.
+
+    ``evaluation`` / ``holdout`` / ``mechanical`` (evaluation split of the baseline) are
+    ``summarize_split_trades`` results; ``crash`` is the variant's ``crash_window_stats``.
+    """
+    sample = (
+        evaluation["trades"] >= ADOPTION_MIN_EVAL_TRADES
+        and evaluation["symbols"] >= ADOPTION_MIN_EVAL_SYMBOLS
+        and holdout["trades"] >= ADOPTION_MIN_HOLDOUT_TRADES
+    )
+    ci = evaluation["ci95"]
+    holdout_mean = holdout["mean_return_on_collateral"]
+    edge = ci is not None and ci[0] > 0 and holdout_mean is not None and holdout_mean > 0
+
+    def _beats(key: str) -> bool:
+        ours, theirs = evaluation[key], mechanical[key]
+        return ours is not None and (theirs is None or ours > theirs)
+
+    beats = _beats("mean_annualized_roc") or _beats("tail_adjusted_return")
+    drawdown_ok = all(
+        crash[w]["complete"]
+        and crash[w]["max_drawdown"] is not None
+        and crash[w]["max_drawdown"] > ADOPTION_MAX_DRAWDOWN
+        for w in ADOPTION_CRASH_WINDOWS
+    )
+    if not sample:
+        verdict = VERDICT_INCONCLUSIVE
+    elif edge and beats and drawdown_ok:
+        verdict = VERDICT_CANDIDATE
+    else:
+        verdict = VERDICT_UNVALIDATED
+    return {
+        "verdict": verdict,
+        "sample_size": sample,
+        "positive_edge": edge,
+        "beats_mechanical": beats,
+        "crash_drawdown": drawdown_ok,
+    }
+
+
+def _split_trades(trades: Sequence[dict[str, Any]], split: str) -> dict[str, Any]:
+    return summarize_split_trades(
+        [t for t in trades if trade_split(t["fill_date"], t["expiry"]) == split]
+    )
+
+
+def assess_variant(
+    full_trades: Sequence[dict[str, Any]],
+    mechanical_trades: Sequence[dict[str, Any]],
+    *,
+    data_first: str | None,
+    data_last: str | None,
+) -> dict[str, Any]:
+    """Evaluation figures of the ``full`` run and its adoption-bar verdict."""
+    evaluation = _split_trades(full_trades, "evaluation")
+    holdout = _split_trades(full_trades, "holdout")
+    mechanical = _split_trades(mechanical_trades, "evaluation")
+    crash = crash_window_stats(full_trades, data_first=data_first, data_last=data_last)
+    return {
+        **adoption_verdict(evaluation, holdout, mechanical, crash),
+        "trades": evaluation["trades"],
+        "symbols": evaluation["symbols"],
+        "holdout_trades": holdout["trades"],
+        "mean_return_on_collateral": evaluation["mean_return_on_collateral"],
+        "ci95": evaluation["ci95"],
+        "mechanical_mean_return_on_collateral": mechanical["mean_return_on_collateral"],
+    }
+
+
+def verdicts_for_report(
+    result: TradeSimulationResult, *, data_first: str | None, data_last: str | None
+) -> dict[str, Any]:
+    return {
+        variant: assess_variant(
+            result.trades["full"][variant],
+            result.trades["mechanical"][variant],
+            data_first=data_first,
+            data_last=data_last,
+        )
+        for variant in result.variants
+    }
+
+
+def sensitivity_settings(
+    cfg: dict[str, Any],
+) -> list[tuple[str, dict[str, Any], dict[str, Any], bool]]:
+    """The eight one-change runs as ``(name, cfg, pricing kwargs, rerun_mechanical)``.
+
+    A pricing change moves the mechanical baseline too, so it is re-run under the same
+    change; the two config changes sit in Gates 1 and 4, which the baseline skips.
+    """
+    def _with(section: str, key: str, value: int) -> dict[str, Any]:
+        out = copy.deepcopy(cfg)
+        out[section][key] = value
+        return out
+
+    return [
+        ("spread_4pct", cfg, {"spread_pct": 4.0}, True),
+        ("spread_16pct", cfg, {"spread_pct": 16.0}, True),
+        ("r_0", cfg, {"risk_free_rate": 0.0}, True),
+        ("skew_on", cfg, {"skew_enabled": True}, True),
+        ("vix_spike_pct_15", _with("market_safety", "vix_spike_pct", 15), {}, False),
+        ("vix_spike_pct_25", _with("market_safety", "vix_spike_pct", 25), {}, False),
+        ("pullback_lookback_42", _with("entry_timing", "pullback_lookback_sessions", 42), {}, False),
+        ("pullback_lookback_126", _with("entry_timing", "pullback_lookback_sessions", 126), {}, False),
+    ]
+
+
+def run_sensitivity(
+    cfg: dict[str, Any],
+    bars_by_symbol: dict[str, ivd.SymbolBars],
+    vix: ivd.VixSeries,
+    macro_events: Sequence[dict[str, str]],
+    baseline: TradeSimulationResult,
+    *,
+    start: str,
+    end: str,
+    symbols: Sequence[str] | None,
+    macro_valid_through: str | None,
+    data_first: str | None,
+    data_last: str | None,
+) -> dict[str, Any]:
+    """Per setting (``baseline`` first) and variant: the ``assess_variant`` figures."""
+    out: dict[str, Any] = {
+        "baseline": verdicts_for_report(baseline, data_first=data_first, data_last=data_last)
+    }
+    for name, cfg_s, pricing, rerun_mechanical in sensitivity_settings(cfg):
+        runs = ("full", "mechanical") if rerun_mechanical else ("full",)
+        replay = replay_gates(
+            cfg_s,
+            bars_by_symbol,
+            vix,
+            macro_events,
+            start=start,
+            end=end,
+            symbols=symbols,
+            macro_valid_through=macro_valid_through,
+            runs=runs,
+            **pricing,
+        )
+        result = simulate_trades(cfg_s, replay, bars_by_symbol, vix, runs=runs, **pricing)
+        mechanical = (result if rerun_mechanical else baseline).trades["mechanical"]
+        out[name] = {
+            variant: assess_variant(
+                result.trades["full"][variant],
+                mechanical[variant],
+                data_first=data_first,
+                data_last=data_last,
+            )
+            for variant in result.variants
+        }
+    return out
+
+
+def track2_for_report(result: TradeSimulationResult) -> dict[str, Any]:
+    """Track 2: ``full`` trades entered from 2022, by post-swap symbol and by ``mapped_from``."""
+    variants: dict[str, Any] = {}
+    for variant in result.variants:
+        by_symbol: dict[str, list[dict[str, Any]]] = {}
+        by_base: dict[str, list[dict[str, Any]]] = {}
+        for t in result.trades["full"][variant]:
+            if t["fill_date"] < TRACK2_START:
+                continue
+            by_symbol.setdefault(t["symbol"], []).append(t)
+            by_base.setdefault(t["mapped_from"] or TRACK2_NO_SWAP, []).append(t)
+        variants[variant] = {
+            "by_symbol": {k: summarize_split_trades(v) for k, v in by_symbol.items()},
+            "by_mapped_from": {k: summarize_split_trades(v) for k, v in by_base.items()},
+        }
+    return {"start": TRACK2_START, "flag": TRACK2_FLAG, "variants": variants}

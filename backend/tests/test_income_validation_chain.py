@@ -557,6 +557,7 @@ def test_cli_reports_no_iv_inputs_and_sample_chains(tmp_path, monkeypatch):
         "--symbols", "AAPL",
         "--start", start_iso,
         "--end", end_iso,
+        "--skip-sensitivity",
         "--out", str(out_dir),
     ])
     assert rc == 0

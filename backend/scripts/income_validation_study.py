@@ -3,8 +3,8 @@
 
 T1 (#1145) implements the CLI skeleton, input loading, manifest/coverage checks, and the
 deterministic ``inputs`` section of ``report.json`` and ``report.md``. Later tickets attach
-synthetic chains (T2a), gate replay (T2), trades (T3), Track 3 (T4), and statistics (T5a);
-crash/sensitivity/verdicts/full reports (T5b) come later.
+synthetic chains (T2a), gate replay (T2), trades (T3), Track 3 (T4), statistics (T5a), and
+crash windows, sensitivity runs, adoption-bar verdicts and the full report (T5b).
 
 Safety: strictly read-only. Never prints or writes database connection URLs.
 """
@@ -44,14 +44,18 @@ STUDY_LIMITS = [
     "Option premiums are haircutted Black-Scholes estimates from modelled IV, not real quotes.",
     "No dividends or early assignment are modelled.",
     "Leveraged partner bars exist only from each fund's listing date (never fabricated).",
+    "Modelled IV smile is flat; a linear OTM put skew is tried only as a sensitivity run.",
+    "Point-in-time market capitalisation is not replayed (fixed mega-cap list).",
 ]
 
 
 def round_floats(obj: Any, digits: int = FLOAT_DIGITS) -> Any:
-    """Recursively round floats; NaN / inf become None."""
+    """Recursively round floats; ``+inf`` becomes ``"inf"``, NaN and ``-inf`` become None."""
     if isinstance(obj, bool) or obj is None:
         return obj
     if isinstance(obj, float):
+        if obj == math.inf:
+            return "inf"
         if not math.isfinite(obj):
             return None
         rounded = round(obj, digits)
@@ -109,13 +113,123 @@ def _cell(val: Any) -> str:
 
 def _fmt_float(val: float | None, digits: int = 4) -> str:
     rounded = round_floats(val, digits)
-    return "n/a" if rounded is None else f"{rounded:.{digits}f}"
+    if rounded is None:
+        return "n/a"
+    return rounded if isinstance(rounded, str) else f"{rounded:.{digits}f}"
 
 
 def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
     out = ["| " + " | ".join(head) + " |", "| " + " | ".join("---" for _ in head) + " |"]
     out += ["| " + " | ".join(_cell(c) for c in row) + " |" for row in rows]
     return out
+
+
+def _render_verdicts(report: dict) -> list[str]:
+    rows = [
+        [
+            variant, v["verdict"], v["sample_size"], v["positive_edge"], v["beats_mechanical"],
+            v["crash_drawdown"], v["trades"], v["symbols"], v["holdout_trades"],
+        ]
+        for variant in iv.VARIANTS
+        for v in (report["verdicts"][variant],)
+    ]
+    head = [
+        "Variant", "Verdict", "1 Sample", "2 Edge", "3 Beats Mechanical", "4 Crash DD",
+        "Eval Trades", "Eval Symbols", "Holdout Trades",
+    ]
+    return [
+        "",
+        "## Verdicts",
+        "",
+        "- Income adoption bar on the `full` run. A recommendation for review; nothing is changed by it.",
+        f"- 1: evaluation >= {iv.ADOPTION_MIN_EVAL_TRADES} trades on >= {iv.ADOPTION_MIN_EVAL_SYMBOLS} "
+        f"symbols and holdout >= {iv.ADOPTION_MIN_HOLDOUT_TRADES} trades. 2: evaluation CI low > 0 and "
+        "holdout mean > 0. 3: beats `mechanical` on mean annualised or tail-adjusted return.",
+        f"- 4: drawdown > {iv.ADOPTION_MAX_DRAWDOWN} in {' and '.join(iv.ADOPTION_CRASH_WINDOWS)}; "
+        "a window the data does not fully cover does not pass.",
+        "",
+    ] + _table(head, rows)
+
+
+def _render_crash_windows(crash: dict) -> list[str]:
+    rows = [
+        [
+            run, variant, name, f"{w['sessions']}/{w['sessions_total']}",
+            _fmt_float(w["max_drawdown"]), w["trades"], _fmt_float(w["assignment_rate"]),
+            _fmt_float(w["worst_return_on_collateral"]), _fmt_float(w["p5_return_on_collateral"]),
+        ]
+        for run in iv.RUN_NAMES
+        for variant in iv.VARIANTS
+        for name, _start, _end in iv.CRASH_WINDOWS
+        for w in (crash[run][variant][name],)
+    ]
+    head = [
+        "Run", "Variant", "Window", "Sessions Covered", "Max Drawdown", "Trades", "Assign Rate",
+        "Worst RoC", "P5 RoC",
+    ]
+    ranges = ", ".join(f"{name} {start}..{end}" for name, start, end in iv.CRASH_WINDOWS)
+    return [
+        "",
+        "## Crash Windows",
+        "",
+        f"- Windows: {ranges}.",
+        "- Drawdown of the equal-weighted open puts, marked daily on their collateral. "
+        "Trade figures cover puts entered in the window.",
+        "",
+    ] + _table(head, rows)
+
+
+def _render_sensitivity(sens: dict) -> list[str]:
+    lines = ["", "## Sensitivity", ""]
+    if sens["skipped"]:
+        return lines + ["Skipped (`--skip-sensitivity`)."]
+    names = ["baseline"] + sorted(n for n in sens["runs"] if n != "baseline")
+    rows = []
+    for name in names:
+        for variant in iv.VARIANTS:
+            v = sens["runs"][name][variant]
+            ci = v["ci95"] or (None, None)
+            rows.append([
+                name, variant, v["trades"], _fmt_float(v["mean_return_on_collateral"]),
+                _fmt_float(ci[0]), _fmt_float(ci[1]),
+                _fmt_float(v["mechanical_mean_return_on_collateral"]), v["verdict"],
+            ])
+    head = [
+        "Setting", "Variant", "Eval Trades", "Eval Mean RoC", "CI Low", "CI High",
+        "Mechanical Mean RoC", "Verdict",
+    ]
+    return lines + [
+        "- One change per run against the baseline (spread 8%, r 0.05, flat smile, shipped config).",
+        "",
+    ] + _table(head, rows)
+
+
+def _render_track2(track2: dict) -> list[str]:
+    rows = []
+    for variant in iv.VARIANTS:
+        for group in ("by_symbol", "by_mapped_from"):
+            for key, st in sorted(track2["variants"][variant][group].items()):
+                ci = st["ci95"] or (None, None)
+                rows.append([
+                    variant, group, key, st["trades"],
+                    _fmt_float(st["mean_return_on_collateral"]),
+                    _fmt_float(st["median_return_on_collateral"]),
+                    _fmt_float(st["assignment_rate"]),
+                    _fmt_float(st["p5_return_on_collateral"]),
+                    _fmt_float(st["worst_return_on_collateral"]),
+                    _fmt_float(ci[0]), _fmt_float(ci[1]),
+                ])
+    head = [
+        "Variant", "Group", "Key", "Trades", "Mean RoC", "Med RoC", "Assign Rate", "P5 RoC",
+        "Worst RoC", "CI Low", "CI High",
+    ]
+    return [
+        "",
+        "## Track 2: Post-2022 Live Swap Slice",
+        "",
+        f"- `full` run trades entered from {track2['start']}. Flag: {track2['flag']}.",
+        "",
+    ] + _table(head, rows)
 
 
 def render_report_md(report: dict) -> str:
@@ -278,6 +392,10 @@ def render_report_md(report: dict) -> str:
         ],
         st_rows,
     )
+    lines += _render_verdicts(report)
+    lines += _render_crash_windows(report["crash_windows"])
+    lines += _render_sensitivity(report["sensitivity"])
+    lines += _render_track2(report["track2"])
     t3 = report["track3"]
     t3_horizons = [str(h) for h in t3["horizons"]]
     lines += [
@@ -428,6 +546,23 @@ def _build_report(
         macro_valid_through=macro.coverage_end or macro.last_date,
     )
     trade_result = iv.simulate_trades(cfg, replay, bars_by_symbol, vix)
+    # Crash windows count as covered only where the benchmark has bars.
+    spy = bars_by_symbol.get("SPY")
+    data_first = None if spy is None or spy.first_date is None else max(start, spy.first_date)
+    data_last = None if spy is None or spy.last_date is None else min(end, spy.last_date)
+    sensitivity_runs = {} if skip_sensitivity else iv.run_sensitivity(
+        cfg,
+        bars_by_symbol,
+        vix,
+        macro.events,
+        trade_result,
+        start=start,
+        end=end,
+        symbols=gate_symbols,
+        macro_valid_through=macro.coverage_end or macro.last_date,
+        data_first=data_first,
+        data_last=data_last,
+    )
     track3_result = iv.run_underlying_entry_study(
         cfg,
         bars_by_symbol,
@@ -476,6 +611,14 @@ def _build_report(
         "gate_replay": iv.gate_replay_summary(replay),
         "trades": iv.trades_summary_for_report(trade_result),
         "statistics": iv.statistics_for_report(trade_result),
+        "crash_windows": iv.crash_windows_for_report(
+            trade_result, data_first=data_first, data_last=data_last
+        ),
+        "sensitivity": {"skipped": bool(skip_sensitivity), "runs": sensitivity_runs},
+        "verdicts": iv.verdicts_for_report(
+            trade_result, data_first=data_first, data_last=data_last
+        ),
+        "track2": iv.track2_for_report(trade_result),
         "track3": iv.track3_summary_for_report(track3_result),
         "limits": list(STUDY_LIMITS),
     }

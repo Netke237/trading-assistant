@@ -575,6 +575,7 @@ def test_cli_writes_track3_to_report_json_and_md(tmp_path, monkeypatch):
         "--symbols", "AAPL", "AAPU",
         "--start", dates[20].isoformat(),
         "--end", dates[-1].isoformat(),
+        "--skip-sensitivity",
         "--out", str(out_dir),
     ])
     assert rc == 0
