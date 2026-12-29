@@ -1,11 +1,11 @@
 {
   "claims": [
     {
-      "agent": "gemini",
-      "branch": "board/income-stage2-study-164addb9",
-      "claimed_at": "2026-12-26T08:26:36Z",
-      "expires_at": "2026-12-26T12:23:22Z",
-      "note": "Resume #1140: build #1145-#1153, code audit, PR, self-merge",
+      "agent": "claude",
+      "branch": "board/income-stage2-study-2dee41fe",
+      "claimed_at": "2026-12-29T21:05:07Z",
+      "expires_at": "2026-12-30T00:05:07Z",
+      "note": "resume #1140 T5a/T5b/T6, review, audit",
       "task": "INCOME-STAGE2-STUDY"
     }
   ]
