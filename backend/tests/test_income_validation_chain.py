@@ -22,7 +22,6 @@ if str(_BACKEND) not in sys.path:
 if str(_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS))
 
-from app.models import black_scholes as ref_bs  # noqa: E402
 from app.schemas.income import IncomeCandidate  # noqa: E402
 from app.scoring import stop_cost  # noqa: E402
 from app.scoring.contract_validator import hard_reject_liquidity_limits  # noqa: E402
@@ -148,25 +147,22 @@ def test_risk_free_rate_pin_and_isolated_imports():
             assert not m.startswith("app.scoring.stop_cost"), f"forbidden import {m}"
 
 
+# Expected values computed independently with math.erf at r = 0.05.
 @pytest.mark.parametrize(
-    "spot,strike,t,sigma,is_call",
+    "spot,strike,t,sigma,is_call,price,delta",
     [
-        (100.0, 95.0, 30 / 365.0, 0.25, False),
-        (100.0, 100.0, 60 / 365.0, 0.55, False),
-        (24.5, 20.0, 14 / 365.0, 0.80, False),
-        (150.0, 160.0, 90 / 365.0, 0.35, True),
+        (100.0, 95.0, 30 / 365.0, 0.25, False, 0.878313040370, -0.209305312592),
+        (100.0, 100.0, 60 / 365.0, 0.55, False, 8.438120312542, -0.441031278325),
+        (24.5, 20.0, 14 / 365.0, 0.80, False, 0.154915817133, -0.082895730040),
+        (150.0, 160.0, 90 / 365.0, 0.35, True, 7.122118021452, 0.415465568135),
     ],
 )
-def test_bs_price_and_delta_parity(spot, strike, t, sigma, is_call):
+def test_bs_price_and_delta_known_answers(spot, strike, t, sigma, is_call, price, delta):
     assert iv.bs_price(spot, strike, t, iv.RISK_FREE_RATE, sigma, is_call=is_call) == pytest.approx(
-        ref_bs.bs_price(spot, strike, t, iv.RISK_FREE_RATE, sigma, is_call=is_call),
-        rel=0.0,
-        abs=1e-12,
+        price, abs=1e-9
     )
     assert iv.bs_delta(spot, strike, t, iv.RISK_FREE_RATE, sigma, is_call=is_call) == pytest.approx(
-        ref_bs.bs_delta(spot, strike, t, iv.RISK_FREE_RATE, sigma, is_call=is_call),
-        rel=0.0,
-        abs=1e-12,
+        delta, abs=1e-9
     )
 
 

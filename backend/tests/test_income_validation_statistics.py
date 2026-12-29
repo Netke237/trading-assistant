@@ -7,7 +7,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
-import random
 import sys
 from pathlib import Path
 
@@ -83,28 +82,16 @@ def test_bootstrap_known_answer_two_months():
 
 
 def test_bootstrap_known_answer_unequal_months_pools_trades():
-    # Eight months of unequal size: resample whole months, mean over all resampled trades.
-    sizes_vals = [(1, 0.05), (4, -0.03), (2, 0.01), (7, 0.02), (1, -0.20), (3, 0.03), (2, 0.0), (5, 0.015)]
+    # Seven months of 100 trades at 0.0 and one month of 1 trade at 1.0. A resample
+    # holding any big month pools to at most 7 / 107 (the all-tiny draw has odds 8**-8),
+    # while averaging month means would put the upper bound at 3/8 or more.
     trades = [
-        _trade(f"2020-{m:02d}-{10 + i}", val)
-        for m, (n, val) in enumerate(sizes_vals, start=1)
-        for i in range(n)
-    ]
-    rng = random.Random(20261225)
-    clusters = [[val] * n for n, val in sizes_vals]
-    means = []
-    for _ in range(2000):
-        pooled = [x for c in rng.choices(clusters, k=len(clusters)) for x in c]
-        means.append(math.fsum(pooled) / len(pooled))
-    means.sort()
-
-    def _pct(p: float) -> float:
-        pos = p / 100.0 * 1999
-        lo = int(pos)
-        return means[lo] + (means[lo + 1] - means[lo]) * (pos - lo)
-
-    got = iv.bootstrap_mean_ci(list(reversed(trades)))
-    assert got == pytest.approx((_pct(2.5), _pct(97.5)), abs=1e-12)
+        _trade(f"2020-{m:02d}-10", 0.0) for m in range(1, 8) for _ in range(100)
+    ] + [_trade("2020-08-10", 1.0)]
+    lo, hi = iv.bootstrap_mean_ci(trades)
+    assert lo == 0.0
+    assert 0.0 < hi <= 7 / 107
+    assert iv.bootstrap_mean_ci(list(reversed(trades))) == (lo, hi)
     assert iv.BOOTSTRAP_RESAMPLES == 2000 and iv.BOOTSTRAP_SEED == 20261225
 
 

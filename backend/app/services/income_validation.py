@@ -1529,13 +1529,20 @@ def trades_summary_for_report(result: TradeSimulationResult) -> dict[str, Any]:
 
 BOOTSTRAP_RESAMPLES = 2000
 BOOTSTRAP_SEED = 20261225
+SPLIT_EVAL_START = "2009-01-01"
+SPLIT_EVAL_END = "2024-12-31"
+SPLIT_HOLDOUT_START = "2025-01-01"
+SPLIT_HOLDOUT_END = "2026-12-31"
 
 
 def trade_split(fill_date: str, expiry: str) -> str | None:
-    """Split of one trade by fill date and EXPIRY (not exit date); ``None`` if outside both."""
-    if TRACK3_EVAL_START <= fill_date <= TRACK3_EVAL_END:
-        return "evaluation" if expiry <= TRACK3_EVAL_END else "purged"
-    if TRACK3_HOLDOUT_START <= fill_date <= TRACK3_HOLDOUT_END:
+    """Purged split of one observation by entry and end date; ``None`` if outside both.
+
+    Trades pass fill date and EXPIRY (not exit date); Track 3 passes entry and exit date.
+    """
+    if SPLIT_EVAL_START <= fill_date <= SPLIT_EVAL_END:
+        return "evaluation" if expiry <= SPLIT_EVAL_END else "purged"
+    if SPLIT_HOLDOUT_START <= fill_date <= SPLIT_HOLDOUT_END:
         return "holdout"
     return None
 
@@ -1643,10 +1650,6 @@ def statistics_for_report(result: TradeSimulationResult) -> dict[str, Any]:
 
 TRACK3_HORIZONS: tuple[int, ...] = (10, 30, 75)
 ATR_PERIOD = 14
-TRACK3_EVAL_START = "2009-01-01"
-TRACK3_EVAL_END = "2024-12-31"
-TRACK3_HOLDOUT_START = "2025-01-01"
-TRACK3_HOLDOUT_END = "2026-12-31"
 TRACK3_EXCURSION_SIGN = (
     "long_underlying: mfe=(high-close_t)/denom, mae=(close_t-low)/denom (positive=adverse)"
 )
@@ -1712,14 +1715,6 @@ def base_universe_symbols(cfg: dict[str, Any]) -> list[str]:
             seen.add(sym)
             out.append(sym)
     return out
-
-
-def _track3_split(entry_iso: str, exit_iso: str) -> str | None:
-    if TRACK3_EVAL_START <= entry_iso <= TRACK3_EVAL_END:
-        return "evaluation" if exit_iso <= TRACK3_EVAL_END else "purged"
-    if TRACK3_HOLDOUT_START <= entry_iso <= TRACK3_HOLDOUT_END:
-        return "holdout"
-    return None
 
 
 def _summarize_track3_cohort(rows: Sequence[dict[str, float]]) -> dict[str, int | float | None]:
@@ -1931,7 +1926,7 @@ def run_underlying_entry_study(
                         sym_missing[h] += 1
                         continue
                     exit_date = sb.dates[j]
-                    split = _track3_split(t_iso, exit_date)
+                    split = trade_split(t_iso, exit_date)
                     close_j = sb.close[j]
                     hi = max(sb.high[idx + 1 : j + 1])
                     lo = min(sb.low[idx + 1 : j + 1])
@@ -2025,10 +2020,10 @@ def track3_summary_for_report(result: Track3Result) -> dict[str, Any]:
         "base_symbols": list(result.base_symbols),
         "excursion_sign": result.excursion_sign,
         "atr_period": result.atr_period,
-        "eval_start": TRACK3_EVAL_START,
-        "eval_end": TRACK3_EVAL_END,
-        "holdout_start": TRACK3_HOLDOUT_START,
-        "holdout_end": TRACK3_HOLDOUT_END,
+        "eval_start": SPLIT_EVAL_START,
+        "eval_end": SPLIT_EVAL_END,
+        "holdout_start": SPLIT_HOLDOUT_START,
+        "holdout_end": SPLIT_HOLDOUT_END,
         "pooled": copy.deepcopy(result.pooled),
         "per_symbol": copy.deepcopy(result.per_symbol),
         "warmup_skipped": dict(result.warmup_skipped),

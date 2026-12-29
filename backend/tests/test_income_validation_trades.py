@@ -305,6 +305,36 @@ def test_synthetic_chain_selection_and_symbol_de_overlap():
                     assert nxt["fill_date"] > prev["exit_date"]
 
 
+@pytest.mark.parametrize("mid", [0.0, -1.0])
+def test_haircut_of_non_positive_mid_is_zero_bid_and_ask(mid):
+    assert iv.haircut_bid_ask(mid, 8.0) == (Decimal("0.00"), Decimal("0.00"))
+
+
+def test_put_lifecycle_zero_ask_mark_triggers_early_buyback():
+    # A 0.00 haircut ask is at or below the buy-back price, so the put closes that
+    # day and is charged the buy-back price (not 0.00) plus both fee legs.
+    dates = [dt.date(2024, 1, 2), dt.date(2024, 1, 3), dt.date(2024, 1, 4)]
+    status, out = iv.simulate_single_put_lifecycle(
+        symbol="XYZ",
+        bars=_make_bars("XYZ", dates, [90.0, 95.0, 95.0]),
+        vix=None,
+        fill_date="2024-01-02",
+        expiry="2024-01-04",
+        strike=90.0,
+        credit=4.80,
+        sell_ask_fill=5.20,
+        buy_back_price=2.40,
+        scale=1.0,
+        spread_pct=8.0,
+        mid_fn=lambda d_iso, _spot, _t: 0.0,
+    )
+    assert status == "completed" and out is not None
+    assert out["exit_reason"] == "early_buyback"
+    assert out["exit_date"] == "2024-01-03"
+    assert out["net_pnl"] == 238.70
+    assert out["marks"][-1] == {"date": "2024-01-03", "sell_ask": 0.0, "m": 238.70}
+
+
 # ---------------------------------------------------------------------------
 # Acceptance 2: Known-Answer rows 3 & 4 (early buy-back and expiry assignment)
 # ---------------------------------------------------------------------------
