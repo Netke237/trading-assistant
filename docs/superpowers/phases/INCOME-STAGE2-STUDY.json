@@ -3,13 +3,13 @@
   "name": "Income stage 2A: offline 17-year validation study with haircutted Black-Scholes premiums (#1140)",
   "status": "built",
   "tracking_issue": 1140,
-  "branch": "board/income-stage2-study-164addb9",
+  "branch": "board/income-stage2-study-2dee41fe",
   "size": "XL",
   "complexity": 4,
-  "completion_pct": 50,
+  "completion_pct": 80,
   "plan": "docs/superpowers/plans/2026-12-25-income-stage2-study-plan.md",
   "door": "two-way (offline read-only study, static CSVs, tests and docs)",
-  "audit_rounds": 3,
+  "audit_rounds": 4,
   "audit_clean": false,
   "plan_audit_clean": true,
   "verify": {
@@ -48,5 +48,18 @@
     }
   },
   "seq": 19,
-  "tickets": "cut 2026-12-25 after fresh breakdown review APPROVE: T1=#1145, T7=#1146, T2a=#1147, T2=#1148, T3=#1149, T4=#1150, T5a=#1151, T5b=#1152, T6=#1153"
+  "tickets": "cut 2026-12-25 after fresh breakdown review APPROVE: T1=#1145, T7=#1146, T2a=#1147, T2=#1148, T3=#1149, T4=#1150, T5a=#1151, T5b=#1152, T6=#1153",
+  "code_stage": {
+    "rounds": 1,
+    "clean": false,
+    "round_4_code_round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief; bmad-review-adversarial-general), diff origin/main...7114e7287",
+      "findings": [
+        "F1 trades whose life crossed the VIX file end were kept when bought back early and dropped as vix_missing otherwise, biasing holdout mean/P5/assignment rate and Track 2 upward"
+      ],
+      "fixes": "bc4e321b up-front VIX coverage check to settlement (same date as the bars check), winner/loser test, PROTOCOL/RUNBOOK updated",
+      "sabotage": "no-look-ahead fill, Gate 1 on f, purge boundary, 2 fee legs on early buy-back, Decimal <= buy-back: all went red",
+      "outstanding": "none"
+    }
+  }
 }
