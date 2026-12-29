@@ -1128,6 +1128,10 @@ def simulate_single_put_lifecycle(
     ``expiry``) upfront so late-dataset early buy-back winners cannot enter the sample
     while unclosed expiry-loss peers are excluded as ``incomplete``.
 
+    When marks are priced from VIX (``mid_fn is None``), ``vix.last_date`` must likewise
+    reach ``settlement_d``, else ``vix_missing``: a trade whose life passes the VIX file's
+    end is excluded whether it would win or lose.
+
     Early buy-back checks run on every bar strictly between ``fill_date`` and the
     settlement bar (last bar dated ``<= expiry``) using exact ``Decimal`` comparison
     ``sell_ask_u <= Decimal(str(buy_back_price))`` and charge 2x ``$0.65``. Otherwise
@@ -1144,6 +1148,10 @@ def simulate_single_put_lifecycle(
         return "incomplete", None
     if bars.last_date is None or bars.last_date < settlement_d.isoformat():
         return "incomplete", None
+    if mid_fn is None and (
+        vix is None or vix.last_date is None or vix.last_date < settlement_d.isoformat()
+    ):
+        return "vix_missing", None
 
     lo = bisect.bisect_right(bars.dates, fill_date)
     hi_incl = bisect.bisect_right(bars.dates, expiry)

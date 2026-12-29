@@ -691,6 +691,30 @@ def test_incomplete_vix_missing_no_fill_no_put_and_raw_scale_unknown():
     assert t_u["raw_scale_unknown"] is True
 
 
+@pytest.mark.parametrize("later_close", [130.0, 70.0], ids=["winner", "loser"])
+def test_trade_living_past_vix_end_is_excluded_whether_it_wins_or_loses(later_close):
+    # VIX ends 2026-11-27, expiry is 2026-12-18. A rally would be bought back on
+    # 2026-10-16, long before the VIX end; keeping only that side would bias results.
+    dates = _trading_days(dt.date(2026, 10, 15), 54)
+    assert dates[-1] == dt.date(2026, 12, 31)
+    vix_dates = [d for d in dates if d <= dt.date(2026, 11, 27)]
+    status, out = iv.simulate_single_put_lifecycle(
+        symbol="XYZ",
+        bars=_make_bars("XYZ", dates, [100.0] + [later_close] * (len(dates) - 1)),
+        vix=_make_vix(vix_dates, [20.0] * len(vix_dates)),
+        fill_date="2026-10-15",
+        expiry="2026-12-18",
+        strike=95.0,
+        credit=2.00,
+        sell_ask_fill=2.17,
+        buy_back_price=1.00,
+        scale=1.0,
+        iv_entry=0.40,
+        vix_entry=20.0,
+    )
+    assert (status, out) == ("vix_missing", None)
+
+
 def test_contracts_override_to_one_does_not_mutate_cfg():
     cfg = income_config.load_income_rules()
     cfg["put_selection"]["contracts"] = 5

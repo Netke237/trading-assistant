@@ -58,7 +58,7 @@ The reply to the POST must show `total: 21` and `years: 20` (HTTP 409: another i
 
 ## 3. VIX file
 
-The committed file ends 2026-11-27. Either accept that (later sessions give no trades; PROTOCOL.md limit 9) or run with a refreshed **copy**. Never edit the committed directory, which other studies pin.
+The committed file ends 2026-11-27. Either accept that (later sessions give no trades, and any trade whose expiry settles after that date is left out, winner or loser; PROTOCOL.md limit 9) or run with a refreshed **copy**. Never edit the committed directory, which other studies pin.
 
 ```powershell
 $vix = "$env:USERPROFILE\income-vix"

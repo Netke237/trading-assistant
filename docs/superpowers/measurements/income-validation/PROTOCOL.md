@@ -90,7 +90,7 @@ The expiry is the one nearest the middle of the band (tie: shorter). Among passi
 
 **Exit**
 
-1. A trade needs the symbol's bars to reach the settlement session (the last NYSE session on or before expiry); otherwise `incomplete`.
+1. A trade needs the symbol's bars to reach the settlement session (the last NYSE session on or before expiry); otherwise `incomplete`. The VIX file's last date must reach it too; otherwise `vix_missing`, checked before any buy-back, so winners and losers are excluded alike.
 2. Each bar after `f` and before the settlement bar (the last bar dated on or before expiry): `T = (expiry - u).days / 365`, ask from the model at `IV_u`. If `ask <= buy-back` (Decimal comparison), exit at the buy-back price: `net = (credit - buy_back) * 100 - 2 * 0.65`.
 3. Otherwise settle on the settlement bar: `loss = max(0, strike - spot)`, `net = (credit - loss) * 100 - 0.65`.
 4. A mark day with no usable VIX close: `vix_missing`.
@@ -152,7 +152,7 @@ All four: `Backtested (estimated premiums) candidate`. Rule 1 fails: `Inconclusi
 6. No dividends, no early assignment; fees are 0.65 per leg.
 7. Leveraged partners exist only from listing (the single-stock 2x funds 2022-2024).
 8. **Early warm-up.** The loader asks for bars from 2005-11, which retention cannot hold (20 years at most). Sessions before about early 2010 (20 years stored) see a shorter window than the live 1137 days. With 19 years stored from 2008-01, the 89-week cloud is not available until about September 2009, so Gates 1 and 3 fail closed before that.
-9. **VIX end.** The committed VIX file ends 2026-11-27. Without a refreshed copy, later sessions fail Gate 1 and give no fill, and trades that need a later VIX mark are `vix_missing`.
+9. **VIX end.** The committed VIX file ends 2026-11-27. Without a refreshed copy, later sessions fail Gate 1 and give no fill, and a trade whose life to settlement passes the file's last date is `vix_missing`, whether it would win or lose.
 10. The committed VIX file starts 2009-01-02, so Gate 1 has no previous VIX close on that first session.
 
 ## Deviations from the plan
@@ -161,7 +161,6 @@ All four: `Backtested (estimated premiums) candidate`. Rule 1 fails: `Inconclusi
 | --- | --- |
 | §2: `macro_events_valid_through` = the CSV's last date | The manifest's `coverage_end` (2026-12-31; the last event is 2026-12-10). |
 | §3.5: `incomplete` only when data ends before settlement | Checked before any buy-back: a trade whose bars stop before settlement is excluded even if it would have been bought back earlier. |
-| §0: a trade living past the VIX end is `vix_missing` | Only when a mark day needs it. A trade bought back earlier, or whose only later session is settlement, is kept. |
 | §3.2: `VIX_u` of session `u` | Latest close on or before `u`, at most 7 days old (entry uses the exact close). |
 | §5 rule 4: drawdown in both windows | A window the data does not fully cover also fails the rule. |
 | §4: sensitivity "full gates" | `mechanical` is also re-run for the four pricing changes, and each setting gets a verdict. |
