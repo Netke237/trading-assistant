@@ -21,6 +21,18 @@ them). Row fields and values are unchanged.
 | `cvx_lease_aggregate.json` | Chevron Corp (93410) | 0000093410-25-000009, 0000093410-26-000078 |
 | `tmo_plain_aggregate.json` | THERMO FISHER SCIENTIFIC INC. (97745) | 0000097745-25-000010, 0000097745-26-000018 |
 | `mar_lease_sum.json` | MARRIOTT INTERNATIONAL INC /MD/ (1048286) | 0001048286-26-000007, 0001628280-25-004818 |
+| `dvn_st_debt.json` | DEVON ENERGY CORP/DE (1090012) | 0001193125-26-056485 |
+| `ice_st_debt.json` | Intercontinental Exchange, Inc. (1571949) | 0001571949-25-000003, 0001571949-26-000004 |
+| `leg_st_debt.json` | LEGGETT & PLATT INC (58492) | 0000058492-25-000136, 0000058492-26-000107 |
+| `bc_st_debt.json` | Brunswick Corporation (14930) | 0000014930-26-000027 |
+| `cvx_st_debt.json` | Chevron Corp (93410) | 0000093410-25-000009, 0000093410-26-000078 |
+| `acn_st_debt.json` | Accenture plc (1467373) | 0001467373-24-000278, 0001467373-25-000217, 0001467373-26-000049 |
+| `emr_st_debt.json` | EMERSON ELECTRIC CO. (32604) | 0000032604-25-000087, 0000032604-26-000054 |
+| `dov_st_debt_2023.json` | DOVER Corp (29905) | 0000029905-24-000008, 0000029905-25-000006, 0000029905-26-000009 |
+| `dov_st_debt_2025.json` | DOVER Corp (29905) | 0000029905-26-000009 |
+| `bmy_st_debt.json` | BRISTOL-MYERS SQUIBB COMPANY (14272) | 0000014272-26-000004 |
+| `ph_st_debt.json` | PARKER-HANNIFIN CORPORATION (76334) | 0000076334-25-000035, 0000076334-26-000105 |
+| `att_st_debt.json` | AT&T INC. (732717) | 0000732717-22-000015, 0000732717-23-000011, 0000732717-24-000009 |
 
 `xom_new_no_annual.json` (ExxonMobil Holdings Corp, 2115436: `10-Q` rows of four tags, no `10-K`
 row) and `syy_new_no_annual.json` (Sysco Holdings Corp, 2134688: one registration-fee tag, no
