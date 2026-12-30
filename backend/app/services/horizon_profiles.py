@@ -143,6 +143,23 @@ def resolve_params_horizon(
     return tuned_params_horizon(hold_max_days)
 
 
+def effective_horizon_preset(req) -> str | None:
+    """Resolve the holding preset key shared across both scan routers."""
+    hs = getattr(req, "horizon_settings", None)
+    if hs is not None:
+        return hs.horizon_preset
+    hp = getattr(req, "horizon_preset", None)
+    if hp is not None:
+        return hp
+    if getattr(req, "params_horizon", None) is not None or getattr(req, "hold_max_days", None) is not None:
+        return resolve_params_horizon(
+            getattr(req, "params_horizon", None),
+            req.horizon,
+            getattr(req, "hold_max_days", None),
+        )
+    return None
+
+
 def migrate_saved_stock_request(request: dict) -> dict:
     """One-off migration of a SAVED stocks request (a scan schedule's
     ``resolved_request``, the last stock scan's request): drop the strategy

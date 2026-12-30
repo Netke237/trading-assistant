@@ -80,6 +80,7 @@ from app.services.strategy_backtest import run_strategy_backtest
 from app.services.strategy_backtest_details import ENGINE_CONTRACT_VERSION
 from app.services.horizon_profiles import (
     STRATEGY_REQUEST_FIELDS, hold_for_backtest, migrate_saved_stock_request, resolve_params_horizon,
+    effective_horizon_preset as _effective_horizon_preset,
 )
 from app.services.strategy_param_store import get_active, get_costs, get_exit, get_profile
 from app.services.walk_forward import commission_for
@@ -245,23 +246,6 @@ def _params_horizon(req: StockScanRequest) -> str | None:
     H4): ``req.params_horizon``, else the tuned horizon nearest the request's
     hold when the scoring horizon is not Intraday, else None (baseline)."""
     return resolve_params_horizon(req.params_horizon, req.horizon, req.hold_max_days)
-
-
-def _effective_horizon_preset(req) -> str | None:
-    """Resolve the holding preset key shared across both scan routers."""
-    hs = getattr(req, "horizon_settings", None)
-    if hs is not None:
-        return hs.horizon_preset
-    hp = getattr(req, "horizon_preset", None)
-    if hp is not None:
-        return hp
-    if getattr(req, "params_horizon", None) is not None or getattr(req, "hold_max_days", None) is not None:
-        return resolve_params_horizon(
-            getattr(req, "params_horizon", None),
-            req.horizon,
-            getattr(req, "hold_max_days", None),
-        )
-    return None
 
 
 def _is_trend_method_unmeasured(card) -> bool:
