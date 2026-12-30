@@ -71,7 +71,8 @@ T1. Test first, in `backend/tests/test_edgar_reader.py`, with trimmed real fixtu
 - The DTE fixture plus one quarterly row under the tag (and one under `Revenues` for another
   quarter): `parse_quarterly_fundamentals(...)["revenue"]` holds only the `Revenues` quarter.
 
-Then steps 1-4. Sabotage check: removing the fallback must turn the DTE test red; moving the tag to
+Then steps 1-4. `backend/tests/test_fundamentals_store.py` hard-codes `sec_edgar:v3`: move it to
+v4 and add v3 to the stale-source cases. Sabotage check: removing the fallback must turn the DTE test red; moving the tag to
 the front of `_CONCEPT_MAP["revenue"]` must turn the LNT and quarterly tests red.
 
 ## Before/after measurement
