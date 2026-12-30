@@ -1417,6 +1417,44 @@ class TestT3LifecycleAllowlists:
             "reasons": ["formula_not_enabled", "partial_rs_references"],
         }
 
+    def test_project_keeps_reason_codes_under_a_multi_factor_trend_detail(self):
+        from app.services.scan_report_lifecycle import project
+
+        payload = {
+            "caps": [{
+                "name": "multi_factor_incomplete",
+                "detail": {
+                    "method": "multi_factor",
+                    "reasons": ["incomplete_factors"],
+                    "factors": [
+                        {"name": "slopes", "reason": "insufficient_bars"},
+                        {"name": "directional_strength", "reason": "ok", "detail": {"reason": "di_tie"}},
+                    ],
+                },
+            }],
+            "components": {"trend": {"detail": {"method": "multi_factor", "reason": "formula_not_enabled"}}},
+        }
+        assert project(payload, path="result") == payload
+        unknown = project({"method": "bogus", "reason": "unknown_trend_method"}, path="result")
+        assert unknown["reason"] == "unknown_trend_method"
+
+    def test_project_blanks_reason_codes_outside_a_multi_factor_trend_detail(self):
+        from app.services.scan_report_lifecycle import project
+
+        projected = project(
+            {
+                "trend": {"method": "multi_factor", "reason": "ok"},
+                "gate_flags": [{"gate": "backtest", "status": "PASS", "detail": "ok"}],
+                "cell_verdict": {"reason": "weak_adx"},
+            },
+            path="result",
+        )
+        assert projected["trend"]["reason"] == "ok"
+        assert projected["gate_flags"][0]["detail"] == ""
+        assert projected["gate_flags"][0]["detail_unavailable"] is True
+        assert projected["cell_verdict"]["reason"] == "diagnostic_unavailable"
+        assert projected["cell_verdict"]["reason_unavailable"] is True
+
     def test_project_round_trips_intraday_latest_frame_keys(self):
         from app.services.scan_report_lifecycle import project
 

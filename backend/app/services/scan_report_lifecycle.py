@@ -126,7 +126,7 @@ def _safe_key(key):
     return isinstance(key, str) and bool(_KEY.fullmatch(key)) and key.lower() not in scan_reports.FORBIDDEN_KEYS and not any(p in key.lower() for p in ('password', 'token', 'secret', 'credential', 'api_key', 'authorization'))
 
 
-def _safe_string(key, value):
+def _safe_string(key, value, multi_factor=False):
     if key in _DOMAINS:
         return value in _DOMAINS[key]
     if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'rs_market_benchmark', 'benchmark'}:
@@ -156,14 +156,16 @@ def _safe_string(key, value):
     if key == 'timestamp':
         return bool(re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.+Z\-]{8,30}', value))
     if key in {'reason', 'detail', 'reasons'}:
-        return value in MULTI_FACTOR_REASONS or (
+        # Multi-factor codes include words like "ok": only `reasons` and the
+        # fields under a multi-factor trend detail may carry them.
+        return ((key == 'reasons' or multi_factor) and value in MULTI_FACTOR_REASONS) or (
             key in {'reason', 'detail'}
             and any(re.fullmatch(p, value) for p in _REASON_PATTERNS)
         )
     return False
 
 
-def project(value, *, path='', unavailable=None, key='', _identity=None):
+def project(value, *, path='', unavailable=None, key='', _identity=None, _multi_factor=False):
     """Retain typed measured values and known domain strings, never free text."""
     unavailable = unavailable if unavailable is not None else []
     value = _dump(value)
@@ -176,9 +178,13 @@ def project(value, *, path='', unavailable=None, key='', _identity=None):
         return value
     if (isinstance(value, int) or isinstance(value, float) and math.isfinite(value)):
         return value
-    if isinstance(value, str) and _safe_string(key, value):
+    if isinstance(value, str) and _safe_string(key, value, _multi_factor):
         return value
     if isinstance(value, dict):
+        # A multi-factor trend detail (or the scorer's unknown-method refusal):
+        # everything below it may carry MULTI_FACTOR_REASONS.
+        _multi_factor = (_multi_factor or value.get('method') == 'multi_factor'
+                         or value.get('reason') == 'unknown_trend_method')
         out = {}
         for k, v in value.items():
             key_ok = _safe_key(k) or (key == 'latest_frame_keys' and k in _TREND_TIMEFRAMES)
@@ -189,7 +195,8 @@ def project(value, *, path='', unavailable=None, key='', _identity=None):
             # A caller-supplied false marker must never undo a rejection.
             if k.endswith('_unavailable') and out.get(k) is True:
                 continue
-            projected = project(v, path=p, unavailable=unavailable, key=k, _identity=_identity)
+            projected = project(v, path=p, unavailable=unavailable, key=k, _identity=_identity,
+                                _multi_factor=_multi_factor)
             if projected is not _OMIT:
                 out[k] = projected
             else:
@@ -206,7 +213,8 @@ def project(value, *, path='', unavailable=None, key='', _identity=None):
                 unavailable.append(slot)
                 out.append({})
                 continue
-            projected = project(v, path=slot, unavailable=unavailable, key=key, _identity=_identity)
+            projected = project(v, path=slot, unavailable=unavailable, key=key, _identity=_identity,
+                                _multi_factor=_multi_factor)
             if projected is not _OMIT:
                 out.append(projected)
         return out
