@@ -14,7 +14,14 @@
     "note": "Presence only; not proof of behaviour, audit or merge."
   },
   "door": "one-way (live fundamentals gate inputs, stored rows rewritten)",
-  "audit_rounds": 0,
+  "plan_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan e2fea4575: 0 gate findings, checked on the cached SEC records of all 72 filers with the tag."
+  },
+  "plan_audit_clean": true,
+  "audit_rounds": 1,
   "audit_clean": false,
   "seq": 20
 }
