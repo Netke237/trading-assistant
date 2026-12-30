@@ -1479,3 +1479,49 @@ class TestT3LifecycleAllowlists:
             assert bad_rs.score is None
             assert bad_rs.detail["reason"] == "no_benchmark_data"
 
+    def test_compare_trend_methods_drops_classic_benchmark_without_timeframe(self):
+        """R3-COMPARE-RS-NONE-TIMEFRAME-BYPASS: with no bars_timeframe the
+        alignment cannot be verified, so an unaligned benchmark must still be
+        dropped instead of reaching Classic's positional _roc."""
+        from app.scoring.trend_methods import compare_trend_methods
+
+        fx = _load_fixture()["strong_bullish"]
+        bars = fx["bars"][:100]
+        trailing_extra = list(fx["market_bars"][:105])
+        aligned = list(fx["market_bars"][:100])
+        for bench in (trailing_extra, aligned):
+            rows = compare_trend_methods(
+                "TEST",
+                direction="Bullish",
+                horizon="Swing",
+                horizon_preset="Swing",
+                bars=bars,
+                benchmark_candles=bench,
+                as_of_index=None,
+                allow_trial_multi_factor=True,
+            )
+            rs_row = {r.method: r for r in rows}["relative_strength"]
+            assert rs_row.measured is False
+            assert rs_row.score is None
+            assert rs_row.detail["reason"] == "no_benchmark_data"
+
+    def test_compare_trend_methods_drops_classic_benchmark_for_nonpositive_rs_period(self):
+        from app.scoring.trend_methods import compare_trend_methods
+
+        fx = _load_fixture()["strong_bullish"]
+        bars = fx["bars"][:100]
+        rows = compare_trend_methods(
+            "TEST",
+            direction="Bullish",
+            horizon="Swing",
+            horizon_preset="Swing",
+            bars=bars,
+            benchmark_candles=list(fx["market_bars"][:100]),
+            overrides={"rs_period": 0},
+            as_of_index=None,
+            allow_trial_multi_factor=True,
+        )
+        rs_row = {r.method: r for r in rows}["relative_strength"]
+        assert rs_row.measured is False
+        assert rs_row.detail["reason"] == "no_benchmark_data"
+

@@ -1534,11 +1534,14 @@ def compare_trend_methods(
 
     rows: list[MethodComparisonRow] = []
     classic_trend_cfg = copy.deepcopy(_horizon_cfg(horizon)["trend"])  # type: ignore[arg-type]
-    if bars_timeframe is not None and classic_bench:
+    if classic_bench:
         ov_rs = (overrides or {}).get("rs_period")
         rs_p = int(ov_rs) if ov_rs is not None else int(classic_trend_cfg["relative_strength"]["rs_period"])
+        # Without a timeframe the date alignment cannot be verified, so the
+        # benchmark is dropped rather than fed to Classic's positional _roc.
         if (
-            rs_p < 1
+            bars_timeframe is None
+            or rs_p < 1
             or len(classic_bars) <= rs_p
             or len(classic_bench) <= rs_p
             or _aligned_roc_pair(classic_bars, classic_bench, rs_p, timeframe=bars_timeframe) is None
