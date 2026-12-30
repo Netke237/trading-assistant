@@ -1,0 +1,20 @@
+{
+  "id": "FUNDAMENTALS-UTILITY-REVENUE",
+  "name": "Read utility revenue under RegulatedAndUnregulatedOperatingRevenue as last yearly fallback (#1102)",
+  "status": "not_started",
+  "tracking_issue": 1102,
+  "branch": "board/fundamentals-utility-revenue-7b788630",
+  "size": "S",
+  "complexity": 2,
+  "plan": "docs/superpowers/plans/2026-12-30-fundamentals-utility-revenue-plan.md",
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/data/edgar.py",
+    "pattern": "RegulatedAndUnregulatedOperatingRevenue",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "door": "one-way (live fundamentals gate inputs, stored rows rewritten)",
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "seq": 20
+}
