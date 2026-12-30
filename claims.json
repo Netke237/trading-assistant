@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/trend-validation-p02-940-3b348f4b",
-      "claimed_at": "2026-12-30T09:33:12Z",
-      "expires_at": "2026-12-30T13:28:48Z",
-      "note": "#940: fix two regressions (Kenneth approved in chat 2026-12-30)",
-      "task": "TREND-VALIDATION-P02"
-    }
-  ]
+  "claims": []
 }
