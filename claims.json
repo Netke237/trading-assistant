@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p02-940-d1e4c5cf",
       "claimed_at": "2026-12-30T07:05:10Z",
-      "expires_at": "2026-12-30T10:32:40Z",
+      "expires_at": "2026-12-30T11:11:27Z",
       "note": "#940 P02.3 R3 follow-up fix + audit stage (Kenneth approved 2026-12-30)",
       "task": "TREND-VALIDATION-P02"
     }
