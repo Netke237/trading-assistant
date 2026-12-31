@@ -7,6 +7,14 @@
       "expires_at": "2026-12-31T18:04:32Z",
       "note": "TREND-VALIDATION P07.2 (#953): plan stage 2 round 4 confirming R3 fixes, then T1/T2 build",
       "task": "TREND-VALIDATION-P07-2"
+    },
+    {
+      "agent": "claude",
+      "branch": "board/trend-verdicts-stale-3548c228",
+      "claimed_at": "2026-12-31T15:08:40Z",
+      "expires_at": "2026-12-31T18:08:40Z",
+      "note": "#1173 option A: move trend code out of the 3 verdict-locked files (integration #875)",
+      "task": "TREND-VERDICTS-STALE-1173"
     }
   ]
 }
