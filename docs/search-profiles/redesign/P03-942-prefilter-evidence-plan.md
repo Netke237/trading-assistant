@@ -18,19 +18,24 @@ Out of scope: persistence or schema (P04); ranking, caps, list limits, No Eligib
 
 - `qualified(groups)` becomes: `"price_structure" in groups and ("volume" in groups or "relative_strength" in groups)`.
 - `SETTINGS_VERSION = "setup-trial-2"`.
+- `SetupAssessment` gains `correction: bool | None = None`, the replay's existing local `correction` (some close after the peak bar below the peak bar's low), set on every available result and `None` when unavailable. No other field changes meaning.
 - Everything that reads qualification follows automatically (breach close, `recovery_qualified`, condition `recovery`).
 - rules.md gets one dated line under "Proposed transition contract" recording the owner answer (the momentum group alone no longer qualifies with price/structure), with a link to the #941 comment.
-- Tests (red first): price structure + momentum only → not qualified (breach stays open, condition not `recovery`); price structure + volume → qualified; price structure + relative strength → qualified; volume + relative strength without price structure → not qualified; all four mirrored for Bearish. Existing P03.1 tests that relied on momentum as the second group are updated to add a volume or relative-strength fixture, never deleted.
+- Tests (red first): price structure + momentum only → not qualified (breach stays open, condition not `recovery`); price structure + volume → qualified; price structure + relative strength → qualified; volume + relative strength without price structure → not qualified; all four mirrored for Bearish; `correction` is True after a pullback below the peak bar's low, False on a straight rise, None when unavailable. Existing P03.1 tests that relied on momentum as the second group are updated to add a volume or relative-strength fixture, never deleted.
 
 ## Part 2: `prefilter_evidence.py`
 
 ### Interface
 
-`build_prefilter_evidence(card, setup, *, bar_count, direction, horizon_preset) -> PrefilterEvidence`
+`build_prefilter_evidence(card, setup, *, bar_count, direction, horizon_preset, instrument, router_vetoes=(), unknown_vetoes=(), classic_reject_cause=None) -> PrefilterEvidence`
 
 - `card`: the `StockScoreCard` from `score_stock` at that checkpoint (read only; its `rules`, `explanation["weights"]`, `explanation["caps"]` and `explanation["raw_status"]`).
 - `setup`: a `SetupAssessment` or `None` (not computed, see Part 3).
 - `bar_count`: number of settled daily bars the card was scored on.
+- `instrument`: `options` or `stocks`.
+- `router_vetoes`: names of vetoes the router applies outside the card, already evaluated by the router's own helpers (Part 3), e.g. `earnings`, `regime_headwind`.
+- `unknown_vetoes`: names of router vetoes that apply to this request but cannot be judged at this checkpoint (their input is computed later), e.g. `confidence`.
+- `classic_reject_cause`: the router's actual rejection cause at this checkpoint, or `None` when Classic continues (Part 3 lists the values).
 - Unknown `direction` or `horizon_preset` raises `ValueError`.
 - Pure: no I/O, no logging, no globals written; never raises on card content (a malformed card gives unavailable fields with reasons).
 
@@ -38,7 +43,7 @@ Out of scope: persistence or schema (P04); ranking, caps, list limits, No Eligib
 
 ### Fields and rules (trial values, module constants, uncalibrated)
 
-**Component readings.** For each of `trend`, `pullback`, `trigger`, `event`, `vol`: `raw` (the rule's unrounded `score`), `weight` (from the card's frozen weights) and `available`. A component is **unavailable** when its rule is absent, `measured` is False, `score` is None or non-finite, or `detail.reason` is one of the scorer's placeholder reasons: `insufficient_data`, `insufficient_volume_data`, `no_iv_data`, `no_benchmark_data`. (Pre-screen options cards are scored with `iv_rank=None`, so `vol` is unavailable there by this rule.)
+**Component readings.** For each of `trend`, `pullback`, `trigger`, `event`, `vol`: `raw` (the rule's unrounded `score`), `weight` (from the card's frozen weights) and `available`. A component is **unavailable** when its rule is absent, `measured` is False, `score` is None or non-finite, or `detail.reason` is one of the scorer's placeholder reasons: `insufficient_data`, `insufficient_volume_data`, `no_iv_data`, `no_benchmark_data`, or `detail.scored is False` (the vol rule's unscored `PASS 90` when the horizon has no IV threshold). (Pre-screen options cards are scored with `iv_rank=None`, so `vol` is unavailable there by this rule.)
 
 **Early quality** (rules.md): `Σ(weight × raw) / Σ(weight)` over trend, pullback, event, vol, unrounded, trigger excluded. Any of the four unavailable, any weight negative or non-finite, or `Σ(weight) <= 0` → `early_quality = None` with reason (`missing_input:<name>`, `invalid_weight:<name>`, `zero_denominator`). Missing evidence is never renormalised away. A component with weight exactly 0 (e.g. the stock-mode event weight) still counts as present and contributes 0 to both sums; it is not "missing". Worked example from rules.md: weights 30/20/15/10, raws 90/80/70/60 → 5950/75 = 79.333…; a test pins it exactly.
 
@@ -48,7 +53,7 @@ Out of scope: persistence or schema (P04); ranking, caps, list limits, No Eligib
 - `partial`: present, some signal fired, rule status not PASS.
 - `complete`: rule status PASS.
 
-**Preserved vetoes** (rules.md: early research cannot bypass fundamental or safety vetoes): every entry of `explanation["caps"]` whose `status` is `REJECT`, by `name` (today: `fundamentals`, `regime`, `confidence`, `trend_method_gate`). A REJECT that comes only from the composite total (`raw_status == "REJECT"` with no REJECT cap) is **trigger-dependent** and is not a veto. Also a veto: the `event` component status `REJECT` (earnings inside the reject window). Vetoes are listed in `vetoes` (sorted, de-duplicated). `classic_reject_cause` is `veto`, `composite_total` or `None` (Classic did not reject).
+**Preserved vetoes** (rules.md: early research cannot bypass fundamental or safety vetoes): every entry of `explanation["caps"]` whose `status` is `REJECT`, by `name` (today: `fundamentals`, `regime`, `confidence`, `trend_method_gate`). Plus `router_vetoes`. A REJECT that comes only from the composite total (`raw_status == "REJECT"` with no REJECT cap) is **trigger-dependent** and is not a veto. The `event` component status is **never** read as a veto: it also rejects on dividends, and Classic stocks never veto on earnings; the earnings veto comes only through `router_vetoes` (Part 3). Vetoes are listed in `vetoes` (sorted, de-duplicated); `unknown_vetoes` are listed separately and never count as passed. `classic_reject_cause` is copied from the router argument, never derived from the card.
 
 **Primary support** from the trend rule's `detail.alignment` when `detail.method == "multi_factor"` (P02.3 labels, already relative to the requested direction):
 - `Fully aligned`, `Partially aligned` → `primary_thesis_intact = True`;
@@ -58,8 +63,8 @@ Out of scope: persistence or schema (P04); ranking, caps, list limits, No Eligib
 **Pullback Stage** (rules.md transition contract, Q3):
 - `setup` is None or `structural_state == "unavailable"` → `stage = None`, reason from the setup or `setup_not_computed`;
 - `setup.setup_ended` → `Invalidated`;
-- trigger `complete` and (no correction, or `setup.recovery_qualified`) → `Confirmed`;
-- `setup.recovery_qualified` → `Developing`;
+- trigger `complete` and (`setup.correction is False`, or `setup.correction is True` and `setup.recovery_qualified`) → `Confirmed`;
+- `setup.correction is True` and `setup.recovery_qualified` → `Developing` (a qualifying bar without a preceding correction is not a recovery, matching the setup's own `condition`);
 - otherwise → `Early`.
 A stage is never inferred from a Classic trigger total alone (rules.md): `Confirmed` needs the setup as well.
 
@@ -70,35 +75,40 @@ A stage is never inferred from a Classic trigger total alone (rules.md): `Confir
 - `pullback_health`: pullback available and pullback rule status not `REJECT`;
 - `quality`: `early_quality` not None and `>= EARLY_MIN_QUALITY = 60`;
 - `risk`: `setup.risk` in `Low`, `Moderate`;
-- `no_veto`: `vetoes` empty.
+- `no_veto`: `vetoes` empty (fail) and `unknown_vetoes` empty (else unknown).
 Unknown counts as failed for eligibility (missing proof cannot qualify).
 
+The six checks above apply to Early and Developing only. **Confirmed checks** (rules.md names only these for confirmed results): `no_veto` as above, and alignment not `Conflicting`; grade and ranking stay Classic/P06 business and are not judged here.
+
 **List outcome** (`list_outcome`, one value; P06 applies caps and limits later):
-- any veto → `diagnostic` (reasons keep the vetoes; the evidence is still recorded, so the failure stays inspectable);
+- any veto, or any unknown veto → `diagnostic` (reasons keep them; the evidence is still recorded, so the failure stays inspectable);
 - stage `Invalidated`, or `setup.risk == "Severe"` → `diagnostic`;
-- stage `Confirmed` and every check passes → `confirmed`;
-- stage `Early` or `Developing` and every check passes → `early`;
-- `setup.risk == "Elevated"`, state not `Broken`, `primary_thesis_intact is True`, no veto → `recovery_watch` (Q34);
+- stage `Confirmed` and both confirmed checks pass → `confirmed`;
+- stage `Early` or `Developing` and every early check passes → `early`;
+- stage `Early` or `Developing`, `setup.risk == "Elevated"`, state not `Broken`, `primary_thesis_intact is True` → `recovery_watch` (Q34: unconfirmed setups only);
 - otherwise → `diagnostic`, with the failed or unknown checks as reasons.
 
-**Enhanced PASS block** (Q4, Q43, rules.md): `pass_blocked = True` unless stage is `Confirmed` and `list_outcome == "confirmed"` and alignment is not `Conflicting`. `pass_block_reasons` lists every cause (`unconfirmed`, `conflicting_primary`, the failed checks, vetoes). Options evidence also always carries `contract_stage = "not_evaluated"` and, for options, `pass_blocked` gets reason `no_eligible_contract_evaluated` until a contract is validated (no options PASS without an eligible contract; contract evaluation is P06). This slice never sets any grade: it only records whether an Enhanced PASS would be blocked.
+**Enhanced PASS block** (Q4, Q43, rules.md): `pass_blocked = True` unless stage is `Confirmed` and `list_outcome == "confirmed"` and alignment is not `Conflicting`. `pass_block_reasons` lists every cause (`unconfirmed`, `conflicting_primary`, vetoes, unknown vetoes). Early-only checks such as `quality` never block a Confirmed setup. Options evidence also always carries `contract_stage = "not_evaluated"` and, for options, `pass_blocked` gets reason `no_eligible_contract_evaluated` until a contract is validated (no options PASS without an eligible contract; contract evaluation is P06). This slice never sets any grade: it only records whether an Enhanced PASS would be blocked.
 
 **Classic outcome.** `classic_status` (`card.status`) and `classic_score` (`card.score`) are copied for reference only; nothing in the evidence changes them.
 
 ## Part 3: router sandbox hook
 
-Common helper in `prefilter_evidence.py`: `retain_prefilter_evidence(sink, *, checkpoint, symbol, instrument, card, bars, benchmark_bars, direction, horizon_preset, classic_rejected)`:
+Common helper in `prefilter_evidence.py`: `retain_prefilter_evidence(sink, *, checkpoint, symbol, instrument, card, bars, benchmark_bars, direction, horizon_preset, router_vetoes, unknown_vetoes, classic_reject_cause)`:
 
 - `sink is None` → return immediately (the production path).
 - Setup input: when `trend_methods.yaml` gives `pullback_timeframe == "daily"` for the preset (Position, Quarterly, SemiAnnual), call `assess_setup(bars, direction=…, horizon_preset=…, swing_left=…, swing_right=… from that preset's row, primary_thesis_intact=<from the card as above>, alignment=<label or None>, benchmark_bars=…)`. Other presets → `setup = None`, reason `pullback_timeframe_not_supplied:<tf>` (no manufactured evidence from the wrong timeframe).
-- Appends `{"symbol", "instrument": "options"|"stocks", "checkpoint", "classic_rejected": bool, "evidence": evidence.to_dict()}`.
+- Appends `{"symbol", "instrument": "options"|"stocks", "checkpoint", "classic_rejected": classic_reject_cause is not None, "evidence": evidence.to_dict()}`.
 - Any exception inside the helper is caught: it appends `{"symbol", "instrument", "checkpoint", "error": "evidence_failed"}` and returns; it never raises into the router and never changes the router's control flow or return value.
 
 Call sites (the hook runs before the rejection decision, at every checkpoint, whether or not Classic then rejects):
 
 - `scan.py::_process_symbol` gains keyword `prefilter_sink: list | None = None`. Checkpoint `pre_screen` right after `card_pre` is scored (before `if card_pre.status == "REJECT"`), checkpoint `score_gate` right after the final `card` is scored (before `if card.status == "REJECT"`). Bars: the `candles` the card used; benchmark: `_bench`.
 - `stock_scan.py::_process_stock` gains keyword `prefilter_sink: list | None = None`. Checkpoint `status_gate` right after `card` is scored (before the trend-unmeasured check, the `REJECT` check and `_min_score_drop`). Bars: `bars[-120:]` as scored (or the multi-factor window when `_is_mf`); benchmark: the same aligned benchmark.
-- `classic_rejected` is computed with the existing conditions (no new rejection logic): options `card.status == "REJECT"`; stocks `card.status == "REJECT"` or `_min_score_drop(...)` is not None or the trend is unmeasured.
+- **Router vetoes**, evaluated with the routers' existing helpers and inputs, inside the hook's try block (only when a sink is passed):
+  - options: `earnings` when `_earnings_veto(card, veto_days)` is True, with `veto_days` resolved exactly as `_process_symbol` does later (`veto_days` argument, else `_resolve_earnings_veto_days(horizon, overrides, hold_max_days, <card event reject_days>)`). Dividends never veto. Regime, confidence and fundamentals are already card caps on the options path.
+  - stocks: `regime_headwind` when `req.regime_filter and _regime_headwind(regime_signal, _regime_gate)`; `confidence` goes to `unknown_vetoes` when `req.confidence_reject_below is not None` (confidence is computed after this checkpoint). Earnings never veto a stock (Classic caps at CAUTION).
+- **`classic_reject_cause`**, from the existing conditions in the router's own order (no new rejection logic): options `composite_total` when `card.status == "REJECT"` and the card has no REJECT cap, `veto` when it has one, `trend_unmeasured` when `_is_trend_method_unmeasured(card)`, else `None`; stocks `trend_unmeasured`, then `composite_total` / `veto` for `card.status == "REJECT"` as above, then `min_score` when `_min_score_drop(...)` is not None, else `None`. Later rejections (direction conviction, regime headwind, no setup, confidence, contracts) are outside this slice's checkpoints; their vetoes are recorded as above, their cause is not.
 - No caller (`_execute_scan_core`, `_execute_stock_scan_core`, scheduler, auto-trader, phone paths) passes `prefilter_sink`. A grep test pins that no production module passes it.
 
 ## Tickets (build order)
@@ -115,16 +125,16 @@ T2, on hand-built cards (`StockScoreCard` with chosen rules, weights, caps) and 
 3. `test_missing_input_gives_unavailable_quality[trend|pullback|event|vol]` and placeholder reasons, never renormalised.
 4. `test_zero_weight_component_is_present_not_missing`; `test_zero_denominator_is_unavailable`; `test_negative_or_nan_weight_is_unavailable`.
 5. `test_zero_trigger_differs_from_missing_trigger` (zero: momentum_count 0, candle none, 60 bars; missing: 30 bars, and rule absent).
-6. `test_composite_reject_is_not_a_veto` and `test_reject_caps_are_preserved_vetoes[fundamentals|regime|confidence|event]`: a zero-trigger card whose Classic REJECT comes only from the total keeps `early` when every check passes; the same card with a REJECT fundamentals cap is `diagnostic` with the veto listed.
-7. `test_stage_rules` (Invalidated, Confirmed needs setup, Developing, Early, unavailable).
-8. `test_list_outcomes` (confirmed, early, recovery_watch, diagnostic for Severe, Invalidated, veto, unknown primary).
+6. `test_composite_reject_is_not_a_veto`, `test_dividend_event_reject_is_not_a_veto`, `test_router_vetoes_and_unknown_vetoes_block_early`, and `test_reject_caps_are_preserved_vetoes[fundamentals|regime|confidence|trend_method_gate]`: a zero-trigger card whose Classic REJECT comes only from the total keeps `early` when every check passes; the same card with a REJECT fundamentals cap is `diagnostic` with the veto listed.
+7. `test_stage_rules` (Invalidated, Confirmed needs setup, Developing needs a correction, a qualifying up-bar with no correction stays Early, unavailable); `test_unscored_vol_is_missing` (`detail.scored is False`).
+8. `test_list_outcomes` (confirmed, early, recovery_watch, diagnostic for Severe, Invalidated, veto, unknown primary); `test_confirmed_is_not_judged_by_early_checks` (quality None or 58, Elevated risk: still `confirmed`, never `recovery_watch`).
 9. `test_enhanced_pass_is_blocked` (unconfirmed, conflicting, options without contract, veto) and `test_confirmed_stock_is_not_blocked`.
 10. `test_mirrored_bearish_gives_the_same_outcomes`.
 11. `test_to_dict_is_json_safe` (`json.dumps(..., allow_nan=False)`).
 
 T3:
 1. `test_options_hook_records_pre_screen_reject` and `..._score_gate_reject` (patched `score_stock` / chain fetch as the existing `_process_symbol` tests do), evidence present with `classic_rejected=True`.
-2. `test_stocks_hook_records_status_and_min_score_rejects`.
+2. `test_stocks_hook_records_status_and_min_score_rejects` (cause `composite_total`, `veto`, `min_score`, `trend_unmeasured`); `test_options_earnings_inside_hold_is_a_router_veto` (Position, earnings 35 days, `veto_days` 45 → `earnings` veto, not `early`); `test_stocks_regime_headwind_and_confidence_vetoes`.
 3. `test_hook_does_not_change_classic_results` (options and stocks: same inputs with and without a sink give equal return values, and the same `log_event` / `observe_terminal` calls).
 4. `test_hook_failure_is_contained` (helper forced to raise: router result unchanged, sink gets `error`).
 5. `test_non_daily_pullback_preset_records_no_setup[Swing|Intraday|Annual]`.
