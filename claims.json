@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "docs/fundamentals-utility-revenue-shipped-6b0734a3",
+      "claimed_at": "2026-12-31T09:02:47Z",
+      "expires_at": "2026-12-31T12:02:47Z",
+      "note": "#1164 CI fix",
+      "task": "FUNDAMENTALS-UTILITY-REVENUE"
+    }
+  ]
 }
