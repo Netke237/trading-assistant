@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p07-2-6d639879",
       "claimed_at": "2026-12-31T13:02:04Z",
-      "expires_at": "2026-12-31T16:02:04Z",
+      "expires_at": "2026-12-31T16:03:31Z",
       "note": "TREND-VALIDATION P07.2 (#953): isolated backend overlap & exposure uncertainty plan",
       "task": "TREND-VALIDATION-P07-2"
     }
