@@ -1637,3 +1637,134 @@ def test_enforceable_baseline_all_preconditions_and_fx_conversion():
     assert r_dup_id.portfolio_bucket.unknown_reason == "duplicate_holding_id"
     assert r_dup_id.enforceable_baseline.status == "unknown"
     assert r_dup_id.enforceable_baseline.reason == "duplicate_holding_id"
+
+
+# ── Code audit round 1 regression tests (F1–F4) ──────────────────────────────
+
+
+def test_audit_r1_f1_unparseable_or_empty_symbol_holding_taints_symbol_and_correlation():
+    hold = _orm_hold("A1", "AAPL|OPT", 1, "5", 100, "500")
+    bundle = holdings_from_orm([], [hold], currency="USD")
+    dates = _business_dates(25)
+    rs = {
+        "AAPL": ReturnSeries(
+            "AAPL",
+            [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(1, 22)],
+            "adj_close",
+        ),
+        "MSFT": ReturnSeries(
+            "MSFT",
+            [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(1, 22)],
+            "adj_close",
+        ),
+    }
+    report = analyze_portfolio_overlap(
+        holdings=bundle.holdings + [HoldingInput("m1", "MSFT", "MSFT|STOCK", 1, 100.0, "USD")],
+        proposed=HoldingInput("p1", "AAPL", "AAPL|STOCK", 10, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    assert report.symbol_bucket.overlap_status == "unknown"
+    assert report.symbol_bucket.unknown_reason == "missing_holding_symbol"
+    assert report.symbol_bucket.existing_signed_notional_base is None
+    assert report.symbol_bucket.existing_delta_dollars_base is None
+    assert "hold:A1" in report.symbol_bucket.incomplete_members
+    assert report.correlation.status == "incomplete"
+    assert report.correlation.reason == "missing_holding_symbol"
+    assert report.correlation.max_abs_peer_correlation is None
+    assert report.correlation.mean_peer_correlation is None
+    assert "<missing_symbol:hold:A1>" in report.correlation.missing_peer_symbols
+
+
+def test_audit_r1_f2_short_stock_and_unlinked_stock_exposure_holds():
+    # (1) Linked Bearish |STOCK residual hold must carry negative signed notional (-50, total -1550).
+    short_row = _orm_row("R1", "AAPL", "AAPL|STOCK", "Bearish", 150.0, 10)
+    short_hold = _orm_hold("A1", "AAPL|STOCK", 10, "155", 1, "1550", saved_rec_id="R1", coverage_quantity=10)
+    b1 = holdings_from_orm([short_row], [short_hold], currency="USD")
+    r1 = analyze_portfolio_overlap(
+        holdings=b1.holdings,
+        proposed=HoldingInput("p1", "AAPL", "AAPL|STOCK", 5, 155.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r1.symbol_bucket.existing_signed_notional_base == pytest.approx(-1_550.0)
+    assert r1.symbol_bucket.existing_abs_notional_base == pytest.approx(1_550.0)
+    assert r1.enforceable_baseline.status == "unknown"
+
+    # (2) Unlinked |STOCK ExposureHold lacks stored direction (SELL OPEN allowed by broker.py).
+    unlinked_stk = _orm_hold("A2", "AAPL|STOCK", 10, "150", 1, "1500")
+    b2 = holdings_from_orm([], [unlinked_stk], currency="USD")
+    assert any(iss.code == "unknown_hold_direction" for iss in b2.issues)
+    ev2 = evaluate_holding(b2.holdings[0], base_currency="USD", fx_rates=None, now_utc=NOW_UTC)
+    assert ev2.signed_qty is None
+    assert ev2.signed_notional_base is None
+    assert ev2.abs_notional_base == pytest.approx(1_500.0)
+    assert ev2.capital_at_risk_base == pytest.approx(1_500.0)
+    assert ev2.delta_dollars_base is None
+    assert ev2.directional_sign is None
+    r2 = analyze_portfolio_overlap(
+        holdings=b2.holdings,
+        proposed=HoldingInput("p1", "AAPL", "AAPL|STOCK", 5, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r2.symbol_bucket.overlap_status == "unknown"
+    assert r2.enforceable_baseline.status == "unknown"
+
+
+def test_audit_r1_f3_series_symbol_mismatch_rejected():
+    dates = _business_dates(25)
+    obs = [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(1, 22)]
+    # Peer key MSFT carries ReturnSeries(symbol="AAPL")
+    rs_peer_bad = {
+        "AAPL": ReturnSeries("AAPL", obs, "adj_close"),
+        "MSFT": ReturnSeries("AAPL", obs, "adj_close"),
+    }
+    r_peer = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series=rs_peer_bad,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    assert r_peer.correlation.status == "incomplete"
+    assert r_peer.correlation.entries[0].correlation is None
+    assert r_peer.correlation.entries[0].reason == "series_symbol_mismatch"
+    assert r_peer.correlation.max_abs_peer_correlation is None
+
+    # Proposed key AAPL carries ReturnSeries(symbol="MSFT")
+    rs_prop_bad = {
+        "AAPL": ReturnSeries("MSFT", obs, "adj_close"),
+        "MSFT": ReturnSeries("MSFT", obs, "adj_close"),
+    }
+    r_prop = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series=rs_prop_bad,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    assert r_prop.correlation.status == "unknown"
+    assert r_prop.correlation.reason == "series_symbol_mismatch"
+    assert r_prop.correlation.max_abs_peer_correlation is None
+
+
+def test_audit_r1_f4_validate_return_series_rejects_overlapping_intervals():
+    dates = _business_dates(25)
+    # Cumulative-from-start overlapping intervals sharing prior trading days
+    cum_obs = [ReturnObservation(dates[0], dates[i], 0.001 * i) for i in range(1, 22)]
+    res = validate_return_series(ReturnSeries("AAPL", cum_obs, "adj_close"))
+    assert res.valid is False
+    assert res.reason == "overlapping_interval"
+
+    # Non-overlapping intervals with a gap remain valid
+    gapped = [
+        ReturnObservation(dates[0], dates[2], 0.01),
+        ReturnObservation(dates[2], dates[3], -0.005),
+        ReturnObservation(dates[4], dates[5], 0.002),
+    ]
+    res_ok = validate_return_series(ReturnSeries("AAPL", gapped, "adj_close"))
+    assert res_ok.valid is True

@@ -14,10 +14,10 @@
     "path": "backend/app/services/portfolio_overlap.py",
     "pattern": "def analyze_portfolio_overlap"
   },
-  "audit_rounds": 5,
+  "audit_rounds": 6,
   "audit_clean": false,
   "plan_audit_clean": true,
-  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 merged (4344f2c1e). Plan stage 1: R1 (9 findings -> cdcf786ed), R2 (5 findings -> 57778aa9f), R3 (2 findings -> 9b8aa5f9f, capped). Kenneth opened plan stage 2 (rounds 4-6) in chat on 2026-12-31. Plan stage 2: R4 (2 findings -> 8dca002eb), R5 (fresh pro auditor, 9b8aa5f9f..8dca002eb): 0 gate findings — PLAN AUDIT CLEAN. Implementing T1 and T2.",
+  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 merged (4344f2c1e). Plan stage 1: R1 (9 findings -> cdcf786ed), R2 (5 findings -> 57778aa9f), R3 (2 findings -> 9b8aa5f9f, capped). Plan stage 2: R4 (2 findings -> 8dca002eb), R5 (0 findings, clean). Build: T1 (cd01b31f4), T2 (6bf2bf1ca), alt29 sabotage test (a2441ab89), merge integration (b8dbc4dfd), pre-audit code review fixes (71b46c7a2). Code round 1 (fresh pro auditor, origin/integration/trend-validation-875..71b46c7a2, round 6): 4 gate findings (F1 empty-symbol holding dropped, F2 short-stock/unlinked stock ExposureHold forced long, F3 series_symbol_mismatch not checked, F4 overlapping return intervals accepted), all fixed; code round 2 pending.",
   "seq": 23,
   "plan_stage": {
     "rounds": 5,
@@ -28,5 +28,12 @@
     "reviewer": "fresh independent research auditor per round (pro)",
     "reviewed": "plan diff 9b8aa5f9f..8dca002eb",
     "findings": 0
+  },
+  "code_stage": {
+    "rounds": 1,
+    "clean": false,
+    "reviewer": "fresh independent research auditor (pro)",
+    "reviewed": "origin/integration/trend-validation-875..71b46c7a2",
+    "findings": 4
   }
 }

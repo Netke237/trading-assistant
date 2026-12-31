@@ -101,6 +101,7 @@ class HoldingInput:
     source: HoldingSource = "position"
     saved_rec_id: str | None = None
     residual_notional_override: float | None = None
+    residual_sign: Literal[1, -1] | None = 1
     signed_qty_reason: str | None = None
     coverage_verified: bool = False
     upstream_issues: tuple[ValidationIssue, ...] = ()
@@ -515,31 +516,90 @@ def holdings_from_orm(
         )
 
         issues.extend(row_issues)
+        is_stock_hold = parsed.format == "stock_pipe"
+        is_option_hold = parsed.format in ("option_pipe", "option_occ")
+        if is_option_hold:
+            linked_residual_sign: Literal[1, -1] | None = 1
+        elif is_stock_hold and linked_row is not None and linked_qty_int > 0:
+            if is_short_stock_position(getattr(linked_row, "contract", None), getattr(linked_row, "direction", None)):
+                linked_residual_sign = -1
+            elif getattr(linked_row, "direction", None) == "Bullish":
+                linked_residual_sign = 1
+            else:
+                linked_residual_sign = None
+        else:
+            linked_residual_sign = None
+
         if (
             zero_retained_coverage
             and hold_notional is not None
             and remaining == hold_notional
         ):
-            valid_qty = hold_qty if (hold_qty is not None and hold_qty > 0) else None
-            holdings.append(
-                HoldingInput(
-                    holding_id=holding_id,
-                    symbol=symbol,
-                    contract_id=instrument,
-                    signed_qty=valid_qty,
-                    unit_price=unit_price,
-                    currency=currency,
-                    multiplier=hold_mult,
-                    quote_as_of=quote_as_of,
-                    price_basis="limit",
-                    source="hold",
-                    saved_rec_id=saved_rec_id,
-                    signed_qty_reason=None if valid_qty is not None else "invalid_signed_qty",
-                    coverage_verified=True,
-                    upstream_issues=tuple(row_issues),
+            if is_option_hold:
+                valid_qty = hold_qty if (hold_qty is not None and hold_qty > 0) else None
+                holdings.append(
+                    HoldingInput(
+                        holding_id=holding_id,
+                        symbol=symbol,
+                        contract_id=instrument,
+                        signed_qty=valid_qty,
+                        unit_price=unit_price,
+                        currency=currency,
+                        multiplier=hold_mult,
+                        quote_as_of=quote_as_of,
+                        price_basis="limit",
+                        source="hold",
+                        saved_rec_id=saved_rec_id,
+                        signed_qty_reason=None if valid_qty is not None else "invalid_signed_qty",
+                        coverage_verified=True,
+                        upstream_issues=tuple(row_issues),
+                    )
                 )
-            )
+            else:
+                # ExposureHold stores no action/direction column, and broker.py allows
+                # SELL OPEN stock orders. Do not assume long when retained direction is unknown.
+                unknown_dir_issue = ValidationIssue(
+                    code="unknown_hold_direction",
+                    severity="warning",
+                    message=f"ExposureHold {attempt_id} lacks stored direction for non-option instrument {instrument!r}.",
+                    holding_ids=(holding_id,),
+                    symbol=symbol or None,
+                )
+                issues.append(unknown_dir_issue)
+                holdings.append(
+                    HoldingInput(
+                        holding_id=holding_id,
+                        symbol=symbol,
+                        contract_id=instrument,
+                        signed_qty=None,
+                        unit_price=unit_price,
+                        currency=currency,
+                        multiplier=hold_mult,
+                        quote_as_of=quote_as_of,
+                        price_basis="limit",
+                        source="hold",
+                        saved_rec_id=saved_rec_id,
+                        residual_notional_override=float(remaining),
+                        residual_sign=None,
+                        signed_qty_reason="unknown_hold_direction",
+                        coverage_verified=True,
+                        upstream_issues=(*row_issues, unknown_dir_issue),
+                    )
+                )
         else:
+            extra_issues: tuple[ValidationIssue, ...] = tuple(row_issues)
+            res_reason = "hold_dollar_residual"
+            if linked_residual_sign is None:
+                unknown_dir_issue = ValidationIssue(
+                    code="unknown_hold_direction",
+                    severity="warning",
+                    message=f"ExposureHold {attempt_id} residual lacks proven direction for {instrument!r}.",
+                    holding_ids=(holding_id,),
+                    symbol=symbol or None,
+                )
+                issues.append(unknown_dir_issue)
+                extra_issues = (*extra_issues, unknown_dir_issue)
+                res_reason = "unknown_hold_direction"
             holdings.append(
                 HoldingInput(
                     holding_id=holding_id,
@@ -554,9 +614,10 @@ def holdings_from_orm(
                     source="hold",
                     saved_rec_id=saved_rec_id,
                     residual_notional_override=float(remaining),
-                    signed_qty_reason="hold_dollar_residual",
+                    residual_sign=linked_residual_sign,
+                    signed_qty_reason=res_reason,
                     coverage_verified=True,
-                    upstream_issues=tuple(row_issues),
+                    upstream_issues=extra_issues,
                 )
             )
 
@@ -729,7 +790,13 @@ def evaluate_holding(
         if is_residual:
             if valid_residual is not None and fx_rate is not None:
                 abs_notional_base = valid_residual * fx_rate
-                signed_notional_base = abs_notional_base
+                if holding.residual_sign == -1:
+                    signed_notional_base = -abs_notional_base
+                elif holding.residual_sign == 1:
+                    signed_notional_base = abs_notional_base
+                else:
+                    signed_notional_base = None
+                    notional_reason = "unknown_hold_direction"
             elif fx_rate is None:
                 notional_reason = fx_status
             else:
@@ -1240,6 +1307,15 @@ def validate_return_series(series: ReturnSeries) -> ValidatedReturnSeries:
         cleaned.append(ReturnObservation(prev_d, curr_d, float(obs.value)))
 
     cleaned.sort(key=lambda o: o.date_iso)
+    for i in range(1, len(cleaned)):
+        if cleaned[i].prev_date_iso < cleaned[i - 1].date_iso:
+            return ValidatedReturnSeries(
+                symbol=symbol,
+                observations=(),
+                adjustment_basis=basis,
+                valid=False,
+                reason="overlapping_interval",
+            )
     return ValidatedReturnSeries(
         symbol=symbol,
         observations=tuple(cleaned),
@@ -1361,12 +1437,15 @@ def _compute_correlation_summary(
 
     prop_sym = proposed_ev.symbol
     mismatched_symbols: set[str] = set()
+    missing_symbol_markers: list[str] = []
     for h in evaluated_holdings:
         if h.unknown_reason == "symbol_contract_mismatch":
             if h.symbol:
                 mismatched_symbols.add(h.symbol)
             if h.mismatched_parsed_symbol:
                 mismatched_symbols.add(h.mismatched_parsed_symbol)
+        elif not h.symbol:
+            missing_symbol_markers.append(f"<missing_symbol:{h.holding_id}>")
     holding_symbols = sorted(
         {h.symbol for h in evaluated_holdings if h.symbol} | mismatched_symbols
     )
@@ -1382,6 +1461,14 @@ def _compute_correlation_summary(
         prop_validated = None
     else:
         prop_validated = validate_return_series(prop_raw)
+        if prop_validated.valid and prop_validated.symbol != prop_sym:
+            prop_validated = ValidatedReturnSeries(
+                symbol=prop_validated.symbol,
+                observations=(),
+                adjustment_basis=prop_validated.adjustment_basis,
+                valid=False,
+                reason="series_symbol_mismatch",
+            )
 
     if prop_validated is None or not prop_validated.valid:
         prop_fail_reason = "missing_returns" if prop_validated is None else (prop_validated.reason or "invalid_series")
@@ -1535,6 +1622,22 @@ def _compute_correlation_summary(
             continue
 
         peer_validated = validate_return_series(peer_raw)
+        if peer_validated.valid and peer_validated.symbol != sym:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=peer_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="series_symbol_mismatch",
+                )
+            )
+            continue
         if not peer_validated.valid:
             entries.append(
                 CorrelationEntry(
@@ -1693,12 +1796,14 @@ def _compute_correlation_summary(
 
     entries_t = tuple(entries)
     peers_t = tuple(e for e in entries_t if not e.is_same_symbol and e.reason != "symbol_contract_mismatch")
-    missing_peers = tuple(sorted(e.symbol for e in entries_t if e.correlation is None))
+    missing_peers = tuple(
+        sorted({e.symbol for e in entries_t if e.correlation is None} | set(missing_symbol_markers))
+    )
 
     if missing_peers:
         return CorrelationSummary(
             status="incomplete",
-            reason="incomplete_peer_correlations",
+            reason="missing_holding_symbol" if missing_symbol_markers else "incomplete_peer_correlations",
             overlap_window_days=overlap_window_days,
             min_paired_returns=min_paired_returns,
             window_start=window_start,
@@ -1796,6 +1901,8 @@ def _build_overlap_bucket(
                 if is_mismatch:
                     if bucket_key is None or h.symbol == bucket_key or m_sym == bucket_key:
                         mismatch_members.append(h)
+                elif not h.symbol:
+                    unclassified_members.append(h)
                 elif bucket_key is not None and h.symbol == bucket_key:
                     confirmed_members.append(h)
             elif dimension == "sector":
@@ -1837,6 +1944,7 @@ def _build_overlap_bucket(
 
     confirmed_ids = tuple(m.holding_id for m in confirmed_members)
     confirmed_qual = _qualitative_direction(confirmed_members)
+    missing_symbol_incomplete = dimension == "symbol" and bool(unclassified_members)
     classification_incomplete = dimension in ("sector", "industry") and bool(unclassified_members)
 
     # Step 1: tainting / uncertainty conditions force unknown + None totals.
@@ -1854,8 +1962,11 @@ def _build_overlap_bucket(
     elif mismatch_members:
         step1_reason = "symbol_contract_mismatch"
         step1_incomplete.extend(m.holding_id for m in mismatch_members)
-        if classification_incomplete:
+        if classification_incomplete or missing_symbol_incomplete:
             step1_incomplete.extend(m.holding_id for m in unclassified_members)
+    elif missing_symbol_incomplete:
+        step1_reason = "missing_holding_symbol"
+        step1_incomplete.extend(m.holding_id for m in unclassified_members)
     elif classification_incomplete:
         step1_reason = "incomplete_classification_coverage"
         step1_incomplete.extend(m.holding_id for m in unclassified_members)
@@ -2102,6 +2213,10 @@ def _evaluate_enforceable_baseline(
         if item.is_residual_hold:
             if item.residual_notional_override is None:
                 return EnforceableBaseline(status="unknown", reason="invalid_residual_notional")
+            if item.signed_notional_base is None or item.signed_notional_base < 0:
+                return EnforceableBaseline(
+                    status="unknown", reason="unsupported_or_incomplete_holdings_for_risk_gate"
+                )
         else:
             if item.signed_qty is None:
                 return EnforceableBaseline(
