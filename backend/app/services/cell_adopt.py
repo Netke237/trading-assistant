@@ -8,11 +8,13 @@ block, under the store's write lock, with a compare-and-set on the cell's state 
 """
 from __future__ import annotations
 
+import inspect
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.services import horizon_verdicts as hv
 from app.services import strategy_param_store as store
+from app.services.strategy_engine import _multi_variant_fns
 
 ROOT: Path = hv.BACKEND_ROOT        # tests point this (and store.CFG) at a temp copy
 
@@ -30,6 +32,23 @@ def state_version(strategy: str, direction: str, horizon: str) -> str:
 def verdict_view(strategy: str, direction: str, horizon: str) -> dict:
     v = hv.cell_verdict(strategy, direction, horizon, root=ROOT)
     return {"cell_verdict": v.as_dict(), "state_version": state_version(strategy, direction, horizon)}
+
+
+def _ignored_keys(strategy: str, direction: str, params: dict) -> list[str]:
+    """The keys of ``params`` a scan would not read, so the cell would say ADOPTED and trade
+    something else. A multi scan reads ``variants``, ``min_confirmations`` and the named parameters
+    of the variants it runs; every other strategy's scan cannot read a dotted key."""
+    if strategy != "mean_reversion_multi":
+        return sorted(k for k in params if "." in k)
+    variants = params["variants"] if "variants" in params else store.get_active(strategy, direction).get("variants")
+    fns = _multi_variant_fns()
+    applied = {"variants", "min_confirmations"}
+    for variant in variants or []:
+        if variant == "mean_reversion_vwap" or variant not in fns:   # intraday: multi_signal rejects it
+            continue
+        names = set(inspect.signature(fns[variant]).parameters) - {"bars", "direction", "current_price"}
+        applied |= {f"{variant}.{name}" for name in names}
+    return sorted(k for k in params if k not in applied)
 
 
 def adopt(strategy: str, direction: str, horizon: str, *, evidence_sha256: str,
@@ -60,9 +79,7 @@ def adopt(strategy: str, direction: str, horizon: str, *, evidence_sha256: str,
         params = cell.get("final_params")
         if not isinstance(params, dict):
             raise AdoptError(409, "no_params", "the stored cell carries no validated parameters")
-        # Dotted keys (mean_reversion_multi's tuner grid) are stored as they are, but scans read only
-        # variant_params: the cell would say ADOPTED and trade the baseline. Refuse until they are applied.
-        ignored = sorted(k for k in params if "." in k)
+        ignored = _ignored_keys(strategy, direction, params)
         if ignored:
             raise AdoptError(409, "params_not_applied",
                              f"scans would ignore these validated parameters: {', '.join(ignored)}")
@@ -71,7 +88,7 @@ def adopt(strategy: str, direction: str, horizon: str, *, evidence_sha256: str,
                       "params_hash": cell["final_params_hash"],
                       "report_path": cell["evidence"]["report_path"]}
         try:
-            store.adopt_cell(strategy, direction, horizon, params, provenance,
+            store.adopt_cell(strategy, direction, horizon, hv.stored_params(strategy, params), provenance,
                              expected_state_version=expected_state_version)
         except store.StateVersionConflict:
             raise AdoptError(409, "state_version_mismatch",

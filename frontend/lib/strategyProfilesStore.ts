@@ -145,20 +145,33 @@ export interface ProfileView {
 }
 
 /** The profile the scan reads for `direction` x `horizon` (null = the
- *  direction baseline, as for Intraday), as panel values. */
+ *  direction baseline, as for Intraday), as panel values.
+ *
+ *  With `activeStrategy` = Multi-Signal, the RSI fields are what its RSI
+ *  variant reads (backend merge_multi_params): the multi profile's
+ *  variant_params over the RSI direction BASELINE, never the standalone RSI
+ *  horizon profile. */
 export function profileView(
   profiles: StrategyProfiles, direction: ProfileDirection, horizon: TunedHorizon | null,
+  activeStrategy?: string | null,
 ): ProfileView {
   const paramsOf = (s: TunedStrategy): HorizonProfile =>
     horizon ? profiles[s][direction].horizons[horizon] : { params: profiles[s][direction].baseline, source: 'baseline' };
+  const multiRsi = activeStrategy === 'mean_reversion_multi';
+  const read = (src: { strategy: TunedStrategy; path: string[] }): unknown => {
+    if (!multiRsi || src.strategy !== 'mean_reversion_rsi') return at(paramsOf(src.strategy).params, src.path);
+    const nested = at(paramsOf('mean_reversion_multi').params, ['variant_params', src.strategy, ...src.path]);
+    return nested ?? at(profiles[src.strategy][direction].baseline, src.path);
+  };
   const values: Record<string, unknown> = {};
   for (const [field, src] of Object.entries(FIELD_SOURCES)) {
-    const v = at(paramsOf(src.strategy).params, src.path);
+    const v = read(src);
     if (v !== undefined && v !== null) values[field] = v;
   }
   const sources = Object.fromEntries(
     TUNED_STRATEGIES.map((s) => [s, paramsOf(s).source]),
   ) as Record<TunedStrategy, ProfileSource>;
+  if (multiRsi) sources.mean_reversion_rsi = sources.mean_reversion_multi;
   return { values: values as ProfileView['values'], sources };
 }
 
