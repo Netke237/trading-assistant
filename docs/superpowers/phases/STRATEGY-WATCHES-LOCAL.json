@@ -1,0 +1,22 @@
+{
+  "id": "STRATEGY-WATCHES-LOCAL",
+  "name": "Strategy-watch runtime data moves out of git into the gitignored strategy_watches.local.yaml (Kenneth's request in chat, 2026-12-31)",
+  "status": "built",
+  "tracking_issue": null,
+  "branch": "fix/strategy-watches-local-65997350",
+  "size": "S",
+  "complexity": 2,
+  "completion_pct": 60,
+  "plan": null,
+  "door": "one-way (persisted data: the watch list and armed state move to a new file; Kenneth merges)",
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/strategy_watch_store.py",
+    "pattern": "def _resolve_paths",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "seq": 21,
+  "scope": "The app writes the watch list, the schedule and each watch's last_state, so the tracked backend/config/strategy_watches.yaml was modified in every live checkout and could block git pull. The store now reads and writes backend/config/strategy_watches.local.yaml (gitignored, like scan_schedule.yaml), copies the tracked file over once when the local file does not exist, and never writes the tracked file. The tracked file is left in the repo, untouched, so pulling the change cannot fail or delete anything; removing it is a later cleanup."
+}
