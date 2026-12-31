@@ -7,16 +7,24 @@
   "size": "L",
   "complexity": 4,
   "priority": "P2",
-  "completion_pct": 10,
+  "completion_pct": 30,
   "plan": "docs/search-profiles/redesign/P03-942-prefilter-evidence-plan.md",
   "verify": {
     "kind": "contains",
     "path": "backend/app/scoring/prefilter_evidence.py",
     "pattern": "def build_prefilter_evidence"
   },
-  "audit_rounds": 2,
+  "audit_rounds": 3,
   "audit_clean": false,
-  "plan_audit_clean": false,
-  "note": "P03.2 (#942) started 2026-12-31 by the board worker on board/trend-validation-p03-2-537edff4, cut from integration/trend-validation-875 at 2c91c8495 (P03.1 merged). Own record so P03.1's clean counters stay intact. Scope includes Kenneth's #941 answer Q1 (recovery needs volume or relative strength with price structure). Plan written. Plan round 1 (fresh general-purpose auditor, Opus, plan at dc0fc70e6): 6 gate findings (F1 Developing without correction, F2 event/dividend read as veto, F3 router vetoes missing, F4 reject cause wrong for stocks, F5 confirmed judged by early checks, F6 unscored vol counted), all fixed in cff0e7e5f. Plan round 2 (fresh Opus auditor, dc0fc70e6..cff0e7e5f): round 1 fixes confirmed; 2 gate findings (G1 options pre_screen confidence missing from unknown vetoes, G2 options reject cause order and direction-conviction drop), fixed next commit.",
-  "seq": 23
+  "plan_audit_clean": true,
+  "note": "P03.2 (#942) started 2026-12-31 by the board worker on board/trend-validation-p03-2-537edff4, cut from integration/trend-validation-875 at 2c91c8495 (P03.1 merged). Own record so P03.1's clean counters stay intact. Scope includes Kenneth's #941 answer Q1 (recovery needs volume or relative strength with price structure). Plan written. Plan round 1 (fresh general-purpose auditor, Opus, plan at dc0fc70e6): 6 gate findings (F1 Developing without correction, F2 event/dividend read as veto, F3 router vetoes missing, F4 reject cause wrong for stocks, F5 confirmed judged by early checks, F6 unscored vol counted), all fixed in cff0e7e5f. Plan round 2 (fresh Opus auditor, dc0fc70e6..cff0e7e5f): round 1 fixes confirmed; 2 gate findings (G1 options pre_screen confidence missing from unknown vetoes, G2 options reject cause order and direction-conviction drop), fixed next commit. Fixed in bc1832c50. Plan round 3 (fresh Opus auditor, cff0e7e5f..bc1832c50): 0 gate findings. Plan stage clean.",
+  "seq": 23,
+  "plan_stage": {
+    "rounds": 3,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose auditor per round (Opus)",
+    "reviewed": "plan at bc1832c50",
+    "findings": 0
+  }
 }
