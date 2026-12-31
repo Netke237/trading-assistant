@@ -1280,12 +1280,14 @@ def test_correlation_missing_day_gap_not_paired_while_weekend_pairs_cleanly():
 
 
 def test_correlation_ieee754_constant_series_zero_variance_guard():
-    dates = _business_dates(22)
+    dates = _business_dates(30)
     alt = [0.01 if i % 2 == 0 else -0.01 for i in range(21)]
+    alt29 = [0.01 if i % 2 == 0 else -0.01 for i in range(29)]
     cases = [
         ([0.01] * 20, [0.01] * 20, 20),
         ([0.01] * 20, [0.07] * 20, 20),
         ([0.01] * 21, alt, 21),
+        ([0.01] * 29, alt29, 29),
     ]
     for xs, ys, n in cases:
         rs = {
