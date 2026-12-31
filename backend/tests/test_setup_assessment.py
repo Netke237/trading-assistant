@@ -414,3 +414,250 @@ def test_result_is_frozen_and_json_safe():
         result.structural_state = "Broken"
     payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
     assert payload["recovery_groups"] == ["price_structure", "momentum", "volume"]
+
+
+# ── Correction and depth (ticket 2) ──────────────────────────────────────────
+# Peak bar of BASE: index 23, close 116, high 117, low 115. ``assess`` runs every
+# case mirrored as well.
+
+def test_peak_on_the_last_bar_is_trend_continuation_with_no_depth():
+    result = assess(series(BASE, {"close": 120}))
+    assert result.depth_atr is None
+    assert result.condition == "trend_continuation"
+    assert result.risk == "Low"
+    assert result.reversal_groups == ()
+    assert result.unavailable_groups == ("relative_strength", "alignment")
+
+
+def test_depth_is_measured_from_the_peak_high_to_the_lowest_low_after_it():
+    result = assess(series(BASE, {"close": 111, "low": 105}, {"close": 112}))
+    assert result.depth_atr == pytest.approx((117 - 105) / ATR)
+
+
+@pytest.mark.parametrize(
+    "close,condition", [(115, "trend_continuation"), (114.9, "healthy_pullback")]
+)
+def test_correction_needs_a_close_below_the_peak_bar_low(close, condition):
+    # One bar fewer confirms the peak: swing_right 1.
+    result = assess(series(BASE[:-2], {"close": close}), swing_right=1)
+    assert result.peak_index == 23
+    assert result.condition == condition
+
+
+@pytest.mark.parametrize(
+    "preset,warn",
+    [
+        ("Intraday", 2.0),
+        ("Swing", 2.5),
+        ("Position", 3.0),
+        ("Quarterly", 3.5),
+        ("SemiAnnual", 4.0),
+        ("Annual", 5.0),
+    ],
+)
+def test_depth_warns_only_strictly_above_the_horizon_value(monkeypatch, preset, warn):
+    monkeypatch.setattr(sa, "_atr", lambda bars, period: 4.0)
+    low = 117 - 4 * warn
+    at = assess(series(BASE, {"close": 111, "low": low}), horizon_preset=preset)
+    assert at.depth_atr == warn
+    assert "depth" not in at.reversal_groups
+    above = assess(series(BASE, {"close": 111, "low": low - 0.5}), horizon_preset=preset)
+    assert "depth" in above.reversal_groups
+
+
+def test_depth_warning_alone_never_invalidates():
+    result = assess(series(BASE, {"close": 111, "low": 105}))
+    assert result.reversal_groups == ("depth",)
+    assert (result.structural_state, result.setup_ended) == ("Intact", False)
+    assert (result.risk, result.condition) == ("Moderate", "healthy_pullback")
+    assert sa.apply_structural_override("PASS", result) == "PASS"
+
+
+# ── Reversal evidence groups ─────────────────────────────────────────────────
+
+@pytest.mark.parametrize("low,counted", [(99.5, False), (99, True)])
+def test_structure_group_counts_any_state_but_intact(low, counted):
+    result = assess(series(BASE, {"close": 111, "low": low}))
+    assert ("structure" in result.reversal_groups) is counted
+
+
+@pytest.mark.parametrize(
+    "last,counted",
+    [
+        ({"close": 109, "volume": 1001}, True),
+        ({"close": 109, "volume": 1000}, False),
+        ({"close": 111, "volume": 9000}, False),  # an up close is not selling volume
+    ],
+)
+def test_volume_group_is_down_close_volume_above_the_average(last, counted):
+    result = assess(series(BASE, last))
+    assert ("volume" in result.reversal_groups) is counted
+    assert "volume" not in result.unavailable_groups
+
+
+def test_volume_average_ends_at_the_peak_bar():
+    bars = series(BASE, {"close": 109, "volume": 1100})
+    bars[23]["volume"] = 3000.0  # average 1100; down-close mean about 1033
+    assert "volume" not in assess(bars).reversal_groups
+
+
+def test_volume_without_twenty_bars_to_the_peak_is_unavailable():
+    result = assess(series(SHORT, {"close": 110, "volume": 9000}, {"close": 108, "volume": 9000}))
+    assert result.peak_index == 14
+    assert "volume" in result.unavailable_groups
+    assert "volume" not in result.reversal_groups
+
+
+@pytest.mark.parametrize(
+    "rsi,hist,counted",
+    [
+        ([50, 39.9], [], True),
+        ([50, 40], [], False),
+        ([50, 50], [-1, -2], True),
+        ([50, 50], [-2, -1], False),  # below zero but rising
+        ([50, 50], [2, 1], False),  # falling but above zero
+    ],
+)
+def test_momentum_group_thresholds(monkeypatch, rsi, hist, counted):
+    monkeypatch.setattr(sa, "_rsi", lambda closes, period: rsi)
+    monkeypatch.setattr(sa, "_macd_histogram", lambda closes, fast, slow, signal: hist)
+    result = assess(series(BASE))
+    assert ("momentum" in result.reversal_groups) is counted
+    assert "momentum" not in result.unavailable_groups
+
+
+def test_momentum_without_data_is_unavailable(monkeypatch):
+    monkeypatch.setattr(sa, "_rsi", lambda closes, period: [])
+    monkeypatch.setattr(sa, "_macd_histogram", lambda closes, fast, slow, signal: [])
+    assert "momentum" in assess(series(BASE)).unavailable_groups
+
+
+def test_correlated_momentum_warnings_count_once(monkeypatch):
+    monkeypatch.setattr(sa, "_rsi", lambda closes, period: [50, 30])
+    monkeypatch.setattr(sa, "_macd_histogram", lambda closes, fast, slow, signal: [-1, -2])
+    result = assess(series(BASE), alignment="Conflicting")
+    assert result.reversal_groups == ("momentum", "alignment")
+    assert result.risk == "Moderate"
+
+
+def test_momentum_from_real_indicators():
+    closes = [100] * 20 + BASE + [106, 102, 98, 95]
+    assert _rsi(closes, 14)[-1] < 40
+    assert "momentum" in assess(series(closes)).reversal_groups
+
+
+def test_relative_strength_group_since_the_peak():
+    bars = series(BASE)  # symbol fell from the peak bar's close
+    result = assess(bars, benchmark_bars=_bench(bars))
+    assert "relative_strength" in result.reversal_groups
+    assert "relative_strength" not in result.unavailable_groups
+    # The benchmark fell further than the symbol (bullish only; the mirror differs).
+    weaker = _bench(bars, last_close=50)
+    assert "relative_strength" not in run(bars, benchmark_bars=weaker).reversal_groups
+    stronger = _bench(bars, last_close=150)
+    assert "relative_strength" not in run(
+        [mirror(b) for b in bars], "Bearish", benchmark_bars=stronger
+    ).reversal_groups
+
+
+def test_relative_strength_needs_the_benchmark_at_the_peak_time():
+    bars = series(BASE)
+    missing = [b for b in _bench(bars) if b["time"] != bars[23]["time"]]
+    result = assess(bars, benchmark_bars=missing)
+    assert "relative_strength" in result.unavailable_groups
+    assert "relative_strength" not in result.reversal_groups
+
+
+@pytest.mark.parametrize("alignment", ["Conflicting", "Countertrend", "Opposite"])
+def test_adverse_alignment_counts(alignment):
+    result = assess(series(BASE), alignment=alignment)
+    assert result.reversal_groups == ("alignment",)
+    assert "alignment" not in result.unavailable_groups
+
+
+@pytest.mark.parametrize("alignment,unavailable", [("Aligned", False), ("Unavailable", True), (None, True)])
+def test_other_alignment_is_not_adverse(alignment, unavailable):
+    result = assess(series(BASE), alignment=alignment)
+    assert "alignment" not in result.reversal_groups
+    assert ("alignment" in result.unavailable_groups) is unavailable
+
+
+# Lower swing high at 28 (high 113); lowest low between the peak and it is 106.
+LOWER_HIGH = [107, 109, 112, 110, 108]
+
+
+@pytest.mark.parametrize("close,counted", [(105.9, True), (106, False)])
+def test_recovery_behavior_is_a_failed_bounce(close, counted):
+    result = assess(series(BASE + LOWER_HIGH + [close]))
+    assert ("recovery_behavior" in result.reversal_groups) is counted
+
+
+def test_recovery_behavior_waits_for_the_lower_high_to_be_confirmed():
+    early = assess(series(BASE + LOWER_HIGH[:-2] + [105]))
+    assert "recovery_behavior" not in early.reversal_groups
+
+
+# ── Risk band and condition ──────────────────────────────────────────────────
+
+@pytest.mark.parametrize(
+    "low,alignment,groups,risk,condition",
+    [
+        (110, None, (), "Low", "healthy_pullback"),
+        (99, None, ("structure", "depth"), "Moderate", "healthy_pullback"),
+        (99, "Opposite", ("structure", "depth", "alignment"), "Elevated", "potential_reversal"),
+    ],
+)
+def test_risk_band_by_group_count(low, alignment, groups, risk, condition):
+    result = assess(series(BASE, {"close": 111, "low": low}), alignment=alignment)
+    assert result.reversal_groups == groups
+    assert (result.risk, result.condition) == (risk, condition)
+
+
+def test_breached_is_elevated_even_with_one_group():
+    path = series(BASE, *RECLAIM, {"close": 106}, {"close": 110}, {"close": 120})
+    held = assess(path, primary_thesis_intact=None)  # thesis hold reports Breached
+    assert held.reversal_groups == ("structure",)
+    assert (held.risk, held.condition) == ("Elevated", "potential_reversal")
+    proven = assess(path)
+    assert (proven.risk, proven.condition) == ("Low", "trend_continuation")
+
+
+def test_broken_is_severe_and_rejects_a_high_score_pass():
+    result = assess(series(BASE, {"close": 96}, {"close": 95}))
+    assert result.risk == "Severe"
+    assert result.condition == "confirmed_reversal"
+    assert sa.apply_structural_override("PASS", result) == "REJECT"
+
+
+def test_qualified_recovery_in_a_correction():
+    bars = series(BASE, {"close": 112, "volume": 2000})
+    assert assess(bars).condition == "recovery"
+    assert assess(bars, primary_thesis_intact=None).condition == "recovery"
+    assert assess(bars, primary_thesis_intact=False).condition == "potential_reversal"
+
+
+@pytest.mark.parametrize(
+    "thesis,condition",
+    [(True, "healthy_pullback"), (None, "healthy_pullback"), (False, "potential_reversal")],
+)
+def test_healthy_pullback_needs_no_primary_thesis(thesis, condition):
+    assert assess(series(BASE), primary_thesis_intact=thesis).condition == condition
+
+
+def test_false_thesis_does_not_turn_continuation_into_a_reversal():
+    result = assess(series(BASE, {"close": 120}), primary_thesis_intact=False)
+    assert result.condition == "trend_continuation"
+
+
+def test_unavailable_structure_has_no_risk_or_condition():
+    result = assess(flat(40), alignment="Opposite")
+    assert result.risk is None
+    assert result.condition is None
+    assert result.depth_atr is None
+
+
+def test_reading_is_json_safe():
+    payload = assess(series(BASE), alignment="Opposite").to_dict()
+    payload = json.loads(json.dumps(payload, allow_nan=False))
+    assert payload["reversal_groups"] == ["alignment"]
+    assert payload["unavailable_groups"] == ["relative_strength"]

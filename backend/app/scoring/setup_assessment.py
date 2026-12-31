@@ -1,4 +1,5 @@
-"""Structural state of a pullback setup, both directions (#1158 / P03.1).
+"""Structural state and reversal reading of a pullback setup, both directions
+(#1158, #1159 / P03.1).
 
 Pure, no I/O. Plan: docs/search-profiles/redesign/P03-941-setup-assessment-plan.md.
 All rules are written bullish; a bearish search runs them on reflected prices
@@ -28,8 +29,23 @@ RSI_PERIOD = 14
 MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9
 VOLUME_AVERAGE_BARS = 20
 RS_WINDOW_BARS = 5
+# Correction depth in pre-correction ATR: a warning only strictly above this.
+DEPTH_WARN_ATR = {
+    "Intraday": 2.0,
+    "Swing": 2.5,
+    "Position": 3.0,
+    "Quarterly": 3.5,
+    "SemiAnnual": 4.0,
+    "Annual": 5.0,
+}
+WEAK_RSI = 40
+ADVERSE_ALIGNMENTS = ("Conflicting", "Countertrend", "Opposite")
 
 StructuralState = Literal["Intact", "Under Pressure", "Breached", "Broken", "unavailable"]
+RiskBand = Literal["Low", "Moderate", "Elevated", "Severe"]
+Condition = Literal[
+    "trend_continuation", "healthy_pullback", "recovery", "potential_reversal", "confirmed_reversal"
+]
 
 
 @dataclass(frozen=True)
@@ -47,11 +63,19 @@ class SetupAssessment:
     peak_index: int | None = None
     recovery_groups: tuple[str, ...] = ()
     recovery_qualified: bool = False
+    depth_atr: float | None = None
+    reversal_groups: tuple[str, ...] = ()
+    unavailable_groups: tuple[str, ...] = ()
+    risk: RiskBand | None = None
+    condition: Condition | None = None
     settings_version: str = SETTINGS_VERSION
 
     def to_dict(self) -> dict:
         """JSON-safe copy."""
-        return {**asdict(self), "recovery_groups": list(self.recovery_groups)}
+        return {
+            key: list(value) if isinstance(value, tuple) else value
+            for key, value in asdict(self).items()
+        }
 
 
 def apply_structural_override(status: str, assessment: SetupAssessment) -> str:
@@ -103,9 +127,11 @@ def _rose(series: list[float], t: int, n_bars: int) -> bool:
     return i >= 1 and series[i] > series[i - 1]
 
 
-def _relative_strength(bars: list[dict], benchmark_bars: list[dict] | None, t: int) -> float | None:
-    """Symbol minus benchmark return over the window (real prices), or None."""
-    if not benchmark_bars or t < RS_WINDOW_BARS:
+def _relative_strength(
+    bars: list[dict], benchmark_bars: list[dict] | None, first: int, last: int
+) -> float | None:
+    """Symbol minus benchmark return between two bars (real prices), or None."""
+    if not benchmark_bars or first < 0:
         return None
     by_time: dict = {}
     for b in benchmark_bars:
@@ -113,11 +139,33 @@ def _relative_strength(bars: list[dict], benchmark_bars: list[dict] | None, t: i
         if key is None or key in by_time:
             return None
         by_time[key] = b
-    start, end = bars[t - RS_WINDOW_BARS], bars[t]
+    start, end = bars[first], bars[last]
     ref_start, ref_end = by_time.get(start.get("time")), by_time.get(end.get("time"))
     if ref_start is None or ref_end is None or not _all_bars_valid([ref_start, ref_end]):
         return None
     return end["close"] / start["close"] - ref_end["close"] / ref_start["close"]
+
+
+def _risk_band(state: StructuralState, group_count: int) -> RiskBand:
+    if state == "Broken":
+        return "Severe"
+    if state == "Breached" or group_count >= 3:
+        return "Elevated"
+    return "Moderate" if group_count else "Low"
+
+
+def _condition(
+    risk: RiskBand, correction: bool, recovered: bool, thesis: bool | None
+) -> Condition:
+    if risk == "Severe":
+        return "confirmed_reversal"
+    if risk == "Elevated":
+        return "potential_reversal"
+    if not correction:
+        return "trend_continuation"
+    if thesis is False:
+        return "potential_reversal"
+    return "recovery" if recovered else "healthy_pullback"
 
 
 def assess_setup(
@@ -128,7 +176,7 @@ def assess_setup(
     swing_left: int,
     swing_right: int,
     primary_thesis_intact: bool | None,
-    alignment: str | None = None,  # read by the reversal evidence (ticket 2)
+    alignment: str | None = None,
     benchmark_bars: list[dict] | None = None,
     forming_bar: dict | None = None,
 ) -> SetupAssessment:
@@ -182,7 +230,7 @@ def assess_setup(
             average = sum(b["volume"] for b in view[t - VOLUME_AVERAGE_BARS:t]) / VOLUME_AVERAGE_BARS
             if view[t]["volume"] > average:
                 groups.append("volume")
-        strength = _relative_strength(bars, benchmark_bars, t)
+        strength = _relative_strength(bars, benchmark_bars, t - RS_WINDOW_BARS, t)
         if strength is not None and sign * strength > 0:
             groups.append("relative_strength")
         return tuple(groups)
@@ -233,6 +281,63 @@ def assess_setup(
     else:
         state = "Intact"
 
+    # Correction since the peak, read as of the last bar.
+    last = n - 1
+    after_peak = range(peak + 1, n)
+    peak_high = view[peak]["high"]
+    correction = any(closes[t] < view[peak]["low"] for t in after_peak)
+    depth_atr = (
+        (peak_high - min(view[t]["low"] for t in after_peak)) / atr_pre if after_peak else None
+    )
+
+    evidence: list[str] = []
+    missing: list[str] = []
+    if state != "Intact":
+        evidence.append("structure")
+    if depth_atr is not None and depth_atr > DEPTH_WARN_ATR[horizon_preset]:
+        evidence.append("depth")
+
+    if peak + 1 < VOLUME_AVERAGE_BARS:
+        missing.append("volume")
+    else:
+        selling = [view[t]["volume"] for t in after_peak if closes[t] < closes[t - 1]]
+        average = (
+            sum(b["volume"] for b in view[peak + 1 - VOLUME_AVERAGE_BARS : peak + 1])
+            / VOLUME_AVERAGE_BARS
+        )
+        if selling and sum(selling) / len(selling) > average:
+            evidence.append("volume")
+
+    # RSI and MACD are correlated: one group.
+    if not rsi and not hist:
+        missing.append("momentum")
+    elif (rsi and rsi[-1] < WEAK_RSI) or (len(hist) >= 2 and hist[-1] < 0 and hist[-1] < hist[-2]):
+        evidence.append("momentum")
+
+    strength = _relative_strength(bars, benchmark_bars, peak, last)
+    if strength is None:
+        missing.append("relative_strength")
+    elif sign * strength < 0:
+        evidence.append("relative_strength")
+
+    if alignment is None or alignment == "Unavailable":
+        missing.append("alignment")
+    elif alignment in ADVERSE_ALIGNMENTS:
+        evidence.append("alignment")
+
+    # A confirmed lower high after the peak, then a close under the dip before it.
+    if any(
+        s.kind == "high"
+        and s.index > peak
+        and s.price < peak_high
+        and closes[last] < min(view[j]["low"] for j in range(peak + 1, s.index))
+        for s in swings
+    ):
+        evidence.append("recovery_behavior")
+
+    risk = _risk_band(state, len(evidence))
+    recovered = qualified(groups)
+
     forming_close = forming_bar.get("close") if isinstance(forming_bar, Mapping) else None
     forming_warning = (
         isinstance(forming_close, (int, float))
@@ -254,5 +359,10 @@ def assess_setup(
         anchor_index=high.index,
         peak_index=peak,
         recovery_groups=groups,
-        recovery_qualified=qualified(groups),
+        recovery_qualified=recovered,
+        depth_atr=depth_atr,
+        reversal_groups=tuple(evidence),
+        unavailable_groups=tuple(missing),
+        risk=risk,
+        condition=_condition(risk, correction, recovered, primary_thesis_intact),
     )
