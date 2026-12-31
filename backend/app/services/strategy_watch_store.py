@@ -129,7 +129,7 @@ class StrategyWatchStore:
         import time and must never raise: if the copy fails, the watches are
         loaded from ``legacy_path`` in memory, so the next save() writes all of
         them to ``self._path`` -- never only the newly added ones."""
-        tmp = self._path.with_suffix(".yaml.tmp")
+        tmp = self._tmp_path()
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(legacy_path, tmp)
@@ -202,12 +202,16 @@ class StrategyWatchStore:
                 "retried on the next save or reload: [%s]", exc, listing,
             )
 
+    def _tmp_path(self) -> Path:
+        """Sidecar for atomic replaces (gitignored with the local file)."""
+        return self._path.with_suffix(".yaml.tmp")
+
     def save(self) -> None:
         if not self._path:
             return
         with self._lock:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".yaml.tmp")
+            tmp = self._tmp_path()
             data = {"schedule": dict(self._schedule),
                     "watches": [dict(w) for w in self._watches]}
             tmp.write_text(yaml.dump(data, default_flow_style=False, sort_keys=False))

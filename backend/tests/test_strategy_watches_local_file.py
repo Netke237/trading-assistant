@@ -91,7 +91,7 @@ def test_existing_local_file_wins_and_is_not_overwritten(tmp_path):
     assert local.read_bytes() == local_before
 
 
-def test_unreadable_local_file_is_not_replaced_by_the_old_one(tmp_path):
+def test_unreadable_local_file_is_not_swapped_for_the_old_one_at_start(tmp_path):
     # A broken local file is the operator's data: never swap it for the old copy.
     legacy, local = tmp_path / "strategy_watches.yaml", tmp_path / "strategy_watches.local.yaml"
     _write(legacy, [_watch("wch_old", "KO")])

@@ -10,6 +10,7 @@ _CONFIG_DIR = (Path(__file__).resolve().parent.parent / "config").resolve()
 def test_conftest_pins_strategy_watches_path():
     pinned = Path(os.environ["BAMENDJOU_STRATEGY_WATCHES_PATH"]).resolve()
     assert pinned != _CONFIG_DIR / "strategy_watches.yaml"
+    assert pinned != _CONFIG_DIR / "strategy_watches.local.yaml"
     assert _CONFIG_DIR not in pinned.parents
     from app.services import strategy_watch_store as sws
     assert _CONFIG_DIR not in Path(sws._path).resolve().parents
