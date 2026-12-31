@@ -101,6 +101,7 @@ from app.routers.stock_scan import (
 )
 from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
 from app.services.audit import new_rec_id, log_event
+from app.scoring.prefilter_evidence import reject_cap_names, retain_prefilter_evidence
 from app.scoring.spread_builder import choose_primary, build_bear_put, build_bear_call
 from pydantic import BaseModel, ValidationError
 
@@ -619,6 +620,56 @@ def _leg_identity(spread):
             ordered_parts(*(check.parts for check in checks)))
 
 
+def _retain_options_evidence(
+    sink: list, *, checkpoint: str, symbol: str, card, bars: list[dict],
+    benchmark_bars: list[dict] | None, direction: str, horizon: str,
+    horizon_preset: str | None, overrides: dict | None, hold_max_days: int | None,
+    veto_days: int | None, unknown_vetoes: tuple[str, ...] = (),
+    direction_min_trend: float | None = None,
+) -> None:
+    """Sandbox pre-filter evidence for one `_process_symbol` checkpoint (#1168).
+
+    Only reached when a caller passes a sink. It reads the card and writes the
+    sink: no rejection, log or terminal record of the scan depends on it, and a
+    failure is recorded in the sink, never raised.
+    """
+    try:
+        if veto_days is None:
+            event = next((r for r in card.rules if r.name == "event"), None)
+            veto_days = _resolve_earnings_veto_days(
+                horizon, overrides, hold_max_days,
+                None if event is None else event.detail.get("reject_days"),
+            )
+        # The router's own order: an unmeasured trend names a REJECT first.
+        if card.status == "REJECT":
+            if _is_trend_method_unmeasured(card):
+                cause = "trend_unmeasured"
+            else:
+                cause = "veto" if reject_cap_names(card) else "composite_total"
+        elif checkpoint == "pre_screen":
+            # `_direction_conviction_drop`'s unmeasured condition, restated:
+            # calling it here would also record a terminal observation.
+            trend = next((r for r in card.rules if r.name == "trend"), None)
+            unmeasured = _is_trend_method_unmeasured(card) or (
+                direction_min_trend is not None
+                and (trend is None or not getattr(trend, "measured", True)))
+            cause = "trend_unmeasured" if unmeasured else None
+        else:
+            cause = None
+        retain_prefilter_evidence(
+            sink, checkpoint=checkpoint, symbol=symbol, instrument="options",
+            card=card, bars=bars, benchmark_bars=benchmark_bars,
+            direction=direction, horizon_preset=horizon_preset,
+            router_vetoes=("earnings",) if _earnings_veto(card, veto_days) else (),
+            unknown_vetoes=unknown_vetoes,
+            classic_reject_cause=cause,
+        )
+    except Exception as exc:
+        _log.warning("prefilter evidence failed for %s: %s", symbol, exc)
+        sink.append({"symbol": symbol, "instrument": "options",
+                     "checkpoint": checkpoint, "error": "evidence_failed"})
+
+
 async def _process_symbol(
     symbol: str,
     direction: str,
@@ -680,6 +731,8 @@ async def _process_symbol(
     # symbol's last invalidation (audit R2-F1). None = unconditional write.
     bars_generation: int | None = None,
     entry_cfg: EntryConfig | None = None,
+    # Sandbox pre-filter evidence (#1168): no production caller passes it.
+    prefilter_sink: list | None = None,
 ) -> TradeCardData | RejectedCandidate:
     """Process one symbol: fetch data, score stock, validate contracts, build trade card.
 
@@ -891,6 +944,17 @@ async def _process_symbol(
         bars_timeframe="daily",
         trend_bars=_mf_trend_bars,
     )
+    # pre_screen: retained before any score-based rejection below.
+    if prefilter_sink is not None:
+        _retain_options_evidence(
+            prefilter_sink, checkpoint="pre_screen", symbol=symbol, card=card_pre,
+            bars=candles, benchmark_bars=_bench, direction=direction, horizon=horizon,
+            horizon_preset=horizon_preset, overrides=overrides,
+            hold_max_days=hold_max_days, veto_days=veto_days,
+            # card_pre is scored without confidence.
+            unknown_vetoes=("confidence",) if gate is not None else (),
+            direction_min_trend=direction_min_trend,
+        )
     if card_pre.status == "REJECT":
         bd = {r.name: r.score for r in card_pre.rules}
         if _is_trend_method_unmeasured(card_pre):
@@ -1014,6 +1078,14 @@ async def _process_symbol(
         bars_timeframe="daily",
         trend_bars=_mf_trend_bars,
     )
+    # score_gate: the final card, before its own rejection.
+    if prefilter_sink is not None:
+        _retain_options_evidence(
+            prefilter_sink, checkpoint="score_gate", symbol=symbol, card=card,
+            bars=candles, benchmark_bars=_bench, direction=direction, horizon=horizon,
+            horizon_preset=horizon_preset, overrides=overrides,
+            hold_max_days=hold_max_days, veto_days=veto_days,
+        )
     if card.status == "REJECT":
         bd = {r.name: r.score for r in card.rules}
         if _is_trend_method_unmeasured(card):
