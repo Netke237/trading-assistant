@@ -33,6 +33,8 @@ them). Row fields and values are unchanged.
 | `bmy_st_debt.json` | BRISTOL-MYERS SQUIBB COMPANY (14272) | 0000014272-26-000004 |
 | `ph_st_debt.json` | PARKER-HANNIFIN CORPORATION (76334) | 0000076334-25-000035, 0000076334-26-000105 |
 | `att_st_debt.json` | AT&T INC. (732717) | 0000732717-22-000015, 0000732717-23-000011, 0000732717-24-000009 |
+| `dte_regulated_revenue.json` | DTE ENERGY CO (936340) | 0000936340-25-000065, 0000936340-26-000054 |
+| `lnt_partial_revenue.json` | ALLIANT ENERGY CORPORATION (352541) | 0000352541-25-000014, 0000352541-26-000007 |
 
 `xom_new_no_annual.json` (ExxonMobil Holdings Corp, 2115436: `10-Q` rows of four tags, no `10-K`
 row) and `syy_new_no_annual.json` (Sysco Holdings Corp, 2134688: one registration-fee tag, no

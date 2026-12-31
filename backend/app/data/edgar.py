@@ -28,7 +28,7 @@ _SEC_HEADERS = {
 
 # Written to the stored row's `source`. The store refetches rows without it, so bump
 # it when a reader change must replace what is already stored (String(20)).
-READER_VERSION = "sec_edgar:v3"
+READER_VERSION = "sec_edgar:v4"
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +180,11 @@ _COST_OF_REVENUE_TAGS = (
 )
 _TOTAL_COST_TAGS = ("CostsAndExpenses",)
 
+# Tried after the field's _CONCEPT_MAP tags, in the annual snapshot only, never in the
+# quarterly series. For some filers this tag is a small part of revenue (LNT), so it may
+# only fill a year end that no _CONCEPT_MAP tag covers.
+_ANNUAL_ONLY_TAGS = {"revenue": ("RegulatedAndUnregulatedOperatingRevenue",)}
+
 
 def _us_gaap(facts: object) -> dict:
     if not isinstance(facts, dict):
@@ -252,18 +257,19 @@ def _pick_annual_values(units: list[dict]) -> list[dict]:
 
 
 def _extract_concept(facts: dict, field: str, target_end: date | None = None) -> list[dict]:
-    """Select one winning concept's annual FY rows from _CONCEPT_MAP[field].
+    """Select one winning concept's annual FY rows.
 
-    When `target_end` is given, returns the highest-priority concept that has a
+    Concepts are _CONCEPT_MAP[field], then _ANNUAL_ONLY_TAGS[field] (that is their
+    priority order). When `target_end` is given, returns the highest-priority concept that has a
     valid FY row at exact `end == target_end` (preventing a secondary instant
     tag with a stray post-FY date from hijacking a primary concept).
     When `target_end` is None, returns the single concept with the newest valid
-    FY `end` date, breaking ties by _CONCEPT_MAP priority order.
+    FY `end` date, breaking ties by priority order.
     """
     gaap = _us_gaap(facts)
     best_rows: list[dict] = []
     best_end: date | None = None
-    for concept in _CONCEPT_MAP.get(field, []):
+    for concept in (*_CONCEPT_MAP.get(field, []), *_ANNUAL_ONLY_TAGS.get(field, ())):
         entry = gaap.get(concept)
         if not isinstance(entry, dict):
             continue

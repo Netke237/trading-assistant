@@ -67,6 +67,41 @@ def test_revenue_found_under_the_added_tags(fixture, period_end, revenue, prev_r
     assert snap.prev_revenue == Decimal(prev_revenue)
 
 
+def test_utility_revenue_from_the_regulated_tag_when_no_other_revenue_tag():
+    # DTE (#1102): only `RegulatedAndUnregulatedOperatingRevenue`.
+    snap = _snap("dte_regulated_revenue.json")
+    assert snap.fiscal_period_end == date(2025, 12, 31)
+    assert snap.revenue == Decimal("15814000000")
+    assert snap.prev_revenue == Decimal("12457000000")
+    assert snap.revenue_growth_yoy == pytest.approx(3357 / 12457)
+    assert snap.operating_margin == pytest.approx(2374 / 15814)
+
+
+def test_regulated_tag_that_is_only_a_part_loses_to_any_other_revenue_tag():
+    # LNT: the tag holds 140M of 4,362M revenue.
+    snap = _snap("lnt_partial_revenue.json")
+    assert snap.revenue == Decimal("4362000000")
+    assert snap.prev_revenue == Decimal("3981000000")
+
+
+def test_quarterly_revenue_series_never_reads_the_regulated_tag():
+    facts = _load("dte_regulated_revenue.json")
+
+    def quarter(start, end, val):
+        return {"units": {"USD": [{"start": start, "end": end, "val": val,
+                                   "form": "10-Q", "filed": "2026-08-01"}]}}
+
+    gaap = facts["facts"]["us-gaap"]
+    gaap["RegulatedAndUnregulatedOperatingRevenue"]["units"]["USD"] += quarter(
+        "2026-01-01", "2026-03-31", 1)["units"]["USD"]
+    gaap["Revenues"] = quarter("2026-04-01", "2026-06-30", 2)
+
+    revenue = edgar.parse_quarterly_fundamentals(facts)["revenue"]
+
+    assert [(f.end, f.val) for f in revenue.quarters] == [(date(2026, 6, 30), Decimal("2"))]
+    assert revenue.fiscal_years == []
+
+
 def test_ticker_with_dot_maps_to_the_sec_dash_form(monkeypatch):
     monkeypatch.setattr(edgar, "_load_cik_map", lambda: {"BRK-B": "0001067983"})
     assert edgar.ticker_to_cik("BRK.B") == "0001067983"
