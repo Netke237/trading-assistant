@@ -65,6 +65,7 @@ from app.scoring.stock_scorer import (
     effective_hold_caution_days, Horizon as ScoringHorizon,
 )
 from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
+from app.scoring.prefilter_evidence import reject_cap_names, retain_prefilter_evidence
 from app.services.strategy_engine import (
     pullback_ema_signal, breakout_base_signal,
     ma_crossover_signal, mean_reversion_rsi_signal,
@@ -1624,6 +1625,9 @@ async def _process_stock(
     # Yellow band end, resolved with veto_days. Only read when veto_days is
     # given; a direct caller without veto_days gets both resolved.
     hold_caution_days: int | None = None,
+    *,
+    # #942 sandbox: collects pre-filter evidence. No production caller passes it.
+    prefilter_sink: list | None = None,
 ) -> PositionCardOut | dict:
     # Resolved OUTSIDE the `try` below, which converts every exception into a
     # per-symbol rejection: a malformed threshold has to propagate as an error,
@@ -1812,6 +1816,33 @@ async def _process_stock(
                     horizon_preset=_effective_horizon_preset(req),
                     bars_timeframe="daily",
                 )
+            # status_gate: retained before any score-based rejection below.
+            if prefilter_sink is not None:
+                try:
+                    _veto = req.regime_filter and _regime_headwind(regime_signal, _regime_gate)
+                    if _is_trend_method_unmeasured(card):
+                        _cause = "trend_unmeasured"
+                    elif card.status == "REJECT":
+                        _cause = "veto" if reject_cap_names(card) else "composite_total"
+                    elif _min_score_drop(symbol, card, req.min_stock_score):
+                        _cause = "min_score"
+                    else:
+                        _cause = None
+                    _scored_bars = _mf_bars if _is_mf else bars[-120:]
+                    retain_prefilter_evidence(
+                        prefilter_sink, checkpoint="status_gate", symbol=symbol,
+                        instrument="stocks", card=card, bars=_scored_bars,
+                        benchmark_bars=_aligned_benchmark(rs_benchmark_candles, _scored_bars),
+                        direction=req.direction, horizon_preset=_effective_horizon_preset(req),
+                        router_vetoes=("regime_headwind",) if _veto else (),
+                        # Confidence is computed after this checkpoint.
+                        unknown_vetoes=("confidence",) if req.confidence_reject_below is not None else (),
+                        classic_reject_cause=_cause,
+                    )
+                except Exception as exc:
+                    logger.warning("prefilter evidence failed for %s: %s", symbol, exc)
+                    prefilter_sink.append({"symbol": symbol, "instrument": "stocks",
+                                           "checkpoint": "status_gate", "error": "evidence_failed"})
             if _is_trend_method_unmeasured(card):
                 observe_terminal(symbol, "no_data", "trend_unmeasured", observations={"direction": req.direction})
                 return {
