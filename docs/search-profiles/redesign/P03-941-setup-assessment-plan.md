@@ -43,10 +43,12 @@ ATR period 14 (simple mean of true range, as `stock_scorer._atr`), RSI 14, MACD 
 
 **Swings** reuse `trend_methods._detect_confirmed_swings` (strict extremes, confirmed `swing_right` bars later). A swing is never used before its confirmation bar; nothing is backdated.
 
-**Anchor.** The latest confirmed swing high `H` that is above the previous confirmed swing high, where the last confirmed swing low `L` before `H` is above the confirmed swing low before it. Support `S = L.price`. A bounce in a falling structure therefore never re-anchors. No such pair → unavailable, reason `no_confirmed_thesis`.
+**Anchor.** The latest confirmed swing high `H` that is above the previous confirmed swing high, where the last confirmed swing low `L` before `H` is above the confirmed swing low before it. Support `S = L.price`. No such pair → unavailable, reason `no_confirmed_thesis`.
+
+**Anchor succession.** Qualifying pairs are taken in time order; each replaces the current one once its high is confirmed. While the current anchor is Broken (judged on the bars up to that confirmation), a later pair replaces it only if its high bar is after the bar that broke it and its high is above the broken support. A bounce that stays below the failed level therefore never revives a setup (rules.md: a new pullback after recovery creates a new setup).
 
 **Replay** from the bar after `H`, in time order:
-- Running correction peak = highest high from `H` to the current bar; it stops moving while a breach is open. `atr_pre` = ATR of the 14 true ranges ending at the peak bar (needs 15 bars). Too few bars → unavailable `insufficient_bars`; `atr_pre <= 0` → unavailable `zero_atr`. Unavailable never means broken.
+- Running correction peak: each bar is judged against the highest high from `H` to the bar **before** it, so a bar can never widen its own tolerance; the bar then joins the peak for the next one (and for the reported values). It stops moving while a breach is open. `atr_pre` = ATR of the 14 true ranges ending at the peak bar (needs 15 bars). Too few bars → unavailable `insufficient_bars`; `atr_pre <= 0` → unavailable `zero_atr`. Unavailable never means broken.
 - `boundary = S - tolerance × atr_pre`, frozen when a breach opens.
 - Breach: close strictly below `boundary` (equality is not a breach).
 - With a breach open: the very next close also below `boundary` (two consecutive closes) → **Broken**; a close inside the band keeps the breach open and restarts that count; a bar with `high >= S` and `close <= S` → **Broken** (failed reclaim); a close strictly above `S` with qualified recovery evidence as of that bar closes the breach. The replay uses price and recovery evidence only; `primary_thesis_intact` never changes a breach, the peak, the boundary or the close count, and never creates Broken.
