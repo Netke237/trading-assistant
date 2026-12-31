@@ -1,0 +1,26 @@
+{
+  "id": "TREND-VALIDATION-P07-2",
+  "name": "Portfolio overlap and exposure uncertainty (#953 P07.2 isolated backend slice)",
+  "status": "not_started",
+  "tracking_issue": 953,
+  "branch": "board/trend-validation-p07-2-6d639879",
+  "size": "L",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 15,
+  "plan": "docs/search-profiles/redesign/P07-953-portfolio-overlap-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/services/portfolio_overlap.py",
+    "pattern": "def analyze_portfolio_overlap"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 reconciles integration/trend-validation-875 with origin/main (docs/state only, 0 conflicts). Plan drafted; plan audit pending.",
+  "seq": 23,
+  "plan_stage": {
+    "rounds": 0,
+    "clean": false
+  }
+}
