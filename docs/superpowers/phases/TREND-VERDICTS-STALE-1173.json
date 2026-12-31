@@ -1,0 +1,37 @@
+{
+  "id": "TREND-VERDICTS-STALE-1173",
+  "name": "Move the trend code out of the verdict-locked files so the 60 stock verdict cells read fresh (#1173 option A)",
+  "status": "built",
+  "tracking_issue": 1173,
+  "branch": "board/trend-verdicts-stale-3548c228",
+  "size": "M",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 90,
+  "plan": "docs/superpowers/plans/2026-12-31-trend-verdicts-stale-1173-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/scoring/trend_dispatch.py",
+    "pattern": "def score_stock"
+  },
+  "audit_rounds": 3,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "note": "Kenneth chose option A on #1173. Build ticket #1176. Plan: 1 finding (a config-named multi_factor would let tuner and live scan score different rules), fixed; second plan audit clean. Single code review: fixed rule_trend (unused) and two test gaps. Code audit, fresh independent auditor, reviewed origin/integration/trend-validation-875...89d38b005 (backend, docs/architecture.md): 0 gate findings; 16 of 16 sabotage checks turned tests red. Door: one-way. Not merged.",
+  "seq": 24,
+  "plan_stage": {
+    "rounds": 2,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose subagent per round",
+    "findings": 0
+  },
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose subagent",
+    "reviewed": "origin/integration/trend-validation-875...89d38b005 -- backend docs/architecture.md",
+    "findings": 0
+  }
+}
