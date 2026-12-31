@@ -36,7 +36,7 @@ Replace the "any dotted key" refusal with: refuse (409 `params_not_applied`, nam
 The Step 4 "Scan parameters" panel shows the RSI fields from the standalone `mean_reversion_rsi` profile even when Multi-Signal is selected. A multi scan never reads that tuned profile: it reads the direction baseline of `mean_reversion_rsi` overlaid by the multi profile's `variant_params.mean_reversion_rsi`. After Adopt the panel would show RSI oversold 30 (or the standalone value) while the scan uses 40.
 
 - `profileView(profiles, direction, horizon, activeStrategy?)`: when `activeStrategy === 'mean_reversion_multi'`, each field whose source strategy is `mean_reversion_rsi` takes `multi.params.variant_params.mean_reversion_rsi[key]` when present, else the `mean_reversion_rsi` **baseline** params; `sources.mean_reversion_rsi` becomes the multi profile's source. Other strategies: unchanged.
-- `app/(frame)/screener/step-4-stocks/page.tsx` passes `activeStrategy`.
+- `app/(frame)/screener/step-4-stocks/page.tsx` keeps **two** views. The existing standalone view (no `activeStrategy`) stays the source of `eff`, `strategyLabel`, `entryLabel` and every strategy card: all cards are rendered whichever is selected, and the RSI card describes the standalone strategy. A second view with `activeStrategy` is passed only as the `profile` prop of `StrategyParamsPanel`.
 - VWAP lookback and deviation already read the multi profile's nested path; no change. The Settings Adopt screen shows the verdict only; no parameters.
 - No persisted store changes; no version bump.
 
@@ -51,7 +51,7 @@ The Step 4 "Scan parameters" panel shows the RSI fields from the standalone `mea
 5. The existing test `test_a_cell_whose_params_a_scan_would_ignore_cannot_be_adopted` keeps its intent: its fixture uses a non-multi strategy, so it stays refused.
 6. After the change `stale_members` is empty for all 60 cells and no locked file differs from `origin/main`.
 
-Frontend: `profileView` unit test with a multi profile carrying `variant_params.mean_reversion_rsi.rsi_oversold: 40` (multi active → 40; rsi active → the standalone value; multi active without a nested value → the RSI baseline, not the RSI horizon profile).
+Frontend: `profileView` unit test with a multi profile carrying `variant_params.mean_reversion_rsi.rsi_oversold: 40` (multi active → 40; rsi active → the standalone value; multi active without a nested value → the RSI baseline, not the RSI horizon profile). Page tests: Multi-Signal selected, multi nested `rsi_oversold: 40`, standalone 30 → the panel input shows 40 and the RSI card still says "RSI < 30"; and the reverse (multi 30, standalone 40 → panel 30, card "RSI < 40").
 
 ## Not in scope
 
