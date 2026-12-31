@@ -1,0 +1,38 @@
+{
+  "id": "ADOPT-NESTED-VARIANT-PARAMS",
+  "name": "Make the 3 tuned mean-reversion setups adoptable: store variant settings nested (#1109)",
+  "status": "in_progress",
+  "tracking_issue": 1109,
+  "branch": "board/adopt-nested-variant-params-1903828d",
+  "size": "M",
+  "complexity": 4,
+  "completion_pct": 20,
+  "plan": "docs/superpowers/plans/2026-12-31-adopt-nested-variant-params-plan.md",
+  "door": "one-way (money: these setups become adoptable and can lead to orders)",
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": true,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/horizon_verdicts.py",
+    "pattern": "def stored_params",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "plan_stage": {
+    "rounds": 2,
+    "clean": true,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan 96369de2d",
+      "findings": ["F1 passing the selected strategy to the single profileView call would make the standalone RSI card show Multi-Signal's RSI values"],
+      "fixes": "two views in the Step 4 page: standalone for cards, multi-aware only for the parameters panel; page tests both ways",
+      "outstanding": "none"
+    },
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), diff 96369de2d..a4f001b82",
+      "findings": [],
+      "outstanding": "none"
+    }
+  },
+  "seq": 20,
+  "tickets": "T1=#1160"
+}
