@@ -85,7 +85,7 @@ def apply_structural_override(status: str, assessment: SetupAssessment) -> str:
 
 @dataclass(frozen=True)
 class _Replay:
-    """One anchor walked to the last bar."""
+    """One anchor walked to a given bar."""
 
     broken_at: int | None
     breach_open: bool
@@ -146,10 +146,15 @@ def _relative_strength(
         return None
     by_time: dict = {}
     for b in benchmark_bars:
-        key = b.get("time")
-        if key is None or key in by_time:
+        if not isinstance(b, Mapping):
             return None
-        by_time[key] = b
+        key = b.get("time")
+        try:
+            if key is None or key in by_time:
+                return None
+            by_time[key] = b
+        except TypeError:  # unhashable time
+            return None
     start, end = bars[first], bars[last]
     ref_start, ref_end = by_time.get(start.get("time")), by_time.get(end.get("time"))
     if ref_start is None or ref_end is None or not _all_bars_valid([ref_start, ref_end]):
@@ -247,8 +252,8 @@ def assess_setup(
     def qualified(groups: tuple[str, ...]) -> bool:
         return "price_structure" in groups and len(groups) >= 2
 
-    def replay(low: SwingPoint, high: SwingPoint) -> _Replay | None:
-        """Walk the bars after the anchor high; None when ATR is zero."""
+    def replay(low: SwingPoint, high: SwingPoint, end: int) -> _Replay | None:
+        """Walk the bars after the anchor high up to ``end``; None when ATR is zero."""
         support = low.price
         highest = peak = high.index
         atr_pre = boundary = 0.0
@@ -262,7 +267,7 @@ def assess_setup(
             boundary = support - tolerance * atr_pre
             return atr_pre > 0
 
-        for t in range(high.index + 1, n):
+        for t in range(high.index + 1, end + 1):
             # The reference ends at the previous bar: no bar widens its own tolerance.
             if not breach_open and broken_at is None and not freeze_reference():
                 return None
@@ -281,25 +286,32 @@ def assess_setup(
             if view[t]["high"] > view[highest]["high"]:
                 highest = t
 
-        # Reported values include the last bar.
+        # Reported values include the ``end`` bar.
         if not breach_open and broken_at is None and not freeze_reference():
             return None
-        groups = recovery(n - 1, was_open, support, peak, boundary)
+        groups = recovery(end, was_open, support, peak, boundary)
         return _Replay(broken_at, breach_open, reclaimed, peak, atr_pre, boundary, groups)
 
+    def keeps_anchor(
+        low: SwingPoint, high: SwingPoint, new_low: SwingPoint, new_high: SwingPoint
+    ) -> bool:
+        """Whether the current anchor, judged as of the new pair's confirmation, stays."""
+        if high.index < ATR_PERIOD:
+            return False
+        then = replay(low, high, new_high.confirmed_at_index)
+        if then is None:
+            return False
+        if then.broken_at is not None:
+            # A broken setup gives way only to a high made after the break, above the failed support.
+            return new_high.index <= then.broken_at or new_high.price <= low.price
+        # A failed level is not left behind by a pattern that stays below it.
+        return then.breach_open or (then.reclaimed and new_high.price <= low.price)
+
     low, high = pairs[0]
-    run: _Replay | None = None
-    for next_low, next_high in pairs:
-        # A broken setup gives way only to a high made after the break, above the failed support.
-        if (
-            run is not None
-            and run.broken_at is not None
-            and run.broken_at <= next_high.confirmed_at_index
-            and (next_high.index <= run.broken_at or next_high.price <= low.price)
-        ):
-            continue
-        low, high = next_low, next_high
-        run = replay(low, high) if high.index >= ATR_PERIOD else None
+    for new_low, new_high in pairs[1:]:
+        if not keeps_anchor(low, high, new_low, new_high):
+            low, high = new_low, new_high
+    run = replay(low, high, n - 1) if high.index >= ATR_PERIOD else None
     if high.index < ATR_PERIOD:
         return _unavailable("insufficient_bars")
     if run is None:

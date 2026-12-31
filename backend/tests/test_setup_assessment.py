@@ -698,3 +698,68 @@ def test_reading_is_json_safe():
     payload = json.loads(json.dumps(payload, allow_nan=False))
     assert payload["reversal_groups"] == ["alignment"]
     assert payload["unavailable_groups"] == ["relative_strength"]
+
+
+# ── Anchor succession after a breach ─────────────────────────────────────────
+
+# (close, high, low): a higher low and a higher high, every high below support 99.
+LOWER_PATTERN = [
+    (97.2, 97.4, 96.4), (97.5, 97.8, 96.8), (97.8, 98.2, 97), (97.4, 97.7, 96.7),
+    (97.1, 97.5, 96.2), (97.6, 97.9, 96.8), (98, 98.3, 97.2), (98.2, 98.7, 97.6),
+    (98, 98.4, 97.5), (97.7, 98.1, 97.2),
+]
+DROP = [(104, 105, 103), (96, 103, 95.5)]
+
+
+def ohlc(rows, shift=0.0):
+    return [
+        {"close": close + shift, "high": high + shift, "low": low + shift}
+        for close, high, low in rows
+    ]
+
+
+def test_open_breach_is_not_replaced_by_a_lower_pattern():
+    result = assess(series(BASE, *ohlc(DROP + LOWER_PATTERN)))
+    assert (result.structural_state, result.support) == ("Breached", 99.0)
+
+
+@pytest.mark.parametrize("thesis,state", [(False, "Breached"), (True, "Under Pressure")])
+def test_reclaimed_breach_is_not_cleared_by_a_lower_pattern(thesis, state):
+    bars = series(BASE, *RECLAIM, *ohlc(LOWER_PATTERN))
+    result = assess(bars, primary_thesis_intact=thesis)
+    assert (result.structural_state, result.support) == (state, 99.0)
+
+
+def test_pattern_above_the_reclaimed_support_replaces_the_anchor():
+    bars = series(BASE, *RECLAIM, *ohlc(LOWER_PATTERN, shift=4))
+    result = assess(bars, primary_thesis_intact=False)
+    assert result.structural_state == "Intact"
+    assert result.support == pytest.approx(100.2)
+
+
+def test_breach_after_a_new_anchor_does_not_hand_it_back_to_the_old_one():
+    # The new pair is confirmed before the old support is ever breached.
+    dip = ohlc([(104, 105, 103), (101, 103, 99.5)])
+    result = assess(series(BASE, *dip, *ohlc(LOWER_PATTERN, shift=4), {"close": 96}))
+    assert result.support == pytest.approx(100.2)
+
+
+def test_second_close_on_the_boundary_is_not_broken():
+    for direction, prices in (("Bullish", series(BASE)), ("Bearish", [mirror(b) for b in series(BASE)])):
+        boundary = run(prices, direction).boundary
+        outward = -1 if direction == "Bullish" else 1
+        first = bar(26, boundary + outward)
+        on = run(prices + [first, bar(27, boundary)], direction)
+        beyond = run(prices + [first, bar(27, math.nextafter(boundary, outward * math.inf))], direction)
+        assert on.structural_state == "Breached"
+        assert beyond.structural_state == "Broken"
+
+
+@pytest.mark.parametrize(
+    "entry", [None, "bar", {"time": [1], "close": 1.0}, {"time": (0, []), "close": 1.0}]
+)
+def test_malformed_benchmark_entry_leaves_relative_strength_unavailable(entry):
+    bars = series(BASE, {"close": 112})
+    result = assess(bars, benchmark_bars=series(BASE, {"close": 112}) + [entry])
+    assert "relative_strength" in result.unavailable_groups
+    assert "relative_strength" not in result.recovery_groups
