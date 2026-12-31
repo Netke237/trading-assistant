@@ -14,7 +14,7 @@ from typing import Literal, Mapping
 from app.scoring.stock_scorer import _atr, _macd_histogram, _rsi
 from app.scoring.trend_methods import SwingPoint, _all_bars_valid, _detect_confirmed_swings
 
-SETTINGS_VERSION = "setup-trial-1"  # trial values, uncalibrated
+SETTINGS_VERSION = "setup-trial-2"  # trial values, uncalibrated
 
 BREAK_TOLERANCE_ATR = {
     "Intraday": 0.25,
@@ -68,6 +68,8 @@ class SetupAssessment:
     unavailable_groups: tuple[str, ...] = ()
     risk: RiskBand | None = None
     condition: Condition | None = None
+    # Some close after the peak bar is beyond that bar's low (mirrored: high).
+    correction: bool | None = None
     settings_version: str = SETTINGS_VERSION
 
     def to_dict(self) -> dict:
@@ -249,7 +251,9 @@ def assess_setup(
         return tuple(groups)
 
     def qualified(groups: tuple[str, ...]) -> bool:
-        return "price_structure" in groups and len(groups) >= 2
+        return "price_structure" in groups and (
+            "volume" in groups or "relative_strength" in groups
+        )
 
     # atr_at[i]: ATR of the true ranges ending at bar i.
     atr_at = [_atr(view[max(0, i - ATR_PERIOD) : i + 1], ATR_PERIOD) for i in range(n)]
@@ -427,4 +431,5 @@ def assess_setup(
         unavailable_groups=tuple(missing),
         risk=risk,
         condition=_condition(risk, correction, recovered, primary_thesis_intact),
+        correction=correction,
     )

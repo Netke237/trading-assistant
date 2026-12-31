@@ -101,7 +101,7 @@ def test_anchor_appears_only_once_the_peak_swing_is_confirmed():
     assert (at.peak_price, at.anchor_index, at.peak_index) == (117.0, 23, 23)
     assert at.atr_pre == pytest.approx(ATR)
     assert at.boundary == pytest.approx(BOUNDARY)
-    assert at.settings_version == "setup-trial-1"
+    assert at.settings_version == "setup-trial-2"
     assert not at.setup_ended
 
 
@@ -260,13 +260,13 @@ def test_reclaim_with_evidence_and_thesis_closes_the_breach():
 @pytest.fixture
 def no_momentum(monkeypatch):
     """A reclaim is an up close, so RSI always rises on it once it has data (the
-    earliest reclaim is bar 16, where it does). Removing RSI is the only way to
-    reach a reclaim without a second group."""
+    earliest reclaim is bar 16, where it does). Removing RSI leaves price
+    structure as the only recorded group."""
     monkeypatch.setattr(sa, "_rsi", lambda closes, period: [])
 
 
 def test_reclaim_without_evidence_stays_breached(no_momentum):
-    # Two groups are needed; only price_structure has data here.
+    # Volume or relative strength is needed; only price_structure has data here.
     result = assess(series(SHORT, {"close": 96}, {"close": 102}))
     assert result.structural_state == "Breached"
     assert result.recovery_groups == ("price_structure",)
@@ -420,6 +420,56 @@ def test_relative_strength_can_be_the_second_group_of_a_reclaim(no_momentum):
     closed = run(bars, benchmark_bars=_bench(bars, last_close=50))
     assert closed.recovery_groups == ("price_structure", "relative_strength")
     assert closed.structural_state == "Intact"
+
+
+# ── Qualification: price structure plus volume or relative strength (#1166) ──
+
+def test_momentum_alone_does_not_qualify_a_recovery():
+    up = assess(series(BASE, {"close": 112}))
+    assert up.recovery_groups == ("price_structure", "momentum")
+    assert not up.recovery_qualified
+    assert up.condition == "healthy_pullback"
+    reclaim = assess(series(BASE, {"close": 96}, {"close": 102}))
+    assert reclaim.recovery_groups == ("price_structure", "momentum")
+    assert not reclaim.recovery_qualified
+    assert reclaim.structural_state == "Breached"
+
+
+def test_price_structure_plus_volume_qualifies():
+    result = assess(series(BASE, {"close": 112, "volume": 2000}))
+    assert result.recovery_groups == ("price_structure", "momentum", "volume")
+    assert result.recovery_qualified
+    assert result.condition == "recovery"
+
+
+@pytest.mark.parametrize(
+    "close,groups,qualified",
+    [
+        (112, ("price_structure", "momentum", "relative_strength"), True),
+        # An up close under the previous high (111): no price structure.
+        (110.5, ("momentum", "volume", "relative_strength"), False),
+    ],
+)
+def test_relative_strength_needs_price_structure_to_qualify(close, groups, qualified):
+    bars = series(BASE, {"close": close, "volume": 2000 if not qualified else 1000})
+    mirrored = [mirror(b) for b in bars]
+    for direction, prices, bench_close in (("Bullish", bars, 50), ("Bearish", mirrored, 200)):
+        result = run(prices, direction, benchmark_bars=_bench(bars, last_close=bench_close))
+        assert result.recovery_groups == groups
+        assert result.recovery_qualified is qualified
+        assert (result.condition == "recovery") is qualified
+
+
+@pytest.mark.parametrize(
+    "bars,correction",
+    [
+        (series(BASE), True),  # closes below the peak bar's low (115)
+        (series(BASE, {"close": 120}), False),  # straight rise
+        (flat(40), None),  # unavailable
+    ],
+)
+def test_correction_is_reported(bars, correction):
+    assert assess(bars).correction is correction
 
 
 # ── Forming bar, override, result ────────────────────────────────────────────
