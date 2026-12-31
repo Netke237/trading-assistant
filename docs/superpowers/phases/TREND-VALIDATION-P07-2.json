@@ -14,19 +14,19 @@
     "path": "backend/app/services/portfolio_overlap.py",
     "pattern": "def analyze_portfolio_overlap"
   },
-  "audit_rounds": 3,
+  "audit_rounds": 4,
   "audit_clean": false,
   "plan_audit_clean": false,
-  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 merged (4344f2c1e). Plan round 1 (fresh pro auditor, 85f90282b): 9 gate findings (F1-F9), fixed in cdcf786ed. Plan round 2 (fresh pro auditor, 85f90282b..cdcf786ed): 5 gate findings (R2-F1..R2-F5), fixed in 57778aa9f. Plan round 3 (fresh pro auditor, cdcf786ed..57778aa9f): 2 gate findings (R3-F1, R3-F2), fixed in 9b8aa5f9f. Kenneth opened plan stage 2 (rounds 4-6) in chat on 2026-12-31 and cleared needs-kenneth on #953; plan round 4 pending on 57778aa9f..9b8aa5f9f.",
+  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 merged (4344f2c1e). Plan round 1 (fresh pro auditor, 85f90282b): 9 gate findings, fixed in cdcf786ed. Plan round 2 (fresh pro auditor, 85f90282b..cdcf786ed): 5 gate findings, fixed in 57778aa9f. Plan round 3 (fresh pro auditor, cdcf786ed..57778aa9f): 2 gate findings, fixed in 9b8aa5f9f. Kenneth opened plan stage 2 (rounds 4-6) in chat on 2026-12-31. Plan round 4 (fresh pro auditor, 57778aa9f..9b8aa5f9f): R3-F2 closed, 2 gate findings (R4-F1 proposed symbol_contract_mismatch in correlation, R4-F2 per-dimension sector/industry None check on mismatched_parsed_symbol), both fixed; plan round 5 pending.",
   "seq": 23,
   "plan_stage": {
-    "rounds": 3,
+    "rounds": 4,
     "clean": false,
     "capped": false,
     "stage": 2,
     "stage_cap_range": "4-6",
     "reviewer": "fresh independent research auditor per round (pro)",
-    "reviewed": "plan diff cdcf786ed..57778aa9f",
+    "reviewed": "plan diff 57778aa9f..9b8aa5f9f",
     "findings": 2
   }
 }
