@@ -11,7 +11,7 @@
   "plan": "docs/search-profiles/redesign/P04-943-evidence-history-plan.md",
   "verify": {
     "kind": "contains",
-    "path": "docs/search-profiles/redesign/P04-943-evidence-history-plan.md",
+    "path": "backend/app/models/scan_report.py",
     "pattern": "scan_evidence_history"
   },
   "audit_rounds": 0,
