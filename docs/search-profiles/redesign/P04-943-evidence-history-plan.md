@@ -60,11 +60,11 @@ Changes in `scan_reports.py` (only these):
 
 - `finish_run`: after the terminal `update(...).returning(...)` succeeds and **before** the usable-pointer update and `_prune`, if `history_enabled()`: re-read the row (`db.get(ScanReport, run_id, populate_existing=True)`) and `await scan_evidence_history.record_report(db, row)`. The stored `envelope_json` is therefore exactly the text the returned envelope was decoded from.
 - `recover_interrupted`: after `await db.flush()` of the interrupted rows and before the prune loop, if enabled, `record_report` for each row it terminalized.
-- `begin_run` is unchanged: it terminalizes nothing; its `_prune` only deletes rows that were already terminal, which (when enabled) were recorded when they became terminal.
-- `_prune` is unchanged.
+- `_prune` (gapless at the point of deletion; plan audit round 1, G1): when `history_enabled()`, it first selects the rows it is about to delete (the exact same WHERE clause: this category, `status != 'running'`, id not in the retained pointers) and calls `record_report` for each one, in the same transaction, **before** the `DELETE`. Already-recorded rows are no-ops (`on_conflict_do_nothing`). So every prune path (`begin_run`, `finish_run`, `recover_interrupted`) records a row before deleting it, including rows that became terminal while retention was still off. With the setting off, `_prune` is byte-for-byte unchanged (no select, same delete).
+- `begin_run` gets no other change: it terminalizes nothing, and its `_prune` is covered by the line above.
 - Any exception from `record_report` propagates inside the `async with db.begin()` block, so the transaction rolls back: the run stays `running`, pointers and pruning are not applied, and the caller gets the same `ScanReportStorageError` (for `SQLAlchemyError`) or `ValueError` it gets today. No terminal state without its history copy when retention is on.
 
-Gap stated, not fixed here: terminal rows that existed before retention was enabled are not recorded by Part 2; they are covered by the import (Part 3), which must run before or right when retention is enabled. Activation order is an owner step outside this slice.
+Activation: no ordering constraint between switching retention on and running the import. Rows that are still present when retention is on are recorded at the latest when a prune would delete them; the import (Part 3) copies the two retained pointers and legacy sessions, which pruning never deletes. Rows already deleted before switch-on are gone and cannot be recovered by this slice (stated in the PR). Activation itself is an owner step outside this slice.
 
 ## Part 3: idempotent import
 
@@ -92,6 +92,7 @@ Retention (`test_scan_evidence_history.py`), each on both engines:
 5. **Disabled default**: with the setting off, three runs in one category → history table empty; `scan_reports` rows, heads and returned envelopes identical to a run of the same sequence on the pre-change code path (assert the same pruned set: only latest/usable remain).
 6. **Three successes**: enabled; three complete runs with diagnostics in `stocks` → `scan_reports` keeps only the newest (latest = usable); history holds exactly three `scan_report` rows, each `envelope_json` equal byte for byte to the envelope text committed by its `finish_run` (compare with `json.dumps` of the returned envelope via `_encode`), generations 1, 2, 3, correct hashes.
 7. **Failures**: a `failed` run with `error_code='scan_failed'` and no diagnostics, and a `cancelled` run → each recorded once with its status; a failed run with `promote_usable=False` diagnostics recorded with those diagnostics.
+8a. **Pre-enable rows are recorded before pruning** (G1): with retention off, write A (`failed`, `promote_usable=False` diagnostics, latest) and B (`complete`, usable); turn retention on; run `begin_run` in that category **without importing** → A is deleted from `scan_reports` and its exact `envelope_json` is in history; B stays in `scan_reports` (and is recorded by the import later). Same for a prune triggered by `finish_run` and by `recover_interrupted`.
 8. **Interrupted**: a running row terminalized by `recover_interrupted` → recorded with status `interrupted`; a second `recover_interrupted` records nothing more.
 9. **Rollback**: enabled; make the transaction fail after `record_report` (monkeypatch `scan_reports._prune` to raise `SQLAlchemyError`) → `finish_run` raises `ScanReportStorageError`; the run is still `running`, heads unchanged, history has no row for it. Same for `record_report` itself raising.
 10. **Category isolation**: runs in two categories; pruning one never touches the other's history rows.
@@ -112,7 +113,7 @@ Existing suites that must stay green unchanged: `test_scan_reports*.py`, `test_s
 ## Tickets (build order)
 
 1. **T1 schema**: model, migration, setting `SCAN_EVIDENCE_HISTORY_ENABLED = False`, migration tests 1-4. Size M, complexity 3.
-2. **T2 atomic retention**: `scan_evidence_history.record_report` / `entries_for` / `history_enabled`, the two hooks in `scan_reports.py`, tests 5-13. Blocked by T1. Size M, complexity 4.
+2. **T2 atomic retention**: `scan_evidence_history.record_report` / `entries_for` / `history_enabled`, the two hooks in `scan_reports.py`, the `_prune` record-before-delete, tests 5-13 and 8a. Blocked by T1. Size M, complexity 4.
 3. **T3 import**: `import_existing`, the script, tests 14-19. Blocked by T2. Size M, complexity 3.
 
 ## Acceptance (from #943)
