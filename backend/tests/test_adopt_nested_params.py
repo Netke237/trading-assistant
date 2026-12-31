@@ -149,7 +149,7 @@ def test_a_stored_block_in_the_dotted_form_is_a_params_mismatch(env, client):
     (MULTI, {"pullback_ema.tolerance": 0.05}, "pullback_ema.tolerance"),
     (MULTI, {"variants": ["mean_reversion_rsi"], "mean_reversion_bb.bb_std": 2.0}, "mean_reversion_bb.bb_std"),
     (MULTI, {"variants": ["mean_reversion_vwap"], "mean_reversion_vwap.vwap_dev_pct": 1.0},
-     "mean_reversion_vwap.vwap_dev_pct"),
+     "mean_reversion_vwap.vwap_dev_pct, variants"),
     (MULTI, {"mean_reversion_rsi.rsi_oversld": 40}, "mean_reversion_rsi.rsi_oversld"),
     (MULTI, {"mean_reversion_rsi.direction": "Bearish"}, "mean_reversion_rsi.direction"),
     (MULTI, {"mean_reversion_rsi.bars": 1}, "mean_reversion_rsi.bars"),
@@ -157,6 +157,9 @@ def test_a_stored_block_in_the_dotted_form_is_a_params_mismatch(env, client):
     (MULTI, {"rsi_oversold": 40}, "rsi_oversold"),
     (MULTI, {"variant_params": {"mean_reversion_rsi": {"rsi_oversold": 40}}}, "variant_params"),
     ("pullback_ema", {"mean_reversion_rsi.rsi_oversold": 40}, "mean_reversion_rsi.rsi_oversold"),
+    (MULTI, {"variants": ["mean_reversion_rsi", "mean_reversion_foo"], "min_confirmations": 1}, "variants"),
+    (MULTI, {"variants": ["mean_reversion_rsi", "mean_reversion_vwap"], "min_confirmations": 1}, "variants"),
+    (MULTI, {"variants": "mean_reversion_rsi"}, "variants"),
 ])
 def test_a_setting_a_scan_would_ignore_is_refused_and_nothing_is_written(env, client, strategy, params, named):
     root, cfg = env

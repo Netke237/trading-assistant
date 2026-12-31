@@ -41,11 +41,14 @@ def _ignored_keys(strategy: str, direction: str, params: dict) -> list[str]:
     if strategy != "mean_reversion_multi":
         return sorted(k for k in params if "." in k)
     variants = params["variants"] if "variants" in params else store.get_active(strategy, direction).get("variants")
-    fns = _multi_variant_fns()
-    applied = {"variants", "min_confirmations"}
-    for variant in variants or []:
-        if variant == "mean_reversion_vwap" or variant not in fns:   # intraday: multi_signal rejects it
-            continue
+    # multi_signal skips an unknown name and rejects the intraday VWAP one.
+    fns = {name: fn for name, fn in _multi_variant_fns().items() if name != "mean_reversion_vwap"}
+    applied = {"min_confirmations"}
+    if isinstance(variants, list) and all(v in fns for v in variants):
+        applied.add("variants")
+    else:
+        variants = [v for v in variants if v in fns] if isinstance(variants, list) else []
+    for variant in variants:
         names = set(inspect.signature(fns[variant]).parameters) - {"bars", "direction", "current_price"}
         applied |= {f"{variant}.{name}" for name in names}
     return sorted(k for k in params if k not in applied)
