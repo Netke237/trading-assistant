@@ -1,6 +1,6 @@
 {
   "id": "TREND-VALIDATION-P03",
-  "name": "Structural and qualification state (#941 P03.1 built; #942 P03.2 open)",
+  "name": "Structural and qualification state (#941 P03.1 merged in PR #1162; #942 P03.2 tracked in TREND-VALIDATION-P03-2)",
   "status": "built",
   "tracking_issue": 941,
   "branch": "board/trend-validation-p03-f56ae0c3",
@@ -27,5 +27,5 @@
     "reviewed": "plan at 9e42b8125",
     "findings": 0
   },
-  "pr": "#1162 (waiting-merge, into integration/trend-validation-875)"
+  "pr": "#1162 (merged 2c91c8495 into integration/trend-validation-875)"
 }

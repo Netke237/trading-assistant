@@ -25,6 +25,8 @@ Use only bars available by assessment time, including adjustment and publication
 
 Judge reversal evidence by structure, ATR depth, volume, momentum, relative strength, alignment and recovery behavior. Deduplicate correlated indicators. Trial bands are no material warnings → Low, one or two groups → Moderate, three or more or significant structural warning → Elevated, confirmed structural failure or confirmed reversal → Severe. Record reasons without a probability. Intact → Under Pressure on test, Breached on settled close strictly beyond the tolerance, Broken on confirmed failure. Mirror directions. Trial confirmation is two consecutive closes beyond the boundary, failed reclaim or an independently validated decisive breakdown. Reclaim needs a completed close back through the original level, intact primary thesis and independent recovery evidence. Keep protective exits independent.
 
+2026-12-31: Kenneth's answer to [#941](https://github.com/Netke237/trading-assistant/issues/941) Q1 narrows the recovery rule above: price/structure needs volume or relative strength beside it. Momentum is still recorded but, with price/structure alone, no longer qualifies.
+
 ## Routing, scores and comparison
 
 - Validate raw scores and finite nonnegative weights on the configured scale, positive applicable denominators and normalized allocations. Preserve original scoring and rounding conventions. Early quality is Σ(weight × raw) / Σ(weight) over Trend, Pullback, Event and Volatility, using unrounded operands. Exclude only Trigger. Missing required inputs or zero denominator yield unavailable, never renormalize away missing evidence. Example with 30/20/15/10 and scores 90/80/70/60 gives 5950/75 before rounding. Keep full five-factor score separate.
