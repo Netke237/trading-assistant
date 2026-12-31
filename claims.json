@@ -1,3 +1,12 @@
 {
-  "claims": []
+  "claims": [
+    {
+      "agent": "claude",
+      "branch": "board/trend-validation-p03-2-537edff4",
+      "claimed_at": "2026-12-31T09:05:20Z",
+      "expires_at": "2026-12-31T12:05:20Z",
+      "note": "#942 P03.2 retain early/recovery evidence",
+      "task": "TREND-VALIDATION-P03"
+    }
+  ]
 }
