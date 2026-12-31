@@ -148,6 +148,12 @@ export default function Step4StocksPage() {
     [profiles, direction, paramsHorizon],
   );
   const pv = profile?.values;
+  // The inputs show what the selected scan reads; the strategy cards (`pv`)
+  // keep describing each standalone strategy.
+  const panelProfile = useMemo(
+    () => (profiles ? profileView(profiles, direction, paramsHorizon, activeStrategy) : null),
+    [profiles, direction, paramsHorizon, activeStrategy],
+  );
 
   const stockScanAt  = useScanStore((s) => s.stockScanAt);
   // STOCK-PRES-P4-STRATEGY M11: how many symbols carry an after-scan intent
@@ -336,7 +342,7 @@ export default function Step4StocksPage() {
               params={params}
               setParams={setParams}
               onReset={() => setParams(panelParamsOf(useScanParamsStore.getState()))}
-              profile={profile}
+              profile={panelProfile}
               profileUnavailable={profilesFailed}
               customHorizon={context?.horizonPreset === 'Custom' ? paramsHorizon : null}
             />

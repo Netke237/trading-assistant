@@ -113,3 +113,29 @@ describe('profileView', () => {
     expect(v.sources.pullback_ema).toBe('baseline');
   });
 });
+
+describe('profileView with Multi-Signal selected (#1109)', () => {
+  const payload = () => withTuned(
+    withTuned(profilesPayload(), 'mean_reversion_rsi', 'Bullish', 'Annual', { rsi_oversold: 30.5, rsi_period: 21 }),
+    'mean_reversion_multi', 'Bullish', 'Annual',
+    { variant_params: { mean_reversion_rsi: { rsi_oversold: 40 } } },
+  );
+
+  it('reads the RSI fields from the multi profile, the value a multi scan uses', () => {
+    const v = profileView(parseStrategyProfiles(payload()), 'Bullish', 'Annual', 'mean_reversion_multi');
+    expect(v.values.rsiOversold).toBe(40);
+    expect(v.sources.mean_reversion_rsi).toBe('tuned');
+  });
+
+  it('a field with no nested value reads the RSI baseline, not the RSI horizon profile', () => {
+    const v = profileView(parseStrategyProfiles(payload()), 'Bullish', 'Annual', 'mean_reversion_multi');
+    expect(v.values.rsiPeriod).toBe(14);
+  });
+
+  it('another strategy keeps the standalone RSI profile', () => {
+    const v = profileView(parseStrategyProfiles(payload()), 'Bullish', 'Annual', 'mean_reversion_rsi');
+    expect(v.values.rsiOversold).toBe(30.5);
+    expect(v.values.rsiPeriod).toBe(21);
+    expect(v.sources.mean_reversion_rsi).toBe('tuned');
+  });
+});
