@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/adopt-nested-variant-params-1903828d",
-      "claimed_at": "2026-12-31T05:00:51Z",
-      "expires_at": "2026-12-31T09:21:02Z",
-      "note": "#1109 make 3 tuned mean-reversion setups adoptable",
-      "task": "ADOPT-NESTED-VARIANT-PARAMS"
-    }
-  ]
+  "claims": []
 }
