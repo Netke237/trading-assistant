@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/fundamentals-utility-revenue-beb0cde0",
-      "claimed_at": "2026-12-31T04:35:22Z",
-      "expires_at": "2026-12-31T08:21:20Z",
-      "note": "#1102 utility revenue fallback: T1 build",
-      "task": "FUNDAMENTALS-UTILITY-REVENUE"
-    },
-    {
-      "agent": "claude",
       "branch": "board/trend-validation-p03-f56ae0c3",
       "claimed_at": "2026-12-31T04:50:26Z",
       "expires_at": "2026-12-31T08:20:30Z",
