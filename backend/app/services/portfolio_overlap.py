@@ -503,7 +503,7 @@ def holdings_from_orm(
             hold_notional = None
 
         raw_mult = getattr(hold, "multiplier", None)
-        hold_mult = raw_mult if (_is_strict_int(raw_mult) or isinstance(raw_mult, bool)) else None
+        hold_mult = raw_mult
         raw_qty = getattr(hold, "quantity", None)
         hold_qty = raw_qty if _is_strict_int(raw_qty) else None
         coverage_qty = int(getattr(hold, "coverage_quantity", 0) or 0)
@@ -608,7 +608,11 @@ def evaluate_holding(
     multiplier: int | None
     multiplier_source: MultiplierSource
     multiplier_reason: str | None = None
-    if holding.multiplier is not None:
+    if symbol_mismatch:
+        multiplier = None
+        multiplier_source = "unknown"
+        multiplier_reason = "symbol_contract_mismatch"
+    elif holding.multiplier is not None:
         multiplier_source = "explicit"
         if _is_strict_int(holding.multiplier) and holding.multiplier > 0:
             multiplier = holding.multiplier
@@ -647,7 +651,9 @@ def evaluate_holding(
         fx_age_status = "unknown"
     elif not _is_aware_datetime(fx_rates.as_of):
         fx_age_status = "naive_timestamp"
-    elif _is_aware_datetime(now_utc) and (now_utc - fx_rates.as_of).total_seconds() < 0:
+    elif not _is_aware_datetime(now_utc):
+        fx_age_status = "unknown"
+    elif (now_utc - fx_rates.as_of).total_seconds() < 0:
         fx_age_status = "clock_skew"
     else:
         fx_age_status = "ok"
@@ -1354,7 +1360,6 @@ def _compute_correlation_summary(
             norm_series[k] = raw_v
 
     prop_sym = proposed_ev.symbol
-    holding_symbols = sorted({h.symbol for h in evaluated_holdings if h.symbol})
     mismatched_symbols: set[str] = set()
     for h in evaluated_holdings:
         if h.unknown_reason == "symbol_contract_mismatch":
@@ -1362,6 +1367,9 @@ def _compute_correlation_summary(
                 mismatched_symbols.add(h.symbol)
             if h.mismatched_parsed_symbol:
                 mismatched_symbols.add(h.mismatched_parsed_symbol)
+    holding_symbols = sorted(
+        {h.symbol for h in evaluated_holdings if h.symbol} | mismatched_symbols
+    )
 
     prop_raw = norm_series.get(prop_sym)
     prop_missing = prop_sym not in norm_series
@@ -1916,7 +1924,11 @@ def _build_overlap_bucket(
             projected_signed_notional_pct=_pct_of_portfolio(scen_signed, portfolio_value_base),
             projected_delta_dollars_pct=_pct_of_portfolio(scen_delta, portfolio_value_base),
             delta_change_pct=_pct_of_portfolio(scen_delta, portfolio_value_base),
-            unknown_reason=None,
+            unknown_reason=(
+                proposed_ev.unknown_reason
+                if (scen_signed is None or scen_delta is None)
+                else None
+            ),
         )
 
     # Aggregate each monetary metric independently with tainting.

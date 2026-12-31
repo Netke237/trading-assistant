@@ -614,6 +614,8 @@ def test_holdings_from_orm_exposure_hold_price_gap_and_partial_qty_residuals():
     assert ev_hold.unknown_reason == "hold_dollar_residual"
     assert ev_open.abs_notional_base + ev_hold.abs_notional_base == pytest.approx(500.0)
     assert bundle.enforceable_positions  # populated when IDs are unique
+    hold_ep = next(p for p in bundle.enforceable_positions if p.contract_id == "AAPL|185|2027-01-15|C" and p.capital_at_risk == pytest.approx(200.0))
+    assert hold_ep.capital_at_risk == pytest.approx(200.0)
 
     # Case 2: partial qty + price gap ($1000 hold for 2 vs 1 open @ $3 -> $700 residual, $1000 total)
     hold2 = _orm_hold("A2", "AAPL|185|2027-01-15|C", 2, "5", 100, "1000", saved_rec_id="R1", coverage_quantity=1)
@@ -1041,7 +1043,7 @@ def test_overlap_symbol_contract_mismatch_taints_both_symbols_and_unrelated_dime
     assert xom_corr.reason == "symbol_contract_mismatch"
 
     r_aapl = analyze_portfolio_overlap(
-        holdings=[bad_h, ok_aapl],
+        holdings=[bad_h, ok_aapl, HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD")],
         proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 10, 190.0, "USD"),
         portfolio_value_base=100_000.0,
         classifications=_BASE_CLS,
@@ -1055,6 +1057,25 @@ def test_overlap_symbol_contract_mismatch_taints_both_symbols_and_unrelated_dime
     assert aapl_corr.correlation is None
     assert aapl_corr.reason == "symbol_contract_mismatch"
     assert r_aapl.correlation.max_abs_peer_correlation is None
+    assert r_aapl.correlation.status == "incomplete"
+
+    # (a2) empty-symbol mismatched holding must still taint parsed symbol in correlation summary
+    r_empty_sym = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("b", "", "MSFT|100|2027-01-15|C", 1, 5.0, "USD"),
+            HoldingInput("x1", "XOM", "XOM|STOCK", 10, 110.0, "USD"),
+        ],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 10, 190.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+    )
+    assert r_empty_sym.correlation.status == "incomplete"
+    assert r_empty_sym.correlation.max_abs_peer_correlation is None
+    assert "MSFT" in r_empty_sym.correlation.missing_peer_symbols
+    msft_empty_corr = next(e for e in r_empty_sym.correlation.entries if e.symbol == "MSFT")
+    assert msft_empty_corr.correlation is None
+    assert msft_empty_corr.reason == "symbol_contract_mismatch"
 
     # (b) proposed carrying symbol_contract_mismatch -> correlation summary unknown, no identity 1.0
     r_bad_prop = analyze_portfolio_overlap(
@@ -1166,6 +1187,17 @@ def test_overlap_missing_fx_taints_affected_bucket_and_portfolio_only():
     assert report.portfolio_bucket.existing_signed_notional_base is None
     assert report.portfolio_bucket.existing_delta_dollars_base is None
     assert "e1" in report.portfolio_bucket.incomplete_members
+
+    # Affected Technology bucket (SAP with missing EUR FX) must be tainted to None
+    r_tech = analyze_portfolio_overlap(
+        holdings=holdings,
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 190.0, "USD"),
+        portfolio_value_base=100_000.0,
+        fx_rates=fx,
+        classifications=cls,
+    )
+    assert r_tech.sector_bucket.existing_delta_dollars_base is None
+    assert "e1" in r_tech.sector_bucket.incomplete_members
 
 
 # ── T2: Correlation analysis ─────────────────────────────────────────────────
@@ -1336,12 +1368,13 @@ def test_correlation_return_series_validation_and_newest_first_sorting():
     assert b_ret.valid is False
     assert b_ret.reason == "non_finite_return"
 
-    # NaN / Inf return
-    nan_ret = validate_return_series(
-        ReturnSeries("AAPL", [ReturnObservation(dates[0], dates[1], math.nan)], "adj_close")
-    )
-    assert nan_ret.valid is False
-    assert nan_ret.reason == "non_finite_return"
+    # NaN / +Inf / -Inf return
+    for bad_val in (math.nan, math.inf, -math.inf):
+        bad_ret = validate_return_series(
+            ReturnSeries("AAPL", [ReturnObservation(dates[0], dates[1], bad_val)], "adj_close")
+        )
+        assert bad_ret.valid is False
+        assert bad_ret.reason == "non_finite_return"
 
     # Non-padded date
     bad_d = validate_return_series(
@@ -1398,8 +1431,8 @@ def test_correlation_sparse_peer_does_not_stretch_window_and_incomplete_peer_tai
     dates = _business_dates(41)
     aapl_obs = [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(1, 41)]
     msft_obs = [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(21, 41)]
-    # XOM only has old observations outside proposed window + wrong basis test
-    xom_obs = [ReturnObservation(dates[i - 1], dates[i], 0.003 * ((i % 5) - 2)) for i in range(1, 15)]
+    # XOM only has 19 observations inside the 20-day window (exact boundary min_paired_returns - 1)
+    xom_obs = [ReturnObservation(dates[i - 1], dates[i], 0.003 * ((i % 5) - 2)) for i in range(22, 41)]
     rs = {
         "AAPL": ReturnSeries("AAPL", aapl_obs, "adj_close"),
         "MSFT": ReturnSeries("MSFT", msft_obs, "adj_close"),
@@ -1420,6 +1453,7 @@ def test_correlation_sparse_peer_does_not_stretch_window_and_incomplete_peer_tai
     assert corr.window_end == aapl_obs[-1].date_iso
     by_sym = {e.symbol: e for e in corr.entries}
     assert by_sym["MSFT"].correlation == pytest.approx(1.0)
+    assert by_sym["XOM"].paired_count == 19
     assert by_sym["XOM"].correlation is None
     assert by_sym["XOM"].reason == "insufficient_paired_returns"
     # Incomplete peer taints summary stats (never drops XOM to report reassuringly low max)
