@@ -1,4 +1,5 @@
-"""Structural setup state (#1158 / P03.1 ticket 1), synthetic bars.
+"""Setup assessment (#1158 structural state, #1159 reversal reading / P03.1),
+synthetic bars.
 
 Every scenario is written bullish; ``assess`` also runs its reflection bearish
 and requires equal result fields.
@@ -323,6 +324,42 @@ def test_a_new_higher_high_over_a_higher_low_starts_a_new_setup():
     assert (result.structural_state, result.setup_ended) == ("Intact", False)
     assert result.support == 95.0
     assert result.peak_price == 125.0
+
+
+# Breaks BASE's setup (support 99), then makes a higher high over a higher low
+# that stays below that support.
+BELOW_SUPPORT = [104, 98, 92, 86, 80, 83, 86, 89, 86, 83, 81.5, 84, 87, 86, 85, 84, 88, 92, 95, 93, 91]
+
+
+def test_a_new_pair_below_the_broken_support_never_revives_the_setup():
+    result = assess(series(BASE + BELOW_SUPPORT))
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+    assert (result.anchor_index, result.support) == (23, 99.0)
+
+
+def test_a_new_pair_above_the_broken_support_replaces_it():
+    result = assess(series(BASE + BELOW_SUPPORT + [93, 97, 101, 104, 102, 100]))
+    assert (result.structural_state, result.setup_ended) == ("Intact", False)
+    assert (result.support, result.peak_price) == (90.0, 105.0)
+
+
+def test_a_high_made_before_the_break_does_not_replace_it():
+    # Higher low 102 and higher high 126, confirmed by the two closes that break.
+    result = assess(series(BASE + [106, 103, 106, 110, 125, 80, 80]))
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+    assert (result.anchor_index, result.support) == (23, 99.0)
+
+
+def test_a_new_high_bar_does_not_widen_its_own_tolerance():
+    # 96.7 is below the boundary before the bar (96.93), above it after (96.2).
+    for high in (111, 118):
+        result = assess(series(BASE, {"close": 96.7, "high": high, "low": 96.6}))
+        assert result.structural_state == "Breached"
+        assert result.boundary == pytest.approx(BOUNDARY)
+    # Without a breach the bar joins the reported reference.
+    joined = assess(series(BASE, {"close": 97, "high": 118, "low": 96.6}))
+    assert joined.structural_state == "Under Pressure"
+    assert (joined.peak_price, joined.peak_index) == (118.0, 26)
 
 
 # ── Recovery evidence ────────────────────────────────────────────────────────
