@@ -1,7 +1,7 @@
 {
   "id": "TREND-VALIDATION-P03-2",
   "name": "Retain early and recovery evidence before trigger filtering (#942 P03.2)",
-  "status": "in_progress",
+  "status": "built",
   "tracking_issue": 942,
   "branch": "board/trend-validation-p03-2-537edff4",
   "size": "L",
