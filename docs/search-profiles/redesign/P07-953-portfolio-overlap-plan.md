@@ -28,10 +28,10 @@ Out of scope: P07.1 run-linked Analysis UI (`#952`), P07.3 trade-to-evidence lin
    - Pipe option format (repo standard): `<SYMBOL>|<STRIKE>|<YYYY-MM-DD>|<C|P>` (e.g., `AAPL|185|2025-05-16|C`, `BRK.B|450.5|2027-01-15|P`) where `<SYMBOL>` matches `[A-Z][A-Z0-9.^-]{0,14}`, `<STRIKE>` parses cleanly via `strike.parse_strike_text` to finite `0 < strike <= 99999.999`, `<YYYY-MM-DD>` passes strict `date.fromisoformat(s).isoformat() == s`, and right is `"C"` or `"P"` → `instrument_kind = "call"` / `"put"`, `parsed_symbol = SYMBOL`, `format = "option_pipe"`.
    - OCC option format: `<SYMBOL><YY><MM><DD><C|P><STRIKE_MILLIS_8>` (e.g., `AAPL250516C00185000`) where `<SYMBOL>` is 1–6 uppercase letters, `<YY><MM><DD>` forms a valid calendar date `date(2000 + yy, mm, dd)`, right is `"C"` or `"P"`, and `int(STRIKE_MILLIS_8) > 0` → `instrument_kind = "call"` / `"put"`, `parsed_symbol = SYMBOL`, `format = "option_occ"`.
    - Anything else → `instrument_kind = "unknown"`, `parsed_symbol = None`, `format = "unknown"`.
-   - Uppercase `holding.symbol` and `proposed.symbol` for comparison; if `parsed_symbol` is non-`None` and `parsed_symbol != symbol.strip().upper()` → mark `symbol_contract_mismatch` warning and set `instrument_kind = "unknown"` (taints directional/delta/enforceable checks).
+   - Uppercase `holding.symbol` and `proposed.symbol` for comparison; if `parsed_symbol` is non-`None` and `parsed_symbol != symbol.strip().upper()` → emit `symbol_contract_mismatch` warning and force `instrument_kind = "unknown"`, `format = "unknown"`, `signed_notional_base = None`, `abs_notional_base = None`, `capital_at_risk_base = None`, `delta_dollars_base = None`, `directional_sign = None` (`unknown_reason = "symbol_contract_mismatch"`), even if `multiplier` was passed explicitly, so the mismatched row never contributes notional or direction into the wrong bucket.
 2. **Signed quantity (`signed_qty`).** Strictly `int` (reject `bool`, `float`, `str`), non-zero:
    - `signed_qty > 0` = long contract/shares; `signed_qty < 0` = short contract/shares; `0` = invalid (`invalid_signed_qty`).
-   - ORM adapter `holdings_from_orm(rows, holds=(), *, currency=None, quote_as_of=None, price_basis="entry") -> OrmHoldingsBundle` translates `PortfolioPositionModel` rows and `ExposureHold` rows (returning both `holdings: list[HoldingInput]` and validated `enforceable_rows` / `enforceable_holds` + pre-existing `issues`):
+   - ORM adapter `holdings_from_orm(rows, holds=(), *, currency=None, quote_as_of=None, price_basis="entry") -> OrmHoldingsBundle` translates `PortfolioPositionModel` rows and `ExposureHold` rows (returning `holdings: list[HoldingInput]`, `enforceable_positions: list[PortfolioPosition]`, and `issues: list[ValidationIssue]`):
      - Prefix every position ID as `pos:{row.rec_id}` and every hold ID as `hold:{hold.attempt_id}` so the two tables can never collide.
      - Check duplicate `row.rec_id` **before** building any lookup catalog (unlike `capacity_positions`'s silent dict overwrite!). Check duplicate `hold.attempt_id` too.
      - Positive `qty` on `|STOCK` with `direction == "Bearish"` (per `is_short_stock_position`) → `signed_qty = -qty`.
@@ -42,7 +42,7 @@ Out of scope: P07.1 run-linked Analysis UI (`#952`), P07.3 trade-to-evidence lin
      - `qty == 0`, non-int, `bool`, or `None` → `signed_qty = None` (`invalid_signed_qty`).
      - For `ExposureHold` rows (`models/broker_attempt.py`: `attempt_id`, `instrument`, `quantity`, `limit_price`, `multiplier`, `notional`, `effect`, `saved_rec_id`, `coverage_quantity`):
        - Set `price_basis = "limit"` (never `"entry"`), `unit_price = float(Decimal(str(hold.limit_price)))`, `multiplier = int(hold.multiplier)`, `parsed = parse_contract(hold.instrument)` (handles OCC symbols; does **not** use `instrument.split("|", 1)[0]`).
-       - Link `saved_rec_id` to `pos:{saved_rec_id}` and compute uncovered dollar residual strictly via `portfolio_exposure._uncovered_notional(hold, linked_row)` (only when `linked_row` has raw `int(linked_row.qty or 0) > 0`; if `linked_row` has negative `qty`, pass `None` to avoid distorting coverage, emit `negative_linked_qty` warning, and wait — `_uncovered_notional` itself already guards `if retained > 0:`, so negative `row.qty` leaves full `notional` uncovered!).
+       - Link `saved_rec_id` to `pos:{saved_rec_id}` and compute uncovered dollar residual strictly via `portfolio_exposure._uncovered_notional(hold, linked_row)` (which itself guards `if retained > 0:`, so negative `row.qty` leaves full `notional` uncovered; emit `negative_linked_qty` warning when `linked_row` has `qty < 0`).
        - **Do NOT subtract quantities (`hold_qty - min(covered_qty, open_qty)`)** and **do NOT feed `capacity_positions` output directly as `HoldingInput`** (because `capacity_positions` stores `contracts=max(qty, 1)` and `entry_premium=limit_price` even for a price-gap residual!).
        - If `remaining <= 0` → fully covered by the linked open row; omit from informational exposure list (avoid double-counting).
        - If `remaining > 0` AND `hold` has **zero** retained coverage (`linked_row is None` or `coverage_quantity <= 0` or `int(linked_row.qty or 0) <= 0`) AND `remaining == Decimal(str(hold.notional))`: emit as a normal `HoldingInput(source="hold", signed_qty=+int(hold.quantity), ...)` with `price_basis="limit"`.
@@ -65,6 +65,7 @@ Out of scope: P07.1 run-linked Analysis UI (`#952`), P07.3 trade-to-evidence lin
    - `price_basis` is preserved verbatim per leg (`"mid"`, `"last"`, `"bid"`, `"ask"`, `"entry"`, `"limit"`, or `None` → `"unknown"`).
 6. **Dual exposure metrics (never conflated).**
    - **Notional / market value (`signed_notional_base`, `abs_notional_base`):**
+     - If `unknown_reason == "symbol_contract_mismatch"` → both `None` (never credited to any bucket or total).
      - Standard holding (`residual_notional_override is None`): `signed_notional_base = signed_qty * unit_price * multiplier * fx_rate` (requires valid `signed_qty`, finite `unit_price > 0`, valid `multiplier`, valid `fx_rate`); `abs_notional_base = abs(signed_notional_base)`.
      - Dollar-residual hold (`residual_notional_override is not None`): requires finite `residual_notional_override > 0` and valid `fx_rate`; `abs_notional_base = residual_notional_override * fx_rate`, `signed_notional_base = abs_notional_base` (labelled as uncovered long-order reservation, `price_basis="limit"`), `delta_dollars_base = None` (`hold_dollar_residual`).
      - `capital_at_risk_base`:
@@ -105,23 +106,24 @@ For each bucket (`symbol`, `sector`, `industry`, `portfolio`):
 - Track `member_ids`, `unknown_member_ids` (members whose required metric/classification is `None`), `existing_signed_notional_base`, `existing_delta_dollars_base`, `projected_signed_notional_base`, `projected_delta_dollars_base`, `delta_change_base`, and `%` of portfolio.
 - **Tainting rule:** if **any** member contributing to a bucket has `None` for a metric (e.g., missing FX, missing multiplier, missing delta, dollar-residual hold without delta, invalid `signed_qty`, duplicate `holding_id`), that bucket's aggregate for that metric is `None` (never a partial sum disguised as the total), with `incomplete_members` listing the offending `holding_id`s and `unknown_reason`. Unaffected buckets keep their exact numeric values.
 - **Classification uncertainty rule (sector / industry):**
-  - If the scenario's sector (or industry) is `None` → bucket `overlap_status = "unknown"`, all bucket totals `None` (`missing_scenario_classification`).
-  - If **any** existing holding has `sector is None` (or `industry is None`) → **always** taint that sector (or industry) bucket's aggregate totals and `% of portfolio` to `None` with those holdings listed in `incomplete_members` and `unknown_reason = "incomplete_classification_coverage"` — **even when** another holding matches the scenario's sector/industry (real repo data: 12 `ndx100.csv` tickers have `sector="Unknown"`, 396 `sp500.csv` tickers have no `industry`). If there is no confirmed match, `overlap_status = "unknown"` (never `"none"`). If there IS a confirmed match, keep confirmed members visible separately as `confirmed_member_ids` and mark `classification_incomplete = True` alongside the direction/overlap status derived from confirmed members (or `"unknown"` if any confirmed member has unknown direction).
+  - If the scenario's sector (or industry) is `None` → bucket `overlap_status = "unknown"`, `direction_basis = "unknown"`, `opposing_effect = "unknown"`, all bucket totals `None` (`missing_scenario_classification`).
+  - If **any** existing holding has `sector is None` (or `industry is None`) → **always** taint that sector (or industry) bucket's aggregate totals and `% of portfolio` to `None`, set `classification_incomplete = True`, list those holdings in `incomplete_members` (`unknown_reason = "incomplete_classification_coverage"`), and set the bucket's primary `overlap_status = "unknown"`, `direction_basis = "unknown"`, `opposing_effect = "unknown"` — **even when** another holding matches the scenario's sector/industry (real repo data: 12 `ndx100.csv` tickers have `sector="Unknown"`, 396 `sp500.csv` tickers have no `industry`). Never claim `"none"`, `"offsets_to_flat"`, `"reduces_exposure"`, or `"flips_direction"` when unclassified holdings exist. When confirmed matches exist, surface them separately via `confirmed_member_ids` and `confirmed_only_qualitative_direction` (`"+1" | "-1" | "mixed" | "unknown"` from confirmed members' qualitative signs only).
 - **Overlap status (`overlap_status`) — mutually exclusive decision tree:**
-  1. If `holdings is None`, scenario missing/invalid size or direction, duplicate `holding_id`, or `missing_scenario_classification` → `"unknown"`, `direction_basis = "unknown"`.
-  2. Else if `0` existing members in bucket:
-     - If sector/industry bucket and any existing holding has unknown classification → `"unknown"`, `direction_basis = "unknown"`.
-     - Else → `"none"`, `direction_basis = "unknown"`.
-  3. Else if **both** `existing_delta_dollars_base` (net sum across bucket members, untainted) **and** `scenario_delta_dollars_base` are known:
+  1. If `holdings is None`, scenario missing/invalid size or direction, duplicate `holding_id`, `missing_scenario_classification`, or `classification_incomplete` → `"unknown"`, `direction_basis = "unknown"`, `opposing_effect = "unknown"`.
+  2. Else if `0` existing members in bucket → `"none"`, `direction_basis = "unknown"`, `opposing_effect = None`.
+  3. Else if **both** `existing_delta_dollars_base` (net sum across bucket members via `math.fsum`, untainted) **and** `scenario_delta_dollars_base` are known:
      - `direction_basis = "delta_dollars"`.
-     - Compute `existing_net = existing_delta_dollars_base`, `existing_gross = sum(abs(m.delta_dollars_base) for m in members)`, `scen = scenario_delta_dollars_base`.
-     - If `existing_net == 0.0`:
+     - Compute `existing_net = math.fsum(m.delta_dollars_base for m in members)`, `existing_gross = math.fsum(abs(m.delta_dollars_base) for m in members)`, `scen = scenario_delta_dollars_base`.
+     - Use scale-relative zero tolerances (avoiding IEEE-754 drift such as `0.15*10.2*100 + 0.35*10.2*100 - 0.5*10.2*100 = -5.68e-14`):
+       - `tol_existing = 1e-9 * existing_gross`
+       - `tol_projected = 1e-9 * max(existing_gross, abs(scen))`
+     - If `abs(existing_net) <= tol_existing`:
        - If `existing_gross > 0.0` → `"mixed"` (hedged to flat), `opposing_effect = "unknown"`.
        - Else (`existing_gross == 0.0`, e.g., deep-OTM `delta == 0.0` option) → `"neutral_zero_delta"`, `opposing_effect = "unknown"`.
      - Else if `scen == 0.0` → `"neutral_zero_delta"`, `opposing_effect = "unknown"`.
      - Else if `(existing_net > 0) == (scen > 0)` → `"same_direction"`, `opposing_effect = None`.
      - Else (`(existing_net > 0) != (scen > 0)`) → `"opposing"`, with `opposing_effect`:
-       - `"offsets_to_flat"` when `existing_net + scen == 0.0`,
+       - `"offsets_to_flat"` when `abs(existing_net + scen) <= tol_projected`,
        - `"reduces_exposure"` when `abs(existing_net + scen) < abs(existing_net)` and `(existing_net + scen > 0) == (existing_net > 0)`,
        - `"flips_direction"` when `(existing_net + scen > 0) != (existing_net > 0)`.
      *(Note: a hedged bucket with e.g. `+$15,000` stock and `-$7,500` put has `existing_net = +$7,500`, so it classifies cleanly as `same_direction` or `opposing` with exact `opposing_effect`, NOT `"mixed"`.)*
@@ -146,12 +148,13 @@ Purely informational **underlying equity return correlation**, explicitly labell
     - No duplicate `date_iso` (and no duplicate `(prev_date_iso, date_iso)`).
     - Every `value` must be `int | float` (strictly **not** `bool`) and `math.isfinite(value)`.
     - Failing any rule marks the series `valid = False` with explicit reason (`"invalid_series"` / `"missing_adjustment_basis"` / `"duplicate_date"` / `"non_finite_return"`).
+    - Validated observations are **sorted ascending by `date_iso`** before any window slicing, so newest-first caller arrays anchor cleanly to the most recent observations.
   - Helper `returns_from_closes(symbol, closes, *, adjustment_basis) -> ReturnSeries` computes `(prev_date_iso, date_iso, (c_t - c_prev) / c_prev)` strictly from consecutive strictly ascending session dates within the symbol's own series (validating strict ISO dates, no duplicates, non-`bool` finite positive closes). Because both `prev_date_iso` and `date_iso` are preserved, a missing trading day creates a multi-day interval `(Mon, Wed)` that will **never** silently pair against a peer's 1-day interval `(Tue, Wed)`, while normal weekends/holidays `(Fri, Mon)` match cleanly across both symbols!
   - `overlap_window_days: int = 60` (must be `int`, not `bool`, `>= 2`, else `ValueError`).
   - `min_paired_returns: int = 20` (must be `int`, not `bool`, `2 <= min_paired_returns <= overlap_window_days`, else `ValueError`).
   - `as_of_date: str | None = None` (if provided, must pass strict ISO `YYYY-MM-DD` validation, else `ValueError`).
 - **Window definition:**
-  - Anchor dates strictly to `proposed.symbol`'s valid return observations with `obs.date_iso <= as_of_date` (or all valid observations if `as_of_date is None`).
+  - Anchor dates strictly to `proposed.symbol`'s **ascending-sorted** valid return observations with `obs.date_iso <= as_of_date` (or all valid observations if `as_of_date is None`).
   - Take the most recent `overlap_window_days` observations of `proposed.symbol` → `[window_start, window_end]` (where `window_start = selected[0].date_iso`, `window_end = selected[-1].date_iso`). (Prevents sparse peer history from silently stretching the stated window across years.)
   - For each unique holding symbol (uppercased):
     - If holding symbol == `proposed.symbol`: emit `CorrelationEntry(symbol=..., is_same_symbol=True, correlation=1.0, basis="identity", ...)`, **excluded** from `peer_correlations` / `max_abs_peer_correlation` / `mean_peer_correlation`.
@@ -175,14 +178,17 @@ Calls existing `portfolio_risk.check_position_risk(...)` **unchanged** only when
 3. `daily_recommendation_count` is a non-`bool` `int >= 0` (else `status="unknown", reason="invalid_daily_recommendation_count"`).
 4. `proposed` is present with `signed_qty` strictly `> 0` (if `< 0`, `status="unknown", reason="short_scenario_not_modeled_by_long_risk_gate"`).
 5. `portfolio_value_base` is finite and `> 0`.
-6. **Every** existing holding (unless passed as a dollar-residual hold from `holdings_from_orm` whose `enforceable_positions` already carry `capital_at_risk` from `capacity_positions`) AND `proposed` have:
+6. **Every** existing holding (including dollar-residual holds) AND `proposed` must satisfy:
    - valid `fx_rate` (`currency == "USD"` or valid FX rate into USD),
-   - valid `signed_qty > 0`,
+   - valid `signed_qty > 0` (for non-residual holdings; dollar-residual holds must carry valid finite `residual_notional_override > 0`),
    - valid finite `unit_price > 0`,
    - **contract/`multiplier` parity matching `portfolio_risk.py` exactly**: `contract_id.endswith("|STOCK")` ↔ `multiplier == 1`, valid option pipe/OCC format (not ending with `|STOCK`) ↔ `multiplier == 100` (mismatch on **any** existing holding or `proposed` → `status="unknown", reason="multiplier_mismatch_for_risk_gate"`),
+   - no `symbol_contract_mismatch`,
    - valid `capital_at_risk_base` (no short options or short stocks).
-7. Pass **FX-converted USD** `entry_premium = current_price = proposed.unit_price * proposed.fx_rate` and **uppercased** `symbol` on both `proposed` and every `PortfolioPosition` (preventing `duplicate_symbol_already_open` case bypass).
-8. When `enforceable_positions` (pre-built from `capacity_positions(rows, holds)` after duplicate-`rec_id` validation) is supplied via `OrmHoldingsBundle`, pass those exact rows (with uppercased `symbol`) to `check_position_risk` so price-gap hold residuals and position counts match `ExposureBook.admit` identically!
+7. Pass **FX-converted USD** values on **both** `proposed` (`entry_premium = current_price = proposed.unit_price * proposed.fx_rate`) **and** every non-residual existing `PortfolioPosition` (`entry_premium = current_price = h.unit_price * h.fx_rate`, `capital_at_risk = h.capital_at_risk_base`), with **uppercased** `symbol` on every row and on `proposed` (preventing `duplicate_symbol_already_open` case bypass).
+8. When `enforceable_positions` (pre-built from `capacity_positions(rows, holds)` after duplicate-`rec_id` validation) is supplied via `OrmHoldingsBundle`:
+   - Permit the passthrough **only** when every existing holding has `currency == "USD"` (because `capacity_positions` carries no FX parameter; otherwise return `status="unknown", reason="non_usd_enforceable_positions"`).
+   - Uppercase `symbol` on every row before passing to `check_position_risk` so price-gap hold residuals and position counts match `ExposureBook.admit` identically. If `enforceable_positions` is `None` and any dollar-residual hold is present, return `status="unknown", reason="missing_enforceable_positions_for_residual_hold"` rather than inventing contract counts.
 
 When called, returns `status="evaluated"`, `approved`, `reasons`, `adjusted_size`, `portfolio_exposure_pct`, `judged_size`, `max_contracts`, `enforced=False` (read-only informational mirror). Never calls `ExposureBook.admit`, never writes DB state.
 
@@ -205,9 +211,9 @@ Also:
 ## Tests (`backend/tests/test_portfolio_overlap.py`, synthetic data, red first)
 
 - Known-answer numerical cases (hand-verified):
-  - Repo contract formats: `AAPL|185|2025-05-16|C`, `BRK.B|450.5|2027-01-15|P`, `AAPL250516C00185000`, `AAPL|STOCK`, `BRK.B|STOCK`; transposed `AAPL|2027-01-15|150|C` rejected as `unknown`.
+  - Repo contract formats: `AAPL|185|2025-05-16|C`, `BRK.B|450.5|2027-01-15|P`, `AAPL250516C00185000`, `AAPL|STOCK`, `BRK.B|STOCK`; transposed `AAPL|2027-01-15|150|C` rejected as `unknown`; `symbol="MSFT"` with `contract_id="AAPL|185|2025-05-16|C"` taints notional/delta/capital_at_risk/direction to `None` (`symbol_contract_mismatch`).
   - Long stock + long call on same symbol (delta-dollars sum; option premium notional ≠ delta-dollars).
-  - Hedged bucket: long 100 stock (`+$15k`) + long 1 put (`-$7.5k`) → `existing_net = +$7.5k` (NOT `"mixed"`), proposed long 1 put (`-$7.5k`) → `opposing`, `offsets_to_flat`; also `reduces_exposure`, `flips_direction`, and `neutral_zero_delta` (`gross == 0`).
+  - Hedged bucket: long 100 stock (`+$15k`) + long 1 put (`-$7.5k`) → `existing_net = +$7.5k` (NOT `"mixed"`), proposed long 1 put (`-$7.5k`) → `opposing`, `offsets_to_flat`; also `reduces_exposure`, `flips_direction`, `neutral_zero_delta` (`gross == 0`), and IEEE-754 float-offset cases (`10.2` with deltas `0.15, 0.35, -0.5` → `offsets_to_flat`; `185.3` / `fx=1.08` flat hedged bucket → `"mixed"`).
   - Short stock (`is_short_stock_position` from ORM `Bearish` `|STOCK` with positive `qty`) vs Bearish option (long put, positive `signed_qty`, negative delta).
   - `ExposureHold` coverage: price-gap residual (`hold(1, limit=5, notional=500)` on `R1(qty=1, entry=3)` → `$200` uncovered, total `$500`, NOT `$300`); partial qty + price gap (`hold(2, limit=5, notional=1000)` on `R1(qty=1, entry=3)` → `$700` uncovered, total `$1000`); `price_basis="limit"`; OCC hold symbol parsed properly; negative `linked_row.qty` leaves full hold uncovered.
   - Foreign-currency holding with matching `FxRates.base_currency` converts exactly; mismatched `FxRates.base_currency` returns `fx_base_currency_mismatch`; missing FX rate taints only affected buckets & portfolio totals, leaves unaffected sector numeric with `incomplete_members`.
@@ -220,14 +226,14 @@ Also:
   - Missing `option_delta`, wrong-sign delta (call `< 0` or `> 1`, put `> 0` or `< -1`), missing `underlying_price`.
   - Unknown contract format with `multiplier=None` (never defaults to `100`).
   - Missing `portfolio_value_base` or `<= 0` → `%` is `None`, never `0.0`.
-  - Raw `ReturnSeries` with duplicate date, `bool` return, non-padded `"2026-6-1"`, empty `adjustment_basis`, invalid `as_of_date`.
+  - Raw `ReturnSeries` with duplicate date, `bool` return, non-padded `"2026-6-1"`, empty `adjustment_basis`, invalid `as_of_date`, and newest-first ordering (120 rows sorted ascending before `[-60:]` slice so window is the most recent 60 rows).
   - Insufficient paired returns (`paired_count == min_paired_returns - 1`), basis mismatch, NaN/Inf returns → `correlation=None`, never `0.0`.
-  - Missing sector/industry with ANOTHER holding matching (e.g., `MSFT` + `ARM` unknown sector; `AAPL` + S&P-only unknown industry) → bucket totals tainted to `None` (`incomplete_classification_coverage`).
+  - Missing sector/industry with ANOTHER holding matching (e.g., `MSFT` + `ARM` unknown sector; `AAPL` + S&P-only unknown industry) → bucket totals AND primary `overlap_status`/`opposing_effect` tainted to `None`/`"unknown"` (`incomplete_classification_coverage`), while `confirmed_member_ids` and `confirmed_only_qualitative_direction` expose the confirmed subset separately.
   - Missing or naive `quote_as_of` → `quote_age_s=None`; future stamp → negative `quote_age_s` + `clock_skew`.
 - Validation & enforceable baseline:
   - Duplicate `holding_id` / duplicate `rec_id` (checked before `catalog` dict!) taints aggregates; distinct lots of same `contract_id` sum with `duplicate_contract_lots` notice.
   - Negative ORM `qty` is never silently dropped; ambiguous double-negative (`Bearish` `|STOCK` with `qty < 0`) flagged invalid.
-  - `EnforceableBaseline`: rejects non-USD `base_currency`, FX-converts `proposed.unit_price`, rejects existing stock with non-`|STOCK` contract_id + `multiplier=1`, uppercases symbols (catches `"aapl"` vs `"AAPL"` duplicate), rejects short scenario (`signed_qty < 0`), rejects `bool` / negative `daily_recommendation_count`.
+  - `EnforceableBaseline`: rejects non-USD `base_currency`, FX-converts both existing holdings and `proposed.unit_price`, rejects non-USD `enforceable_positions` passthrough (`non_usd_enforceable_positions`), enforces `multiplier`/contract parity on dollar-residual holds too, rejects existing stock with non-`|STOCK` contract_id + `multiplier=1`, uppercases symbols (catches `"aapl"` vs `"AAPL"` duplicate), rejects short scenario (`signed_qty < 0`), rejects `bool` / negative `daily_recommendation_count`.
   - `ENFORCEABLE_RULES_CHANGED is False`; `portfolio_exposure.py` and `portfolio_risk.py` untouched (diff check).
 - Sabotage checks (must turn tests red):
   - Default unknown `multiplier` to `100`.
