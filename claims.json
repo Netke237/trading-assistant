@@ -7,14 +7,6 @@
       "expires_at": "2026-12-31T17:53:09Z",
       "note": "TREND-VALIDATION P07.2 (#953): plan stage 2 round 4 confirming R3 fixes, then T1/T2 build",
       "task": "TREND-VALIDATION-P07-2"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/first-week-rule-removal-598afb4b",
-      "claimed_at": "2026-12-31T14:54:49Z",
-      "expires_at": "2026-12-31T17:54:49Z",
-      "note": "Remove the board worker first-week no-self-merge rule (Kenneth, chat)",
-      "task": "FIRST-WEEK-RULE-REMOVAL"
     }
   ]
 }
