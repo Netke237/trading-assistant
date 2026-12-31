@@ -14,9 +14,9 @@
     "path": "backend/tests/test_tuning_simulator_parity.py",
     "pattern": "replay_parity_p11_1\\.json"
   },
-  "audit_rounds": 0,
+  "audit_rounds": 1,
   "audit_clean": false,
   "plan_audit_clean": false,
-  "note": "P11.1 claimed on 2026-12-31 after Kenneth removed native blocker #960 in session chat. Plan written; awaiting plan audit.",
+  "note": "P11.1 claimed on 2026-12-31 after Kenneth removed native blocker #960 in session chat. Plan round 1 (fresh independent research auditor, Gemini Helium High, commit 26f445ea7): 4 gate findings (F1 inf high returns empty / open=high=inf divergence, F2 0.0 price returns empty / entry ZeroDivisionError & exit -100% vs 0% divergences, F3 sizing guard uses fill_price not limit and equality boundary, F4 get_basket does not exist). All 4 fixed; awaiting plan round 2.",
   "seq": 23
 }
