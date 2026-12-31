@@ -1,9 +1,14 @@
 {
   "id": "FUNDAMENTALS-UTILITY-REVENUE",
   "name": "Read utility revenue under RegulatedAndUnregulatedOperatingRevenue as last yearly fallback (#1102)",
-  "status": "built",
+  "status": "shipped",
+  "completion_pct": 100,
+  "note": "SHIPPED: PR #1161 merged by Kenneth at 51be4861 (2026-12-31, one-way door). No live check of the refetched DTE and XEL rows yet.",
   "tracking_issue": 1102,
   "branch": "board/fundamentals-utility-revenue-beb0cde0",
+  "tickets": [
+    1157
+  ],
   "size": "S",
   "complexity": 2,
   "plan": "docs/superpowers/plans/2026-12-30-fundamentals-utility-revenue-plan.md",
