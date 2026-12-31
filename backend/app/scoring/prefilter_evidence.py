@@ -9,12 +9,15 @@ All thresholds are trial values, uncalibrated.
 """
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import asdict, dataclass, replace
 from numbers import Real
 
 from app.scoring.setup_assessment import BREAK_TOLERANCE_ATR, SetupAssessment, assess_setup
 from app.scoring.trend_methods import load_trend_methods_config
+
+logger = logging.getLogger(__name__)
 
 EVIDENCE_VERSION = "prefilter-trial-1"
 TRIGGER_MIN_BARS = 35  # MACD 26 + signal 9: below it every signal reads false
@@ -108,6 +111,19 @@ def reject_cap_names(card) -> tuple[str, ...] | None:
     if not isinstance(caps, (list, tuple)) or not all(isinstance(c, dict) for c in caps):
         return None
     return tuple(str(c.get("name")) for c in caps if c.get("status") == "REJECT")
+
+
+def classic_reject_cause_for(card, *, trend_unmeasured: bool) -> str | None:
+    """The Classic cause both routers share: an unmeasured trend, else why the
+    card is a REJECT, else None. The caller judges ``trend_unmeasured``."""
+    if trend_unmeasured:
+        return "trend_unmeasured"
+    if card.status != "REJECT":
+        return None
+    caps = reject_cap_names(card)
+    if caps is None:
+        return "veto_unknown"
+    return "veto" if caps else "composite_total"
 
 
 def _reading(rule, weight) -> dict:
@@ -257,7 +273,7 @@ def _list_outcome(
     if stage is None:
         return "diagnostic", [stage_reason, *_unmet(checks)]
     if stage == "Confirmed":
-        unmet = _unmet({k: v for k, v in confirmed_checks.items() if v["result"] == "fail"})
+        unmet = _unmet(confirmed_checks)
         return ("diagnostic", unmet) if unmet else ("confirmed", [])
     unmet = _unmet(checks)
     if not unmet:
@@ -302,7 +318,8 @@ def build_prefilter_evidence(
     checks = _early_checks(rules, components, setup, thesis, quality, no_veto)
     confirmed_checks = {
         "no_veto": no_veto,
-        "alignment": _check(alignment != "Conflicting", alignment),
+        # rules.md alignment table: only Fully / Partially aligned may confirm.
+        "alignment": _check(thesis, alignment),
     }
     outcome, outcome_reasons = _list_outcome(
         stage, stage_reason, setup, thesis, checks, confirmed_checks, vetoes, unknown
@@ -313,6 +330,8 @@ def build_prefilter_evidence(
         block.append("unconfirmed")
     if alignment == "Conflicting":
         block.append("conflicting_primary")
+    elif stage == "Confirmed" and thesis is not True:
+        block.append("primary_unknown" if thesis is None else "primary_not_supporting")
     block += _veto_reasons(vetoes, unknown)
     if not block and outcome != "confirmed":
         block += outcome_reasons
@@ -416,5 +435,6 @@ def retain_prefilter_evidence(
             "classic_rejected": classic_reject_cause is not None,
             "evidence": evidence.to_dict(),
         })
-    except Exception:
+    except Exception as exc:
+        logger.warning("prefilter evidence failed for %s at %s: %s", symbol, checkpoint, exc)
         sink.append({**record, "error": "evidence_failed"})

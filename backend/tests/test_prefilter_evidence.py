@@ -320,6 +320,45 @@ def test_confirmed_with_conflicting_primary_is_diagnostic():
     assert evidence.outcome_reasons == ("failed:alignment",)
 
 
+# rules.md alignment table: only Fully / Partially aligned can be a Confirmed result.
+_CEILINGS = [
+    ("Fully aligned", "pass", None),
+    ("Partially aligned", "pass", None),
+    ("Conflicting", "fail", "conflicting_primary"),
+    ("Countertrend", "fail", "primary_not_supporting"),
+    ("Opposite", "fail", "primary_not_supporting"),
+    ("Emerging", "unknown", "primary_unknown"),
+    ("Indeterminate", "unknown", "primary_unknown"),
+    ("Unavailable", "unknown", "primary_unknown"),
+    (None, "unknown", "primary_unknown"),
+    ("another_method", "unknown", "primary_unknown"),  # not a multi_factor trend
+]
+
+
+@pytest.mark.parametrize("direction", ["Bullish", "Bearish"])
+@pytest.mark.parametrize("alignment,result,reason", _CEILINGS)
+def test_confirmed_respects_the_alignment_ceiling(alignment, result, reason, direction):
+    card_kwargs = {"alignment": alignment, "direction": direction}
+    if alignment == "another_method":
+        card_kwargs["details"] = {
+            "trend": {"method": "additive", "alignment": "Fully aligned"}}
+    bars = series(BASE, {"close": 112, "volume": 2000})
+    if direction == "Bearish":
+        bars = [mirror(b) for b in bars]
+    # The developing setup of a supported thesis: only the card's alignment varies.
+    evidence = build(complete_card(**card_kwargs), run(bars, direction), direction=direction)
+    assert evidence.stage == "Confirmed"
+    assert evidence.confirmed_checks["alignment"]["result"] == result
+    if reason is None:
+        assert (evidence.list_outcome, evidence.outcome_reasons) == ("confirmed", ())
+        assert (evidence.pass_blocked, evidence.pass_block_reasons) == (False, ())
+    else:
+        assert evidence.list_outcome == "diagnostic"
+        prefix = "failed" if result == "fail" else "unknown"
+        assert evidence.outcome_reasons == (f"{prefix}:alignment",)
+        assert (evidence.pass_blocked, evidence.pass_block_reasons) == (True, (reason,))
+
+
 @pytest.mark.parametrize(
     "card_kwargs",
     [{"unmeasured": ("vol",)}, {"raws": {"trend": 58, "pullback": 58, "event": 58, "vol": 58}}],
@@ -423,3 +462,41 @@ def test_to_dict_is_json_safe():
 def test_unknown_direction_or_preset_raises(kwargs):
     with pytest.raises(ValueError):
         build(make_card(), early_setup(), **kwargs)
+
+
+# ── Classic reject cause and failure logging ─────────────────────────────────
+
+@pytest.mark.parametrize(
+    "card_kwargs,unmeasured,cause",
+    [
+        ({"status": "REJECT"}, True, "trend_unmeasured"),
+        ({"status": "CAUTION"}, True, "trend_unmeasured"),
+        ({"status": "REJECT", "caps": (("regime", "REJECT"),)}, False, "veto"),
+        ({"status": "REJECT", "caps": (("regime", "CAUTION"),)}, False, "composite_total"),
+        ({"status": "CAUTION", "caps": (("regime", "REJECT"),)}, False, None),
+    ],
+)
+def test_classic_reject_cause_for(card_kwargs, unmeasured, cause):
+    card = make_card(**card_kwargs)
+    assert pe.classic_reject_cause_for(card, trend_unmeasured=unmeasured) == cause
+
+
+@pytest.mark.parametrize("explanation", [None, {}, {"caps": "x"}, {"caps": ["x"]}])
+def test_unreadable_caps_on_a_reject_are_an_unknown_veto(explanation):
+    card = make_card(status="REJECT")
+    card.explanation = explanation
+    assert pe.classic_reject_cause_for(card, trend_unmeasured=False) == "veto_unknown"
+
+
+def test_a_retention_failure_is_logged(caplog):
+    sink: list = []
+    pe.retain_prefilter_evidence(
+        sink, checkpoint="score_gate", symbol="AAA", instrument="stocks",
+        card=make_card(), bars=[], benchmark_bars=None, direction="Bullish",
+        horizon_preset="NoSuchPreset",
+    )
+    assert sink == [{"symbol": "AAA", "instrument": "stocks",
+                     "checkpoint": "score_gate", "error": "evidence_failed"}]
+    [record] = [r for r in caplog.records if r.name == pe.__name__]
+    assert record.levelname == "WARNING"
+    assert "AAA" in record.getMessage() and "score_gate" in record.getMessage()

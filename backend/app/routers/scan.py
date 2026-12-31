@@ -101,7 +101,7 @@ from app.routers.stock_scan import (
 )
 from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
 from app.services.audit import new_rec_id, log_event
-from app.scoring.prefilter_evidence import reject_cap_names, retain_prefilter_evidence
+from app.scoring.prefilter_evidence import classic_reject_cause_for, retain_prefilter_evidence
 from app.scoring.spread_builder import choose_primary, build_bear_put, build_bear_call
 from pydantic import BaseModel, ValidationError
 
@@ -642,10 +642,8 @@ def _retain_options_evidence(
             )
         # The router's own order: an unmeasured trend names a REJECT first.
         if card.status == "REJECT":
-            if _is_trend_method_unmeasured(card):
-                cause = "trend_unmeasured"
-            else:
-                cause = "veto" if reject_cap_names(card) else "composite_total"
+            cause = classic_reject_cause_for(
+                card, trend_unmeasured=_is_trend_method_unmeasured(card))
         elif checkpoint == "pre_screen":
             # `_direction_conviction_drop`'s unmeasured condition, restated:
             # calling it here would also record a terminal observation.

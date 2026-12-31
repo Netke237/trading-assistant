@@ -65,7 +65,7 @@ from app.scoring.stock_scorer import (
     effective_hold_caution_days, Horizon as ScoringHorizon,
 )
 from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
-from app.scoring.prefilter_evidence import reject_cap_names, retain_prefilter_evidence
+from app.scoring.prefilter_evidence import classic_reject_cause_for, retain_prefilter_evidence
 from app.services.strategy_engine import (
     pullback_ema_signal, breakout_base_signal,
     ma_crossover_signal, mean_reversion_rsi_signal,
@@ -1820,14 +1820,10 @@ async def _process_stock(
             if prefilter_sink is not None:
                 try:
                     _veto = req.regime_filter and _regime_headwind(regime_signal, _regime_gate)
-                    if _is_trend_method_unmeasured(card):
-                        _cause = "trend_unmeasured"
-                    elif card.status == "REJECT":
-                        _cause = "veto" if reject_cap_names(card) else "composite_total"
-                    elif _min_score_drop(symbol, card, req.min_stock_score):
+                    _cause = classic_reject_cause_for(
+                        card, trend_unmeasured=_is_trend_method_unmeasured(card))
+                    if _cause is None and _min_score_drop(symbol, card, req.min_stock_score):
                         _cause = "min_score"
-                    else:
-                        _cause = None
                     _scored_bars = _mf_bars if _is_mf else bars[-120:]
                     retain_prefilter_evidence(
                         prefilter_sink, checkpoint="status_gate", symbol=symbol,

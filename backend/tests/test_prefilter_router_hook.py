@@ -110,6 +110,14 @@ def test_stocks_hook_records_status_and_min_score_rejects(card_kwargs, req_kwarg
     assert evidence["vetoes"] == (["fundamentals"] if cause == "veto" else [])
 
 
+def test_stocks_hook_records_unreadable_caps_as_veto_unknown():
+    card = _card(status="REJECT", score=30)
+    card.explanation = None
+    sink: list = []
+    _run(card, sink=sink)
+    assert _one(sink)["evidence"]["classic_reject_cause"] == "veto_unknown"
+
+
 def test_stocks_hook_records_a_candidate_as_not_rejected():
     sink: list = []
     result, _ = _run(_card(), sink=sink)
@@ -297,6 +305,15 @@ def test_options_hook_records_pre_screen_reject():
     assert record["evidence"]["contract_stage"] == "not_evaluated"
 
 
+def test_options_hook_records_unreadable_caps_as_veto_unknown():
+    card = _card(**_CARD_REJECT)
+    card.explanation = None
+    sink: list = []
+    _run_options(card, sink=sink)
+    evidence = _by_checkpoint(sink)["pre_screen"]["evidence"]
+    assert evidence["classic_reject_cause"] == "veto_unknown"
+
+
 def test_options_hook_records_score_gate_reject():
     sink: list = []
     final = _card(**_CARD_REJECT, caps=(("confidence", "REJECT"),))
@@ -412,18 +429,18 @@ def test_hook_does_not_change_classic_options_results(case):
 
 def test_options_no_sink_means_no_evidence_work():
     with patch.object(scan, "retain_prefilter_evidence") as helper, \
-         patch.object(scan, "reject_cap_names") as caps:
+         patch.object(scan, "classic_reject_cause_for") as causes:
         _run_options(_card(), _card(**_CARD_REJECT), chain=_rr_test_chain())
         _run_options(_card(**_CARD_REJECT), sink=None)
     helper.assert_not_called()
-    caps.assert_not_called()
+    causes.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "target",
     [
         "app.routers.scan.retain_prefilter_evidence",
-        "app.routers.scan.reject_cap_names",
+        "app.routers.scan.classic_reject_cause_for",
         "app.scoring.prefilter_evidence.build_prefilter_evidence",
     ],
 )
@@ -437,8 +454,8 @@ def test_options_hook_failure_is_contained(target):
         with_sink, effects_with = run(sink=sink)
     assert with_sink == without
     assert effects_with == effects_without
-    # `reject_cap_names` is only reached for a REJECT card (the final score).
-    failed = ["score_gate"] if target.endswith("reject_cap_names") else ["pre_screen", "score_gate"]
+    # `classic_reject_cause_for` is only reached for a REJECT card (the final score).
+    failed = ["score_gate"] if target.endswith("classic_reject_cause_for") else ["pre_screen", "score_gate"]
     assert [r for r in sink if "error" in r] == [
         {"symbol": "AAPL", "instrument": "options", "checkpoint": c, "error": "evidence_failed"}
         for c in failed
