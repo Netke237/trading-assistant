@@ -15,14 +15,6 @@
       "expires_at": "2026-12-31T20:05:52Z",
       "note": "#943 P04.1 retain scan evidence through cleanup and legacy import (integration #875)",
       "task": "TREND-VALIDATION-P04-1"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/trend-verdicts-stale-3548c228",
-      "claimed_at": "2026-12-31T17:06:16Z",
-      "expires_at": "2026-12-31T20:06:16Z",
-      "note": "closing build ticket #1176",
-      "task": "TREND-VERDICTS-STALE-1173"
     }
   ]
 }
