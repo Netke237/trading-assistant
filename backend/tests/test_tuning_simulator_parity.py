@@ -423,10 +423,13 @@ _P11_DATA = _p11_load()
 
 
 def test_p11_1_fixture_metadata_pinned():
+    import sys
+    from app.services.horizon_tuning import simulate as sim_mod
+
     meta = _P11_DATA["meta"]
     assert meta["backtesting_version"] == backtesting.__version__ == "0.6.6"
-    assert meta["python_minor"] == "3.11"
-    assert meta["cash"] == 100_000.0
+    assert meta["python_minor"] == f"{sys.version_info.major}.{sys.version_info.minor}" == "3.11"
+    assert meta["cash"] == sim_mod._CASH == 100_000.0
 
 
 @pytest.mark.parametrize(
@@ -465,6 +468,8 @@ def test_p11_1_documented_baseline_divergence(monkeypatch, name, scenario):
     assert bt_res.summary_text == exp_bt["summary_text"], name
     if "dropped_open" in exp_bt:
         _p11_assert_trades_match_frozen(bt_trades, bt_dropped, exp_bt["trades"], exp_bt["dropped_open"], f"{name}/bt")
+    else:
+        assert bt_trades == exp_bt["trades"], name
     if "unsorted_warning" in exp_bt:
         assert bt_unsorted is exp_bt["unsorted_warning"], name
     exp_sim = scenario.get("sim")

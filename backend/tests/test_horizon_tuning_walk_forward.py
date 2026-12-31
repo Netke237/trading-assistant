@@ -543,12 +543,17 @@ def test_p11_1_simulate_window_costs_overlap_and_timestamps():
     )
     assert tz_win.trades == base.trades
 
-    # Duplicate timestamp does not crash bar_dates and keeps index order.
+    # Duplicate timestamp does not crash bar_dates or simulate_window and keeps index order.
     dup_bars = copy.deepcopy(bars)
     dup_bars[sig_i + 3]["time"] = dup_bars[sig_i + 2]["time"]
     dup_state = wfc.SymbolState.build("X", dup_bars, allowed_mask=[True] * len(dup_bars))
     assert dup_state.dates[sig_i + 3] == dup_state.dates[sig_i + 2]
     assert len(dup_state.dates) == len(bars)
+    dup_win = wfc.simulate_window(
+        dup_state, sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.0005, hold_max_days=15,
+    )
+    assert dup_win.trades == base.trades
 
     # Multi-day halt between signal bar 448 and next bar 455 (phase 0, low=99.5 <= 100):
     # DAY limit fills on next available bar index (days[455]).

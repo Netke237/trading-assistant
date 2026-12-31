@@ -1,13 +1,13 @@
 {
   "id": "TREND-VALIDATION-P11-1",
   "name": "Lock replay conventions against historical baselines (#961 P11.1)",
-  "status": "in_progress",
+  "status": "built",
   "tracking_issue": 961,
   "branch": "board/trend-validation-p11-1-f419b0ae",
   "size": "M",
   "complexity": 4,
   "priority": "P2",
-  "completion_pct": 40,
+  "completion_pct": 85,
   "plan": "docs/search-profiles/redesign/P11-961-replay-parity-plan.md",
   "verify": {
     "kind": "present",
@@ -25,6 +25,6 @@
     "reviewed": "plan at 1ea7fd81c",
     "findings": 0
   },
-  "note": "P11.1 plan round 1 (26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (26f445ea7..b5ab0c280): 3 gate findings (R2-F1..R2-F3), fixed in 1ea7fd81c. Plan round 3 (b5ab0c280..1ea7fd81c): 0 gate findings. Plan stage clean; implementing frozen parity fixtures and tests.",
+  "note": "P11.1 plan round 1 (26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (26f445ea7..b5ab0c280): 3 gate findings (R2-F1..R2-F3), fixed in 1ea7fd81c. Plan round 3 (b5ab0c280..1ea7fd81c): 0 gate findings. Plan stage clean. Built at 4ce8af252 (42 parity scenarios + 8 divergences + walk_forward/optimizer/Settings baselines; 207 passed, 1 skipped; 5/5 sabotage checks RED). Single pocock-code-review run (0 blocking gate findings; status updated to built + small advisory fixes); awaiting code audit round 1.",
   "seq": 23
 }
