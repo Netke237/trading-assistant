@@ -260,9 +260,10 @@ def _extract_concept(facts: dict, field: str, target_end: date | None = None) ->
     """Select one winning concept's annual FY rows.
 
     Concepts are _CONCEPT_MAP[field], then _ANNUAL_ONLY_TAGS[field] (that is their
-    priority order). When `target_end` is given, returns the highest-priority concept that has a
-    valid FY row at exact `end == target_end` (preventing a secondary instant
-    tag with a stray post-FY date from hijacking a primary concept).
+    priority order). When `target_end` is given, returns the highest-priority
+    concept that has a valid FY row at exact `end == target_end` (preventing a
+    secondary instant tag with a stray post-FY date from hijacking a primary
+    concept).
     When `target_end` is None, returns the single concept with the newest valid
     FY `end` date, breaking ties by priority order.
     """
