@@ -1,0 +1,308 @@
+{
+  "files": {
+    "macro_events.csv": {
+      "sha256": "0ce1c2f295883a815ad4eb389aad7ccdb1e71cf475cabb25acac4d90e87193fa",
+      "first_date": "2009-01-09",
+      "last_date": "2026-12-10",
+      "coverage_start": "2009-01-01",
+      "coverage_end": "2026-12-31",
+      "rows": 573,
+      "counts_by_year": {
+        "2009": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2010": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2011": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2012": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2013": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2014": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2015": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2016": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2017": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2018": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2019": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2020": {
+          "CPI": 12,
+          "FOMC": 7,
+          "JOBS": 12
+        },
+        "2021": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2022": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2023": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2024": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        },
+        "2025": {
+          "CPI": 11,
+          "FOMC": 8,
+          "JOBS": 11
+        },
+        "2026": {
+          "CPI": 12,
+          "FOMC": 8,
+          "JOBS": 12
+        }
+      },
+      "source_urls": [
+        "https://web.archive.org/web/20261225213312id_/https://www.bls.gov/news.release/archives/cpi_12102026.htm",
+        "https://web.archive.org/web/20261222054448id_/https://www.bls.gov/bls/news-release/cpi.htm",
+        "https://web.archive.org/web/20261220092014id_/https://www.bls.gov/bls/news-release/empsit.htm",
+        "https://web.archive.org/web/20261127230901id_/https://www.bls.gov/schedule/2009/home.htm",
+        "https://web.archive.org/web/20261127230904id_/https://www.bls.gov/schedule/2010/home.htm",
+        "https://web.archive.org/web/20261127230903id_/https://www.bls.gov/schedule/2011/home.htm",
+        "https://web.archive.org/web/20261127230900id_/https://www.bls.gov/schedule/2012/home.htm",
+        "https://web.archive.org/web/20261127230902id_/https://www.bls.gov/schedule/2013/home.htm",
+        "https://web.archive.org/web/20261220174020id_/https://www.bls.gov/schedule/2014/home.htm",
+        "https://web.archive.org/web/20261218125020id_/https://www.bls.gov/schedule/2015/home.htm",
+        "https://web.archive.org/web/20261127230904id_/https://www.bls.gov/schedule/2016/home.htm",
+        "https://web.archive.org/web/20261127230901id_/https://www.bls.gov/schedule/2017/home.htm",
+        "https://web.archive.org/web/20261127230902id_/https://www.bls.gov/schedule/2018/home.htm",
+        "https://web.archive.org/web/20261127230900id_/https://www.bls.gov/schedule/2019/home.htm",
+        "https://web.archive.org/web/20261127230901id_/https://www.bls.gov/schedule/2020/home.htm",
+        "https://web.archive.org/web/20261127230901id_/https://www.bls.gov/schedule/2021/home.htm",
+        "https://web.archive.org/web/20261127230902id_/https://www.bls.gov/schedule/2022/home.htm",
+        "https://web.archive.org/web/20261127230903id_/https://www.bls.gov/schedule/2023/home.htm",
+        "https://web.archive.org/web/20261127230900id_/https://www.bls.gov/schedule/2024/home.htm",
+        "https://web.archive.org/web/20261127230902id_/https://www.bls.gov/schedule/2025/home.htm",
+        "https://web.archive.org/web/20261213132722id_/https://www.bls.gov/schedule/2026/home.htm",
+        "https://web.archive.org/web/20261213094158id_/https://www.bls.gov/schedule/news_release/cpi.htm",
+        "https://web.archive.org/web/20261221164158id_/https://www.bls.gov/schedule/news_release/empsit.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2009.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2010.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2011.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2012.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2013.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2014.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2015.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2016.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm",
+        "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+      ],
+      "retrieved": "2026-12-26"
+    }
+  },
+  "notes": {
+    "cancelled_fomc": {
+      "2020": "Scheduled March 17-18, 2020 meeting was cancelled following the unscheduled March 15, 2020 action (7 scheduled decision days held in 2020). All unscheduled meetings, conference calls, and notation votes are excluded across 2009-2026: 2009 (Jan 16, Feb 7, Jun 3 calls), 2010 (May 9, Oct 15 calls), 2011 (Aug 1, Nov 28 calls), 2013 (Oct 16 unscheduled), 2014 (Mar 4 unscheduled), 2019 (Oct 4 unscheduled), 2020 (Mar 2 unscheduled [statement Mar 3], Mar 15 unscheduled, Mar 17-18 cancelled, Mar 19/23/31 and Aug 27 notation votes), 2025 (Aug 22 notation vote)."
+    },
+    "rescheduled_releases": [
+      {
+        "name": "JOBS",
+        "reference_period": "September 2013",
+        "original_date": "2013-10-04",
+        "actual_date": "2013-10-22",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2013"
+        ],
+        "note": "Delayed by the Oct 1-16, 2013 federal government shutdown; BLS staff returned Oct 17, 2013 (5 calendar days before release >= event_window_days=2)."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "September 2013",
+        "original_date": "2013-10-16",
+        "actual_date": "2013-10-30",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2013"
+        ],
+        "note": "Delayed by the Oct 1-16, 2013 federal government shutdown; rescheduled after Oct 17 return (>= event_window_days=2 before release)."
+      },
+      {
+        "name": "JOBS",
+        "reference_period": "October 2013",
+        "original_date": "2013-11-01",
+        "actual_date": "2013-11-08",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2013"
+        ],
+        "note": "Delayed by the Oct 1-16, 2013 federal government shutdown; rescheduled well in advance (>= event_window_days=2)."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "October 2013",
+        "original_date": "2013-11-15",
+        "actual_date": "2013-11-20",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2013"
+        ],
+        "note": "Delayed by the Oct 1-16, 2013 federal government shutdown; rescheduled well in advance (>= event_window_days=2)."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "September 2025",
+        "original_date": "2025-10-15",
+        "actual_date": "2025-10-24",
+        "announced_date": "2025-10-10",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "Delayed by the Oct 1-Nov 12, 2025 lapse in federal appropriations; BLS announced on 2025-10-10 (14 days ahead) that it would publish on 2025-10-24 for SSA COLA deadlines."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "October 2025",
+        "actual_date": null,
+        "announced_date": "2025-11-21",
+        "included_in_csv": false,
+        "changes_year_count": true,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "BLS archive states: 'October 2025 Consumer Price Index - Not published because of 2025 lapse in federal government appropriations' (2025 CPI count = 11)."
+      },
+      {
+        "name": "JOBS",
+        "reference_period": "September 2025",
+        "original_date": "2025-10-03",
+        "actual_date": "2025-11-20",
+        "announced_date": "2025-11-14",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "Delayed by the Oct 1-Nov 12, 2025 lapse in federal appropriations; BLS announced the revised date on 2025-11-14 (6 days ahead)."
+      },
+      {
+        "name": "JOBS",
+        "reference_period": "October 2025",
+        "actual_date": null,
+        "announced_date": "2025-11-19",
+        "included_in_csv": false,
+        "changes_year_count": true,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "BLS archive states: 'October 2025 Employment Situation - Not published because of 2025 lapse in federal government appropriations' (standalone release cancelled; establishment data rolled into Nov 2025 release; 2025 JOBS count = 11)."
+      },
+      {
+        "name": "JOBS",
+        "reference_period": "November 2025",
+        "actual_date": "2025-12-16",
+        "announced_date": "2025-11-19",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "Delayed from early Dec 2025 following the Oct 1-Nov 12, 2025 lapse; BLS announced on 2025-11-19 (27 days ahead). Incorporated October 2025 establishment data."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "November 2025",
+        "actual_date": "2025-12-18",
+        "announced_date": "2025-11-21",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2025"
+        ],
+        "note": "Delayed following the Oct 1-Nov 12, 2025 lapse; BLS announced on 2025-11-21 (27 days ahead). Reported two-month Sep-to-Nov change."
+      },
+      {
+        "name": "JOBS",
+        "reference_period": "January 2026",
+        "original_date": "2026-02-06",
+        "actual_date": "2026-02-11",
+        "announced_date": "2026-02-04",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2026"
+        ],
+        "note": "Delayed by the early-2026 partial lapse in appropriations; revised date announced on or around 2026-02-04 (7 days ahead)."
+      },
+      {
+        "name": "CPI",
+        "reference_period": "January 2026",
+        "original_date": "2026-02-11",
+        "actual_date": "2026-02-13",
+        "included_in_csv": true,
+        "announced_gte_event_window_days": true,
+        "changes_year_count": false,
+        "affected_years": [
+          "2026"
+        ],
+        "note": "Delayed by the early-2026 partial lapse in appropriations to accommodate the rescheduled JOBS report; announced >= event_window_days=2 ahead."
+      }
+    ],
+    "archive_notes": "All CPI and JOBS dates from bls.gov news-release archives (fetched via Internet Archive raw id_ snapshots because direct bls.gov returns HTTP 403) were cross-checked against all 18 annual bls.gov/schedule/<YYYY>/home.htm pages with exact agreement after excluding the annual 'Employment Situation of Veterans' release. The Dec 10, 2026 CPI release (November 2026, USDL-26-1764) was verified directly from its archived release page cpi_12102026.htm and schedule/news_release/cpi.htm because the 2026-12-22 snapshot of bls/news-release/cpi.htm had not yet moved it from cpi.nr0.htm into the archive list."
+  }
+}

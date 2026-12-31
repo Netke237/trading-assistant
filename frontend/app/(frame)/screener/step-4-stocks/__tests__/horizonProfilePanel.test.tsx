@@ -96,3 +96,21 @@ it('a failed fetch says the scan uses the backend values and shows only override
   expect(tolerance().value).toBe('');
   expect((screen.getByLabelText('MA crossover fast') as HTMLInputElement).value).toBe('12');
 });
+
+// #1109: a multi scan never reads the standalone RSI horizon profile, so the panel must not show it
+// while Multi-Signal is selected. The strategy cards still describe the standalone strategies.
+it.each([
+  [40, 30],
+  [30, 40],
+])('Multi-Signal selected: panel shows the multi RSI level %i, the RSI card the standalone %i', async (multi, alone) => {
+  getProfiles.mockResolvedValue(withTuned(
+    withTuned(profilesPayload(), 'mean_reversion_rsi', 'Bullish', 'Quarterly', { rsi_oversold: alone }),
+    'mean_reversion_multi', 'Bullish', 'Quarterly',
+    { variant_params: { mean_reversion_rsi: { rsi_oversold: multi } } },
+  ));
+  useScanStore.setState({ activeStrategy: 'mean_reversion_multi' } as never);
+  await act(async () => { render(<Step4StocksPage />); });
+
+  expect((screen.getByLabelText('RSI oversold level') as HTMLInputElement).value).toBe(String(multi));
+  expect(screen.getByText(new RegExp(`RSI < ${alone} while above`))).toBeInTheDocument();
+});

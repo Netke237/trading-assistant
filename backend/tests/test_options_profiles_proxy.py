@@ -221,6 +221,15 @@ def test_exit_repricing_uses_calendar_days_held_over_weekend():
     assert res["opt_ret"] == pytest.approx(exp / res["premium"] - 1)
 
 
+def test_price_entry_skips_when_contract_expires_before_exit():
+    spec = spec_of("Swing", hold_min=5, hold_max=15, tgt=50.0, stp=50.0)
+    sb, _, ctx = world(vix_fn=lambda i: 20.0)
+    e = mk_entry(sb, 50, spec)
+    # Force DTE shorter than days_held (15+ calendar days) without triggering a bar gap
+    res = ops.price_entry(e, spec, ctx, ops.ProxyParams(dte=10))
+    assert res == {"skipped": "no_data"}
+
+
 def _inject(sb_rows, idx, **kw):
     sb_rows[idx] = {**sb_rows[idx], **kw}
     return sb_rows
