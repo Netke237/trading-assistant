@@ -113,9 +113,11 @@ Call sites (the hook runs before the rejection decision, at every checkpoint, wh
 
 ## Tickets (build order)
 
+Cut as vertical slices (ticket review, 2026-12-31; same total scope as Parts 1-3):
+
 1. **T1 recovery qualification** (Part 1). Size S, complexity 2.
-2. **T2 evidence module** (Part 2, `build_prefilter_evidence` only). Blocked by T1 (stage rules read `recovery_qualified`). Size M, complexity 3.
-3. **T3 router hook** (Part 3). Blocked by T2. Size M, complexity 3.
+2. **T2 evidence module and stocks hook** (Part 2, `retain_prefilter_evidence`, and the stocks half of Part 3, with tests T2 1-11 and the stocks T3 tests, creating `test_prefilter_router_hook.py`). Blocked by T1 (stage rules read `correction` and `recovery_qualified`). Size L, complexity 3.
+3. **T3 options hook** (the options half of Part 3; extends `test_prefilter_router_hook.py` with the options record, earnings, confidence and reject-cause tests, options failure containment, an options non-daily preset case, and the no-production-caller test extended to `_process_symbol`). Blocked by T2. Size M, complexity 3.
 
 ## Tests (test-first; new files `backend/tests/test_prefilter_evidence.py`, `backend/tests/test_prefilter_router_hook.py`; T1 in `test_setup_assessment.py`)
 
