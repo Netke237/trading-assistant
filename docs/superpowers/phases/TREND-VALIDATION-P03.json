@@ -1,0 +1,31 @@
+{
+  "id": "TREND-VALIDATION-P03",
+  "name": "Structural and qualification state (#941 P03.1 built; #942 P03.2 open)",
+  "status": "built",
+  "tracking_issue": 941,
+  "branch": "board/trend-validation-p03-f56ae0c3",
+  "size": "L",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 90,
+  "plan": "docs/search-profiles/redesign/P03-941-setup-assessment-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/scoring/setup_assessment.py",
+    "pattern": "def assess_setup"
+  },
+  "audit_rounds": 6,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "note": "P03.1 plan round 1 (fresh general-purpose auditor, Opus, plan at c8e08fd17): 3 gate findings (F1 thesis block lasted one bar, F2 undercut swing low counted as recovery, F3 non-consecutive closes read as Broken), all fixed. Plan round 2 (fresh Opus auditor, fix diff c8e08fd17..bf0d1b786): 1 gate finding (R2-1: the held thesis could turn a later retest into Broken/REJECT), fixed: thesis only holds the reported state. Plan round 3 (fresh Opus auditor, bf0d1b786..9e42b8125): 0 gate findings. Plan stage clean. Build: tickets #1158, #1159 (ca91fe390, cfedbf835); one /pocock-code-review, 2 bugs fixed in 14ff20300. Code round 1 (fresh Opus auditor, base..14ff20300, round 4): 1 gate finding (G1 open breach erased by a lower pattern), fixed in 4a672debc. Code round 2 (fresh Opus auditor, 14ff20300..8c73c67c3, round 5): 1 gate finding (R2-1: an open breach of the old support permanently discarded a newer higher anchor, Broken read as Intact); fix follows. Fixed in d1aaac856. Code round 3 (fresh Opus auditor, 8c73c67c3..d1aaac856, round 6): 0 gate findings. Code stage clean; sabotage checks red (code round 1). Full backend suite at d1aaac856 (Python 3.11.18): 15211 passed, 1 failed (test_verdict_files lock, also fails on base 73fb2b9bb), 16 skipped, test_process_pool_matches_in_process deselected (hangs inside the full run here, passes alone).",
+  "seq": 22,
+  "plan_stage": {
+    "rounds": 3,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose auditor per round (Opus)",
+    "reviewed": "plan at 9e42b8125",
+    "findings": 0
+  },
+  "pr": "#1162 (waiting-merge, into integration/trend-validation-875)"
+}
