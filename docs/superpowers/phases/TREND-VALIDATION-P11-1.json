@@ -1,0 +1,22 @@
+{
+  "id": "TREND-VALIDATION-P11-1",
+  "name": "Lock replay conventions against historical baselines (#961 P11.1)",
+  "status": "in_progress",
+  "tracking_issue": 961,
+  "branch": "board/trend-validation-p11-1-f419b0ae",
+  "size": "M",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 15,
+  "plan": "docs/search-profiles/redesign/P11-961-replay-parity-plan.md",
+  "verify": {
+    "kind": "present",
+    "path": "backend/tests/test_tuning_simulator_parity.py",
+    "pattern": "replay_parity_p11_1\\.json"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "note": "P11.1 claimed on 2026-12-31 after Kenneth removed native blocker #960 in session chat. Plan written; awaiting plan audit.",
+  "seq": 23
+}
