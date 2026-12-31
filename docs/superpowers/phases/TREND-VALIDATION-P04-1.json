@@ -7,27 +7,33 @@
   "size": "L",
   "complexity": 5,
   "priority": "P2",
-  "completion_pct": 10,
+  "completion_pct": 20,
   "plan": "docs/search-profiles/redesign/P04-943-evidence-history-plan.md",
   "verify": {
     "kind": "contains",
     "path": "backend/app/models/scan_report.py",
     "pattern": "scan_evidence_history"
   },
-  "audit_rounds": 1,
+  "audit_rounds": 2,
   "audit_clean": false,
-  "plan_audit_clean": false,
+  "plan_audit_clean": true,
   "note": "Door: one-way (database schema). Plan written 2026-12-31 by the scheduled board worker.",
   "seq": 24,
   "plan_stage": {
-    "rounds": 1,
-    "clean": false,
+    "rounds": 2,
+    "clean": true,
     "round_1": {
       "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan 531a5c851",
       "findings": [
         "G1 rows terminal before switch-on could be pruned before the import; _prune must record before delete"
       ],
       "fixes": "_prune records every row it is about to delete when retention is on; activation-order dependency removed; test 8a",
+      "outstanding": "none"
+    },
+    "closed_by": "clean",
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan diff 531a5c851..7b9a45600",
+      "findings": [],
       "outstanding": "none"
     }
   }
