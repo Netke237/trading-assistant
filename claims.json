@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p04-1-86b68481",
       "claimed_at": "2026-12-31T17:05:52Z",
-      "expires_at": "2026-12-31T20:08:40Z",
+      "expires_at": "2026-12-31T20:11:42Z",
       "note": "#943 P04.1 retain scan evidence through cleanup and legacy import (integration #875)",
       "task": "TREND-VALIDATION-P04-1"
     }
