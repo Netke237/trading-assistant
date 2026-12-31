@@ -2,14 +2,6 @@
   "claims": [
     {
       "agent": "claude",
-      "branch": "board/trend-validation-p07-2-35df19aa",
-      "claimed_at": "2026-12-31T14:44:58Z",
-      "expires_at": "2026-12-31T18:14:05Z",
-      "note": "TREND-VALIDATION P07.2 (#953): plan stage 2 round 4 confirming R3 fixes, then T1/T2 build",
-      "task": "TREND-VALIDATION-P07-2"
-    },
-    {
-      "agent": "claude",
       "branch": "board/trend-verdicts-stale-3548c228",
       "claimed_at": "2026-12-31T15:08:40Z",
       "expires_at": "2026-12-31T18:08:40Z",
