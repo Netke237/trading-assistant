@@ -505,7 +505,7 @@ export interface StockAnalysis {
   company: string;
   price: number;
   direction: string;
-  stock_score: number;
+  stock_score: number | null;
   stock_explanation?: StockExplanation | null;
   stock_status: 'PASS' | 'CAUTION' | 'REJECT';
   is_index: boolean;

@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import (
     AfterValidator, AliasChoices, BaseModel, ConfigDict, Field, StringConstraints,
-    field_validator, model_validator,
+    field_validator, model_serializer, model_validator,
 )
 
 from app.data.option_identity import Part, Reason
@@ -330,6 +330,18 @@ class StockExplanation(BaseModel):
     components: dict[str, StockComponentEvidence]
     caps: list[StockCapEvidence]
     gate_config: dict[str, dict | None]
+    trend_score_withheld: Optional[bool] = None
+    composite_score_unavailable: Optional[bool] = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_withheld_flags(self, handler):
+        data = handler(self)
+        if isinstance(data, dict):
+            if data.get("trend_score_withheld") is None:
+                data.pop("trend_score_withheld", None)
+            if data.get("composite_score_unavailable") is None:
+                data.pop("composite_score_unavailable", None)
+        return data
 
 
 # ── Contracts ────────────────────────────────────────────────────────────────

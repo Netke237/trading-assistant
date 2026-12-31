@@ -87,7 +87,8 @@ def build_verdict(*, direction: str, horizon: str, stock_status: str, stock_scor
                   cell_state: Optional[str], gate_flags: Sequence[GateFlag],
                   earnings_veto: bool, earnings_hold: bool, earnings_days: Optional[int],
                   valuation: Optional[ValuationOut], price: float,
-                  stretched_percentile: Optional[float]) -> VerdictOut:
+                  stretched_percentile: Optional[float],
+                  composite_score_unavailable: bool = False) -> VerdictOut:
     # stretched_percentile None = the config was unreadable: only the price-against-line reading counts.
     """`horizon` is the tuned horizon the scan read (Position, Quarterly, ...), else the scoring horizon."""
     action = _actionable(direction)
@@ -157,7 +158,10 @@ def build_verdict(*, direction: str, horizon: str, stock_status: str, stock_scor
                  for g in gate_flags if g.status != "PASS"]
 
     # Entry / change-my-mind: Phase 1 facts only.
-    parts = [f"The scan confirms this setup at {stock_status} (score {stock_score})."]
+    if composite_score_unavailable:
+        parts = [f"The scan status is {stock_status}; composite score is unavailable because trend measurement is withheld."]
+    else:
+        parts = [f"The scan confirms this setup at {stock_status} (score {stock_score})."]
     if line is not None and fair is not None:
         side = "above" if direction != "Bearish" else "below"
         parts.append(f"The valuation {line_name} is {line:.2f} and the fair line {fair:.2f}; the verdict "

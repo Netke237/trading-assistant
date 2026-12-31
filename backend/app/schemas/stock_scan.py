@@ -450,7 +450,7 @@ class StockAnalysisOut(BaseModel):
     company: str
     price: float
     direction: str
-    stock_score: int
+    stock_score: Optional[int] = None
     stock_status: str
     stock_explanation: Optional[StockExplanation] = None
     is_index: bool = False
