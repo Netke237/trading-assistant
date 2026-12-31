@@ -7,16 +7,24 @@
   "size": "M",
   "complexity": 4,
   "priority": "P2",
-  "completion_pct": 15,
+  "completion_pct": 40,
   "plan": "docs/search-profiles/redesign/P11-961-replay-parity-plan.md",
   "verify": {
     "kind": "present",
     "path": "backend/tests/test_tuning_simulator_parity.py",
     "pattern": "replay_parity_p11_1\\.json"
   },
-  "audit_rounds": 2,
+  "audit_rounds": 3,
   "audit_clean": false,
-  "plan_audit_clean": false,
-  "note": "P11.1 claimed on 2026-12-31 after Kenneth removed native blocker #960 in session chat. Plan round 1 (fresh independent research auditor, Gemini Helium High, commit 26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (fresh independent research auditor, Gemini Helium High, diff 26f445ea7..b5ab0c280): 3 gate findings (R2-F1 0.0 entry bar fills at entry_bar.close / empty when close==0.0; R2-F2 0.0 exit bar Trade.pl_pct substitutes bars[-1].close minus commissions; R2-F3 open=high=inf NaN crash requires commission==0.0). All 3 fixed; awaiting plan round 3 (final allowed plan round).",
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 3,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose research auditor per round (Gemini Helium High)",
+    "reviewed": "plan at 1ea7fd81c",
+    "findings": 0
+  },
+  "note": "P11.1 plan round 1 (26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (26f445ea7..b5ab0c280): 3 gate findings (R2-F1..R2-F3), fixed in 1ea7fd81c. Plan round 3 (b5ab0c280..1ea7fd81c): 0 gate findings. Plan stage clean; implementing frozen parity fixtures and tests.",
   "seq": 23
 }
