@@ -49,7 +49,7 @@ ATR period 14 (simple mean of true range, as `stock_scorer._atr`), RSI 14, MACD 
 - Running correction peak = highest high from `H` to the current bar; it stops moving while a breach is open. `atr_pre` = ATR of the 14 true ranges ending at the peak bar (needs 15 bars). Too few bars → unavailable `insufficient_bars`; `atr_pre <= 0` → unavailable `zero_atr`. Unavailable never means broken.
 - `boundary = S - tolerance × atr_pre`, frozen when a breach opens.
 - Breach: close strictly below `boundary` (equality is not a breach).
-- With a breach open: a further close below `boundary` (consecutive or after closes inside the band) → **Broken**; a bar with `high >= S` and `close <= S` → **Broken** (failed reclaim); a close strictly above `S` with qualified recovery evidence as of that bar closes the breach. On the final bar a `primary_thesis_intact` other than `True` keeps a breach that this bar would close, open.
+- With a breach open: the very next close also below `boundary` (two consecutive closes) → **Broken**; a close inside the band keeps the breach open and restarts that count; a bar with `high >= S` and `close <= S` → **Broken** (failed reclaim); a close strictly above `S` with qualified recovery evidence as of that bar closes the breach. When `primary_thesis_intact` is not `True`, no breach closes on any bar (the thesis at earlier bars is unknown).
 - Broken is final for the anchor. The setup stays ended until a new anchor forms.
 
 **Structural state**: `Broken`; else `Breached` while a breach is open; else `Under Pressure` when the last bar's `low <= S`; else `Intact`. `unavailable` when no judgement is possible.
@@ -57,7 +57,7 @@ ATR period 14 (simple mean of true range, as `stock_scorer._atr`), RSI 14, MACD 
 **Correction** exists when some close after the peak bar is below the peak bar's low. `depth_atr = (peak high - lowest low after the peak) / atr_pre`, `None` when the peak is the last bar.
 
 **Recovery evidence** (groups, each counted once, as of a bar):
-- `price_structure`: close above the previous bar's high, or a close back above `S` from an open breach, or a swing low confirmed after the peak and at or above `boundary`.
+- `price_structure`: close above the previous bar's high, or a close back above `S` from an open breach, or a confirmed swing low whose own bar is after the peak bar, at or above `boundary`, with no later low below it up to the bar being judged.
 - `momentum`: RSI rose, or MACD histogram rose (both are one group).
 - `volume`: close above previous close on volume above the prior 20-bar average.
 - `relative_strength`: symbol return minus benchmark return over 5 bars above 0 in the requested direction, matched on the same `time` values; missing → unavailable, not adverse.
@@ -82,7 +82,7 @@ Qualified = at least two groups including `price_structure`.
 
 ## Tests (`backend/tests/test_setup_assessment.py`, synthetic bars, red first)
 
-Mirrored swing confirmation (a swing is absent one bar before confirmation and present at it, both directions); zero ATR; insufficient bars; pre-correction reference (a volatile correction does not widen `atr_pre`); boundary equality; wick-only test is Under Pressure; two closes → Broken; breach, close in band, breach → Broken; failed reclaim; support reclaim with and without thesis and evidence; RSI plus MACD alone fails; correlated momentum warnings count once; depth warning alone never invalidates; risk bands including unavailable never Low; Severe overrides a PASS; bounce after a break does not re-anchor; forming bar warns only; every bearish case is the reflection of the bullish one with equal result fields.
+Mirrored swing confirmation (a swing is absent one bar before confirmation and present at it, both directions); zero ATR; insufficient bars; pre-correction reference (a volatile correction does not widen `atr_pre`); boundary equality; wick-only test is Under Pressure; two closes → Broken; breach, close in band, breach stays Breached and the next close below is Broken; thesis False or None keeps the breach open also after further bars; an undercut swing low is not recovery evidence; failed reclaim; support reclaim with and without thesis and evidence; RSI plus MACD alone fails; correlated momentum warnings count once; depth warning alone never invalidates; risk bands including unavailable never Low; Severe overrides a PASS; bounce after a break does not re-anchor; forming bar warns only; every bearish case is the reflection of the bullish one with equal result fields.
 
 Sabotage check: flip the strict boundary comparison, drop the momentum dedup, drop the override; each must turn tests red.
 
