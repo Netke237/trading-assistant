@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/fundamentals-utility-revenue-1967f685",
-      "claimed_at": "2026-12-31T08:47:25Z",
-      "expires_at": "2026-12-31T11:47:25Z",
-      "note": "record #1161 merge as shipped",
-      "task": "FUNDAMENTALS-UTILITY-REVENUE"
-    }
-  ]
+  "claims": []
 }
