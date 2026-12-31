@@ -1,0 +1,416 @@
+"""Structural setup state (#1158 / P03.1 ticket 1), synthetic bars.
+
+Every scenario is written bullish; ``assess`` also runs its reflection bearish
+and requires equal result fields.
+
+Base path (high = close + 1, low = close - 1): swing low 93 (index 12), swing
+high 109 (16), swing low 99 (19, the support), swing high 117 (23, the anchor
+peak), then two bars that confirm it (24, 25).
+"""
+import json
+import math
+
+import pytest
+
+from app.scoring import setup_assessment as sa
+from app.scoring.stock_scorer import _macd_histogram, _rsi
+
+MIRROR = 250.0
+PRICE_FIELDS = ("support", "boundary", "peak_price")
+
+BASE = [100] * 10 + [98, 96, 94, 97, 100, 104, 108, 105, 102, 100, 103, 108, 112, 116, 113, 110]
+# Ends on the peak, at index 14; the two bars appended first also confirm it.
+# Too short for MACD and the volume average.
+SHORT = BASE[9:-2]
+
+
+def bar(t, close, high=None, low=None, volume=1000.0):
+    return {
+        "time": t,
+        "open": float(close),
+        "high": float(close + 1 if high is None else high),
+        "low": float(close - 1 if low is None else low),
+        "close": float(close),
+        "volume": float(volume),
+    }
+
+
+def series(closes, *extra):
+    """Bars from a close path, then ``extra`` dicts of ``bar`` keyword arguments."""
+    bars = [bar(i, c) for i, c in enumerate(closes)]
+    for kwargs in extra:
+        bars.append(bar(len(bars), **kwargs))
+    return bars
+
+
+def mirror(b):
+    return {
+        **b,
+        "open": MIRROR - b["open"],
+        "high": MIRROR - b["low"],
+        "low": MIRROR - b["high"],
+        "close": MIRROR - b["close"],
+    }
+
+
+def run(bars, direction="Bullish", **kwargs):
+    params = dict(
+        direction=direction,
+        horizon_preset="Swing",
+        swing_left=2,
+        swing_right=2,
+        primary_thesis_intact=True,
+    )
+    params.update(kwargs)
+    return sa.assess_setup(bars, **params)
+
+
+def assess(bars, **kwargs):
+    bull = run(bars, "Bullish", **kwargs)
+    forming = kwargs.get("forming_bar")
+    if forming is not None:
+        kwargs["forming_bar"] = mirror(forming)
+    bear = run([mirror(b) for b in bars], "Bearish", **kwargs)
+    expected = bull.to_dict()
+    for field in PRICE_FIELDS:
+        if expected[field] is not None:
+            expected[field] = MIRROR - expected[field]
+    assert bear.to_dict() == pytest.approx(expected)
+    return bull
+
+
+def flat(n, value=100):
+    return [bar(i, value) for i in range(n)]
+
+
+# Swing-horizon break boundary for BASE: ATR 58/14 at the peak, tolerance 0.5.
+ATR = 58 / 14
+BOUNDARY = 99 - 0.5 * ATR  # about 96.93
+
+
+# ── Anchor, confirmation, unavailable ────────────────────────────────────────
+
+def test_anchor_appears_only_once_the_peak_swing_is_confirmed():
+    before = assess(series(BASE[:-1]))
+    assert (before.structural_state, before.reason) == ("unavailable", "no_confirmed_thesis")
+    at = assess(series(BASE))
+    assert at.structural_state == "Intact"
+    assert at.reason == "ok"
+    assert (at.support, at.support_index) == (99.0, 19)
+    assert (at.peak_price, at.anchor_index, at.peak_index) == (117.0, 23, 23)
+    assert at.atr_pre == pytest.approx(ATR)
+    assert at.boundary == pytest.approx(BOUNDARY)
+    assert at.settings_version == "setup-trial-1"
+    assert not at.setup_ended
+
+
+@pytest.mark.parametrize("bars", [[], flat(40)])
+def test_no_swings_is_unavailable_never_broken(bars):
+    result = assess(bars)
+    assert (result.structural_state, result.reason) == ("unavailable", "no_confirmed_thesis")
+    assert not result.setup_ended
+    assert result.support is None and result.boundary is None
+
+
+def test_falling_structure_has_no_thesis():
+    closes = [250 - c for c in BASE]
+    assert assess(series(closes)).reason == "no_confirmed_thesis"
+
+
+def test_peak_without_fourteen_true_ranges_is_insufficient():
+    result = assess(series(BASE[10:], {"close": 80}, {"close": 80}))
+    assert (result.structural_state, result.reason) == ("unavailable", "insufficient_bars")
+    assert not result.setup_ended
+
+
+def test_zero_atr_is_unavailable(monkeypatch):
+    # Unreachable from valid bars (a strict swing high has a positive true range).
+    monkeypatch.setattr(sa, "_atr", lambda bars, period: 0.0)
+    result = assess(series(BASE, {"close": 80}))
+    assert (result.structural_state, result.reason) == ("unavailable", "zero_atr")
+    assert not result.setup_ended
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("close", float("nan")),
+        ("low", 0.0),
+        ("open", -1.0),
+        ("high", float("inf")),
+        ("high", 99.0),
+        ("low", 111.0),
+        ("volume", -1.0),
+        ("volume", float("nan")),
+        ("volume", None),
+    ],
+)
+def test_invalid_bar_data(field, value):
+    bars = series(BASE)
+    bars[-1][field] = value
+    for direction in ("Bullish", "Bearish"):
+        result = run(bars, direction)
+        assert (result.structural_state, result.reason) == ("unavailable", "invalid_bar_data")
+        assert not result.setup_ended
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"direction": "Sideways"},
+        {"horizon_preset": "Weekly"},
+        {"swing_left": 0},
+        {"swing_right": 0},
+    ],
+)
+def test_bad_arguments_raise(kwargs):
+    with pytest.raises(ValueError):
+        run(series(BASE), **kwargs)
+
+
+@pytest.mark.parametrize(
+    "preset,tolerance",
+    [
+        ("Intraday", 0.25),
+        ("Swing", 0.50),
+        ("Position", 0.50),
+        ("Quarterly", 0.75),
+        ("SemiAnnual", 0.75),
+        ("Annual", 1.00),
+    ],
+)
+def test_break_tolerance_per_horizon(preset, tolerance):
+    result = assess(series(BASE), horizon_preset=preset)
+    assert result.boundary == pytest.approx(99 - tolerance * ATR)
+
+
+def test_volatile_correction_does_not_widen_the_reference_atr():
+    wild = [{"close": 105, "high": 116, "low": 100}] * 5
+    result = assess(series(BASE, *wild))
+    assert result.atr_pre == pytest.approx(ATR)
+    assert result.boundary == pytest.approx(BOUNDARY)
+
+
+# ── Structural state ─────────────────────────────────────────────────────────
+
+def test_test_of_support_is_under_pressure_including_equality():
+    assert assess(series(BASE, {"close": 102, "low": 99.5})).structural_state == "Intact"
+    assert assess(series(BASE, {"close": 102, "low": 99})).structural_state == "Under Pressure"
+
+
+def test_wick_beyond_the_boundary_is_only_under_pressure():
+    result = assess(series(BASE, {"close": 105, "low": 80}))
+    assert result.structural_state == "Under Pressure"
+    assert not result.setup_ended
+
+
+def test_close_on_the_boundary_is_not_a_breach():
+    for direction, prices in (("Bullish", series(BASE)), ("Bearish", [mirror(b) for b in series(BASE)])):
+        boundary = run(prices, direction).boundary
+        outward = -math.inf if direction == "Bullish" else math.inf
+        on = run(prices + [bar(26, boundary)], direction)
+        beyond = run(prices + [bar(26, math.nextafter(boundary, outward))], direction)
+        assert on.structural_state == "Under Pressure"
+        assert beyond.structural_state == "Breached"
+
+
+def test_two_consecutive_closes_beyond_the_boundary_break():
+    one = assess(series(BASE, {"close": 96}))
+    assert (one.structural_state, one.setup_ended) == ("Breached", False)
+    two = assess(series(BASE, {"close": 96}, {"close": 95}))
+    assert (two.structural_state, two.setup_ended) == ("Broken", True)
+
+
+def test_close_back_in_the_band_restarts_the_count():
+    # High stays below support, so this is not a failed reclaim.
+    band = {"close": 98, "high": 98.5}
+    held = assess(series(BASE, {"close": 96}, band))
+    assert held.structural_state == "Breached"
+    again = assess(series(BASE, {"close": 96}, band, {"close": 96}))
+    assert again.structural_state == "Breached"
+    second = assess(series(BASE, {"close": 96}, band, {"close": 96}, {"close": 95}))
+    assert second.structural_state == "Broken"
+
+
+@pytest.mark.parametrize("close,high", [(98, 99), (99, 100), (98, 130)])
+def test_failed_reclaim_breaks(close, high):
+    result = assess(series(BASE, {"close": 96}, {"close": close, "high": high}))
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+
+
+def test_close_exactly_at_support_does_not_close_the_breach():
+    result = assess(series(BASE, {"close": 96}, {"close": 99, "high": 99}))
+    assert result.structural_state == "Broken"  # high >= S and close <= S
+
+
+RECLAIM = ({"close": 96}, {"close": 102, "volume": 2000})
+
+
+def test_reclaim_with_evidence_and_thesis_closes_the_breach():
+    result = assess(series(BASE, *RECLAIM))
+    assert result.structural_state == "Intact"
+    assert result.recovery_groups == ("price_structure", "momentum", "volume")
+    assert result.recovery_qualified
+    # The breach closed, so a later close beyond the boundary opens a new one.
+    later = assess(series(BASE, *RECLAIM, {"close": 96}))
+    assert later.structural_state == "Breached"
+
+
+@pytest.fixture
+def no_momentum(monkeypatch):
+    """A reclaim is an up close, so RSI always rises on it once it has data (the
+    earliest reclaim is bar 16, where it does). Removing RSI is the only way to
+    reach a reclaim without a second group."""
+    monkeypatch.setattr(sa, "_rsi", lambda closes, period: [])
+
+
+def test_reclaim_without_evidence_stays_breached(no_momentum):
+    # Two groups are needed; only price_structure has data here.
+    result = assess(series(SHORT, {"close": 96}, {"close": 102}))
+    assert result.structural_state == "Breached"
+    assert result.recovery_groups == ("price_structure",)
+    assert not result.recovery_qualified
+
+
+def test_peak_does_not_move_while_a_breach_is_open(no_momentum):
+    result = assess(
+        series(SHORT, {"close": 96}, {"close": 102}, {"close": 101, "high": 130})
+    )
+    assert result.structural_state == "Breached"
+    assert result.recovery_groups == ("price_structure",)
+    assert (result.peak_price, result.peak_index) == (117.0, 14)
+
+
+def test_failed_reclaim_keeps_the_frozen_reference():
+    result = assess(series(BASE, {"close": 96}, {"close": 98, "high": 130}))
+    assert (result.peak_price, result.peak_index) == (117.0, 23)
+    assert result.boundary == pytest.approx(BOUNDARY)
+
+
+def test_peak_follows_a_higher_high_without_a_new_anchor():
+    result = assess(series(BASE, {"close": 120}))
+    assert (result.anchor_index, result.peak_index, result.peak_price) == (23, 26, 121.0)
+
+
+@pytest.mark.parametrize("thesis", [False, None])
+def test_unproven_thesis_reports_breached_after_a_price_reclaim(thesis):
+    reclaimed = assess(series(BASE, *RECLAIM), primary_thesis_intact=thesis)
+    assert (reclaimed.structural_state, reclaimed.setup_ended) == ("Breached", False)
+    later = series(BASE, *RECLAIM, {"close": 106}, {"close": 110})
+    assert assess(later, primary_thesis_intact=thesis).structural_state == "Breached"
+    # A later retest of support inside the band: the replay's breach was closed,
+    # so this is not a failed reclaim.
+    retest = series(BASE, *RECLAIM, {"close": 98, "high": 100, "low": 97.5})
+    assert assess(retest, primary_thesis_intact=thesis).structural_state == "Breached"
+    assert assess(retest).structural_state == "Under Pressure"
+
+
+def test_thesis_alone_never_breaches():
+    result = assess(series(BASE), primary_thesis_intact=False)
+    assert result.structural_state == "Intact"
+
+
+def test_bounce_after_a_break_does_not_re_anchor():
+    bounce = [{"close": c} for c in (96, 95, 90, 93, 97, 101, 104, 101, 98, 96, 99, 103, 100, 97)]
+    result = assess(series(BASE, *bounce))
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+    assert (result.anchor_index, result.support) == (23, 99.0)
+
+
+def test_a_new_higher_high_over_a_higher_low_starts_a_new_setup():
+    path = [96, 95, 90, 93, 97, 101, 104, 101, 98, 96, 99, 103, 110, 118, 124, 121, 118]
+    result = assess(series(BASE, *[{"close": c} for c in path]))
+    assert (result.structural_state, result.setup_ended) == ("Intact", False)
+    assert result.support == 95.0
+    assert result.peak_price == 125.0
+
+
+# ── Recovery evidence ────────────────────────────────────────────────────────
+
+def test_swing_low_after_the_peak_is_price_structure_until_undercut():
+    pullback = [{"close": c} for c in (106, 103, 105, 107, 106.5)]
+    held = assess(series(BASE, *pullback))
+    assert "price_structure" in held.recovery_groups
+    undercut = assess(series(BASE, *pullback, {"close": 104, "low": 101}))
+    assert "price_structure" not in undercut.recovery_groups
+
+
+def test_rsi_plus_macd_alone_is_one_group_and_fails():
+    closes = [100] * 20 + BASE + [106, 103, 100, 100, 100, 100, 101]
+    rsi = _rsi(closes, 14)
+    hist = _macd_histogram(closes, 12, 26, 9)
+    assert rsi[-1] > rsi[-2] and hist[-1] > hist[-2]
+    # Close equals the previous high (101): not above it.
+    result = assess(series(closes))
+    assert result.recovery_groups == ("momentum",)
+    assert not result.recovery_qualified
+
+
+@pytest.mark.parametrize("volume,counted", [(1001, True), (1000, False)])
+def test_volume_needs_an_up_close_above_the_prior_average(volume, counted):
+    result = assess(series(BASE, {"close": 111, "volume": volume}))
+    assert ("volume" in result.recovery_groups) is counted
+    down = assess(series(BASE, {"close": 109, "volume": 5000}))
+    assert "volume" not in down.recovery_groups
+
+
+def _bench(bars, last_close=100.0):
+    bench = [bar(b["time"], 100) for b in bars]
+    bench[-1] = bar(bars[-1]["time"], last_close)
+    return bench
+
+
+def test_relative_strength_is_matched_on_time_and_missing_is_not_counted():
+    bars = series(BASE, *RECLAIM, {"close": 106}, {"close": 112}, {"close": 118})
+    assert "relative_strength" not in assess(bars).recovery_groups
+    # Extra and reordered benchmark bars do not matter: matching is by time.
+    bench = [bar(999, 500)] + _bench(bars)[::-1]
+    assert "relative_strength" in assess(bars, benchmark_bars=bench).recovery_groups
+    missing = [b for b in _bench(bars) if b["time"] != bars[-6]["time"]]
+    assert "relative_strength" not in assess(bars, benchmark_bars=missing).recovery_groups
+    stronger = _bench(bars, last_close=200)
+    for direction, prices in (("Bullish", bars), ("Bearish", [mirror(b) for b in bars])):
+        benchmark = stronger if direction == "Bullish" else _bench(bars, last_close=10)
+        result = run(prices, direction, benchmark_bars=benchmark)
+        assert "relative_strength" not in result.recovery_groups
+
+
+def test_relative_strength_can_be_the_second_group_of_a_reclaim(no_momentum):
+    bars = series(SHORT, {"close": 96}, {"close": 102})
+    stayed = run(bars, benchmark_bars=_bench(bars))  # symbol fell over 5 bars
+    assert stayed.recovery_groups == ("price_structure",)
+    assert stayed.structural_state == "Breached"
+    closed = run(bars, benchmark_bars=_bench(bars, last_close=50))
+    assert closed.recovery_groups == ("price_structure", "relative_strength")
+    assert closed.structural_state == "Intact"
+
+
+# ── Forming bar, override, result ────────────────────────────────────────────
+
+def test_forming_bar_only_warns():
+    boundary = assess(series(BASE)).boundary
+    settled = assess(series(BASE)).to_dict()
+    warned = assess(series(BASE), forming_bar=bar(26, 90)).to_dict()
+    assert warned.pop("forming_warning") is True
+    assert settled.pop("forming_warning") is False
+    assert warned == settled
+    assert not run(series(BASE), forming_bar=bar(26, boundary)).forming_warning
+    assert not assess(series(BASE), forming_bar=bar(26, 105, low=80)).forming_warning
+
+
+def test_structural_override_rejects_only_an_ended_setup():
+    broken = assess(series(BASE, {"close": 96}, {"close": 95}))
+    breached = assess(series(BASE, {"close": 96}))
+    unavailable = assess(flat(40))
+    assert sa.apply_structural_override("PASS", broken) == "REJECT"
+    assert sa.apply_structural_override("CAUTION", broken) == "REJECT"
+    assert sa.apply_structural_override("PASS", breached) == "PASS"
+    assert sa.apply_structural_override("CAUTION", unavailable) == "CAUTION"
+
+
+def test_result_is_frozen_and_json_safe():
+    result = assess(series(BASE, *RECLAIM))
+    with pytest.raises(AttributeError):
+        result.structural_state = "Broken"
+    payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert payload["recovery_groups"] == ["price_structure", "momentum", "volume"]

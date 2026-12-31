@@ -1,0 +1,258 @@
+"""Structural state of a pullback setup, both directions (#1158 / P03.1).
+
+Pure, no I/O. Plan: docs/search-profiles/redesign/P03-941-setup-assessment-plan.md.
+All rules are written bullish; a bearish search runs them on reflected prices
+(high' = -low, low' = -high) and negates reported price levels back.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass
+from typing import Literal, Mapping
+
+from app.scoring.stock_scorer import _atr, _macd_histogram, _rsi
+from app.scoring.trend_methods import SwingPoint, _all_bars_valid, _detect_confirmed_swings
+
+SETTINGS_VERSION = "setup-trial-1"  # trial values, uncalibrated
+
+BREAK_TOLERANCE_ATR = {
+    "Intraday": 0.25,
+    "Swing": 0.50,
+    "Position": 0.50,
+    "Quarterly": 0.75,
+    "SemiAnnual": 0.75,
+    "Annual": 1.00,
+}
+ATR_PERIOD = 14
+RSI_PERIOD = 14
+MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9
+VOLUME_AVERAGE_BARS = 20
+RS_WINDOW_BARS = 5
+
+StructuralState = Literal["Intact", "Under Pressure", "Breached", "Broken", "unavailable"]
+
+
+@dataclass(frozen=True)
+class SetupAssessment:
+    structural_state: StructuralState
+    setup_ended: bool
+    reason: str
+    forming_warning: bool = False
+    support: float | None = None
+    boundary: float | None = None
+    peak_price: float | None = None
+    atr_pre: float | None = None
+    support_index: int | None = None
+    anchor_index: int | None = None
+    peak_index: int | None = None
+    recovery_groups: tuple[str, ...] = ()
+    recovery_qualified: bool = False
+    settings_version: str = SETTINGS_VERSION
+
+    def to_dict(self) -> dict:
+        """JSON-safe copy."""
+        return {**asdict(self), "recovery_groups": list(self.recovery_groups)}
+
+
+def apply_structural_override(status: str, assessment: SetupAssessment) -> str:
+    """An ended setup rejects, whatever the score."""
+    return "REJECT" if assessment.setup_ended else status
+
+
+def _unavailable(reason: str) -> SetupAssessment:
+    return SetupAssessment("unavailable", False, reason)
+
+
+def _valid_volume(bar: dict) -> bool:
+    v = bar.get("volume")
+    return (
+        not isinstance(v, bool)
+        and isinstance(v, (int, float))
+        and math.isfinite(v)
+        and v >= 0
+    )
+
+
+def _reflect(bar: dict) -> dict:
+    return {
+        **bar,
+        "open": -bar["open"],
+        "high": -bar["low"],
+        "low": -bar["high"],
+        "close": -bar["close"],
+    }
+
+
+def _find_anchor(swings: tuple[SwingPoint, ...]) -> tuple[SwingPoint, SwingPoint] | None:
+    """Latest (support low, anchor high): a higher high after a higher low."""
+    highs = [s for s in swings if s.kind == "high"]
+    lows = [s for s in swings if s.kind == "low"]
+    for i in range(len(highs) - 1, 0, -1):
+        high = highs[i]
+        if high.price <= highs[i - 1].price:
+            continue
+        before = [s for s in lows if s.index < high.index]
+        if len(before) >= 2 and before[-1].price > before[-2].price:
+            return before[-1], high
+    return None
+
+
+def _rose(series: list[float], t: int, n_bars: int) -> bool:
+    """``series`` is aligned to the last bar; False when bar ``t`` has no data."""
+    i = t - (n_bars - len(series))
+    return i >= 1 and series[i] > series[i - 1]
+
+
+def _relative_strength(bars: list[dict], benchmark_bars: list[dict] | None, t: int) -> float | None:
+    """Symbol minus benchmark return over the window (real prices), or None."""
+    if not benchmark_bars or t < RS_WINDOW_BARS:
+        return None
+    by_time: dict = {}
+    for b in benchmark_bars:
+        key = b.get("time")
+        if key is None or key in by_time:
+            return None
+        by_time[key] = b
+    start, end = bars[t - RS_WINDOW_BARS], bars[t]
+    ref_start, ref_end = by_time.get(start.get("time")), by_time.get(end.get("time"))
+    if ref_start is None or ref_end is None or not _all_bars_valid([ref_start, ref_end]):
+        return None
+    return end["close"] / start["close"] - ref_end["close"] / ref_start["close"]
+
+
+def assess_setup(
+    bars: list[dict],
+    *,
+    direction: str,
+    horizon_preset: str,
+    swing_left: int,
+    swing_right: int,
+    primary_thesis_intact: bool | None,
+    alignment: str | None = None,  # read by the reversal evidence (ticket 2)
+    benchmark_bars: list[dict] | None = None,
+    forming_bar: dict | None = None,
+) -> SetupAssessment:
+    """Judge the current setup from settled pullback-timeframe bars, oldest first."""
+    if direction not in ("Bullish", "Bearish"):
+        raise ValueError(f"unknown direction: {direction!r}")
+    if horizon_preset not in BREAK_TOLERANCE_ATR:
+        raise ValueError(f"unknown horizon_preset: {horizon_preset!r}")
+    if swing_left < 1 or swing_right < 1:
+        raise ValueError("swing_left and swing_right must be >= 1")
+    if not _all_bars_valid(bars) or not all(_valid_volume(b) for b in bars):
+        return _unavailable("invalid_bar_data")
+
+    sign = 1.0 if direction == "Bullish" else -1.0
+    view = bars if direction == "Bullish" else [_reflect(b) for b in bars]
+    swings = _detect_confirmed_swings(view, swing_left, swing_right)
+    anchor = _find_anchor(swings)
+    if anchor is None:
+        return _unavailable("no_confirmed_thesis")
+    low, high = anchor
+    if high.index < ATR_PERIOD:
+        return _unavailable("insufficient_bars")
+
+    n = len(view)
+    support = low.price
+    tolerance = BREAK_TOLERANCE_ATR[horizon_preset]
+    closes = [b["close"] for b in view]
+    rsi = _rsi(closes, RSI_PERIOD)
+    hist = _macd_histogram(closes, MACD_FAST, MACD_SLOW, MACD_SIGNAL)
+    swing_lows = [s for s in swings if s.kind == "low"]
+
+    def recovery(t: int, breach_open: bool) -> tuple[str, ...]:
+        close = closes[t]
+        groups = []
+        if (
+            close > view[t - 1]["high"]
+            or (breach_open and close > support)
+            or any(
+                s.index > peak
+                and s.confirmed_at_index <= t
+                and s.price >= boundary
+                and all(view[j]["low"] >= s.price for j in range(s.index + 1, t + 1))
+                for s in swing_lows
+            )
+        ):
+            groups.append("price_structure")
+        # RSI and MACD are correlated: one group.
+        if _rose(rsi, t, n) or _rose(hist, t, n):
+            groups.append("momentum")
+        if t >= VOLUME_AVERAGE_BARS and close > closes[t - 1]:
+            average = sum(b["volume"] for b in view[t - VOLUME_AVERAGE_BARS:t]) / VOLUME_AVERAGE_BARS
+            if view[t]["volume"] > average:
+                groups.append("volume")
+        strength = _relative_strength(bars, benchmark_bars, t)
+        if strength is not None and sign * strength > 0:
+            groups.append("relative_strength")
+        return tuple(groups)
+
+    def qualified(groups: tuple[str, ...]) -> bool:
+        return "price_structure" in groups and len(groups) >= 2
+
+    highest = peak = high.index
+    atr_pre = boundary = 0.0
+    breach_open = broken = reclaimed = False
+    groups: tuple[str, ...] = ()
+
+    def freeze_reference() -> bool:
+        nonlocal peak, atr_pre, boundary
+        peak = highest
+        atr_pre = _atr(view[: peak + 1], ATR_PERIOD)
+        boundary = support - tolerance * atr_pre
+        return atr_pre > 0
+
+    for t in range(high.index + 1, n):
+        if view[t]["high"] > view[highest]["high"]:
+            highest = t
+        if not breach_open and not broken and not freeze_reference():
+            return _unavailable("zero_atr")
+        close = closes[t]
+        if t == n - 1:
+            groups = recovery(t, breach_open)
+        if broken:
+            continue
+        if not breach_open:
+            breach_open = close < boundary
+        elif (close < boundary and closes[t - 1] < boundary) or (
+            view[t]["high"] >= support and close <= support
+        ):
+            broken = True
+        elif close > support and qualified(recovery(t, breach_open)):
+            breach_open = False
+            reclaimed = True
+            if not freeze_reference():
+                return _unavailable("zero_atr")
+
+    if broken:
+        state: StructuralState = "Broken"
+    elif breach_open or (reclaimed and primary_thesis_intact is not True):
+        state = "Breached"
+    elif view[-1]["low"] <= support:
+        state = "Under Pressure"
+    else:
+        state = "Intact"
+
+    forming_close = forming_bar.get("close") if isinstance(forming_bar, Mapping) else None
+    forming_warning = (
+        isinstance(forming_close, (int, float))
+        and math.isfinite(forming_close)
+        and forming_close > 0
+        and sign * forming_close < boundary
+    )
+
+    return SetupAssessment(
+        structural_state=state,
+        setup_ended=broken,
+        reason="ok",
+        forming_warning=forming_warning,
+        support=sign * support,
+        boundary=sign * boundary,
+        peak_price=sign * view[peak]["high"],
+        atr_pre=atr_pre,
+        support_index=low.index,
+        anchor_index=high.index,
+        peak_index=peak,
+        recovery_groups=groups,
+        recovery_qualified=qualified(groups),
+    )
