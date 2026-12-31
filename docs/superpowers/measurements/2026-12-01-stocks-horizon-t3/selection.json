@@ -1,0 +1,31 @@
+{
+ "code_sha256": "bf2b62e791fa2bbc8f98a175bd3b3a5ffee43209c874d4384514afacff1491ed",
+ "decision_id": "STOCKS-HORIZON-T3-PROTOCOL-2026-12-01",
+ "export_manifest_sha256": "5cd0b3cca2b0bdd362dc1354590e4cd93c335b652bf50f500cecf8745ccc7b8c",
+ "horizons": {
+  "Position": {
+   "J": 0.025957702300502223,
+   "candidates_tried": 286,
+   "reason": "selected",
+   "weights": {
+    "pullback": 0.9,
+    "trend": 0.0,
+    "trigger": 0.0,
+    "vol": 0.1
+   }
+  },
+  "Swing": {
+   "J": 0.04213694569129617,
+   "candidates_tried": 286,
+   "reason": "selected",
+   "weights": {
+    "pullback": 1.0,
+    "trend": 0.0,
+    "trigger": 0.0,
+    "vol": 0.0
+   }
+  }
+ },
+ "schema": 1,
+ "signals_manifest_sha256": "d5c2eb2c0e99ae0e92e644af6b4f173ef40ef6b341bf02537049da973f51430d"
+}

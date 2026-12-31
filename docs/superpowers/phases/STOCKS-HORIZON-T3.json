@@ -3,10 +3,10 @@
   "name": "Scorer research: pre-registered protocol (ticket 07), then evidence and policy after Kenneth approves (#117)",
   "status": "in_progress",
   "tracking_issue": 117,
-  "branch": "board/stocks-horizon-t3-3f18e88d",
+  "branch": "board/stocks-horizon-t3-results-20261225",
   "size": "XL",
   "complexity": 5,
-  "completion_pct": 15,
+  "completion_pct": 80,
   "plan": "docs/superpowers/plans/2026-12-01-stocks-horizon-t3-protocol.md",
   "audit_rounds": 2,
   "audit_clean": false,
@@ -34,6 +34,6 @@
     "decision C4-ROUND1-2026-10-05 Q1"
   ],
   "summary": "Re-tune the 5-rule stock scorer with a held-out period, re-measure, then decide C4 Q1 (score shown as a filter). This session: protocol only; tickets 08 and 09 wait for Kenneth's protocol approval.",
-  "note": "2026-12-01. Protocol plan stage clean after 2 rounds (round 2: 0 gate findings, fresh auditor). Protocol approved by Kenneth 2026-12-01 (decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01). Ticket 08 (research script, mini-PC run) is next; ticket 09 waits for the J1 report. The protocol is the deliverable of this docs PR. Live weights unchanged. Live weights stay unchanged under every outcome.",
+  "note": "2026-12-01: Protocol plan stage clean after 2 rounds (round 2: 0 gate findings, fresh auditor). Protocol approved by Kenneth 2026-12-01 (decision STOCKS-HORIZON-T3-PROTOCOL-2026-12-01). || 2026-12-25: Ticket 08 mini-PC run completed (pinned commit 8a7b9bb36022eaadedb60869b88b58e766518590, code_sha256 bf2b62e791fa2bbc8f98a175bd3b3a5ffee43209c874d4384514afacff1491ed, signals_manifest sha256 d5c2eb2c0e99ae0e92e644af6b4f173ef40ef6b341bf02537049da973f51430d; evidence in docs/superpowers/measurements/2026-12-01-stocks-horizon-t3/). Pre-holdout freeze approved by Kenneth 2026-12-25 and pushed (48651565f) before unsealing. Single-look 2010-2016 holdout (151122 rows): live weights INVERTED on Swing Bullish (-0.025) & Swing Bearish (-0.035), NO EVIDENCE on Position Bullish (+0.004) & Position Bearish (-0.013); ranking/filter supported=False for all 4 live cells. Selected candidate (Swing: 100% pullback; Position: 90% pullback / 10% vol) beat live on Swing (J +0.045 vs -0.030, diff +0.074 [+0.051,+0.098], p_adj=0.001 -> worth taking to ticket 09; ranking True, filter False) and was no change on Position (diff +0.021 [-0.002,+0.046], p_adj=0.044). Ticket 09 (ranking-vs-filter policy doc and decision, C4 Q1) is next after J1 adoption in Settings. Live weights remain unchanged under every outcome.",
   "seq": 9
 }
