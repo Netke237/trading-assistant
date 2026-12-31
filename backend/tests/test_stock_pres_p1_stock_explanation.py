@@ -17,7 +17,8 @@ import pytest
 from app.routers import stock_scan as ss
 from app.schemas import StockExplanation
 from app.schemas.stock_scan import PositionCardOut, StockScanResult
-from app.scoring.stock_scorer import RuleResult, StockScoreCard, score_stock as _real_score_stock
+from app.scoring.stock_scorer import RuleResult, StockScoreCard
+from app.scoring.trend_dispatch import score_stock as _real_score_stock
 from tests.test_scan_bearish_unvalidated import stock_client  # noqa: F401 -- fixture reused
 
 _FIXTURES = Path(__file__).parent / "fixtures"

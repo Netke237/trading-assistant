@@ -1,5 +1,5 @@
 """Parity, gating, config-freeze, and StockExplanation tests for 4-method trend
-dispatch in ``app.scoring.stock_scorer`` (#1143).
+dispatch in ``app.scoring.trend_dispatch`` (#1143, #1173).
 """
 from __future__ import annotations
 
@@ -16,10 +16,9 @@ import pytest
 from app.schemas import StockExplanation
 from app.scoring.stock_scorer import (
     SCORING_VERSION,
-    _rule_trend,
     resolve_rs_benchmark,
-    score_stock,
 )
+from app.scoring.trend_dispatch import rule_trend, score_stock
 from app.scoring.trend_methods import load_trend_methods_config
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "trend_methods_p023.json"
@@ -567,8 +566,8 @@ class TestFourMethodDispatchAndGating:
         assert card.explanation["composite_score_unavailable"] is True
         assert any(c["name"] == "trend_method_gate" and c["status"] == "REJECT" for c in card.explanation["caps"])
 
-        # Direct _rule_trend call returns RuleResult with no silent crossover fallback.
-        direct = _rule_trend([b["close"] for b in bars_up], {"trend": {"method": "bogus_method", "crossover": {}}})
+        # Direct rule_trend call returns RuleResult with no silent crossover fallback.
+        direct = rule_trend([b["close"] for b in bars_up], {"trend": {"method": "bogus_method", "crossover": {}}})
         assert direct.status == "REJECT"
         assert direct.measured is False
         assert direct.detail["reason"] == "unknown_trend_method"
