@@ -14,13 +14,16 @@
     "path": "backend/app/services/portfolio_overlap.py",
     "pattern": "def analyze_portfolio_overlap"
   },
-  "audit_rounds": 0,
+  "audit_rounds": 1,
   "audit_clean": false,
   "plan_audit_clean": false,
-  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 reconciles integration/trend-validation-875 with origin/main (docs/state only, 0 conflicts). Plan drafted; plan audit pending.",
+  "note": "Isolated backend + plan slice started on Kenneth's chat approval while #952 remains open and Batch D UI preview approval is pending. Sync PR #1171 reconciles integration/trend-validation-875 with origin/main (docs/state only, 0 conflicts). Plan round 1 (fresh independent research auditor, pro, 85f90282b): 9 gate findings (F1 transposed option format, F2 ExposureHold _uncovered_notional vs qty subtraction, F3 EnforceableBaseline USD/FX/multiplier/case checks, F4 unknown-classification tainting, F5 ReturnSeries prev_date+date pairing, F6 IEEE-754 constant-series zero-variance guard, F7 full ReturnSeries validator, F8 hedged-bucket net delta vs mixed rule, F9 FxRates.base_currency), all fixed; plan round 2 pending.",
   "seq": 23,
   "plan_stage": {
-    "rounds": 0,
-    "clean": false
+    "rounds": 1,
+    "clean": false,
+    "reviewer": "fresh independent research auditor (pro)",
+    "reviewed": "plan at 85f90282b",
+    "findings": 9
   }
 }
