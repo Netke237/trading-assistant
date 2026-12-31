@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p03-f56ae0c3",
       "claimed_at": "2026-12-31T04:50:26Z",
-      "expires_at": "2026-12-31T07:52:37Z",
+      "expires_at": "2026-12-31T07:55:05Z",
       "note": "#941 P03.1 reversals and structural failures",
       "task": "TREND-VALIDATION-P03"
     }
