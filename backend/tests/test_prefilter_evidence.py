@@ -359,6 +359,20 @@ def test_confirmed_respects_the_alignment_ceiling(alignment, result, reason, dir
         assert (evidence.pass_blocked, evidence.pass_block_reasons) == (True, (reason,))
 
 
+@pytest.mark.parametrize("direction", ["Bullish", "Bearish"])
+@pytest.mark.parametrize("alignment", ["Emerging", "Countertrend", None])
+def test_recovery_watch_is_for_unconfirmed_setups_only(alignment, direction):
+    bars = series(BASE, {"close": 112, "volume": 2000})
+    if direction == "Bearish":
+        bars = [mirror(b) for b in bars]
+    setup = dataclasses.replace(run(bars, direction), risk="Elevated")
+    card = complete_card(alignment=alignment, direction=direction)
+    evidence = build(card, setup, direction=direction)
+    assert evidence.stage == "Confirmed"
+    assert evidence.list_outcome == "diagnostic"
+    assert evidence.pass_blocked is True
+
+
 @pytest.mark.parametrize(
     "card_kwargs",
     [{"unmeasured": ("vol",)}, {"raws": {"trend": 58, "pullback": 58, "event": 58, "vol": 58}}],
