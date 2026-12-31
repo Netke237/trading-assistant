@@ -1,0 +1,25 @@
+{
+ "cik": 58492,
+ "entityName": "LEGGETT & PLATT INC",
+ "facts": {"us-gaap": {
+  "NetIncomeLoss": {"units": {"USD": [
+   {"start": "2024-01-01", "end": "2024-12-31", "val": -511500000, "accn": "0000058492-25-000136", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-26"},
+   {"start": "2024-01-01", "end": "2024-12-31", "val": -511500000, "accn": "0000058492-26-000107", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-26"}
+  ]}},
+  "LongTermDebtAndCapitalLeaseObligations": {"units": {"USD": [
+   {"end": "2024-12-31", "val": 1862800000, "accn": "0000058492-25-000136", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-26"},
+   {"end": "2024-12-31", "val": 1862800000, "accn": "0000058492-26-000107", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-26", "frame": "CY2024Q4I"}
+  ]}},
+  "LongTermDebtAndCapitalLeaseObligationsCurrent": {"units": {"USD": [
+   {"end": "2024-12-31", "val": 1300000, "accn": "0000058492-25-000136", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-26"},
+   {"end": "2024-12-31", "val": 1300000, "accn": "0000058492-26-000107", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-26", "frame": "CY2024Q4I"}
+  ]}},
+  "CommercialPaper": {"units": {"USD": [
+   {"end": "2024-12-31", "val": 368000000, "accn": "0000058492-25-000136", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-26", "frame": "CY2024Q4I"}
+  ]}},
+  "DebtCurrent": {"units": {"USD": [
+   {"end": "2024-12-31", "val": 1300000, "accn": "0000058492-25-000136", "fy": 2024, "fp": "FY", "form": "10-K", "filed": "2025-02-26"},
+   {"end": "2024-12-31", "val": 1300000, "accn": "0000058492-26-000107", "fy": 2025, "fp": "FY", "form": "10-K", "filed": "2026-02-26", "frame": "CY2024Q4I"}
+  ]}}
+ }}
+}

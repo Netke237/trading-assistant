@@ -1,0 +1,43 @@
+name: Branch drift
+
+# Warning-only check: flags open PRs targeting `main` or `integration/*` whose
+# merge-base drifts past 25 commits or 24h behind the base tip, or whose
+# `git merge-tree` reports conflicts. Never blocks merges.
+on:
+  schedule:
+    - cron: "0 7 * * *"
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - "integration/**"
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  branch-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check branch drift and merge conflicts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            git fetch origin --prune
+            python scripts/check_branch_drift.py --pr "$PR_NUMBER"
+          else
+            git fetch origin --prune
+            python scripts/check_branch_drift.py
+          fi
