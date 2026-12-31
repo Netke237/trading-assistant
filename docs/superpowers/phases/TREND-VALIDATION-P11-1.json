@@ -7,15 +7,15 @@
   "size": "M",
   "complexity": 4,
   "priority": "P2",
-  "completion_pct": 85,
+  "completion_pct": 90,
   "plan": "docs/search-profiles/redesign/P11-961-replay-parity-plan.md",
   "verify": {
     "kind": "present",
     "path": "backend/tests/test_tuning_simulator_parity.py",
     "pattern": "replay_parity_p11_1\\.json"
   },
-  "audit_rounds": 3,
-  "audit_clean": false,
+  "audit_rounds": 4,
+  "audit_clean": true,
   "plan_audit_clean": true,
   "plan_stage": {
     "rounds": 3,
@@ -25,6 +25,6 @@
     "reviewed": "plan at 1ea7fd81c",
     "findings": 0
   },
-  "note": "P11.1 plan round 1 (26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (26f445ea7..b5ab0c280): 3 gate findings (R2-F1..R2-F3), fixed in 1ea7fd81c. Plan round 3 (b5ab0c280..1ea7fd81c): 0 gate findings. Plan stage clean. Built at 4ce8af252 (42 parity scenarios + 8 divergences + walk_forward/optimizer/Settings baselines; 207 passed, 1 skipped; 5/5 sabotage checks RED). Single pocock-code-review run (0 blocking gate findings; status updated to built + small advisory fixes); awaiting code audit round 1.",
+  "note": "P11.1 plan round 1 (26f445ea7): 4 gate findings (F1-F4), fixed in b5ab0c280. Plan round 2 (26f445ea7..b5ab0c280): 3 gate findings (R2-F1..R2-F3), fixed in 1ea7fd81c. Plan round 3 (b5ab0c280..1ea7fd81c): 0 gate findings. Plan stage clean. Built at 4ce8af252 (42 parity scenarios + 8 divergences + walk_forward/optimizer/Settings baselines; 207 passed, 1 skipped; 5/5 sabotage checks RED). Single pocock-code-review run (0 blocking gate findings; status updated to built + advisory fixes in 08ffd654c). Code round 1 (continuous round 4, fresh independent research auditor, Gemini Helium High, 2c91c8495..08ffd654c): 0 gate findings. Audited head 08ffd654c; PR into integration/trend-validation-875.",
   "seq": 23
 }
