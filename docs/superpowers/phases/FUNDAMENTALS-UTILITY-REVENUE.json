@@ -21,7 +21,13 @@
     "reviewer": "round 1: fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud), plan e2fea4575: 0 gate findings, checked on the cached SEC records of all 72 filers with the tag."
   },
   "plan_audit_clean": true,
-  "audit_rounds": 1,
-  "audit_clean": false,
-  "seq": 20
+  "audit_rounds": 2,
+  "audit_clean": true,
+  "seq": 20,
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "round 2 (code round 1): fresh auditor (Opus, general-purpose with the gate-auditor brief), diff origin/main..a34638ed: 0 gate findings, no fixes, nothing outstanding. All 72 filers with the tag re-fetched, replayed at every past 10-K filing date; sabotage check red both ways."
+  }
 }
