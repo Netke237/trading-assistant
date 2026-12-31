@@ -2,7 +2,6 @@
   "id": "FUNDAMENTALS-UTILITY-REVENUE",
   "name": "Read utility revenue under RegulatedAndUnregulatedOperatingRevenue as last yearly fallback (#1102)",
   "status": "shipped",
-  "archived": true,
   "merged": "PR #1161 merged by Kenneth 2026-12-31 08:40 UTC, merge commit 51be48613d1a7610123c3a6d9989663566c568a6",
   "tracking_issue": 1102,
   "branch": "board/fundamentals-utility-revenue-beb0cde0",
