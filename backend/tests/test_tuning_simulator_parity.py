@@ -307,6 +307,184 @@ def test_allowed_mask_blocks_entries_on_its_false_bars():
     assert all(t.entry_date != free[0].entry_date for t in blocked)
 
 
+# ── frozen P11.1 baseline parity fixtures (#961) ────────────────────────────
+
+_P11_FIXTURE = _FIXTURES / "replay_parity_p11_1.json"
+
+
+def _p11_load() -> dict:
+    return json.loads(_P11_FIXTURE.read_text(encoding="utf-8"))
+
+
+def _p11_decode(v):
+    if v == "__NaN__":
+        return float("nan")
+    if v == "__Inf__":
+        return float("inf")
+    if v == "__NegInf__":
+        return float("-inf")
+    return v
+
+
+def _p11_build_bars(spec: dict, meta: dict) -> list[dict]:
+    n = spec.get("n_bars", meta["base_n_bars"])
+    start = date.fromisoformat(spec.get("start_date", meta["base_start_date"]))
+    holidays = {date.fromisoformat(h) for h in spec.get("holidays", [])}
+    price = float(spec.get("base_price", meta["base_price"]))
+    dates = _business_days(start, n, holidays)
+    bars = [
+        {"time": d.isoformat(), "open": price, "high": price + 0.5,
+         "low": price - 0.5, "close": price, "volume": 1000.0}
+        for d in dates
+    ]
+    for idx_s, patch in spec.get("overrides", {}).items():
+        idx = int(idx_s)
+        for k, v in patch.items():
+            bars[idx][k] = _p11_decode(v)
+    drop = {int(i) for i in spec.get("drop_indices", [])}
+    if drop:
+        bars = [b for i, b in enumerate(bars) if i not in drop]
+    if spec.get("tz_suffix"):
+        suf = spec["tz_suffix"]
+        for b in bars:
+            b["time"] = b["time"] + suf
+    for dst_s, src_s in spec.get("duplicate_time", {}).items():
+        bars[int(dst_s)]["time"] = bars[int(src_s)]["time"]
+    for a, b_i in spec.get("swap_times", []):
+        bars[a]["time"], bars[b_i]["time"] = bars[b_i]["time"], bars[a]["time"]
+    if spec.get("omit_time"):
+        for b in bars:
+            b.pop("time", None)
+    return bars
+
+
+def _p11_build_signals(spec: dict, n_bars: int):
+    from app.services.horizon_tuning.signals import SignalPoint
+    sigs: list[SignalPoint | None] = [None] * n_bars
+    for idx_s, s in spec.get("signals", {}).items():
+        sigs[int(idx_s)] = SignalPoint(float(s["entry"]), float(s["stop"]), float(s["target"]))
+    return sigs
+
+
+def _p11_run_bt(monkeypatch, bars: list[dict], sigs: list, spec: dict):
+    import app.services.strategy_engine as se
+
+    def _planted(slice_bars, *, direction, **_kw):
+        idx = len(slice_bars) - 1
+        sp = sigs[idx] if 0 <= idx < len(sigs) else None
+        if sp is None:
+            return None
+        return se.StrategySignal(
+            strategy="pullback_ema", direction=direction,
+            entry_price=sp.entry, stop_price=sp.stop, target_price=sp.target, atr=1.0,
+        )
+
+    monkeypatch.setattr(se, "pullback_ema_signal", _planted)
+    es = date.fromisoformat(spec["entry_start"]) if spec.get("entry_start") else None
+    ee = date.fromisoformat(spec["entry_end"]) if spec.get("entry_end") else None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        res, trades = run_strategy_backtest_trades(
+            bars, strategy="pullback_ema", direction=spec["direction"],
+            min_trades=1, commission=float(spec["commission"]),
+            hold_max_days=spec.get("hold_max_days"), entry_start=es, entry_end=ee,
+        )
+    dropped = sum(1 for w in caught if "Some trades remain open" in str(w.message))
+    unsorted_warn = any("not sorted in ascending order" in str(w.message) for w in caught)
+    return res, trades, dropped, unsorted_warn
+
+
+def _p11_run_sim(bars: list[dict], sigs: list, spec: dict):
+    es = date.fromisoformat(spec["entry_start"]) if spec.get("entry_start") else None
+    ee = date.fromisoformat(spec["entry_end"]) if spec.get("entry_end") else None
+    return simulate_trades(
+        bars, sigs, direction=spec["direction"],
+        commission=float(spec["commission"]),
+        hold_max_days=spec.get("hold_max_days"),
+        entry_start=es, entry_end=ee, allowed=None,
+    )
+
+
+def _p11_assert_trades_match_frozen(trades, dropped: int, expected: list[dict], exp_dropped: int, label: str):
+    assert dropped == exp_dropped, f"{label}: dropped {dropped} != {exp_dropped}"
+    assert len(trades) == len(expected), f"{label}: {len(trades)} trades != {len(expected)}"
+    for k, (got, exp) in enumerate(zip(trades, expected)):
+        where = f"{label}[{k}]"
+        assert got.entry_date.isoformat() == exp["entry_date"], where
+        assert got.exit_date.isoformat() == exp["exit_date"], where
+        assert got.exit_reason == exp["exit_reason"], where
+        assert got.size == exp["size"], f"{where} size {got.size} != {exp['size']}"
+        assert math.isclose(got.entry_price, exp["entry_price"], rel_tol=0, abs_tol=_TOL), where
+        assert math.isclose(got.exit_price, exp["exit_price"], rel_tol=0, abs_tol=_TOL), where
+        assert math.isclose(got.net_return_pct, exp["net_return_pct"], rel_tol=0, abs_tol=_TOL), where
+
+
+_P11_DATA = _p11_load()
+
+
+def test_p11_1_fixture_metadata_pinned():
+    import sys
+    from app.services.horizon_tuning import simulate as sim_mod
+
+    meta = _P11_DATA["meta"]
+    assert meta["backtesting_version"] == backtesting.__version__ == "0.6.6"
+    assert meta["python_minor"] == f"{sys.version_info.major}.{sys.version_info.minor}" == "3.11"
+    assert meta["cash"] == sim_mod._CASH == 100_000.0
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    _P11_DATA["trade_scenarios"],
+    ids=[s["name"] for s in _P11_DATA["trade_scenarios"]],
+)
+def test_p11_1_replay_parity_scenario(monkeypatch, scenario):
+    """Frozen P11.1 baseline: costs, DAY limits, fill-bar deferral, time exits,
+    gaps, stop-first ambiguity, overlap, missing bars/quotes, sizing and timestamps."""
+    bars = _p11_build_bars(scenario, _P11_DATA["meta"])
+    sigs = _p11_build_signals(scenario, len(bars))
+    _, bt_trades, bt_dropped, _ = _p11_run_bt(monkeypatch, bars, sigs, scenario)
+    sim = _p11_run_sim(bars, sigs, scenario)
+    label = scenario["name"]
+    _assert_same(bt_trades, bt_dropped, sim, label)
+    _p11_assert_trades_match_frozen(
+        bt_trades, bt_dropped, scenario["expected_trades"], scenario["expected_dropped_open"], f"{label}/bt"
+    )
+    _p11_assert_trades_match_frozen(
+        sim, sim.dropped_open, scenario["expected_trades"], scenario["expected_dropped_open"], f"{label}/sim"
+    )
+
+
+@pytest.mark.parametrize(
+    "name,scenario",
+    sorted(_P11_DATA["divergence_scenarios"].items()),
+)
+def test_p11_1_documented_baseline_divergence(monkeypatch, name, scenario):
+    """Explicitly pin known baseline divergences between run_strategy_backtest_trades
+    and simulate_trades so no silent behavior change slips in before P11.2."""
+    bars = _p11_build_bars(scenario, _P11_DATA["meta"])
+    sigs = _p11_build_signals(scenario, len(bars))
+    bt_res, bt_trades, bt_dropped, bt_unsorted = _p11_run_bt(monkeypatch, bars, sigs, scenario)
+    exp_bt = scenario["bt"]
+    assert bt_res.summary_text == exp_bt["summary_text"], name
+    if "dropped_open" in exp_bt:
+        _p11_assert_trades_match_frozen(bt_trades, bt_dropped, exp_bt["trades"], exp_bt["dropped_open"], f"{name}/bt")
+    else:
+        assert bt_trades == exp_bt["trades"], name
+    if "unsorted_warning" in exp_bt:
+        assert bt_unsorted is exp_bt["unsorted_warning"], name
+    exp_sim = scenario.get("sim")
+    if exp_sim is None:
+        return
+    if exp_sim["status"] == "raises":
+        with pytest.raises(Exception) as exc_info:
+            _p11_run_sim(bars, sigs, scenario)
+        assert type(exc_info.value).__name__ == exp_sim["exc_type"], name
+        assert str(exc_info.value) == exp_sim["exc_msg"], name
+    else:
+        sim = _p11_run_sim(bars, sigs, scenario)
+        _p11_assert_trades_match_frozen(sim, sim.dropped_open, exp_sim["trades"], exp_sim["dropped_open"], f"{name}/sim")
+
+
 # ── full product (slow) ──────────────────────────────────────────────────────
 
 @pytest.mark.slow

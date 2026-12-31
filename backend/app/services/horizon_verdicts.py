@@ -30,6 +30,7 @@ cell is ``UNVALIDATED(no_evidence)``; nothing here raises into a scan.
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 import json
 import logging
@@ -81,6 +82,20 @@ def _sha(data: str | bytes) -> str:
 def final_params_hash(params: Any) -> str:
     """sha256 of the canonical JSON of a row's ``final_params`` (defined once, here)."""
     return _sha(canonical_json(params))
+
+
+def stored_params(strategy: str, params: dict) -> dict:
+    """The one form Adopt writes and the verdict compares. ``mean_reversion_multi`` is tuned with
+    dotted keys (``"<variant>.<name>"``) but a scan reads ``variant_params.<variant>.<name>``; every
+    other key, and every other strategy, is copied as it is. The input is not mutated."""
+    if strategy != "mean_reversion_multi":
+        return copy.deepcopy(params)
+    out = {k: copy.deepcopy(v) for k, v in params.items() if "." not in k}
+    for key, value in params.items():
+        if "." in key:
+            variant, name = key.split(".", 1)
+            out.setdefault("variant_params", {}).setdefault(variant, {})[name] = copy.deepcopy(value)
+    return out
 
 
 def _lf(data: str | bytes) -> bytes:
@@ -375,6 +390,19 @@ def _active_block(doc: dict, strategy: str, direction: str, horizon: str) -> Any
     return active.get(horizon) if isinstance(active, dict) else None
 
 
+def _drops_a_tuned_variant(doc: dict, strategy: str, direction: str, expected: dict, active: dict) -> bool:
+    """True when ``variant_params`` names a variant a scan would not run: the profile's
+    ``variants``, else the direction baseline's."""
+    tuned = expected.get("variant_params")
+    if not tuned:
+        return False
+    variants = active.get("variants")
+    if variants is None:
+        strat = (doc.get("strategies") or {}).get(strategy) or {}
+        variants = ((strat.get("active") or {}).get(direction.lower()) or {}).get("variants")
+    return not set(tuned) <= set(variants or [])
+
+
 # ── cell verdict ─────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -455,6 +483,11 @@ def _cell_verdict(strategy: str, direction: str, horizon: str, root: Path, verdi
             or adopted.get("params_hash") != cell["final_params_hash"]):
         return CellVerdict(UNVALIDATED, STALE_EVIDENCE, **common)
     active = _active_block(doc, strategy, direction, horizon)
-    if final_params_hash(active) != cell["final_params_hash"]:
+    if isinstance(cell.get("final_params"), dict):
+        expected = stored_params(strategy, cell["final_params"])
+        if (final_params_hash(active) != final_params_hash(expected)
+                or _drops_a_tuned_variant(doc, strategy, direction, expected, active)):
+            return CellVerdict(UNVALIDATED, PARAMS_MISMATCH, **common)
+    elif final_params_hash(active) != cell["final_params_hash"]:
         return CellVerdict(UNVALIDATED, PARAMS_MISMATCH, **common)
     return CellVerdict(ADOPTED, None, adopted_at=adopted.get("adopted_at"), **common)

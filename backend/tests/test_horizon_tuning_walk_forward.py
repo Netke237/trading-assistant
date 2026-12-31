@@ -372,3 +372,197 @@ def test_process_pool_matches_in_process(tmp_path):
 def test_workers_above_one_need_a_cache():
     with pytest.raises(ValueError, match="cache"):
         wfc.tune_cell(CELL_SWING, _data({"A": _sawtooth(CAL[:500])}, grid={"k": [5]}, workers=2))
+
+
+# ── frozen P11.1 baseline & Settings conventions (#961) ─────────────────────
+
+def _p11_fixture() -> dict:
+    import json
+    from pathlib import Path
+    path = Path(__file__).parent / "fixtures" / "replay_parity_p11_1.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_p11_1_walk_forward_baseline_frozen():
+    from app.services import walk_forward as wf
+
+    fx = _p11_fixture()
+    wfb = fx["walk_forward_baseline"]
+
+    rolling = wf.build_folds(date(2020, 1, 1), date(2022, 1, 1), train_months=12, test_months=3, anchored=False)
+    anchored = wf.build_folds(date(2020, 1, 1), date(2022, 1, 1), train_months=12, test_months=3, anchored=True)
+    ser = lambda fs: [{k: getattr(f, k).isoformat() for k in ("train_start", "train_end", "test_start", "test_end")} for f in fs]
+    assert ser(rolling) == wfb["rolling_folds"]
+    assert ser(anchored) == wfb["anchored_folds"]
+    # Rolling train windows overlap; test windows partition cleanly.
+    assert rolling[1].train_start < rolling[0].train_end
+    for a, b in zip(rolling, rolling[1:]):
+        assert a.test_end == b.test_start
+
+    assert wf.commission_for({}) == wfb["commission_for_default"]
+    assert wf.commission_for({"fee_pct": 0.001, "slippage_pct": 0.001}) == wfb["commission_for_explicit"]
+    assert wf.commission_for({"fee_pct": 0.0005, "slippage_pct": 0.0}) == wfb["commission_for_horizon_like"]
+
+    start = date.fromisoformat("2020-01-01")
+    wf_bars = []
+    d = start
+    while len(wf_bars) < 400:
+        if d.weekday() < 5:
+            wf_bars.append({"time": d.isoformat(), "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0, "volume": 1000.0})
+        d += timedelta(days=1)
+    wf.precompute_bar_dates(wf_bars)
+    sl_win, sl_scored = wf.slice_with_warmup(wf_bars, date(2021, 1, 1), date(2021, 4, 1))
+    assert {"len": len(sl_win), "n_scored": sl_scored, "first": sl_win[0]["time"], "last": sl_win[-1]["time"]} == wfb["slice_with_warmup"]
+
+    assert wf.consensus([
+        {"ema_period": 20, "ma_type": "EMA", "tolerance": 0.04},
+        {"ema_period": 50, "ma_type": "EMA", "tolerance": 0.06},
+        {"ema_period": 50, "ma_type": "SMA", "tolerance": 0.08},
+    ]) == wfb["consensus"]
+    assert wf.consistency([5.0, -2.0, 3.0, 0.0]) == wfb["consistency"]
+    assert wf.degradation_pct(in_sample=20.0, walk_forward=5.0) == wfb["degradation_positive_is"]
+    assert wf.degradation_pct(in_sample=-5.0, walk_forward=2.0) == wfb["degradation_non_positive_is"]
+    space = {"ema_period": [10, 20, 30, 40, 50], "ma_type": ["EMA", "SMA"]}
+    assert wf._complexity_penalty({"ema_period": 30, "ma_type": "SMA"}, space) == wfb["complexity_penalty_center"]
+    assert wf._complexity_penalty({"ema_period": 10, "ma_type": "SMA"}, space) == wfb["complexity_penalty_edge"]
+
+
+def test_p11_1_separate_settings_and_horizon_conventions_preserved():
+    from app.services import strategy_engine as se
+    from app.services import strategy_param_optimizer as opt
+    from app.services import strategy_param_store as store
+    from app.services import walk_forward as wf
+    from app.services.horizon_profiles import HOLD_MAX_DAYS
+
+    wfb = _p11_fixture()["walk_forward_baseline"]
+    sc = wfb["settings_constants"]
+    hc = wfb["horizon_constants"]
+
+    assert store.get_costs() == sc["costs"]
+    assert store.get_windows() == sc["windows"]
+    assert store.get_optimization_config() == sc["optimization"]
+    assert store._load().get("basket", {}).get("per_sector") == sc["basket_per_sector"]
+    assert wf.WARMUP_BARS == sc["warmup_bars"]
+    assert wf.MIN_SCORED_BARS == sc["min_scored_bars"]
+    assert opt._WARMUP_FETCH == sc["warmup_fetch"]
+
+    tc = get_tuning_config()
+    assert tc["cost_per_leg"] == hc["cost_per_leg"]
+    assert tc["stress_cost_per_leg"] == hc["stress_cost_per_leg"]
+    assert tc["held_out_months"] == hc["held_out_months"]
+    assert tc["exit_buffer_days"] == hc["exit_buffer_days"]
+    assert tc["windows"] == hc["windows"]
+    assert tc["min_train_trades"] == hc["min_train_trades"]
+    assert tc["min_folds_not_thin"] == hc["min_folds_not_thin"]
+    assert tc["basket"]["per_sector"] == hc["basket_per_sector"]
+    assert dict(HOLD_MAX_DAYS) == hc["hold_max_days"]
+    assert se.SIGNAL_WINDOW_BARS == hc["signal_window_bars"]
+
+    # Confirm the two conventions remain distinct.
+    assert wf.commission_for(store.get_costs()) != tc["cost_per_leg"]
+    assert store._load().get("basket", {}).get("per_sector") != tc["basket"]["per_sector"]
+    assert wf.WARMUP_BARS != se.SIGNAL_WINDOW_BARS
+
+
+def test_p11_1_optimizer_baseline_and_call_contract(monkeypatch):
+    import app.services.strategy_backtest as sb
+    import app.services.strategy_param_optimizer as opt
+    import app.services.walk_forward as wf
+
+    ob = _p11_fixture()["optimizer_baseline"]
+    for case in ob["build_proposal_cases"]:
+        assert opt.build_proposal(**case["input"]) == case["expected"], case["name"]
+
+    # Legacy Settings optimizer must pass commission=fee_pct+slippage_pct and
+    # must NOT pass hold_max_days or entry_end.
+    seen_calls: list[dict] = []
+
+    def _spy_bt(bars, **kw):
+        seen_calls.append(kw)
+        return sb.BacktestResult(
+            strategy=kw["strategy"], direction=kw["direction"],
+            n_trades=5, win_rate=0.6, total_return_pct=4.0,
+            max_drawdown_pct=-2.0, expectancy=0.5, sharpe=1.0,
+            confidence=None, passes_gate=False, summary_text="spy",
+        )
+
+    monkeypatch.setattr(wf, "run_strategy_backtest", _spy_bt)
+    monkeypatch.setattr(sb, "run_strategy_backtest", _spy_bt)
+    bars = _sawtooth(CAL[:600])
+    folds = wf.build_folds(CAL[400], CAL[599], train_months=4, test_months=2)
+    assert folds
+    opt._optimize_strategy_sync(
+        "pullback_ema", "Bullish", {"SYM": bars}, folds[:1],
+        {"ema_period": [20]}, {"fee_pct": 0.001, "slippage_pct": 0.001},
+        min_trades=1, min_consistency=0.0,
+    )
+    assert len(seen_calls) == 2
+    for kw in seen_calls:
+        assert kw["commission"] == pytest.approx(0.002)
+        assert "hold_max_days" not in kw
+        assert "entry_end" not in kw
+
+
+def test_p11_1_simulate_window_costs_overlap_and_timestamps():
+    from app.services.horizon_tuning.signals import SignalPoint
+
+    days = CAL[:600]
+    bars = _sawtooth(days)
+    # Bar 448 is phase 0 (close=100.0): entry=100, stop=90, target=105 -> fills
+    # on bar 449 (phase 1 open=100.0) and hits target on bar 453 (phase 5 high=105.5).
+    # Bar 450 fires while trade 1 is still open -> must be ignored.
+    sig_i = 448
+    assert sig_i % 7 == 0
+    fill_i = sig_i + 1
+    sigs: list[SignalPoint | None] = [None] * len(bars)
+    sigs[sig_i] = SignalPoint(100.0, 90.0, 105.0)
+    sigs[sig_i + 2] = SignalPoint(102.0, 92.0, 115.0)
+    state = wfc.SymbolState.build("X", bars, allowed_mask=[True] * len(bars))
+    base = wfc.simulate_window(
+        state, sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.0005, hold_max_days=15,
+    )
+    stress = wfc.simulate_window(
+        state, sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.002, hold_max_days=15,
+    )
+    assert len(base.trades) == len(stress.trades) == 1
+    assert base.trades[0].entry_date == days[fill_i]
+    # Exact per-leg cost delta: (105/100 - 1) - 0.0005 - 0.0005*1.05 = 0.048975 -> 4.8975%
+    assert base.trades[0].net_return_pct == pytest.approx(4.8975, abs=1e-9)
+    # Stress: (105/100 - 1) - 0.002 - 0.002*1.05 = 0.0459 -> 4.59%
+    assert stress.trades[0].net_return_pct == pytest.approx(4.59, abs=1e-9)
+
+    # Timezone-aware timestamps match naive dates cleanly inside bar_dates / simulate_window.
+    tz_bars = [{**b, "time": b["time"] + "T16:00:00-05:00"} for b in bars]
+    tz_state = wfc.SymbolState.build("X", tz_bars, allowed_mask=[True] * len(tz_bars))
+    assert tz_state.dates == state.dates
+    tz_win = wfc.simulate_window(
+        tz_state, sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.0005, hold_max_days=15,
+    )
+    assert tz_win.trades == base.trades
+
+    # Duplicate timestamp does not crash bar_dates or simulate_window and keeps index order.
+    dup_bars = copy.deepcopy(bars)
+    dup_bars[sig_i + 3]["time"] = dup_bars[sig_i + 2]["time"]
+    dup_state = wfc.SymbolState.build("X", dup_bars, allowed_mask=[True] * len(dup_bars))
+    assert dup_state.dates[sig_i + 3] == dup_state.dates[sig_i + 2]
+    assert len(dup_state.dates) == len(bars)
+    dup_win = wfc.simulate_window(
+        dup_state, sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.0005, hold_max_days=15,
+    )
+    assert dup_win.trades == base.trades
+
+    # Multi-day halt between signal bar 448 and next bar 455 (phase 0, low=99.5 <= 100):
+    # DAY limit fills on next available bar index (days[455]).
+    halt_bars = copy.deepcopy(bars[:sig_i + 1] + bars[sig_i + 7:])
+    halt_sigs = sigs[:sig_i + 1] + sigs[sig_i + 7:]
+    halt_state = wfc.SymbolState.build("X", halt_bars, allowed_mask=[True] * len(halt_bars))
+    halt_win = wfc.simulate_window(
+        halt_state, halt_sigs, entry=(days[445], days[465]), restriction=days[500],
+        inclusive=False, commission=0.0005, hold_max_days=15,
+    )
+    assert len(halt_win.trades) == 1
+    assert halt_win.trades[0].entry_date == days[sig_i + 7]
