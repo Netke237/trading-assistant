@@ -1,0 +1,22 @@
+{
+  "id": "TREND-VALIDATION-P03-2",
+  "name": "Retain early and recovery evidence before trigger filtering (#942 P03.2)",
+  "status": "in_progress",
+  "tracking_issue": 942,
+  "branch": "board/trend-validation-p03-2-537edff4",
+  "size": "L",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 10,
+  "plan": "docs/search-profiles/redesign/P03-942-prefilter-evidence-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/scoring/prefilter_evidence.py",
+    "pattern": "def build_prefilter_evidence"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "note": "P03.2 (#942) started 2026-12-31 by the board worker on board/trend-validation-p03-2-537edff4, cut from integration/trend-validation-875 at 2c91c8495 (P03.1 merged). Own record so P03.1's clean counters stay intact. Scope includes Kenneth's #941 answer Q1 (recovery needs volume or relative strength with price structure). Plan written.",
+  "seq": 23
+}
