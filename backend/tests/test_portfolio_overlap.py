@@ -9,17 +9,31 @@ import pytest
 
 from app.services.portfolio_overlap import (
     ENFORCEABLE_RULES_CHANGED,
+    Classification,
+    CorrelationEntry,
+    CorrelationSummary,
+    EnforceableBaseline,
     EvaluatedHolding,
     FxRates,
     HoldingInput,
     OrmHoldingsBundle,
+    OverlapBucket,
     ParsedContract,
+    PortfolioOverlapReport,
+    ReturnObservation,
+    ReturnSeries,
+    ValidatedReturnSeries,
     ValidationIssue,
+    analyze_portfolio_overlap,
     evaluate_holding,
     holdings_from_orm,
+    load_classification_map,
     parse_contract,
+    returns_from_closes,
     validate_holdings,
+    validate_return_series,
 )
+from app.services.portfolio_risk import PortfolioPosition
 
 NOW_UTC = datetime(2026, 12, 31, 15, 0, 0, tzinfo=timezone.utc)
 
@@ -717,3 +731,873 @@ def test_residual_hold_fx_conversion():
     assert ev.delta_dollars_base is None
     assert ev.directional_sign is None
     assert ev.unknown_reason == "hold_dollar_residual"
+
+
+# ── T2: Classification loader ────────────────────────────────────────────────
+
+
+def test_load_classification_map_reuses_sector_map_and_index_lists():
+    cmap = load_classification_map(["aapl", "ARM", " msft ", "XOM", "ZZZZUNKNOWN"])
+    assert set(cmap.keys()) == {"AAPL", "ARM", "MSFT", "XOM", "ZZZZUNKNOWN"}
+
+    aapl = cmap["AAPL"]
+    assert isinstance(aapl, Classification)
+    assert aapl.symbol == "AAPL"
+    assert aapl.sector == "Technology"
+    assert aapl.sector_etf == "XLK"
+    assert aapl.industry == "Technology Hardware, Storage & Peripherals"
+
+    arm = cmap["ARM"]
+    assert arm.sector is None
+    assert arm.sector_etf is None
+    assert arm.industry == "Semiconductors"
+
+    msft = cmap["MSFT"]
+    assert msft.sector == "Technology"
+    assert msft.sector_etf == "XLK"
+    assert msft.industry == "Systems Software"
+
+    xom = cmap["XOM"]
+    assert xom.sector == "Energy"
+    assert xom.sector_etf == "XLE"
+    assert xom.industry is None
+
+    unk = cmap["ZZZZUNKNOWN"]
+    assert unk.sector is None
+    assert unk.sector_etf is None
+    assert unk.industry is None
+
+
+# ── T2: Overlap buckets & mutually exclusive decision tree ───────────────────
+
+
+_BASE_CLS = {
+    "AAPL": Classification("AAPL", "Technology", "XLK", "Technology Hardware, Storage & Peripherals"),
+    "MSFT": Classification("MSFT", "Technology", "XLK", "Systems Software"),
+    "ARM": Classification("ARM", None, None, "Semiconductors"),
+    "XOM": Classification("XOM", "Energy", "XLE", None),
+    "CVX": Classification("CVX", "Energy", "XLE", "Integrated Oil & Gas"),
+    "JPM": Classification("JPM", "Financials", "XLF", "Diversified Banks"),
+}
+
+
+def test_overlap_long_stock_plus_long_call_same_symbol():
+    # Long 100 AAPL stock ($15k notional, $15k delta) + proposed long 1 call ($500 premium, $11.4k delta)
+    holdings = [HoldingInput("s1", "AAPL", "AAPL|STOCK", 100, 150.0, "USD")]
+    proposed = HoldingInput(
+        "p1", "AAPL", "AAPL|185|2027-01-15|C", 1, 5.0, "USD",
+        underlying_price=190.0, option_delta=0.6,
+    )
+    report = analyze_portfolio_overlap(
+        holdings=holdings,
+        proposed=proposed,
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert isinstance(report, PortfolioOverlapReport)
+    assert report.enforced is False
+    assert report.enforceable_rules_changed is False
+    assert report.holdings_status == "evaluated"
+
+    sb = report.symbol_bucket
+    assert isinstance(sb, OverlapBucket)
+    assert sb.overlap_status == "same_direction"
+    assert sb.direction_basis == "delta_dollars"
+    assert sb.opposing_effect is None
+    assert sb.existing_signed_notional_base == pytest.approx(15_000.0)
+    assert sb.existing_delta_dollars_base == pytest.approx(15_000.0)
+    assert sb.projected_signed_notional_base == pytest.approx(15_500.0)
+    assert sb.projected_delta_dollars_base == pytest.approx(26_400.0)
+    assert sb.delta_change_base == pytest.approx(11_400.0)
+    assert sb.existing_delta_dollars_pct == pytest.approx(15.0)
+    assert sb.projected_delta_dollars_pct == pytest.approx(26.4)
+
+
+def test_overlap_hedged_bucket_and_all_opposing_effects():
+    # Existing hedged bucket: +$15k stock and -$7.5k put -> existing_net = +$7.5k (NOT "mixed")
+    stock = HoldingInput("s1", "AAPL", "AAPL|STOCK", 100, 150.0, "USD")
+    put = HoldingInput(
+        "p_exist", "AAPL", "AAPL|140|2027-01-15|P", 1, 4.0, "USD",
+        underlying_price=150.0, option_delta=-0.5,
+    )
+
+    # offsets_to_flat: proposed -$7.5k put
+    r_flat = analyze_portfolio_overlap(
+        holdings=[stock, put],
+        proposed=HoldingInput(
+            "prop", "AAPL", "AAPL|140|2027-01-15|P", 1, 4.0, "USD",
+            underlying_price=150.0, option_delta=-0.5,
+        ),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_flat.symbol_bucket.existing_delta_dollars_base == pytest.approx(7_500.0)
+    assert r_flat.symbol_bucket.projected_delta_dollars_base == pytest.approx(0.0)
+    assert r_flat.symbol_bucket.overlap_status == "opposing"
+    assert r_flat.symbol_bucket.direction_basis == "delta_dollars"
+    assert r_flat.symbol_bucket.opposing_effect == "offsets_to_flat"
+
+    # reduces_exposure: proposed -$3k put (delta=-0.2, underlying=150)
+    r_red = analyze_portfolio_overlap(
+        holdings=[stock, put],
+        proposed=HoldingInput(
+            "prop", "AAPL", "AAPL|140|2027-01-15|P", 1, 2.0, "USD",
+            underlying_price=150.0, option_delta=-0.2,
+        ),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_red.symbol_bucket.overlap_status == "opposing"
+    assert r_red.symbol_bucket.opposing_effect == "reduces_exposure"
+    assert r_red.symbol_bucket.projected_delta_dollars_base == pytest.approx(4_500.0)
+
+    # flips_direction: proposed -$15k put (2 contracts * -0.5 * 150 * 100)
+    r_flip = analyze_portfolio_overlap(
+        holdings=[stock, put],
+        proposed=HoldingInput(
+            "prop", "AAPL", "AAPL|140|2027-01-15|P", 2, 4.0, "USD",
+            underlying_price=150.0, option_delta=-0.5,
+        ),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_flip.symbol_bucket.overlap_status == "opposing"
+    assert r_flip.symbol_bucket.opposing_effect == "flips_direction"
+    assert r_flip.symbol_bucket.projected_delta_dollars_base == pytest.approx(-7_500.0)
+
+    # neutral_zero_delta when existing gross == 0 (deep-OTM call delta == 0.0)
+    r_zero = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput(
+                "z1", "AAPL", "AAPL|300|2027-01-15|C", 1, 0.05, "USD",
+                underlying_price=150.0, option_delta=0.0,
+            )
+        ],
+        proposed=HoldingInput("prop", "AAPL", "AAPL|STOCK", 10, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_zero.symbol_bucket.overlap_status == "neutral_zero_delta"
+    assert r_zero.symbol_bucket.direction_basis == "delta_dollars"
+    assert r_zero.symbol_bucket.opposing_effect == "unknown"
+
+
+def test_overlap_ieee754_tolerances_and_float64_absorption():
+    # Float64 absorption: +100_000.0 stock vs option_delta=-1e-15, underlying_price=50.0 (scen = -5e-12)
+    r_abs = analyze_portfolio_overlap(
+        holdings=[HoldingInput("s1", "AAPL", "AAPL|STOCK", 1000, 100.0, "USD")],
+        proposed=HoldingInput(
+            "p1", "AAPL", "AAPL|100|2027-01-15|P", 1, 0.01, "USD",
+            underlying_price=50.0, option_delta=-1e-15,
+        ),
+        portfolio_value_base=200_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_abs.symbol_bucket.overlap_status == "neutral_zero_delta"
+    assert r_abs.symbol_bucket.opposing_effect == "unknown"
+
+    # IEEE-754 float-offset: price=10.2 with deltas 0.15, 0.35, -0.5 -> offsets_to_flat
+    r_off = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput(
+                "c1", "AAPL", "AAPL|10|2027-01-15|C", 1, 1.0, "USD",
+                underlying_price=10.2, option_delta=0.15,
+            ),
+            HoldingInput(
+                "c2", "AAPL", "AAPL|10|2027-01-15|C", 1, 1.5, "USD",
+                underlying_price=10.2, option_delta=0.35,
+            ),
+        ],
+        proposed=HoldingInput(
+            "p1", "AAPL", "AAPL|10|2027-01-15|P", 1, 1.0, "USD",
+            underlying_price=10.2, option_delta=-0.5,
+        ),
+        portfolio_value_base=50_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_off.symbol_bucket.overlap_status == "opposing"
+    assert r_off.symbol_bucket.opposing_effect == "offsets_to_flat"
+
+    # IEEE-754 flat hedged bucket: 185.3 / fx=1.08 -> "mixed"
+    fx = FxRates(base_currency="USD", rates_to_base={"EUR": 1.08}, as_of=NOW_UTC)
+    r_hedged_fx = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("s1", "SAP", "SAP|STOCK", 100, 185.3, "EUR"),
+            HoldingInput(
+                "p1", "SAP", "SAP|185|2027-01-15|P", 1, 5.0, "EUR",
+                underlying_price=185.3, option_delta=-1.0,
+            ),
+        ],
+        proposed=HoldingInput("prop", "SAP", "SAP|STOCK", 10, 185.3, "EUR"),
+        portfolio_value_base=100_000.0,
+        fx_rates=fx,
+        classifications={"SAP": Classification("SAP", "Technology", "XLK", "Application Software")},
+    )
+    assert r_hedged_fx.symbol_bucket.overlap_status == "mixed"
+    assert r_hedged_fx.symbol_bucket.direction_basis == "delta_dollars"
+    assert r_hedged_fx.symbol_bucket.opposing_effect == "unknown"
+
+
+def test_overlap_qualitative_sign_fallback_when_delta_unavailable():
+    holdings = [
+        HoldingInput("c1", "AAPL", "AAPL|185|2027-01-15|C", 1, 5.0, "USD", underlying_price=190.0),
+    ]
+    proposed = HoldingInput("p1", "AAPL", "AAPL|STOCK", 10, 190.0, "USD")
+    report = analyze_portfolio_overlap(
+        holdings=holdings,
+        proposed=proposed,
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    sb = report.symbol_bucket
+    assert sb.overlap_status == "same_direction"
+    assert sb.direction_basis == "qualitative_sign"
+    assert sb.opposing_effect == "unknown"
+    assert sb.existing_delta_dollars_base is None
+    assert sb.existing_signed_notional_base == pytest.approx(500.0)
+
+
+def test_overlap_classification_uncertainty_taints_bucket_even_with_confirmed_match():
+    # MSFT matches Technology + Systems Software; ARM has sector=None (taints sector bucket!)
+    holdings = [
+        HoldingInput("m1", "MSFT", "MSFT|STOCK", 10, 400.0, "USD"),
+        HoldingInput("a1", "ARM", "ARM|STOCK", 20, 150.0, "USD"),
+    ]
+    proposed = HoldingInput("p1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD")
+    report = analyze_portfolio_overlap(
+        holdings=holdings,
+        proposed=proposed,
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    sec = report.sector_bucket
+    assert sec.classification_incomplete is True
+    assert sec.overlap_status == "unknown"
+    assert sec.direction_basis == "unknown"
+    assert sec.opposing_effect == "unknown"
+    assert sec.existing_signed_notional_base is None
+    assert sec.existing_delta_dollars_base is None
+    assert sec.projected_delta_dollars_base is None
+    assert sec.existing_delta_dollars_pct is None
+    assert sec.unknown_reason == "incomplete_classification_coverage"
+    assert "a1" in sec.incomplete_members
+    assert sec.confirmed_member_ids == ("m1",)
+    assert sec.confirmed_only_qualitative_direction == "+1"
+
+    # Industry bucket has complete coverage (MSFT=Systems Software, ARM=Semiconductors)
+    ind = report.industry_bucket
+    assert ind.classification_incomplete is False
+    assert ind.overlap_status == "same_direction"
+    assert ind.existing_delta_dollars_base == pytest.approx(4_000.0)
+
+    # Now test S&P-only XOM (industry=None) tainting AAPL's industry bucket
+    report2 = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("aa", "AAPL", "AAPL|STOCK", 10, 200.0, "USD"),
+            HoldingInput("xx", "XOM", "XOM|STOCK", 10, 100.0, "USD"),
+        ],
+        proposed=HoldingInput("p2", "AAPL", "AAPL|STOCK", 5, 200.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    ind2 = report2.industry_bucket
+    assert ind2.classification_incomplete is True
+    assert ind2.overlap_status == "unknown"
+    assert ind2.existing_delta_dollars_base is None
+    assert ind2.unknown_reason == "incomplete_classification_coverage"
+    assert "xx" in ind2.incomplete_members
+    assert ind2.confirmed_member_ids == ("aa",)
+    assert ind2.confirmed_only_qualitative_direction == "+1"
+
+
+def test_overlap_symbol_contract_mismatch_taints_both_symbols_and_unrelated_dimensions():
+    # (a) holding XOM with AAPL contract taints BOTH XOM and AAPL buckets and correlation
+    bad_h = HoldingInput(
+        "bad", "XOM", "AAPL|185|2025-05-16|C", 2, 5.0, "USD",
+        multiplier=100, underlying_price=190.0, option_delta=0.5,
+    )
+    ok_aapl = HoldingInput("aa", "AAPL", "AAPL|STOCK", 10, 190.0, "USD")
+    dates = _business_dates(25)
+    rs = {
+        "AAPL": _linear_returns("AAPL", dates, 0.001),
+        "XOM": _linear_returns("XOM", dates, 0.002),
+        "MSFT": _linear_returns("MSFT", dates, 0.003),
+    }
+    r_xom = analyze_portfolio_overlap(
+        holdings=[bad_h, ok_aapl],
+        proposed=HoldingInput("px", "XOM", "XOM|STOCK", 10, 110.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+    )
+    assert r_xom.symbol_bucket.overlap_status == "unknown"
+    assert r_xom.symbol_bucket.existing_delta_dollars_base is None
+    assert r_xom.symbol_bucket.unknown_reason == "symbol_contract_mismatch"
+    assert "bad" in r_xom.symbol_bucket.incomplete_members
+    assert r_xom.sector_bucket.overlap_status == "unknown"
+    assert r_xom.industry_bucket.overlap_status == "unknown"
+    xom_corr = next(e for e in r_xom.correlation.entries if e.symbol == "XOM")
+    assert xom_corr.correlation is None
+    assert xom_corr.reason == "symbol_contract_mismatch"
+
+    r_aapl = analyze_portfolio_overlap(
+        holdings=[bad_h, ok_aapl],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 10, 190.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+    )
+    assert r_aapl.symbol_bucket.overlap_status == "unknown"
+    assert r_aapl.symbol_bucket.existing_delta_dollars_base is None
+    assert r_aapl.symbol_bucket.unknown_reason == "symbol_contract_mismatch"
+    assert "bad" in r_aapl.symbol_bucket.incomplete_members
+    aapl_corr = next(e for e in r_aapl.correlation.entries if e.symbol == "AAPL")
+    assert aapl_corr.correlation is None
+    assert aapl_corr.reason == "symbol_contract_mismatch"
+    assert r_aapl.correlation.max_abs_peer_correlation is None
+
+    # (b) proposed carrying symbol_contract_mismatch -> correlation summary unknown, no identity 1.0
+    r_bad_prop = analyze_portfolio_overlap(
+        holdings=[HoldingInput("x1", "XOM", "XOM|STOCK", 10, 110.0, "USD"), HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD")],
+        proposed=HoldingInput("px", "XOM", "AAPL|185|2025-05-16|C", 1, 5.0, "USD", underlying_price=190.0, option_delta=0.5),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+    )
+    assert r_bad_prop.correlation.status == "unknown"
+    assert r_bad_prop.correlation.reason == "symbol_contract_mismatch"
+    assert r_bad_prop.correlation.entries == ()
+    assert r_bad_prop.correlation.max_abs_peer_correlation is None
+    assert r_bad_prop.correlation.mean_peer_correlation is None
+
+    # (c) holding MSFT with ARM contract (ARM sector=None) taints unrelated Energy sector bucket
+    r_sec_taint = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("t1", "MSFT", "ARM|100|2027-01-15|C", 1, 5.0, "USD"),
+            HoldingInput("x1", "XOM", "XOM|STOCK", 10, 110.0, "USD"),
+        ],
+        proposed=HoldingInput("pc", "CVX", "CVX|STOCK", 5, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_sec_taint.sector_bucket.overlap_status == "unknown"
+    assert r_sec_taint.sector_bucket.existing_delta_dollars_base is None
+    assert r_sec_taint.sector_bucket.unknown_reason == "symbol_contract_mismatch"
+    assert "t1" in r_sec_taint.sector_bucket.incomplete_members
+
+    # (d) holding AAPL with XOM contract (XOM industry=None) taints unrelated Systems Software industry bucket
+    r_ind_taint = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("t2", "AAPL", "XOM|100|2027-01-15|C", 1, 5.0, "USD"),
+            HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD"),
+        ],
+        proposed=HoldingInput("pm", "MSFT", "MSFT|STOCK", 5, 400.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_ind_taint.industry_bucket.overlap_status == "unknown"
+    assert r_ind_taint.industry_bucket.existing_delta_dollars_base is None
+    assert r_ind_taint.industry_bucket.unknown_reason == "symbol_contract_mismatch"
+    assert "t2" in r_ind_taint.industry_bucket.incomplete_members
+
+
+def test_overlap_holdings_none_vs_empty_and_missing_portfolio_value():
+    proposed = HoldingInput("p1", "AAPL", "AAPL|STOCK", 10, 150.0, "USD")
+
+    r_none = analyze_portfolio_overlap(
+        holdings=None, proposed=proposed, portfolio_value_base=100_000.0, classifications=_BASE_CLS
+    )
+    assert r_none.holdings_status == "unknown"
+    assert r_none.symbol_bucket.overlap_status == "unknown"
+    assert r_none.symbol_bucket.existing_delta_dollars_base is None
+    assert r_none.portfolio_bucket.overlap_status == "unknown"
+    assert r_none.correlation.status == "unknown"
+    assert r_none.enforceable_baseline.status == "unknown"
+
+    r_empty = analyze_portfolio_overlap(
+        holdings=[], proposed=proposed, portfolio_value_base=100_000.0, classifications=_BASE_CLS
+    )
+    assert r_empty.holdings_status == "empty"
+    assert r_empty.symbol_bucket.overlap_status == "none"
+    assert r_empty.symbol_bucket.opposing_effect is None
+    assert r_empty.symbol_bucket.existing_delta_dollars_base == 0.0
+    assert r_empty.symbol_bucket.projected_delta_dollars_base == pytest.approx(1_500.0)
+    assert r_empty.symbol_bucket.projected_delta_dollars_pct == pytest.approx(1.5)
+
+    for bad_pv in (None, 0.0, -10_000.0, True, math.nan):
+        r_pv = analyze_portfolio_overlap(
+            holdings=[], proposed=proposed, portfolio_value_base=bad_pv, classifications=_BASE_CLS  # type: ignore[arg-type]
+        )
+        assert r_pv.portfolio_value_base is None
+        assert r_pv.symbol_bucket.projected_delta_dollars_pct is None
+        assert r_pv.symbol_bucket.projected_signed_notional_pct is None
+
+    # Missing/zero/bool scenario size
+    for bad_qty in (None, 0, True):
+        r_bq = analyze_portfolio_overlap(
+            holdings=[HoldingInput("s1", "AAPL", "AAPL|STOCK", 10, 150.0, "USD")],
+            proposed=HoldingInput("p", "AAPL", "AAPL|STOCK", bad_qty, 150.0, "USD"),  # type: ignore[arg-type]
+            portfolio_value_base=100_000.0,
+            classifications=_BASE_CLS,
+        )
+        assert r_bq.symbol_bucket.overlap_status == "unknown"
+        assert r_bq.symbol_bucket.existing_delta_dollars_base is None
+
+
+def test_overlap_missing_fx_taints_affected_bucket_and_portfolio_only():
+    fx = FxRates(base_currency="USD", rates_to_base={"CAD": 0.74}, as_of=NOW_UTC)
+    holdings = [
+        HoldingInput("e1", "SAP", "SAP|STOCK", 10, 200.0, "EUR"),  # missing EUR FX
+        HoldingInput("x1", "XOM", "XOM|STOCK", 10, 100.0, "USD"),  # unaffected Energy
+    ]
+    cls = {
+        **_BASE_CLS,
+        "SAP": Classification("SAP", "Technology", "XLK", "Application Software"),
+    }
+    report = analyze_portfolio_overlap(
+        holdings=holdings,
+        proposed=HoldingInput("pc", "CVX", "CVX|STOCK", 5, 100.0, "USD"),
+        portfolio_value_base=100_000.0,
+        fx_rates=fx,
+        classifications=cls,
+    )
+    assert report.sector_bucket.existing_delta_dollars_base == pytest.approx(1_000.0)
+    assert report.sector_bucket.overlap_status == "same_direction"
+    assert report.portfolio_bucket.existing_signed_notional_base is None
+    assert report.portfolio_bucket.existing_delta_dollars_base is None
+    assert "e1" in report.portfolio_bucket.incomplete_members
+
+
+# ── T2: Correlation analysis ─────────────────────────────────────────────────
+
+
+def _business_dates(count: int, start_str: str = "2026-01-05") -> list[str]:
+    from datetime import date as _date
+    d = _date.fromisoformat(start_str)
+    out: list[str] = []
+    while len(out) < count:
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+def _linear_returns(symbol: str, dates: list[str], offset: float, basis: str = "adj_close") -> ReturnSeries:
+    obs = [
+        ReturnObservation(dates[i - 1], dates[i], offset + 0.001 * ((i % 7) - 3))
+        for i in range(1, len(dates))
+    ]
+    return ReturnSeries(symbol=symbol, returns=obs, adjustment_basis=basis)
+
+
+def test_correlation_exact_hand_computed_pearson_and_self_exclusion():
+    dates = _business_dates(21)  # 20 consecutive trading-day return intervals
+    xs = [float(i - 10) / 100.0 for i in range(1, 21)]
+    ys = [2.0 * x + 0.01 if i % 2 == 0 else -0.5 * x for i, x in enumerate(xs)]
+
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    expected_r = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / math.sqrt(
+        sum((x - mx) ** 2 for x in xs) * sum((y - my) ** 2 for y in ys)
+    )
+
+    rs = {
+        "AAPL": ReturnSeries(
+            "AAPL",
+            [ReturnObservation(dates[i - 1], dates[i], xs[i - 1]) for i in range(1, 21)],
+            adjustment_basis="adj_close",
+        ),
+        "MSFT": ReturnSeries(
+            "MSFT",
+            [ReturnObservation(dates[i - 1], dates[i], ys[i - 1]) for i in range(1, 21)],
+            adjustment_basis="adj_close",
+        ),
+    }
+    report = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("a1", "AAPL", "AAPL|STOCK", 10, 150.0, "USD"),
+            HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD"),
+        ],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+        return_series=rs,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    corr = report.correlation
+    assert isinstance(corr, CorrelationSummary)
+    assert corr.status == "evaluated"
+    assert corr.basis == "underlying_simple_returns"
+    assert corr.window_start == dates[1]
+    assert corr.window_end == dates[20]
+    assert corr.missing_peer_symbols == ()
+
+    by_sym = {e.symbol: e for e in corr.entries}
+    assert by_sym["AAPL"].is_same_symbol is True
+    assert by_sym["AAPL"].basis == "identity"
+    assert by_sym["AAPL"].correlation == 1.0
+
+    msft_e = by_sym["MSFT"]
+    assert isinstance(msft_e, CorrelationEntry)
+    assert msft_e.basis == "underlying_simple_returns"
+    assert msft_e.paired_count == 20
+    assert msft_e.correlation == pytest.approx(expected_r, rel=1e-12, abs=1e-12)
+    assert msft_e.reason is None
+
+    # Self-symbol AAPL excluded from peer_correlations / summary stats
+    assert [e.symbol for e in corr.peer_correlations] == ["MSFT"]
+    assert corr.max_abs_peer_correlation == pytest.approx(abs(expected_r), rel=1e-12, abs=1e-12)
+    assert corr.mean_peer_correlation == pytest.approx(expected_r, rel=1e-12, abs=1e-12)
+
+
+def test_correlation_missing_day_gap_not_paired_while_weekend_pairs_cleanly():
+    # 22 business days -> 21 returns; remove Tuesday index 2 from AAPL closes only
+    dates = _business_dates(22)  # dates[0]=Mon, [1]=Tue, [2]=Wed, [3]=Thu, [4]=Fri, [5]=Mon
+    aapl_closes = [(d, 100.0 + i * 0.7 + (i % 3) * 0.4) for i, d in enumerate(dates) if i != 1]
+    msft_closes = [(d, 200.0 + i * 1.1 + (i % 4) * 0.3) for i, d in enumerate(dates)]
+
+    aapl_rs = returns_from_closes("AAPL", aapl_closes, adjustment_basis="adj_close")
+    msft_rs = returns_from_closes("MSFT", msft_closes, adjustment_basis="adj_close")
+    # AAPL has (Mon, Wed) bridged interval while MSFT has (Tue, Wed)
+    assert any(o.prev_date_iso == dates[0] and o.date_iso == dates[2] for o in aapl_rs.returns)
+    assert any(o.prev_date_iso == dates[1] and o.date_iso == dates[2] for o in msft_rs.returns)
+    # Normal weekend (Fri, Mon) present in both
+    assert any(o.prev_date_iso == dates[4] and o.date_iso == dates[5] for o in aapl_rs.returns)
+    assert any(o.prev_date_iso == dates[4] and o.date_iso == dates[5] for o in msft_rs.returns)
+
+    report = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series={"AAPL": aapl_rs, "MSFT": msft_rs},
+        overlap_window_days=20,
+        min_paired_returns=18,
+    )
+    msft_e = report.correlation.entries[0]
+    # Out of 20 AAPL intervals, (Mon, Wed) MUST NOT pair with MSFT's (Tue, Wed) -> 19 pairs, NOT 20!
+    assert msft_e.paired_count == 19
+    assert msft_e.reason is None
+
+
+def test_correlation_ieee754_constant_series_zero_variance_guard():
+    dates = _business_dates(22)
+    alt = [0.01 if i % 2 == 0 else -0.01 for i in range(21)]
+    cases = [
+        ([0.01] * 20, [0.01] * 20, 20),
+        ([0.01] * 20, [0.07] * 20, 20),
+        ([0.01] * 21, alt, 21),
+    ]
+    for xs, ys, n in cases:
+        rs = {
+            "AAPL": ReturnSeries(
+                "AAPL",
+                [ReturnObservation(dates[i - 1], dates[i], xs[i - 1]) for i in range(1, n + 1)],
+                adjustment_basis="adj_close",
+            ),
+            "MSFT": ReturnSeries(
+                "MSFT",
+                [ReturnObservation(dates[i - 1], dates[i], ys[i - 1]) for i in range(1, n + 1)],
+                adjustment_basis="adj_close",
+            ),
+        }
+        report = analyze_portfolio_overlap(
+            holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+            proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+            return_series=rs,
+            overlap_window_days=n,
+            min_paired_returns=20,
+        )
+        msft_e = report.correlation.entries[0]
+        assert msft_e.correlation is None
+        assert msft_e.reason == "zero_variance"
+
+
+def test_correlation_return_series_validation_and_newest_first_sorting():
+    dates = _business_dates(121)
+
+    # Duplicate date
+    dup = validate_return_series(
+        ReturnSeries(
+            "AAPL",
+            [ReturnObservation(dates[0], dates[1], 0.01), ReturnObservation(dates[0], dates[1], 0.02)],
+            "adj_close",
+        )
+    )
+    assert isinstance(dup, ValidatedReturnSeries)
+    assert dup.valid is False
+    assert dup.reason == "duplicate_date"
+
+    # Bool return
+    b_ret = validate_return_series(
+        ReturnSeries("AAPL", [ReturnObservation(dates[0], dates[1], True)], "adj_close")  # type: ignore[arg-type]
+    )
+    assert b_ret.valid is False
+    assert b_ret.reason == "non_finite_return"
+
+    # NaN / Inf return
+    nan_ret = validate_return_series(
+        ReturnSeries("AAPL", [ReturnObservation(dates[0], dates[1], math.nan)], "adj_close")
+    )
+    assert nan_ret.valid is False
+    assert nan_ret.reason == "non_finite_return"
+
+    # Non-padded date
+    bad_d = validate_return_series(
+        ReturnSeries("AAPL", [ReturnObservation("2026-6-1", "2026-06-02", 0.01)], "adj_close")
+    )
+    assert bad_d.valid is False
+    assert bad_d.reason == "invalid_series"
+
+    # Empty adjustment_basis
+    empty_b = validate_return_series(
+        ReturnSeries("AAPL", [ReturnObservation(dates[0], dates[1], 0.01)], "   ")
+    )
+    assert empty_b.valid is False
+    assert empty_b.reason == "missing_adjustment_basis"
+
+    # Invalid window / as_of_date parameters raise ValueError
+    with pytest.raises(ValueError):
+        analyze_portfolio_overlap(
+            holdings=[], proposed=HoldingInput("p", "AAPL", "AAPL|STOCK", 1, 100.0, "USD"),
+            overlap_window_days=True,  # type: ignore[arg-type]
+        )
+    with pytest.raises(ValueError):
+        analyze_portfolio_overlap(
+            holdings=[], proposed=HoldingInput("p", "AAPL", "AAPL|STOCK", 1, 100.0, "USD"),
+            min_paired_returns=61, overlap_window_days=60,
+        )
+    with pytest.raises(ValueError):
+        analyze_portfolio_overlap(
+            holdings=[], proposed=HoldingInput("p", "AAPL", "AAPL|STOCK", 1, 100.0, "USD"),
+            as_of_date="2026-6-1",
+        )
+
+    # Newest-first 120 rows must be sorted ascending before [-60:] slice
+    obs_asc = [ReturnObservation(dates[i - 1], dates[i], 0.001 * i) for i in range(1, 121)]
+    obs_newest_first = list(reversed(obs_asc))
+    rs = {
+        "AAPL": ReturnSeries("AAPL", obs_newest_first, "adj_close"),
+        "MSFT": ReturnSeries("MSFT", obs_asc, "adj_close"),
+    }
+    report = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series=rs,
+        overlap_window_days=60,
+        min_paired_returns=20,
+    )
+    assert report.correlation.window_start == obs_asc[-60].date_iso
+    assert report.correlation.window_end == obs_asc[-1].date_iso
+    assert report.correlation.entries[0].paired_count == 60
+    assert report.correlation.entries[0].correlation == pytest.approx(1.0)
+
+
+def test_correlation_sparse_peer_does_not_stretch_window_and_incomplete_peer_taints_summary():
+    dates = _business_dates(41)
+    aapl_obs = [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(1, 41)]
+    msft_obs = [ReturnObservation(dates[i - 1], dates[i], 0.002 * ((i % 5) - 2)) for i in range(21, 41)]
+    # XOM only has old observations outside proposed window + wrong basis test
+    xom_obs = [ReturnObservation(dates[i - 1], dates[i], 0.003 * ((i % 5) - 2)) for i in range(1, 15)]
+    rs = {
+        "AAPL": ReturnSeries("AAPL", aapl_obs, "adj_close"),
+        "MSFT": ReturnSeries("MSFT", msft_obs, "adj_close"),
+        "XOM": ReturnSeries("XOM", xom_obs, "adj_close"),
+    }
+    report = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD"),
+            HoldingInput("x1", "XOM", "XOM|STOCK", 5, 100.0, "USD"),
+        ],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series=rs,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    corr = report.correlation
+    assert corr.window_start == aapl_obs[-20].date_iso
+    assert corr.window_end == aapl_obs[-1].date_iso
+    by_sym = {e.symbol: e for e in corr.entries}
+    assert by_sym["MSFT"].correlation == pytest.approx(1.0)
+    assert by_sym["XOM"].correlation is None
+    assert by_sym["XOM"].reason == "insufficient_paired_returns"
+    # Incomplete peer taints summary stats (never drops XOM to report reassuringly low max)
+    assert corr.max_abs_peer_correlation is None
+    assert corr.mean_peer_correlation is None
+    assert corr.missing_peer_symbols == ("XOM",)
+    assert corr.status == "incomplete"
+
+    # Basis mismatch
+    rs_basis = {
+        "AAPL": ReturnSeries("AAPL", aapl_obs, "adj_close"),
+        "MSFT": ReturnSeries("MSFT", msft_obs, "raw_close"),
+    }
+    r_bm = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 5, 200.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 100.0, "USD"),
+        return_series=rs_basis,
+        overlap_window_days=20,
+        min_paired_returns=20,
+    )
+    assert r_bm.correlation.entries[0].correlation is None
+    assert r_bm.correlation.entries[0].reason == "basis_mismatch"
+
+
+def test_returns_from_closes_rejects_bad_inputs():
+    with pytest.raises(ValueError):
+        returns_from_closes("AAPL", [("2026-01-05", 100.0), ("2026-01-05", 101.0)], adjustment_basis="adj")
+    with pytest.raises(ValueError):
+        returns_from_closes("AAPL", [("2026-1-5", 100.0), ("2026-01-06", 101.0)], adjustment_basis="adj")
+    with pytest.raises(ValueError):
+        returns_from_closes("AAPL", [("2026-01-05", True), ("2026-01-06", 101.0)], adjustment_basis="adj")  # type: ignore[list-item]
+    with pytest.raises(ValueError):
+        returns_from_closes("AAPL", [("2026-01-05", 0.0), ("2026-01-06", 101.0)], adjustment_basis="adj")
+    with pytest.raises(ValueError):
+        returns_from_closes("AAPL", [("2026-01-05", 100.0), ("2026-01-06", 101.0)], adjustment_basis="")
+
+
+# ── T2: EnforceableBaseline ──────────────────────────────────────────────────
+
+
+def test_enforceable_baseline_all_preconditions_and_fx_conversion():
+    proposed_ok = HoldingInput("p1", "NVDA", "NVDA|STOCK", 10, 100.0, "USD")
+
+    # Evaluated baseline (enforced=False)
+    r_ok = analyze_portfolio_overlap(
+        holdings=[HoldingInput("m1", "MSFT", "MSFT|STOCK", 10, 400.0, "USD")],
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+        daily_recommendation_count=0,
+    )
+    eb = r_ok.enforceable_baseline
+    assert isinstance(eb, EnforceableBaseline)
+    assert eb.status == "evaluated"
+    assert eb.approved is True
+    assert eb.enforced is False
+    assert eb.portfolio_exposure_pct == pytest.approx(5.0)
+
+    # Non-USD base_currency rejected
+    r_eur_base = analyze_portfolio_overlap(
+        holdings=[],
+        proposed=HoldingInput("p1", "NVDA", "NVDA|STOCK", 10, 100.0, "EUR"),
+        portfolio_value_base=100_000.0,
+        base_currency="EUR",
+    )
+    assert r_eur_base.enforceable_baseline.status == "unknown"
+    assert r_eur_base.enforceable_baseline.reason == "unsupported_base_currency_for_risk_gate"
+
+    # Case-insensitive duplicate symbol caught ("aapl" vs "AAPL")
+    r_dup_sym = analyze_portfolio_overlap(
+        holdings=[HoldingInput("a1", "aapl", "AAPL|STOCK", 10, 150.0, "USD")],
+        proposed=HoldingInput("pa", "AAPL", "AAPL|STOCK", 5, 150.0, "USD"),
+        portfolio_value_base=100_000.0,
+    )
+    assert r_dup_sym.enforceable_baseline.status == "evaluated"
+    assert r_dup_sym.enforceable_baseline.approved is False
+    assert "duplicate_symbol_already_open" in r_dup_sym.enforceable_baseline.reasons
+
+    # FX-converted both existing holding and proposed unit_price into USD
+    fx = FxRates(base_currency="USD", rates_to_base={"EUR": 2.0}, as_of=NOW_UTC)
+    r_fx = analyze_portfolio_overlap(
+        holdings=[HoldingInput("s1", "SAP", "SAP|STOCK", 10, 100.0, "EUR")],  # $2,000 USD
+        proposed=HoldingInput("p1", "NVDA", "NVDA|STOCK", 10, 150.0, "EUR"),  # $3,000 USD
+        portfolio_value_base=100_000.0,
+        fx_rates=fx,
+    )
+    assert r_fx.enforceable_baseline.status == "evaluated"
+    assert r_fx.enforceable_baseline.approved is True
+    assert r_fx.enforceable_baseline.portfolio_exposure_pct == pytest.approx(5.0)
+
+    # Non-USD holding with enforceable_positions passthrough rejected
+    r_non_usd_ep = analyze_portfolio_overlap(
+        holdings=[HoldingInput("s1", "SAP", "SAP|STOCK", 10, 100.0, "EUR")],
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+        fx_rates=fx,
+        enforceable_positions=[
+            PortfolioPosition("SAP", "SAP|STOCK", 10, 100.0, 100.0, 1_000.0)
+        ],
+    )
+    assert r_non_usd_ep.enforceable_baseline.status == "unknown"
+    assert r_non_usd_ep.enforceable_baseline.reason == "non_usd_enforceable_positions"
+
+    # Dollar-residual hold without enforceable_positions rejected
+    row = _orm_row("R1", "AAPL", "AAPL|185|2027-01-15|C", "Bullish", 3.0, 1)
+    hold = _orm_hold("A1", "AAPL|185|2027-01-15|C", 1, "5", 100, "500", saved_rec_id="R1", coverage_quantity=1)
+    bundle = holdings_from_orm([row], [hold], currency="USD")
+    r_no_ep = analyze_portfolio_overlap(
+        holdings=bundle.holdings,
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+    )
+    assert r_no_ep.enforceable_baseline.status == "unknown"
+    assert r_no_ep.enforceable_baseline.reason == "missing_enforceable_positions_for_residual_hold"
+
+    # Dollar-residual hold WITH enforceable_positions succeeds (enforced=False)
+    r_with_ep = analyze_portfolio_overlap(
+        holdings=bundle.holdings,
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+        enforceable_positions=bundle.enforceable_positions,
+    )
+    assert r_with_ep.enforceable_baseline.status == "evaluated"
+    assert r_with_ep.enforceable_baseline.approved is True
+    assert r_with_ep.enforceable_baseline.enforced is False
+
+    # Existing non-|STOCK contract with multiplier=1 rejected
+    r_bad_mult = analyze_portfolio_overlap(
+        holdings=[HoldingInput("w1", "FOO", "FOO|WEIRD", 1, 100.0, "USD", multiplier=1)],
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+    )
+    assert r_bad_mult.enforceable_baseline.status == "unknown"
+    assert r_bad_mult.enforceable_baseline.reason == "multiplier_mismatch_for_risk_gate"
+
+    # Residual hold with bad multiplier rejected
+    r_res_mult = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput(
+                "hold:a1", "AAPL", "AAPL|185|2027-01-15|C", None, 5.0, "USD",
+                multiplier=50, source="hold", residual_notional_override=200.0,
+            )
+        ],
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+        enforceable_positions=[PortfolioPosition("AAPL", "AAPL|185|2027-01-15|C", 1, 5.0, 5.0, 200.0)],
+    )
+    assert r_res_mult.enforceable_baseline.status == "unknown"
+    assert r_res_mult.enforceable_baseline.reason == "multiplier_mismatch_for_risk_gate"
+
+    # Short scenario rejected
+    r_short = analyze_portfolio_overlap(
+        holdings=[],
+        proposed=HoldingInput("ps", "NVDA", "NVDA|STOCK", -10, 100.0, "USD"),
+        portfolio_value_base=100_000.0,
+    )
+    assert r_short.enforceable_baseline.status == "unknown"
+    assert r_short.enforceable_baseline.reason == "short_scenario_not_modeled_by_long_risk_gate"
+
+    # Bool / negative daily_recommendation_count rejected
+    for bad_cnt in (True, False, -1, 1.0):
+        r_cnt = analyze_portfolio_overlap(
+            holdings=[],
+            proposed=proposed_ok,
+            portfolio_value_base=100_000.0,
+            daily_recommendation_count=bad_cnt,  # type: ignore[arg-type]
+        )
+        assert r_cnt.enforceable_baseline.status == "unknown"
+        assert r_cnt.enforceable_baseline.reason == "invalid_daily_recommendation_count"
+
+    # Duplicate holding_id taints buckets AND enforceable baseline
+    r_dup_id = analyze_portfolio_overlap(
+        holdings=[
+            HoldingInput("d1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD"),
+            HoldingInput("d1", "MSFT", "MSFT|STOCK", 5, 400.0, "USD"),
+        ],
+        proposed=proposed_ok,
+        portfolio_value_base=100_000.0,
+        classifications=_BASE_CLS,
+    )
+    assert r_dup_id.portfolio_bucket.overlap_status == "unknown"
+    assert r_dup_id.portfolio_bucket.unknown_reason == "duplicate_holding_id"
+    assert r_dup_id.enforceable_baseline.status == "unknown"
+    assert r_dup_id.enforceable_baseline.reason == "duplicate_holding_id"

@@ -1,10 +1,11 @@
-"""Pure, read-only portfolio overlap and exposure-uncertainty primitives (P07.2 T1).
+"""Pure, read-only portfolio overlap and exposure-uncertainty engine (P07.2).
 
 This module is strictly informational: it introduces zero new vetoes and never
 alters enforceable risk checks, ExposureBook reservations, or order eligibility.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections import Counter
@@ -13,11 +14,14 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Literal, Mapping, Sequence
 
+from app.data import index_lists, sector_map
 from app.data.option_symbol import option_right
 from app.data.strike import parse_strike_text
 from app.services.portfolio_exposure import _uncovered_notional, capacity_positions
-from app.services.portfolio_risk import PortfolioPosition
+from app.services.portfolio_risk import PortfolioPosition, check_position_risk
 from app.services.premium_stop import is_short_stock_position
+
+logger = logging.getLogger(__name__)
 
 ENFORCEABLE_RULES_CHANGED: Final[bool] = False
 
@@ -912,9 +916,1397 @@ def validate_holdings(holdings: Sequence[HoldingInput]) -> list[ValidationIssue]
                         f"Holding {h.holding_id} carries saved_rec_id={h.saved_rec_id!r} "
                         "without verified _uncovered_notional coverage."
                     ),
-                    holding_ids=(h.holding_id,),
+            holding_ids=(h.holding_id,),
                     symbol=h.symbol.strip().upper() or None if isinstance(h.symbol, str) else None,
                 )
             )
 
     return issues
+
+
+# ── T2: Classification, returns/correlation, overlap buckets, risk baseline ─
+
+BucketDimension = Literal["symbol", "sector", "industry", "portfolio"]
+OverlapStatus = Literal[
+    "none",
+    "same_direction",
+    "opposing",
+    "mixed",
+    "neutral_zero_delta",
+    "unknown",
+]
+DirectionBasis = Literal["delta_dollars", "qualitative_sign", "unknown"]
+OpposingEffect = Literal["offsets_to_flat", "reduces_exposure", "flips_direction", "unknown"]
+QualitativeDirection = Literal["+1", "-1", "mixed", "unknown"]
+CorrelationBasis = Literal["underlying_simple_returns", "identity"]
+CorrelationStatus = Literal["evaluated", "incomplete", "unknown"]
+BaselineStatus = Literal["evaluated", "unknown"]
+HoldingsStatus = Literal["evaluated", "empty", "unknown"]
+
+_ZERO_TOL_REL: Final[float] = 1e-9
+_CORR_CLAMP_TOL: Final[float] = 1e-12
+
+
+@dataclass(frozen=True)
+class Classification:
+    symbol: str
+    sector: str | None = None
+    sector_etf: str | None = None
+    industry: str | None = None
+
+
+@dataclass(frozen=True)
+class ReturnObservation:
+    prev_date_iso: str
+    date_iso: str
+    value: float
+
+
+@dataclass(frozen=True)
+class ReturnSeries:
+    symbol: str
+    returns: Sequence[ReturnObservation]
+    adjustment_basis: str | None
+
+
+@dataclass(frozen=True)
+class ValidatedReturnSeries:
+    symbol: str
+    observations: tuple[ReturnObservation, ...]
+    adjustment_basis: str | None
+    valid: bool
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class CorrelationEntry:
+    symbol: str
+    correlation: float | None
+    paired_count: int
+    required_min_paired: int
+    overlap_window_days: int
+    window_start: str | None
+    window_end: str | None
+    adjustment_basis: str | None
+    basis: CorrelationBasis
+    is_same_symbol: bool = False
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class CorrelationSummary:
+    status: CorrelationStatus
+    basis: Literal["underlying_simple_returns"] = "underlying_simple_returns"
+    reason: str | None = None
+    overlap_window_days: int = 60
+    min_paired_returns: int = 20
+    window_start: str | None = None
+    window_end: str | None = None
+    entries: tuple[CorrelationEntry, ...] = ()
+    peer_correlations: tuple[CorrelationEntry, ...] = ()
+    max_abs_peer_correlation: float | None = None
+    mean_peer_correlation: float | None = None
+    missing_peer_symbols: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class OverlapBucket:
+    dimension: BucketDimension
+    bucket_key: str | None
+    member_ids: tuple[str, ...]
+    unknown_member_ids: tuple[str, ...]
+    incomplete_members: tuple[str, ...]
+    confirmed_member_ids: tuple[str, ...]
+    confirmed_only_qualitative_direction: QualitativeDirection
+    classification_incomplete: bool
+    overlap_status: OverlapStatus
+    direction_basis: DirectionBasis
+    opposing_effect: OpposingEffect | None
+    existing_signed_notional_base: float | None
+    existing_abs_notional_base: float | None
+    existing_delta_dollars_base: float | None
+    projected_signed_notional_base: float | None
+    projected_delta_dollars_base: float | None
+    delta_change_base: float | None
+    existing_signed_notional_pct: float | None
+    existing_abs_notional_pct: float | None
+    existing_delta_dollars_pct: float | None
+    projected_signed_notional_pct: float | None
+    projected_delta_dollars_pct: float | None
+    delta_change_pct: float | None
+    unknown_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class EnforceableBaseline:
+    status: BaselineStatus
+    reason: str | None = None
+    approved: bool | None = None
+    reasons: tuple[str, ...] = ()
+    adjusted_size: int | None = None
+    portfolio_exposure_pct: float | None = None
+    judged_size: int | None = None
+    max_contracts: int | None = None
+    enforced: Literal[False] = False
+
+
+@dataclass(frozen=True)
+class PortfolioOverlapReport:
+    base_currency: str | None
+    portfolio_value_base: float | None
+    holdings_status: HoldingsStatus
+    holdings: tuple[EvaluatedHolding, ...]
+    proposed: EvaluatedHolding | None
+    symbol_bucket: OverlapBucket
+    sector_bucket: OverlapBucket
+    industry_bucket: OverlapBucket
+    portfolio_bucket: OverlapBucket
+    correlation: CorrelationSummary
+    enforceable_baseline: EnforceableBaseline
+    issues: tuple[ValidationIssue, ...]
+    enforced: Literal[False] = False
+    enforceable_rules_changed: Literal[False] = False
+
+
+def _clean_label(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if not stripped or stripped.lower() == "unknown":
+        return None
+    return stripped
+
+
+def _dedupe_preserve_order(items: Sequence[str]) -> tuple[str, ...]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return tuple(out)
+
+
+def _pct_of_portfolio(value: float | None, portfolio_value_base: float | None) -> float | None:
+    if value is None or portfolio_value_base is None:
+        return None
+    return (value / portfolio_value_base) * 100.0
+
+
+def load_classification_map(symbols: Sequence[str]) -> dict[str, Classification]:
+    """Load sector and industry labels reusing ``sector_map`` and ``index_lists``.
+
+    Missing, empty, or ``"Unknown"`` labels remain ``None``. Seed ``sp500.csv``
+    carries no ``industry`` column; ``ndx100.csv`` and ``dow30.csv`` do.
+    """
+    industry_map: dict[str, str] = {}
+    for name in index_lists.LIST_NAMES:
+        try:
+            rows = index_lists.load_rows(name)
+        except index_lists.IndexListError as exc:
+            logger.error("portfolio_overlap: index list %s is unavailable: %s", name, exc)
+            continue
+        for row in rows:
+            sym = (row.get("symbol") or "").strip().upper()
+            ind = _clean_label(row.get("industry"))
+            if sym and ind is not None:
+                industry_map.setdefault(sym, ind)
+
+    for row in index_lists.read_retired():
+        sym = (row.get("symbol") or "").strip().upper()
+        ind = _clean_label(row.get("industry"))
+        if sym and ind is not None:
+            industry_map.setdefault(sym, ind)
+
+    out: dict[str, Classification] = {}
+    for raw_sym in symbols:
+        if not isinstance(raw_sym, str):
+            continue
+        sym = raw_sym.strip().upper()
+        if not sym or sym in out:
+            continue
+        raw_sector, raw_etf = sector_map.sector_for_symbol(sym)
+        sector = _clean_label(raw_sector)
+        sector_etf = raw_etf if (sector is not None and raw_etf) else None
+        out[sym] = Classification(
+            symbol=sym,
+            sector=sector,
+            sector_etf=sector_etf,
+            industry=industry_map.get(sym),
+        )
+    return out
+
+
+def validate_return_series(series: ReturnSeries) -> ValidatedReturnSeries:
+    """Validate a ``ReturnSeries`` and sort observations ascending by ``date_iso``.
+
+    Runs identically on both caller-supplied series and output of
+    ``returns_from_closes``.
+    """
+    if not isinstance(series, ReturnSeries):
+        return ValidatedReturnSeries(
+            symbol="",
+            observations=(),
+            adjustment_basis=None,
+            valid=False,
+            reason="invalid_series",
+        )
+    symbol = series.symbol.strip().upper() if isinstance(series.symbol, str) else ""
+    if not isinstance(series.adjustment_basis, str) or not series.adjustment_basis.strip():
+        return ValidatedReturnSeries(
+            symbol=symbol,
+            observations=(),
+            adjustment_basis=None,
+            valid=False,
+            reason="missing_adjustment_basis",
+        )
+    basis = series.adjustment_basis.strip()
+
+    raw_returns = series.returns
+    if raw_returns is None or isinstance(raw_returns, (str, bytes, dict)):
+        return ValidatedReturnSeries(
+            symbol=symbol,
+            observations=(),
+            adjustment_basis=basis,
+            valid=False,
+            reason="invalid_series",
+        )
+
+    seen_dates: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
+    cleaned: list[ReturnObservation] = []
+
+    try:
+        iterator = iter(raw_returns)
+    except TypeError:
+        return ValidatedReturnSeries(
+            symbol=symbol,
+            observations=(),
+            adjustment_basis=basis,
+            valid=False,
+            reason="invalid_series",
+        )
+
+    for obs in iterator:
+        if not isinstance(obs, ReturnObservation):
+            return ValidatedReturnSeries(
+                symbol=symbol,
+                observations=(),
+                adjustment_basis=basis,
+                valid=False,
+                reason="invalid_series",
+            )
+        prev_d = obs.prev_date_iso
+        curr_d = obs.date_iso
+        if (
+            not isinstance(prev_d, str)
+            or not isinstance(curr_d, str)
+            or _parse_iso_date(prev_d) is None
+            or _parse_iso_date(curr_d) is None
+            or prev_d >= curr_d
+        ):
+            return ValidatedReturnSeries(
+                symbol=symbol,
+                observations=(),
+                adjustment_basis=basis,
+                valid=False,
+                reason="invalid_series",
+            )
+        pair = (prev_d, curr_d)
+        if curr_d in seen_dates or pair in seen_pairs:
+            return ValidatedReturnSeries(
+                symbol=symbol,
+                observations=(),
+                adjustment_basis=basis,
+                valid=False,
+                reason="duplicate_date",
+            )
+        if not _is_finite_number(obs.value):
+            return ValidatedReturnSeries(
+                symbol=symbol,
+                observations=(),
+                adjustment_basis=basis,
+                valid=False,
+                reason="non_finite_return",
+            )
+        seen_dates.add(curr_d)
+        seen_pairs.add(pair)
+        cleaned.append(ReturnObservation(prev_d, curr_d, float(obs.value)))
+
+    cleaned.sort(key=lambda o: o.date_iso)
+    return ValidatedReturnSeries(
+        symbol=symbol,
+        observations=tuple(cleaned),
+        adjustment_basis=basis,
+        valid=True,
+        reason=None,
+    )
+
+
+def returns_from_closes(
+    symbol: str,
+    closes: Sequence[tuple[str, float]] | Mapping[str, float],
+    *,
+    adjustment_basis: str | None,
+) -> ReturnSeries:
+    """Compute simple returns ``(prev_date_iso, date_iso, (c_t - c_prev) / c_prev)``.
+
+    Validates strict ISO calendar dates, rejects duplicate dates, and requires
+    non-``bool`` finite positive closes and a non-empty ``adjustment_basis``.
+    """
+    if not isinstance(adjustment_basis, str) or not adjustment_basis.strip():
+        raise ValueError("adjustment_basis must be a non-empty string")
+    basis = adjustment_basis.strip()
+    norm_symbol = symbol.strip().upper() if isinstance(symbol, str) else ""
+
+    raw_items = list(closes.items()) if isinstance(closes, Mapping) else list(closes)
+    seen_dates: set[str] = set()
+    parsed_closes: list[tuple[str, float]] = []
+
+    for entry in raw_items:
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+            raise ValueError(f"Expected (date_iso, close) pair, got {entry!r}")
+        raw_date, raw_close = entry
+        if not isinstance(raw_date, str) or _parse_iso_date(raw_date) is None:
+            raise ValueError(f"Invalid ISO date {raw_date!r}")
+        if raw_date in seen_dates:
+            raise ValueError(f"Duplicate close date {raw_date!r}")
+        if not _is_finite_number(raw_close) or raw_close <= 0:
+            raise ValueError(f"Invalid close price {raw_close!r} for {raw_date!r}")
+        seen_dates.add(raw_date)
+        parsed_closes.append((raw_date, float(raw_close)))
+
+    parsed_closes.sort(key=lambda item: item[0])
+    observations: list[ReturnObservation] = []
+    for i in range(1, len(parsed_closes)):
+        prev_d, prev_c = parsed_closes[i - 1]
+        curr_d, curr_c = parsed_closes[i]
+        ret = (curr_c - prev_c) / prev_c
+        if not math.isfinite(ret):
+            raise ValueError(f"Non-finite return computed for {prev_d}->{curr_d}")
+        observations.append(ReturnObservation(prev_d, curr_d, ret))
+
+    return ReturnSeries(symbol=norm_symbol, returns=tuple(observations), adjustment_basis=basis)
+
+
+def _compute_correlation_summary(
+    *,
+    holdings_provided: bool,
+    evaluated_holdings: Sequence[EvaluatedHolding],
+    proposed_ev: EvaluatedHolding | None,
+    return_series: Mapping[str, ReturnSeries] | None,
+    overlap_window_days: int,
+    min_paired_returns: int,
+    as_of_date: str | None,
+) -> CorrelationSummary:
+    if not _is_strict_int(overlap_window_days) or overlap_window_days < 2:
+        raise ValueError("overlap_window_days must be an int >= 2")
+    if (
+        not _is_strict_int(min_paired_returns)
+        or min_paired_returns < 2
+        or min_paired_returns > overlap_window_days
+    ):
+        raise ValueError("min_paired_returns must be an int in [2, overlap_window_days]")
+    if as_of_date is not None and (not isinstance(as_of_date, str) or _parse_iso_date(as_of_date) is None):
+        raise ValueError("as_of_date must be a strict ISO YYYY-MM-DD string")
+
+    if proposed_ev is None or not proposed_ev.symbol:
+        return CorrelationSummary(
+            status="unknown",
+            reason="missing_proposed_symbol",
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+        )
+    if proposed_ev.unknown_reason == "symbol_contract_mismatch":
+        return CorrelationSummary(
+            status="unknown",
+            reason="symbol_contract_mismatch",
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+        )
+    if not holdings_provided:
+        return CorrelationSummary(
+            status="unknown",
+            reason="holdings_unknown",
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+        )
+    if return_series is None:
+        return CorrelationSummary(
+            status="unknown",
+            reason="missing_returns",
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+        )
+
+    norm_series: dict[str, ReturnSeries | None] = {}
+    colliding_symbols: set[str] = set()
+    for raw_k, raw_v in return_series.items():
+        if not isinstance(raw_k, str):
+            continue
+        k = raw_k.strip().upper()
+        if not k:
+            continue
+        if k in norm_series:
+            colliding_symbols.add(k)
+            norm_series[k] = None
+        else:
+            norm_series[k] = raw_v
+
+    prop_sym = proposed_ev.symbol
+    holding_symbols = sorted({h.symbol for h in evaluated_holdings if h.symbol})
+    mismatched_symbols: set[str] = set()
+    for h in evaluated_holdings:
+        if h.unknown_reason == "symbol_contract_mismatch":
+            if h.symbol:
+                mismatched_symbols.add(h.symbol)
+            if h.mismatched_parsed_symbol:
+                mismatched_symbols.add(h.mismatched_parsed_symbol)
+
+    prop_raw = norm_series.get(prop_sym)
+    prop_missing = prop_sym not in norm_series
+    prop_collision = prop_sym in colliding_symbols
+    if prop_collision:
+        prop_validated = ValidatedReturnSeries(
+            symbol=prop_sym, observations=(), adjustment_basis=None, valid=False, reason="invalid_series"
+        )
+    elif prop_missing or prop_raw is None:
+        prop_validated = None
+    else:
+        prop_validated = validate_return_series(prop_raw)
+
+    if prop_validated is None or not prop_validated.valid:
+        prop_fail_reason = "missing_returns" if prop_validated is None else (prop_validated.reason or "invalid_series")
+        entries: list[CorrelationEntry] = []
+        for sym in holding_symbols:
+            if sym in mismatched_symbols:
+                entries.append(
+                    CorrelationEntry(
+                        symbol=sym,
+                        correlation=None,
+                        paired_count=0,
+                        required_min_paired=min_paired_returns,
+                        overlap_window_days=overlap_window_days,
+                        window_start=None,
+                        window_end=None,
+                        adjustment_basis=None,
+                        basis="underlying_simple_returns",
+                        is_same_symbol=(sym == prop_sym),
+                        reason="symbol_contract_mismatch",
+                    )
+                )
+            elif sym == prop_sym:
+                entries.append(
+                    CorrelationEntry(
+                        symbol=sym,
+                        correlation=1.0,
+                        paired_count=0,
+                        required_min_paired=min_paired_returns,
+                        overlap_window_days=overlap_window_days,
+                        window_start=None,
+                        window_end=None,
+                        adjustment_basis=None,
+                        basis="identity",
+                        is_same_symbol=True,
+                        reason=None,
+                    )
+                )
+            else:
+                entries.append(
+                    CorrelationEntry(
+                        symbol=sym,
+                        correlation=None,
+                        paired_count=0,
+                        required_min_paired=min_paired_returns,
+                        overlap_window_days=overlap_window_days,
+                        window_start=None,
+                        window_end=None,
+                        adjustment_basis=None,
+                        basis="underlying_simple_returns",
+                        is_same_symbol=False,
+                        reason=prop_fail_reason,
+                    )
+                )
+        entries_t = tuple(entries)
+        peers_t = tuple(e for e in entries_t if not e.is_same_symbol and e.reason != "symbol_contract_mismatch")
+        missing_peers = tuple(sorted(e.symbol for e in entries_t if e.correlation is None))
+        return CorrelationSummary(
+            status="unknown",
+            reason=prop_fail_reason,
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+            window_start=None,
+            window_end=None,
+            entries=entries_t,
+            peer_correlations=peers_t,
+            max_abs_peer_correlation=None,
+            mean_peer_correlation=None,
+            missing_peer_symbols=missing_peers,
+        )
+
+    eligible = [
+        o for o in prop_validated.observations
+        if as_of_date is None or o.date_iso <= as_of_date
+    ]
+    selected = eligible[-overlap_window_days:]
+    window_start = selected[0].date_iso if selected else None
+    window_end = selected[-1].date_iso if selected else None
+    prop_map = {(o.prev_date_iso, o.date_iso): o.value for o in selected}
+
+    entries = []
+    for sym in holding_symbols:
+        if sym in mismatched_symbols:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    is_same_symbol=(sym == prop_sym),
+                    reason="symbol_contract_mismatch",
+                )
+            )
+            continue
+
+        if sym == prop_sym:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=1.0,
+                    paired_count=len(selected),
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="identity",
+                    is_same_symbol=True,
+                    reason=None,
+                )
+            )
+            continue
+
+        if sym in colliding_symbols:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=None,
+                    basis="underlying_simple_returns",
+                    reason="invalid_series",
+                )
+            )
+            continue
+
+        peer_raw = norm_series.get(sym)
+        if peer_raw is None:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=None,
+                    basis="underlying_simple_returns",
+                    reason="missing_returns",
+                )
+            )
+            continue
+
+        peer_validated = validate_return_series(peer_raw)
+        if not peer_validated.valid:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=peer_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason=peer_validated.reason or "invalid_series",
+                )
+            )
+            continue
+
+        if peer_validated.adjustment_basis != prop_validated.adjustment_basis:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=peer_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="basis_mismatch",
+                )
+            )
+            continue
+
+        if window_start is None or window_end is None:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=0,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=None,
+                    window_end=None,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="insufficient_paired_returns",
+                )
+            )
+            continue
+
+        xs: list[float] = []
+        ys: list[float] = []
+        for obs in peer_validated.observations:
+            if window_start <= obs.date_iso <= window_end:
+                key = (obs.prev_date_iso, obs.date_iso)
+                if key in prop_map:
+                    xs.append(prop_map[key])
+                    ys.append(obs.value)
+
+        paired_count = len(xs)
+        if paired_count < min_paired_returns:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=paired_count,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="insufficient_paired_returns",
+                )
+            )
+            continue
+
+        # IEEE-754 safe constant-series guard before subtracting means.
+        if all(v == xs[0] for v in xs) or all(v == ys[0] for v in ys):
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=paired_count,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="zero_variance",
+                )
+            )
+            continue
+
+        mx = math.fsum(xs) / paired_count
+        my = math.fsum(ys) / paired_count
+        dxs = [x - mx for x in xs]
+        dys = [y - my for y in ys]
+        ss_x = math.fsum(dx * dx for dx in dxs)
+        ss_y = math.fsum(dy * dy for dy in dys)
+        if ss_x == 0.0 or ss_y == 0.0:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=paired_count,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="zero_variance",
+                )
+            )
+            continue
+
+        sxy = math.fsum(dx * dy for dx, dy in zip(dxs, dys))
+        denom = math.sqrt(ss_x * ss_y)
+        r = sxy / denom if denom != 0.0 and math.isfinite(denom) else math.nan
+        if not math.isfinite(r) or abs(r) > 1.0 + _CORR_CLAMP_TOL:
+            entries.append(
+                CorrelationEntry(
+                    symbol=sym,
+                    correlation=None,
+                    paired_count=paired_count,
+                    required_min_paired=min_paired_returns,
+                    overlap_window_days=overlap_window_days,
+                    window_start=window_start,
+                    window_end=window_end,
+                    adjustment_basis=prop_validated.adjustment_basis,
+                    basis="underlying_simple_returns",
+                    reason="non_finite_correlation",
+                )
+            )
+            continue
+        if 1.0 < abs(r) <= 1.0 + _CORR_CLAMP_TOL:
+            r = 1.0 if r > 0 else -1.0
+
+        entries.append(
+            CorrelationEntry(
+                symbol=sym,
+                correlation=r,
+                paired_count=paired_count,
+                required_min_paired=min_paired_returns,
+                overlap_window_days=overlap_window_days,
+                window_start=window_start,
+                window_end=window_end,
+                adjustment_basis=prop_validated.adjustment_basis,
+                basis="underlying_simple_returns",
+                reason=None,
+            )
+        )
+
+    entries_t = tuple(entries)
+    peers_t = tuple(e for e in entries_t if not e.is_same_symbol and e.reason != "symbol_contract_mismatch")
+    missing_peers = tuple(sorted(e.symbol for e in entries_t if e.correlation is None))
+
+    if missing_peers:
+        return CorrelationSummary(
+            status="incomplete",
+            reason="incomplete_peer_correlations",
+            overlap_window_days=overlap_window_days,
+            min_paired_returns=min_paired_returns,
+            window_start=window_start,
+            window_end=window_end,
+            entries=entries_t,
+            peer_correlations=peers_t,
+            max_abs_peer_correlation=None,
+            mean_peer_correlation=None,
+            missing_peer_symbols=missing_peers,
+        )
+
+    if peers_t:
+        max_abs = max(abs(e.correlation) for e in peers_t if e.correlation is not None)
+        mean_r = math.fsum(e.correlation for e in peers_t if e.correlation is not None) / len(peers_t)
+    else:
+        max_abs = None
+        mean_r = None
+
+    return CorrelationSummary(
+        status="evaluated",
+        reason=None,
+        overlap_window_days=overlap_window_days,
+        min_paired_returns=min_paired_returns,
+        window_start=window_start,
+        window_end=window_end,
+        entries=entries_t,
+        peer_correlations=peers_t,
+        max_abs_peer_correlation=max_abs,
+        mean_peer_correlation=mean_r,
+        missing_peer_symbols=(),
+    )
+
+
+def _qualitative_direction(members: Sequence[EvaluatedHolding]) -> QualitativeDirection:
+    if not members or any(m.directional_sign is None for m in members):
+        return "unknown"
+    signs = {m.directional_sign for m in members}
+    if signs == {1, -1}:
+        return "mixed"
+    if signs == {1}:
+        return "+1"
+    if signs == {-1}:
+        return "-1"
+    return "unknown"
+
+
+def _build_overlap_bucket(
+    *,
+    dimension: BucketDimension,
+    holdings_provided: bool,
+    evaluated_holdings: Sequence[EvaluatedHolding],
+    proposed_ev: EvaluatedHolding | None,
+    portfolio_value_base: float | None,
+    cls_map: Mapping[str, Classification],
+    duplicate_ids: set[str],
+    scenario_invalid_reason: str | None,
+) -> OverlapBucket:
+    def _sector_of(sym: str | None) -> str | None:
+        if not sym:
+            return None
+        cls = cls_map.get(sym)
+        return _clean_label(cls.sector) if cls is not None else None
+
+    def _industry_of(sym: str | None) -> str | None:
+        if not sym:
+            return None
+        cls = cls_map.get(sym)
+        return _clean_label(cls.industry) if cls is not None else None
+
+    prop_sym = proposed_ev.symbol if (proposed_ev is not None and proposed_ev.symbol) else None
+    if dimension == "portfolio":
+        bucket_key: str | None = "portfolio"
+    elif dimension == "symbol":
+        bucket_key = prop_sym
+    elif dimension == "sector":
+        bucket_key = _sector_of(prop_sym) if (proposed_ev is not None and scenario_invalid_reason is None) else None
+    else:
+        bucket_key = _industry_of(prop_sym) if (proposed_ev is not None and scenario_invalid_reason is None) else None
+
+    confirmed_members: list[EvaluatedHolding] = []
+    mismatch_members: list[EvaluatedHolding] = []
+    unclassified_members: list[EvaluatedHolding] = []
+
+    if holdings_provided:
+        for h in evaluated_holdings:
+            is_mismatch = h.unknown_reason == "symbol_contract_mismatch"
+            m_sym = h.mismatched_parsed_symbol
+
+            if dimension == "portfolio":
+                if is_mismatch:
+                    mismatch_members.append(h)
+                else:
+                    confirmed_members.append(h)
+            elif dimension == "symbol":
+                if is_mismatch:
+                    if bucket_key is None or h.symbol == bucket_key or m_sym == bucket_key:
+                        mismatch_members.append(h)
+                elif bucket_key is not None and h.symbol == bucket_key:
+                    confirmed_members.append(h)
+            elif dimension == "sector":
+                if is_mismatch:
+                    s1 = _sector_of(h.symbol)
+                    s2 = _sector_of(m_sym)
+                    if (
+                        bucket_key is None
+                        or s1 is None
+                        or s1 == bucket_key
+                        or s2 is None
+                        or s2 == bucket_key
+                    ):
+                        mismatch_members.append(h)
+                else:
+                    sec = _sector_of(h.symbol)
+                    if sec is None:
+                        unclassified_members.append(h)
+                    elif bucket_key is not None and sec == bucket_key:
+                        confirmed_members.append(h)
+            else:  # industry
+                if is_mismatch:
+                    i1 = _industry_of(h.symbol)
+                    i2 = _industry_of(m_sym)
+                    if (
+                        bucket_key is None
+                        or i1 is None
+                        or i1 == bucket_key
+                        or i2 is None
+                        or i2 == bucket_key
+                    ):
+                        mismatch_members.append(h)
+                else:
+                    ind = _industry_of(h.symbol)
+                    if ind is None:
+                        unclassified_members.append(h)
+                    elif bucket_key is not None and ind == bucket_key:
+                        confirmed_members.append(h)
+
+    confirmed_ids = tuple(m.holding_id for m in confirmed_members)
+    confirmed_qual = _qualitative_direction(confirmed_members)
+    classification_incomplete = dimension in ("sector", "industry") and bool(unclassified_members)
+
+    # Step 1: tainting / uncertainty conditions force unknown + None totals.
+    step1_reason: str | None = None
+    step1_incomplete: list[str] = []
+    if not holdings_provided:
+        step1_reason = "holdings_unknown"
+    elif duplicate_ids:
+        step1_reason = "duplicate_holding_id"
+        step1_incomplete.extend(sorted(duplicate_ids))
+    elif scenario_invalid_reason is not None:
+        step1_reason = scenario_invalid_reason
+    elif dimension in ("sector", "industry") and bucket_key is None:
+        step1_reason = "missing_scenario_classification"
+    elif mismatch_members:
+        step1_reason = "symbol_contract_mismatch"
+        step1_incomplete.extend(m.holding_id for m in mismatch_members)
+        if classification_incomplete:
+            step1_incomplete.extend(m.holding_id for m in unclassified_members)
+    elif classification_incomplete:
+        step1_reason = "incomplete_classification_coverage"
+        step1_incomplete.extend(m.holding_id for m in unclassified_members)
+
+    if step1_reason is not None:
+        inc_t = _dedupe_preserve_order(step1_incomplete)
+        all_member_ids = _dedupe_preserve_order(
+            [m.holding_id for m in confirmed_members]
+            + [m.holding_id for m in mismatch_members]
+            + [m.holding_id for m in unclassified_members]
+        )
+        return OverlapBucket(
+            dimension=dimension,
+            bucket_key=bucket_key,
+            member_ids=all_member_ids,
+            unknown_member_ids=inc_t,
+            incomplete_members=inc_t,
+            confirmed_member_ids=confirmed_ids,
+            confirmed_only_qualitative_direction=confirmed_qual,
+            classification_incomplete=classification_incomplete,
+            overlap_status="unknown",
+            direction_basis="unknown",
+            opposing_effect="unknown",
+            existing_signed_notional_base=None,
+            existing_abs_notional_base=None,
+            existing_delta_dollars_base=None,
+            projected_signed_notional_base=None,
+            projected_delta_dollars_base=None,
+            delta_change_base=None,
+            existing_signed_notional_pct=None,
+            existing_abs_notional_pct=None,
+            existing_delta_dollars_pct=None,
+            projected_signed_notional_pct=None,
+            projected_delta_dollars_pct=None,
+            delta_change_pct=None,
+            unknown_reason=step1_reason,
+        )
+
+    assert proposed_ev is not None  # guaranteed by scenario_invalid_reason is None
+
+    # Step 2: zero existing members in bucket.
+    if not confirmed_members:
+        scen_signed = proposed_ev.signed_notional_base
+        scen_delta = proposed_ev.delta_dollars_base
+        return OverlapBucket(
+            dimension=dimension,
+            bucket_key=bucket_key,
+            member_ids=(),
+            unknown_member_ids=(),
+            incomplete_members=(),
+            confirmed_member_ids=(),
+            confirmed_only_qualitative_direction="unknown",
+            classification_incomplete=False,
+            overlap_status="none",
+            direction_basis="unknown",
+            opposing_effect=None,
+            existing_signed_notional_base=0.0,
+            existing_abs_notional_base=0.0,
+            existing_delta_dollars_base=0.0,
+            projected_signed_notional_base=scen_signed,
+            projected_delta_dollars_base=scen_delta,
+            delta_change_base=scen_delta,
+            existing_signed_notional_pct=_pct_of_portfolio(0.0, portfolio_value_base),
+            existing_abs_notional_pct=_pct_of_portfolio(0.0, portfolio_value_base),
+            existing_delta_dollars_pct=_pct_of_portfolio(0.0, portfolio_value_base),
+            projected_signed_notional_pct=_pct_of_portfolio(scen_signed, portfolio_value_base),
+            projected_delta_dollars_pct=_pct_of_portfolio(scen_delta, portfolio_value_base),
+            delta_change_pct=_pct_of_portfolio(scen_delta, portfolio_value_base),
+            unknown_reason=None,
+        )
+
+    # Aggregate each monetary metric independently with tainting.
+    bad_member_ids: list[str] = []
+    first_metric_reason: str | None = None
+    for m in confirmed_members:
+        if (
+            m.signed_notional_base is None
+            or m.abs_notional_base is None
+            or m.delta_dollars_base is None
+            or m.directional_sign is None
+        ):
+            bad_member_ids.append(m.holding_id)
+            if first_metric_reason is None and m.unknown_reason is not None:
+                first_metric_reason = m.unknown_reason
+
+    existing_signed: float | None = (
+        math.fsum(m.signed_notional_base for m in confirmed_members if m.signed_notional_base is not None)
+        if all(m.signed_notional_base is not None for m in confirmed_members)
+        else None
+    )
+    existing_abs: float | None = (
+        math.fsum(m.abs_notional_base for m in confirmed_members if m.abs_notional_base is not None)
+        if all(m.abs_notional_base is not None for m in confirmed_members)
+        else None
+    )
+    existing_delta: float | None = (
+        math.fsum(m.delta_dollars_base for m in confirmed_members if m.delta_dollars_base is not None)
+        if all(m.delta_dollars_base is not None for m in confirmed_members)
+        else None
+    )
+    projected_signed: float | None = (
+        existing_signed + proposed_ev.signed_notional_base
+        if (existing_signed is not None and proposed_ev.signed_notional_base is not None)
+        else None
+    )
+    projected_delta: float | None = (
+        existing_delta + proposed_ev.delta_dollars_base
+        if (existing_delta is not None and proposed_ev.delta_dollars_base is not None)
+        else None
+    )
+    delta_change: float | None = proposed_ev.delta_dollars_base
+
+    # Step 3: numeric delta-dollars classification when both sides are known.
+    if existing_delta is not None and proposed_ev.delta_dollars_base is not None:
+        direction_basis: DirectionBasis = "delta_dollars"
+        existing_net = existing_delta
+        existing_gross = math.fsum(
+            abs(m.delta_dollars_base) for m in confirmed_members if m.delta_dollars_base is not None
+        )
+        scen = proposed_ev.delta_dollars_base
+        projected = existing_net + scen
+        tol_existing = _ZERO_TOL_REL * existing_gross
+        tol_projected = _ZERO_TOL_REL * max(existing_gross, abs(scen))
+
+        if abs(existing_net) <= tol_existing:
+            overlap_status: OverlapStatus = "mixed" if existing_gross > 0.0 else "neutral_zero_delta"
+            opposing_effect: OpposingEffect | None = "unknown"
+        elif scen == 0.0 or projected == existing_net:
+            overlap_status = "neutral_zero_delta"
+            opposing_effect = "unknown"
+        elif (existing_net > 0) == (scen > 0):
+            overlap_status = "same_direction"
+            opposing_effect = None
+        else:
+            overlap_status = "opposing"
+            if abs(projected) <= tol_projected:
+                opposing_effect = "offsets_to_flat"
+            elif abs(projected) < abs(existing_net) and (projected > 0) == (existing_net > 0):
+                opposing_effect = "reduces_exposure"
+            else:
+                opposing_effect = "flips_direction"
+    else:
+        # Step 4: qualitative sign fallback when numeric delta-dollars is unavailable.
+        direction_basis = "qualitative_sign"
+        opposing_effect = "unknown"
+        if proposed_ev.directional_sign is None or any(m.directional_sign is None for m in confirmed_members):
+            overlap_status = "unknown"
+        else:
+            signs = {m.directional_sign for m in confirmed_members}
+            if signs == {1, -1}:
+                overlap_status = "mixed"
+            elif next(iter(signs)) == proposed_ev.directional_sign:
+                overlap_status = "same_direction"
+            else:
+                overlap_status = "opposing"
+
+    if first_metric_reason is None and (
+        existing_signed is None or existing_delta is None or projected_delta is None
+    ):
+        first_metric_reason = proposed_ev.unknown_reason
+
+    inc_t = _dedupe_preserve_order(bad_member_ids)
+    return OverlapBucket(
+        dimension=dimension,
+        bucket_key=bucket_key,
+        member_ids=confirmed_ids,
+        unknown_member_ids=inc_t,
+        incomplete_members=inc_t,
+        confirmed_member_ids=confirmed_ids,
+        confirmed_only_qualitative_direction=confirmed_qual,
+        classification_incomplete=False,
+        overlap_status=overlap_status,
+        direction_basis=direction_basis,
+        opposing_effect=opposing_effect,
+        existing_signed_notional_base=existing_signed,
+        existing_abs_notional_base=existing_abs,
+        existing_delta_dollars_base=existing_delta,
+        projected_signed_notional_base=projected_signed,
+        projected_delta_dollars_base=projected_delta,
+        delta_change_base=delta_change,
+        existing_signed_notional_pct=_pct_of_portfolio(existing_signed, portfolio_value_base),
+        existing_abs_notional_pct=_pct_of_portfolio(existing_abs, portfolio_value_base),
+        existing_delta_dollars_pct=_pct_of_portfolio(existing_delta, portfolio_value_base),
+        projected_signed_notional_pct=_pct_of_portfolio(projected_signed, portfolio_value_base),
+        projected_delta_dollars_pct=_pct_of_portfolio(projected_delta, portfolio_value_base),
+        delta_change_pct=_pct_of_portfolio(delta_change, portfolio_value_base),
+        unknown_reason=first_metric_reason,
+    )
+
+
+def _has_risk_gate_multiplier_parity(contract_id: str, multiplier: int | None) -> bool:
+    if multiplier is None:
+        return False
+    parsed = parse_contract(contract_id)
+    if contract_id.endswith("|STOCK"):
+        return parsed.format == "stock_pipe" and multiplier == 1
+    return parsed.format in ("option_pipe", "option_occ") and multiplier == 100
+
+
+def _evaluate_enforceable_baseline(
+    *,
+    holdings_provided: bool,
+    evaluated_holdings: Sequence[EvaluatedHolding],
+    proposed_ev: EvaluatedHolding | None,
+    portfolio_value_base: float | None,
+    base_currency: str | None,
+    daily_recommendation_count: int,
+    duplicate_ids: set[str],
+    enforceable_positions: Sequence[PortfolioPosition] | None,
+) -> EnforceableBaseline:
+    if not holdings_provided:
+        return EnforceableBaseline(status="unknown", reason="holdings_unknown")
+    if duplicate_ids:
+        return EnforceableBaseline(status="unknown", reason="duplicate_holding_id")
+    if base_currency != "USD":
+        return EnforceableBaseline(status="unknown", reason="unsupported_base_currency_for_risk_gate")
+    if not _is_strict_int(daily_recommendation_count) or daily_recommendation_count < 0:
+        return EnforceableBaseline(status="unknown", reason="invalid_daily_recommendation_count")
+    if proposed_ev is None or not proposed_ev.symbol:
+        return EnforceableBaseline(status="unknown", reason="missing_proposed")
+    if proposed_ev.unknown_reason == "symbol_contract_mismatch":
+        return EnforceableBaseline(status="unknown", reason="symbol_contract_mismatch")
+    if proposed_ev.signed_qty is None:
+        return EnforceableBaseline(
+            status="unknown", reason=proposed_ev.unknown_reason or "invalid_signed_qty"
+        )
+    if proposed_ev.signed_qty < 0:
+        return EnforceableBaseline(
+            status="unknown", reason="short_scenario_not_modeled_by_long_risk_gate"
+        )
+    if portfolio_value_base is None:
+        return EnforceableBaseline(status="unknown", reason="missing_portfolio_value")
+
+    # Precondition 6 applies to proposed and EVERY existing holding (including residual holds).
+    for item in (*evaluated_holdings, proposed_ev):
+        if item.unknown_reason == "symbol_contract_mismatch":
+            return EnforceableBaseline(status="unknown", reason="symbol_contract_mismatch")
+        if item.fx_rate is None:
+            return EnforceableBaseline(status="unknown", reason=item.fx_status)
+        if item.is_residual_hold:
+            if item.residual_notional_override is None:
+                return EnforceableBaseline(status="unknown", reason="invalid_residual_notional")
+        else:
+            if item.signed_qty is None:
+                return EnforceableBaseline(
+                    status="unknown", reason=item.unknown_reason or "invalid_signed_qty"
+                )
+            if item.signed_qty < 0:
+                return EnforceableBaseline(
+                    status="unknown", reason="short_position_not_modeled_by_long_risk_gate"
+                )
+        if item.unit_price is None:
+            return EnforceableBaseline(status="unknown", reason="invalid_unit_price")
+        if not _has_risk_gate_multiplier_parity(item.contract_id, item.multiplier):
+            return EnforceableBaseline(
+                status="unknown", reason="multiplier_mismatch_for_risk_gate"
+            )
+        if item.capital_at_risk_base is None:
+            return EnforceableBaseline(
+                status="unknown", reason=item.unknown_reason or "missing_capital_at_risk"
+            )
+
+    has_residual = any(h.is_residual_hold for h in evaluated_holdings)
+    risk_portfolio: list[PortfolioPosition]
+    if enforceable_positions is not None:
+        if any(h.currency != "USD" for h in evaluated_holdings):
+            return EnforceableBaseline(status="unknown", reason="non_usd_enforceable_positions")
+        risk_portfolio = [
+            PortfolioPosition(
+                symbol=p.symbol.strip().upper(),
+                contract_id=p.contract_id,
+                contracts=p.contracts,
+                entry_premium=p.entry_premium,
+                current_price=p.current_price,
+                capital_at_risk=p.capital_at_risk,
+            )
+            for p in enforceable_positions
+        ]
+    else:
+        if has_residual:
+            return EnforceableBaseline(
+                status="unknown", reason="missing_enforceable_positions_for_residual_hold"
+            )
+        risk_portfolio = []
+        for h in evaluated_holdings:
+            assert h.signed_qty is not None
+            assert h.unit_price is not None
+            assert h.fx_rate is not None
+            assert h.capital_at_risk_base is not None
+            usd_price = h.unit_price * h.fx_rate
+            risk_portfolio.append(
+                PortfolioPosition(
+                    symbol=h.symbol,
+                    contract_id=h.contract_id,
+                    contracts=h.signed_qty,
+                    entry_premium=usd_price,
+                    current_price=usd_price,
+                    capital_at_risk=h.capital_at_risk_base,
+                )
+            )
+
+    assert proposed_ev.unit_price is not None
+    assert proposed_ev.fx_rate is not None
+    prop_usd_price = proposed_ev.unit_price * proposed_ev.fx_rate
+    result = check_position_risk(
+        symbol=proposed_ev.symbol,
+        contract_id=proposed_ev.contract_id,
+        proposed_contracts=proposed_ev.signed_qty,
+        entry_premium=prop_usd_price,
+        current_price=prop_usd_price,
+        portfolio=risk_portfolio,
+        portfolio_value=portfolio_value_base,
+        daily_recommendation_count=daily_recommendation_count,
+    )
+    return EnforceableBaseline(
+        status="evaluated",
+        reason=None,
+        approved=result.approved,
+        reasons=tuple(result.reasons),
+        adjusted_size=result.adjusted_size,
+        portfolio_exposure_pct=result.portfolio_exposure_pct,
+        judged_size=result.judged_size,
+        max_contracts=result.max_contracts,
+        enforced=False,
+    )
+
+
+def analyze_portfolio_overlap(
+    *,
+    holdings: Sequence[HoldingInput] | None,
+    proposed: HoldingInput | None,
+    portfolio_value_base: float | None = None,
+    base_currency: str = "USD",
+    fx_rates: FxRates | None = None,
+    classifications: Mapping[str, Classification] | None = None,
+    return_series: Mapping[str, ReturnSeries] | None = None,
+    overlap_window_days: int = 60,
+    min_paired_returns: int = 20,
+    as_of_date: str | None = None,
+    now_utc: datetime | None = None,
+    daily_recommendation_count: int = 0,
+    enforceable_positions: Sequence[PortfolioPosition] | None = None,
+) -> PortfolioOverlapReport:
+    """Compute read-only portfolio overlap, correlation, and enforceable baseline.
+
+    Pure and deterministic: performs zero disk or network I/O. Pass
+    ``classifications=load_classification_map(...)`` explicitly when loading
+    from the repo's index lists.
+    """
+    norm_base = _normalize_currency(base_currency)
+    valid_pv = (
+        float(portfolio_value_base)
+        if (_is_finite_number(portfolio_value_base) and portfolio_value_base > 0)
+        else None
+    )
+
+    holdings_provided = holdings is not None
+    raw_holdings = list(holdings) if holdings is not None else []
+    validation_issues = validate_holdings(raw_holdings) if holdings_provided else []
+    duplicate_ids = {
+        hid
+        for issue in validation_issues
+        if issue.code == "duplicate_holding_id"
+        for hid in issue.holding_ids
+    }
+
+    evaluated_holdings = tuple(
+        evaluate_holding(h, base_currency=base_currency, fx_rates=fx_rates, now_utc=now_utc)
+        for h in raw_holdings
+    )
+    proposed_ev = (
+        evaluate_holding(proposed, base_currency=base_currency, fx_rates=fx_rates, now_utc=now_utc)
+        if proposed is not None
+        else None
+    )
+
+    all_issues: list[ValidationIssue] = list(validation_issues)
+    for ev in evaluated_holdings:
+        all_issues.extend(ev.issues)
+    if proposed_ev is not None:
+        all_issues.extend(proposed_ev.issues)
+
+    scenario_invalid_reason: str | None
+    if proposed_ev is None:
+        scenario_invalid_reason = "missing_proposed"
+    elif proposed_ev.unknown_reason == "symbol_contract_mismatch":
+        scenario_invalid_reason = "symbol_contract_mismatch"
+    elif not proposed_ev.symbol:
+        scenario_invalid_reason = "missing_proposed_symbol"
+    elif proposed_ev.signed_qty is None:
+        scenario_invalid_reason = proposed_ev.unknown_reason or "invalid_signed_qty"
+    elif proposed_ev.directional_sign is None:
+        scenario_invalid_reason = proposed_ev.unknown_reason or "unknown_instrument_kind"
+    else:
+        scenario_invalid_reason = None
+
+    cls_map: dict[str, Classification] = {}
+    if classifications is not None:
+        for raw_k, raw_v in classifications.items():
+            if isinstance(raw_k, str):
+                cls_map[raw_k.strip().upper()] = raw_v
+
+    # Validate correlation parameters even if other inputs are missing.
+    correlation = _compute_correlation_summary(
+        holdings_provided=holdings_provided,
+        evaluated_holdings=evaluated_holdings,
+        proposed_ev=proposed_ev,
+        return_series=return_series,
+        overlap_window_days=overlap_window_days,
+        min_paired_returns=min_paired_returns,
+        as_of_date=as_of_date,
+    )
+
+    bucket_kwargs = dict(
+        holdings_provided=holdings_provided,
+        evaluated_holdings=evaluated_holdings,
+        proposed_ev=proposed_ev,
+        portfolio_value_base=valid_pv,
+        cls_map=cls_map,
+        duplicate_ids=duplicate_ids,
+        scenario_invalid_reason=scenario_invalid_reason,
+    )
+    symbol_bucket = _build_overlap_bucket(dimension="symbol", **bucket_kwargs)
+    sector_bucket = _build_overlap_bucket(dimension="sector", **bucket_kwargs)
+    industry_bucket = _build_overlap_bucket(dimension="industry", **bucket_kwargs)
+    portfolio_bucket = _build_overlap_bucket(dimension="portfolio", **bucket_kwargs)
+
+    enforceable_baseline = _evaluate_enforceable_baseline(
+        holdings_provided=holdings_provided,
+        evaluated_holdings=evaluated_holdings,
+        proposed_ev=proposed_ev,
+        portfolio_value_base=valid_pv,
+        base_currency=norm_base,
+        daily_recommendation_count=daily_recommendation_count,
+        duplicate_ids=duplicate_ids,
+        enforceable_positions=enforceable_positions,
+    )
+
+    holdings_status: HoldingsStatus
+    if not holdings_provided:
+        holdings_status = "unknown"
+    elif not evaluated_holdings:
+        holdings_status = "empty"
+    else:
+        holdings_status = "evaluated"
+
+    return PortfolioOverlapReport(
+        base_currency=norm_base,
+        portfolio_value_base=valid_pv,
+        holdings_status=holdings_status,
+        holdings=evaluated_holdings,
+        proposed=proposed_ev,
+        symbol_bucket=symbol_bucket,
+        sector_bucket=sector_bucket,
+        industry_bucket=industry_bucket,
+        portfolio_bucket=portfolio_bucket,
+        correlation=correlation,
+        enforceable_baseline=enforceable_baseline,
+        issues=tuple(all_issues),
+        enforced=False,
+        enforceable_rules_changed=False,
+    )
