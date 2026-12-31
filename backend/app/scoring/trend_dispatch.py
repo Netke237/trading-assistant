@@ -2,7 +2,7 @@
 ``multi_factor`` trend method and the refusal of unknown methods (#1173).
 
 It lives outside ``stock_scorer`` because that file is hashed whole by
-``config/verdict_files.lock.json``. No lock member may import this module.
+``config/verdict_files.lock.json``. No hashed code may import this module.
 The classic scorer scores every method it does not know as crossover, so a
 router must score through here, never through ``stock_scorer``.
 
@@ -181,49 +181,6 @@ def _unknown_trend(method) -> RuleResult:
         },
         measured=False,
     )
-
-
-def rule_trend(
-    closes: list[float],
-    cfg: dict,
-    direction: str = "Bullish",
-    *,
-    ma_func=None,
-    bars: list[dict] | None = None,
-    benchmark_closes: list[float] | None = None,
-    horizon: Horizon = "Swing",
-    horizon_preset: str | None = None,
-    bars_timeframe: str | None = None,
-    trend_bars: list[dict] | None = None,
-    benchmark_candles: list[dict] | None = None,
-    sector_benchmark_candles: list[dict] | None = None,
-    primary_series_bars: dict[str, list[dict]] | None = None,
-    trend_methods_config: dict | None = None,
-    allow_trial_multi_factor: bool = False,
-) -> RuleResult:
-    """The trend rule of ``cfg``'s method, with no crossover fallback."""
-    method = cfg["trend"].get("method", "additive")
-    if method in _CLASSIC_METHODS:
-        return stock_scorer._rule_trend(
-            closes, cfg, direction, ma_func=ma_func, bars=bars,
-            benchmark_closes=benchmark_closes,
-        )
-    if method == "multi_factor":
-        result, _ = _trend_multi_factor(
-            bars or [],
-            direction,
-            horizon,
-            horizon_preset=horizon_preset,
-            bars_timeframe=bars_timeframe,
-            trend_bars=trend_bars,
-            benchmark_candles=benchmark_candles,
-            sector_benchmark_candles=sector_benchmark_candles,
-            primary_series_bars=primary_series_bars,
-            trend_methods_config=trend_methods_config,
-            allow_trial_multi_factor=allow_trial_multi_factor,
-        )
-        return result
-    return _unknown_trend(method)
 
 
 def _replace_trend(

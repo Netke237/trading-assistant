@@ -18,7 +18,7 @@ from app.scoring.stock_scorer import (
     SCORING_VERSION,
     resolve_rs_benchmark,
 )
-from app.scoring.trend_dispatch import rule_trend, score_stock
+from app.scoring.trend_dispatch import score_stock
 from app.scoring.trend_methods import load_trend_methods_config
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "trend_methods_p023.json"
@@ -565,12 +565,6 @@ class TestFourMethodDispatchAndGating:
         assert card.explanation["trend_score_withheld"] is True
         assert card.explanation["composite_score_unavailable"] is True
         assert any(c["name"] == "trend_method_gate" and c["status"] == "REJECT" for c in card.explanation["caps"])
-
-        # Direct rule_trend call returns RuleResult with no silent crossover fallback.
-        direct = rule_trend([b["close"] for b in bars_up], {"trend": {"method": "bogus_method", "crossover": {}}})
-        assert direct.status == "REJECT"
-        assert direct.measured is False
-        assert direct.detail["reason"] == "unknown_trend_method"
 
     @pytest.mark.parametrize("bad_cfg", [{}, {"schema_version": 999}])
     def test_invalid_trend_methods_config_fails_closed(self, bad_cfg: dict):

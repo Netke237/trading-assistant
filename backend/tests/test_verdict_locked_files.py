@@ -55,37 +55,50 @@ def test_every_committed_verdict_cell_is_fresh():
     assert {key: members for key, members in stale.items() if members} == {}
 
 
-def test_no_lock_member_imports_the_outside_modules():
-    paths = sorted({
-        m.split(":", 1)[1].split("::")[0]
-        for m in hv.member_ids(hv.load_lock(_BACKEND))
-        if m.split("::")[0].endswith(".py")
-    })
+def _imported(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.ImportFrom):
+        return [node.module or ""] + [a.name for a in node.names]
+    if isinstance(node, ast.Import):
+        return [a.name for a in node.names]
+    return []
+
+
+def _hashed_trees():
+    """(path, tree) of every hashed piece of code: whole files, and the named
+    symbols of a file the lock holds only in part."""
+    for member in hv.member_ids(hv.load_lock(_BACKEND)):
+        kind, _, rest = member.partition(":")
+        path, _, name = rest.partition("::")
+        if not path.endswith(".py"):
+            continue
+        text = (_BACKEND / path).read_text(encoding="utf-8")
+        if kind == "file":
+            yield path, ast.parse(text)
+        elif kind == "sym":
+            yield f"{path}::{name}", ast.parse(hv.symbol_source(text, name))
+
+
+def test_no_hashed_code_imports_the_outside_modules():
     found = []
-    for path in paths:
-        for node in ast.walk(ast.parse((_BACKEND / path).read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom):
-                names = [node.module or ""] + [a.name for a in node.names]
-            elif isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            else:
-                continue
-            hit = {n.rsplit(".", 1)[-1] for n in names} & _OUTSIDE_THE_LOCK
-            # stock_scan.py is in the lock only through four symbols; its own
-            # module-level imports are not hashed.
-            if hit and path != "app/routers/stock_scan.py":
-                found.append((path, sorted(hit)))
+    for where, tree in _hashed_trees():
+        for node in ast.walk(tree):
+            hit = {n.rsplit(".", 1)[-1] for n in _imported(node)} & _OUTSIDE_THE_LOCK
+            if hit:
+                found.append((where, sorted(hit)))
     assert found == []
 
 
 def test_no_router_scores_through_the_locked_scorer():
-    """A router that imported it would score multi_factor as crossover."""
+    """A router that did would score multi_factor as crossover."""
     found = []
     for path in sorted((_BACKEND / "app" / "routers").glob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if (isinstance(node, ast.ImportFrom)
-                    and (node.module or "").endswith("stock_scorer")
-                    and any(a.name == "score_stock" for a in node.names)):
+            imports_it = (isinstance(node, ast.ImportFrom)
+                          and (node.module or "").endswith("stock_scorer")
+                          and any(a.name == "score_stock" for a in node.names))
+            calls_it = (isinstance(node, ast.Attribute) and node.attr == "score_stock"
+                        and ast.unparse(node.value).endswith("stock_scorer"))
+            if imports_it or calls_it:
                 found.append(path.name)
     assert found == []
 
