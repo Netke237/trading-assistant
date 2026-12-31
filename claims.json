@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p11-1-f419b0ae",
       "claimed_at": "2026-12-31T10:08:02Z",
-      "expires_at": "2026-12-31T13:14:29Z",
+      "expires_at": "2026-12-31T13:29:35Z",
       "note": "#961 P11.1 lock replay conventions against historical baselines",
       "task": "TREND-VALIDATION-P11-1"
     }
