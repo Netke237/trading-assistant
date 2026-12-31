@@ -26,5 +26,6 @@
     "reviewer": "fresh general-purpose auditor per round (Opus)",
     "reviewed": "plan at 9e42b8125",
     "findings": 0
-  }
+  },
+  "pr": "#1162 (waiting-merge, into integration/trend-validation-875)"
 }
