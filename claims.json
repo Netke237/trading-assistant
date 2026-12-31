@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "fix/strategy-watches-local-65997350",
-      "claimed_at": "2026-12-31T15:28:40Z",
-      "expires_at": "2026-12-31T20:21:06Z",
-      "note": "Move strategy_watches.yaml runtime data out of git into a gitignored local file (Kenneth's request in chat)",
-      "task": "STRATEGY-WATCHES-LOCAL"
-    }
-  ]
+  "claims": []
 }
