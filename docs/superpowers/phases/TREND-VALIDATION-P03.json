@@ -1,0 +1,22 @@
+{
+  "id": "TREND-VALIDATION-P03",
+  "name": "Structural and qualification state (#941 P03.1, then #942)",
+  "status": "in_progress",
+  "tracking_issue": 941,
+  "branch": "board/trend-validation-p03-f56ae0c3",
+  "size": "L",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 15,
+  "plan": "docs/search-profiles/redesign/P03-941-setup-assessment-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/scoring/setup_assessment.py",
+    "pattern": "def assess_setup"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "note": "P03.1 plan written.",
+  "seq": 22
+}
