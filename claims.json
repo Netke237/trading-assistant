@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/adopt-nested-variant-params-shipped-6a969f43",
-      "claimed_at": "2026-12-31T14:02:29Z",
-      "expires_at": "2026-12-31T17:02:29Z",
-      "note": "#1172 fix state test",
-      "task": "ADOPT-NESTED-VARIANT-PARAMS"
-    }
-  ]
+  "claims": []
 }
