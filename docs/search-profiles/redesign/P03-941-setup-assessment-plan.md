@@ -45,7 +45,11 @@ ATR period 14 (simple mean of true range, as `stock_scorer._atr`), RSI 14, MACD 
 
 **Anchor.** The latest confirmed swing high `H` that is above the previous confirmed swing high, where the last confirmed swing low `L` before `H` is above the confirmed swing low before it. Support `S = L.price`. No such pair → unavailable, reason `no_confirmed_thesis`.
 
-**Anchor succession.** Qualifying pairs are taken in time order; each replaces the current one once its high is confirmed. The current anchor is judged on the bars up to that confirmation. While it has an open breach, no pair replaces it. While it is Broken, a later pair replaces it only if its high bar is after the bar that broke it and its high is above the broken support. After a breach the replay closed, a later pair replaces it only if its high is above that support. A bounce that stays below the failed level therefore never revives a setup (rules.md: a new pullback after recovery creates a new setup).
+**Anchor succession.** The first qualifying pair is the current anchor once its high is confirmed. At every later bar `t`, the current anchor A (support `S_A`) is judged on the bars up to `t`, and a later pair C whose high is confirmed by `t` replaces it when (latest eligible pair wins; a pair not eligible yet is looked at again on every later bar):
+- A was never breached: always.
+- A has an open breach: only when C's support is above `S_A`, C's high bar is before the bar that opened the breach, and C's boundary at its high is not below A's current boundary. C then judges those same bars against its own stricter level, so no failure is erased.
+- A had a breach that the replay closed: only when C's high is above `S_A`.
+- A is Broken: only when C's high bar is after the bar that broke it and C's high is above `S_A`. A bounce below the failed level never revives a setup (rules.md: a new pullback after recovery creates a new setup).
 
 **Replay** from the bar after `H`, in time order:
 - Running correction peak: each bar is judged against the highest high from `H` to the bar **before** it, so a bar can never widen its own tolerance; the bar then joins the peak for the next one (and for the reported values). It stops moving while a breach is open. `atr_pre` = ATR of the 14 true ranges ending at the peak bar (needs 15 bars). Too few bars → unavailable `insufficient_bars`; `atr_pre <= 0` → unavailable `zero_atr`. Unavailable never means broken.

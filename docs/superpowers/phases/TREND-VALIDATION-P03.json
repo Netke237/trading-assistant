@@ -14,10 +14,10 @@
     "path": "backend/app/scoring/setup_assessment.py",
     "pattern": "def assess_setup"
   },
-  "audit_rounds": 4,
+  "audit_rounds": 5,
   "audit_clean": false,
   "plan_audit_clean": true,
-  "note": "P03.1 plan round 1 (fresh general-purpose auditor, Opus, plan at c8e08fd17): 3 gate findings (F1 thesis block lasted one bar, F2 undercut swing low counted as recovery, F3 non-consecutive closes read as Broken), all fixed. Plan round 2 (fresh Opus auditor, fix diff c8e08fd17..bf0d1b786): 1 gate finding (R2-1: the held thesis could turn a later retest into Broken/REJECT), fixed: thesis only holds the reported state. Plan round 3 (fresh Opus auditor, bf0d1b786..9e42b8125): 0 gate findings. Plan stage clean. Build: tickets #1158, #1159 (ca91fe390, cfedbf835); one /pocock-code-review, 2 bugs fixed in 14ff20300. Code round 1 (fresh Opus auditor, base..14ff20300, round 4): 1 gate finding (G1 open breach erased by a lower pattern), fixed in 4a672debc.",
+  "note": "P03.1 plan round 1 (fresh general-purpose auditor, Opus, plan at c8e08fd17): 3 gate findings (F1 thesis block lasted one bar, F2 undercut swing low counted as recovery, F3 non-consecutive closes read as Broken), all fixed. Plan round 2 (fresh Opus auditor, fix diff c8e08fd17..bf0d1b786): 1 gate finding (R2-1: the held thesis could turn a later retest into Broken/REJECT), fixed: thesis only holds the reported state. Plan round 3 (fresh Opus auditor, bf0d1b786..9e42b8125): 0 gate findings. Plan stage clean. Build: tickets #1158, #1159 (ca91fe390, cfedbf835); one /pocock-code-review, 2 bugs fixed in 14ff20300. Code round 1 (fresh Opus auditor, base..14ff20300, round 4): 1 gate finding (G1 open breach erased by a lower pattern), fixed in 4a672debc. Code round 2 (fresh Opus auditor, 14ff20300..8c73c67c3, round 5): 1 gate finding (R2-1: an open breach of the old support permanently discarded a newer higher anchor, Broken read as Intact); fix follows.",
   "seq": 22,
   "plan_stage": {
     "rounds": 3,
