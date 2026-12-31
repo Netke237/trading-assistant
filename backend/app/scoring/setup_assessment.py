@@ -84,16 +84,15 @@ def apply_structural_override(status: str, assessment: SetupAssessment) -> str:
 
 
 @dataclass(frozen=True)
-class _Replay:
-    """One anchor walked to a given bar."""
+class _Step:
+    """One anchor's replay as of one bar, that bar included."""
 
     broken_at: int | None
-    breach_open: bool
-    reclaimed: bool
+    opened_at: int | None  # bar that opened the breach; None when no breach is open
+    was_open: bool  # a breach was already open before this bar
+    reclaimed: bool  # an earlier breach was closed
     peak: int
-    atr_pre: float
     boundary: float
-    groups: tuple[str, ...]
 
 
 def _unavailable(reason: str) -> SetupAssessment:
@@ -252,79 +251,92 @@ def assess_setup(
     def qualified(groups: tuple[str, ...]) -> bool:
         return "price_structure" in groups and len(groups) >= 2
 
-    def replay(low: SwingPoint, high: SwingPoint, end: int) -> _Replay | None:
-        """Walk the bars after the anchor high up to ``end``; None when ATR is zero."""
+    # atr_at[i]: ATR of the true ranges ending at bar i.
+    atr_at = [_atr(view[max(0, i - ATR_PERIOD) : i + 1], ATR_PERIOD) for i in range(n)]
+
+    def boundary_at(low: SwingPoint, peak: int) -> float:
+        return low.price - tolerance * atr_at[peak]
+
+    def replay(low: SwingPoint, high: SwingPoint) -> list[_Step] | None:
+        """Walk the bars after the anchor high: one step per bar, ending early at
+        the break (Broken is final). None when the ATR cannot be judged."""
+        if high.index < ATR_PERIOD or atr_at[high.index] <= 0:
+            return None
         support = low.price
         highest = peak = high.index
-        atr_pre = boundary = 0.0
-        breach_open = was_open = reclaimed = False
-        broken_at: int | None = None
-
-        def freeze_reference() -> bool:
-            nonlocal peak, atr_pre, boundary
-            peak = highest
-            atr_pre = _atr(view[: peak + 1], ATR_PERIOD)
-            boundary = support - tolerance * atr_pre
-            return atr_pre > 0
-
-        for t in range(high.index + 1, end + 1):
-            # The reference ends at the previous bar: no bar widens its own tolerance.
-            if not breach_open and broken_at is None and not freeze_reference():
-                return None
+        boundary = boundary_at(low, peak)
+        opened_at: int | None = None
+        reclaimed = False
+        steps: list[_Step] = []
+        for t in range(high.index + 1, n):
+            # ``peak`` and ``boundary`` end at the previous bar here: no bar
+            # widens its own tolerance.
             close = closes[t]
-            was_open = breach_open
-            if broken_at is None:
-                if not breach_open:
-                    breach_open = close < boundary
-                elif (close < boundary and closes[t - 1] < boundary) or (
-                    view[t]["high"] >= support and close <= support
-                ):
-                    broken_at = t
-                elif close > support and qualified(recovery(t, True, support, peak, boundary)):
-                    breach_open = False
-                    reclaimed = True
+            was_open = opened_at is not None
+            if not was_open:
+                if close < boundary:
+                    opened_at = t
+            elif (close < boundary and closes[t - 1] < boundary) or (
+                view[t]["high"] >= support and close <= support
+            ):
+                steps.append(_Step(t, opened_at, was_open, reclaimed, peak, boundary))
+                break
+            elif close > support and qualified(recovery(t, True, support, peak, boundary)):
+                opened_at = None
+                reclaimed = True
             if view[t]["high"] > view[highest]["high"]:
                 highest = t
+            if opened_at is None:
+                peak = highest
+                boundary = boundary_at(low, peak)
+            steps.append(_Step(None, opened_at, was_open, reclaimed, peak, boundary))
+        return steps
 
-        # Reported values include the ``end`` bar.
-        if not breach_open and broken_at is None and not freeze_reference():
-            return None
-        groups = recovery(end, was_open, support, peak, boundary)
-        return _Replay(broken_at, breach_open, reclaimed, peak, atr_pre, boundary, groups)
+    def replaces(new_low: SwingPoint, new_high: SwingPoint, step: _Step, support: float) -> bool:
+        """Whether a later confirmed pair takes over from the anchor judged in ``step``."""
+        if step.broken_at is not None:
+            # A bounce below the failed level never revives a setup.
+            return new_high.index > step.broken_at and new_high.price > support
+        if step.opened_at is not None:
+            # Only a stricter level that already stood when the breach opened: the
+            # new anchor then judges the same bars, so no failure is erased.
+            return (
+                new_low.price > support
+                and new_high.index < step.opened_at
+                and boundary_at(new_low, new_high.index) >= step.boundary
+            )
+        return not step.reclaimed or new_high.price > support
 
-    def keeps_anchor(
-        low: SwingPoint, high: SwingPoint, new_low: SwingPoint, new_high: SwingPoint
-    ) -> bool:
-        """Whether the current anchor, judged as of the new pair's confirmation, stays."""
-        if high.index < ATR_PERIOD:
-            return False
-        then = replay(low, high, new_high.confirmed_at_index)
-        if then is None:
-            return False
-        if then.broken_at is not None:
-            # A broken setup gives way only to a high made after the break, above the failed support.
-            return new_high.index <= then.broken_at or new_high.price <= low.price
-        # A failed level is not left behind by a pattern that stays below it.
-        return then.breach_open or (then.reclaimed and new_high.price <= low.price)
-
+    # Anchor succession, judged at each bar on the bars up to it only.
+    current = 0
     low, high = pairs[0]
-    for new_low, new_high in pairs[1:]:
-        if not keeps_anchor(low, high, new_low, new_high):
-            low, high = new_low, new_high
-    run = replay(low, high, n - 1) if high.index >= ATR_PERIOD else None
+    steps = replay(low, high)
+    confirmed = 0  # last pair whose high is confirmed by bar t
+    for t in range(high.confirmed_at_index + 1, n):
+        while confirmed + 1 < len(pairs) and pairs[confirmed + 1][1].confirmed_at_index <= t:
+            confirmed += 1
+        step = steps[min(t - high.index, len(steps)) - 1] if steps else None
+        for i in range(confirmed, current, -1):  # the latest eligible pair wins
+            if step is None or replaces(*pairs[i], step, low.price):
+                current = i
+                low, high = pairs[i]
+                steps = replay(low, high)
+                break
+
     if high.index < ATR_PERIOD:
         return _unavailable("insufficient_bars")
-    if run is None:
+    if not steps:
         return _unavailable("zero_atr")
 
-    support = low.price
+    run = steps[-1]
+    support, peak, boundary = low.price, run.peak, run.boundary
+    atr_pre = atr_at[peak]
     broken = run.broken_at is not None
-    breach_open, reclaimed, groups = run.breach_open, run.reclaimed, run.groups
-    peak, atr_pre, boundary = run.peak, run.atr_pre, run.boundary
+    groups = recovery(n - 1, run.was_open, support, peak, boundary)
 
     if broken:
         state: StructuralState = "Broken"
-    elif breach_open or (reclaimed and primary_thesis_intact is not True):
+    elif run.opened_at is not None or (run.reclaimed and primary_thesis_intact is not True):
         state = "Breached"
     elif view[-1]["low"] <= support:
         state = "Under Pressure"

@@ -763,3 +763,125 @@ def test_malformed_benchmark_entry_leaves_relative_strength_unavailable(entry):
     result = assess(bars, benchmark_bars=series(BASE, {"close": 112}) + [entry])
     assert "relative_strength" in result.unavailable_groups
     assert "relative_strength" not in result.recovery_groups
+
+
+# A higher support replaces an anchor whose breach opened after the new high.
+
+CRASH = [108, 113, 118, 122, 104, 95, 101]  # higher low 107, high 123, then a crash
+
+
+@pytest.mark.parametrize("thesis", [True, False, None])
+@pytest.mark.parametrize("later", [[], [102], [102, 103], [102, 103, 104]])
+def test_a_crash_through_a_higher_support_is_broken(thesis, later):
+    result = assess(series(BASE + CRASH + later), primary_thesis_intact=thesis)
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+    assert (result.support, result.anchor_index) == (107.0, 29)
+    assert (result.risk, result.condition) == ("Severe", "confirmed_reversal")
+
+
+@pytest.mark.parametrize("thesis", [True, False])
+def test_a_crash_through_a_higher_support_is_broken_with_wider_swings(thesis):
+    closes = [100] * 10 + [
+        98, 96, 94, 91, 95, 98, 101, 105, 109, 105, 102, 100, 99, 103, 107, 112, 117,
+        114, 111, 107, 112, 116, 120, 124, 110, 104, 95, 101,
+    ]
+    result = assess(series(closes), swing_left=3, swing_right=3, primary_thesis_intact=thesis)
+    assert (result.structural_state, result.setup_ended) == ("Broken", True)
+    assert result.support == 106.0
+
+
+def supports_by_bar(bars, first, **kwargs):
+    """Support assessed on every prefix, from the one ending at bar ``first``."""
+    return [assess(bars[: t + 1], **kwargs).support for t in range(first, len(bars))]
+
+
+def test_the_higher_support_takes_over_only_once_its_high_is_confirmed():
+    # The high at bar 29 is confirmed by bar 31, the bar that opens the breach of 99.
+    bars = series(BASE + CRASH + [102, 103, 104])
+    assert supports_by_bar(bars, 25) == [99.0] * 6 + [107.0] * 5
+    states = [assess(bars[: t + 1]).structural_state for t in range(30, 36)]
+    assert states == ["Intact"] + ["Broken"] * 5
+
+
+def test_an_unbreached_anchor_is_replaced_even_by_a_lower_support():
+    dips = [(102, 103, 97.5), (105, 106, 104), (108, 109, 107), (105, 106, 104),
+            (102, 103, 98.5), (106, 107, 105), (111, 112, 110), (108, 109, 107), (106, 107, 105)]
+    result = assess(series(BASE, *ohlc(dips)), primary_thesis_intact=False)
+    assert (result.structural_state, result.support) == ("Intact", 98.5)
+
+
+def test_open_breach_is_not_replaced_by_an_equal_support():
+    # A higher high over the same swing low 99, then the breach before it is confirmed.
+    bars = series(BASE, *ohlc([(114, 118, 113), (100, 101, 99), (95, 96, 94)]))
+    result = assess(bars)
+    assert (result.structural_state, result.support, result.anchor_index) == ("Breached", 99.0, 23)
+
+
+def test_open_breach_is_not_replaced_by_a_high_made_on_the_breach_bar():
+    # Higher low 107, then one bar both makes the high 125 and closes at 96.
+    band = (98, 98.5, 97.5)
+    bars = series(BASE + [108, 112, 113], *ohlc([(96, 125, 95), band, band]))
+    result = assess(bars)
+    assert (result.structural_state, result.support, result.anchor_index) == ("Breached", 99.0, 23)
+
+
+# Higher low 100 and higher high 117 (bar 31) after volatile bars: the wider ATR puts
+# this pair's boundary below the current one. The breach opens at bar 33, which also
+# confirms the high.
+WIDE_PAIR = [
+    (102, 105, 100), (98, 99, 97), (110, 112, 107), (106, 107, 105), (101, 102, 100),
+    (115, 116, 114), (109, 110, 108), (96, 97, 95),
+]
+
+
+@pytest.mark.parametrize("thesis,after", [(True, "Intact"), (False, "Breached")])
+def test_a_wider_boundary_waits_until_the_breach_closes(thesis, after):
+    band = (98, 98.5, 97.5)
+    bars = series(BASE, *ohlc(WIDE_PAIR + [band]), {"close": 102, "volume": 2000})
+    supports = supports_by_bar(bars, 33, primary_thesis_intact=thesis)
+    assert supports == [99.0, 99.0, 100.0]
+    waiting = assess(bars[:-1], primary_thesis_intact=thesis)
+    assert (waiting.structural_state, waiting.boundary) == ("Breached", pytest.approx(BOUNDARY))
+    assert assess(bars, primary_thesis_intact=thesis).structural_state == after
+
+
+def test_the_latest_eligible_pair_wins(no_momentum):
+    # Without a second evidence group the breach of 99 stays open while two pairs
+    # (supports 102 and 106) form above it; volume on the last bar closes it.
+    path = [96, 103, 107, 105, 103, 108, 112, 110, 107, 113, 118, 115, 112]
+    bars = series(SHORT, *[{"close": c} for c in path], {"close": 114, "volume": 5000})
+    waiting = assess(bars[:-1])
+    assert (waiting.structural_state, waiting.support) == ("Breached", 99.0)
+    closed = assess(bars)
+    assert (closed.structural_state, closed.support) == ("Intact", 106.0)
+
+
+@pytest.mark.parametrize("shift,support", [(0.3, 99.0), (0.4, 96.6)])
+def test_reclaimed_support_needs_a_high_strictly_above_it(shift, support):
+    # The pattern's high is 98.7 before the shift.
+    bars = series(BASE, *RECLAIM, *ohlc(LOWER_PATTERN, shift=shift))
+    result = assess(bars, primary_thesis_intact=False)
+    assert result.support == pytest.approx(support)
+    assert (result.structural_state == "Breached") is (support == 99.0)
+
+
+@pytest.mark.parametrize("high,state", [(99, "Broken"), (99.5, "Intact")])
+def test_broken_support_needs_a_high_strictly_above_it(high, state):
+    end = [{"close": 93}, {"close": 97}, {"close": 98, "high": high}, {"close": 96}, {"close": 95}]
+    result = assess(series(BASE + BELOW_SUPPORT, *end))
+    assert result.structural_state == state
+    assert result.support == (99.0 if state == "Broken" else 90.0)
+
+
+def test_an_unbreached_anchor_is_replaced_by_a_pattern_below_its_support():
+    # Every close stays inside the band under 99, so 99 was never breached.
+    dip = [(104, 105, 103), (97.2, 103, 95.5)]
+    result = assess(series(BASE, *ohlc(dip + LOWER_PATTERN)))
+    assert result.support == pytest.approx(96.2)
+
+
+def test_an_older_waiting_pair_wins_when_the_newest_is_not_eligible():
+    # Support 100 waits (wider boundary); a newer pattern stays below 99. Once the
+    # breach closes, only the older pair has a high above 99.
+    bars = series(BASE, *ohlc(WIDE_PAIR + LOWER_PATTERN), {"close": 102, "volume": 2000})
+    assert supports_by_bar(bars, len(bars) - 2) == [99.0, 100.0]
