@@ -1,12 +1,3 @@
 {
-  "claims": [
-    {
-      "agent": "claude",
-      "branch": "board/search-profiles-stocks-4e4e5769",
-      "claimed_at": "2027-01-01T22:59:34Z",
-      "expires_at": "2027-01-02T01:59:54Z",
-      "note": "#188: confirm adopted cells, park as needs-kenneth",
-      "task": "SEARCH-PROFILES-STOCKS"
-    }
-  ]
+  "claims": []
 }
