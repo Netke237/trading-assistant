@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p4-live-orders-9e67ffcf",
       "claimed_at": "2027-01-01T23:13:26Z",
-      "expires_at": "2027-01-02T02:21:34Z",
+      "expires_at": "2027-01-02T02:25:51Z",
       "note": "#722 live phone orders (Tradier live, caps 1/day and 1%)",
       "task": "MOBILE-P4-LIVE-ORDERS"
     }
