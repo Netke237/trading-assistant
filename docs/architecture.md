@@ -189,6 +189,7 @@ All stock-mode logic lives in `backend/app/`:
 | Module | Path | Role |
 |---|---|---|
 | `stock_scorer` | `scoring/stock_scorer.py` | 5-rule weighted scorer (trend, pullback, trigger, event, vol) → `StockScoreCard` (0–100) |
+| `trend_dispatch` | `scoring/trend_dispatch.py` | What the scan routers call to score a stock: `stock_scorer` for the classic trend methods, plus `multi_factor` (request override only) and the refusal of any other method. Kept out of the verdict-locked files with `services/horizon_request.py` (the `horizon_settings` checks, effective preset) and `data/confidence_settled.py` (the settled-bars cache write); no code hashed by `config/verdict_files.lock.json` may import them |
 | `fundamentals_scorer` | `scoring/fundamentals_scorer.py` | EDGAR-sourced health score (growth 35%, quality 35%, risk 30%) → `FundamentalHealth` (0–100). A group with no usable metric has no score, and the overall score is withheld (null, shown as missing) when any group has none or equity is negative; missing numbers are never filled in |
 | `signal_confidence` | `scoring/signal_confidence.py` | Backtest-based confidence layer |
 | `entry_quality` | `scoring/entry_quality.py` | Entry quality sub-score |

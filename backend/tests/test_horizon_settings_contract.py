@@ -208,7 +208,7 @@ def test_intraday_never_gets_a_tuned_params_horizon():
 
 def test_preset_ranges_match_frontend():
     """The backend mirror of HORIZON_PRESETS and scoringHorizonForHold."""
-    from app.services.horizon_profiles import (
+    from app.services.horizon_request import (
         PRESET_HOLD_RANGES, PRESET_SCORING_HORIZON, scoring_horizon_for_hold,
     )
 
@@ -235,7 +235,7 @@ def test_classic_reads_no_new_field():
         if "horizon_settings" in p.read_text(encoding="utf-8")
     }
     allowed = {"schemas/__init__.py", "schemas/stock_scan.py", "schemas/scan.py",
-               "services/horizon_profiles.py"}
+               "services/horizon_request.py"}
     assert {"schemas/__init__.py", "schemas/stock_scan.py"} <= found <= allowed
 
 

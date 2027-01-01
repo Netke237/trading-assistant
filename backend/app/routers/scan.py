@@ -74,7 +74,8 @@ from app.data.strike import canonical_strike, format_strike
 from app.data.option_identity import (
     AltVerdict, ProducerVerdict, check_chain_row, check_spread_leg, ordered_parts,
 )
-from app.scoring.stock_scorer import score_stock, StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
+from app.scoring.stock_scorer import StockScoreCard, Horizon, effective_event_window, effective_veto_days, effective_hold_caution_days, DEFAULT_HOLD_MAX
+from app.scoring.trend_dispatch import score_stock
 from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
 from app.scoring.signal_confidence import load_gate_cfg, compute_confidence
 from app.data import confidence_cache

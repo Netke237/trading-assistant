@@ -69,7 +69,7 @@ class HorizonSettings(BaseModel):
     @model_validator(mode='after')
     def _check_derived_fields(self) -> 'HorizonSettings':
         # Imported here, as schemas/scan_schedule.py does for its own check.
-        from app.services.horizon_profiles import check_horizon_settings
+        from app.services.horizon_request import check_horizon_settings
         check_horizon_settings(self.horizon_preset, self.hold_min_days, self.hold_max_days,
                                self.horizon, self.params_horizon)
         return self
