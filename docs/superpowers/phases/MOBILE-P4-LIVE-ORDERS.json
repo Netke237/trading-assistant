@@ -7,13 +7,13 @@
   "size": "L",
   "complexity": 5,
   "priority": "P2",
-  "completion_pct": 10,
+  "completion_pct": 20,
   "plan": "docs/superpowers/plans/2027-01-01-mobile-p4-live-orders-plan.md",
   "door": "one-way (money, broker orders)",
   "decision": "Kenneth in chat 2027-01-01 (#722 comment 8293308122): Tradier live only; 1 live order a day; 1% of portfolio_value live premium a day; switch locked until 10 clean phone paper orders; build now; 10 s cancel window, red LIVE banner, limit orders only",
   "audit_rounds": 0,
   "audit_clean": false,
-  "plan_audit_clean": false,
+  "plan_audit_clean": true,
   "verify": {
     "kind": "present",
     "path": "backend/app/services/live_trading.py",
@@ -21,8 +21,8 @@
     "note": "Presence only; not proof of behaviour, audit or merge."
   },
   "plan_stage": {
-    "rounds": 1,
-    "clean": false,
+    "rounds": 2,
+    "clean": true,
     "round_1": {
       "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud)",
       "target": "plan at 9eb83c33",
@@ -33,6 +33,17 @@
       ],
       "fixes": "plan commit 48e97a5b9",
       "outstanding": []
+    },
+    "closed_by": "clean",
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief)",
+      "target": "git diff 9eb83c336..48e97a5b9 (round 1 fixes) and interactions",
+      "findings": [],
+      "result": "0 gate findings; F1-F3 closed",
+      "below_gate_notes_for_tickets": [
+        "3.5 step 5 'Classification unchanged' is superseded by the 3.2 attempt-state bullet (paper and live alike)",
+        "write the phone_live_order audit event also when _send raises (confirm_order's unknown path)"
+      ]
     }
   },
   "seq": 22
