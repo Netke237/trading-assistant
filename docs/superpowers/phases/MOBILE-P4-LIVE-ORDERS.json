@@ -21,8 +21,19 @@
     "note": "Presence only; not proof of behaviour, audit or merge."
   },
   "plan_stage": {
-    "rounds": 0,
-    "clean": false
+    "rounds": 1,
+    "clean": false,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief; no gate-auditor type in cloud)",
+      "target": "plan at 9eb83c33",
+      "findings": [
+        "F1 live send that fails before dispatch (live credentials cleared, governor refusal) left a phantom row: fixed by attempt-state classification + credentials refusal + live_credentials gate",
+        "F2 live audit event deleted by rec_id cascades: fixed by excluding phone_live_order from the three deletes + JSONL copy",
+        "F3 proof check ignored book mismatches on ended orders: fixed, any ended order with books != exec_quantity is a mismatch"
+      ],
+      "fixes": "plan commit 48e97a5b9",
+      "outstanding": []
+    }
   },
   "seq": 22
 }
