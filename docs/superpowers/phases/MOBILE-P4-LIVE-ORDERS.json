@@ -1,0 +1,28 @@
+{
+  "id": "MOBILE-P4-LIVE-ORDERS",
+  "name": "Live option orders from the phone, Tradier live only, with caps and a proof gate (#722)",
+  "status": "not_started",
+  "tracking_issue": 722,
+  "branch": "board/mobile-p4-live-orders-9e67ffcf",
+  "size": "L",
+  "complexity": 5,
+  "priority": "P2",
+  "completion_pct": 10,
+  "plan": "docs/superpowers/plans/2027-01-01-mobile-p4-live-orders-plan.md",
+  "door": "one-way (money, broker orders)",
+  "decision": "Kenneth in chat 2027-01-01 (#722 comment 8293308122): Tradier live only; 1 live order a day; 1% of portfolio_value live premium a day; switch locked until 10 clean phone paper orders; build now; 10 s cancel window, red LIVE banner, limit orders only",
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/live_trading.py",
+    "pattern": "def consume_grant",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "plan_stage": {
+    "rounds": 0,
+    "clean": false
+  },
+  "seq": 22
+}
