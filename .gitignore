@@ -70,6 +70,10 @@ backend/config/local_credentials.yaml
 # and share this same gap today — pre-existing, out of scope here.
 backend/config/scan_schedule.yaml
 backend/config/confidence_schedule.yaml
+# Strategy watches: the watch list, schedule and each watch's progress are written by
+# the app (STRATEGY-WATCHES-LOCAL). The tracked strategy_watches.yaml is only copied
+# into this file once, when it does not exist yet. The * also covers its .tmp sidecar.
+backend/config/strategy_watches.local.yaml*
 
 # Atomic-write sidecars (app/services/atomic_yaml.py). Normally transient, but
 # a process killed mid-write leaks one until the next write sweeps it — and for

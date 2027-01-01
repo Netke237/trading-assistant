@@ -1,0 +1,45 @@
+{
+  "id": "STRATEGY-WATCHES-LOCAL",
+  "name": "Strategy-watch runtime data moves out of git into the gitignored strategy_watches.local.yaml (Kenneth's request in chat, 2026-12-31)",
+  "status": "built",
+  "tracking_issue": null,
+  "branch": "fix/strategy-watches-local-65997350",
+  "size": "S",
+  "complexity": 2,
+  "completion_pct": 90,
+  "plan": null,
+  "door": "one-way (persisted data: the watch list and armed state move to a new file; Kenneth merges)",
+  "audit_rounds": 1,
+  "audit_clean": true,
+  "verify": {
+    "kind": "present",
+    "path": "backend/app/services/strategy_watch_store.py",
+    "pattern": "def _resolve_paths",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "seq": 21,
+  "scope": "The app writes the watch list, the schedule and each watch's last_state, so the tracked backend/config/strategy_watches.yaml was modified in every live checkout and could block git pull. The store now reads and writes backend/config/strategy_watches.local.yaml (gitignored, like scan_schedule.yaml), copies the tracked file over once when the local file does not exist, and never writes the tracked file. The tracked file is left in the repo, untouched, so pulling the change cannot fail or delete anything; removing it is a later cleanup.",
+  "plan_audit_clean": null,
+  "plan_audit_note": "Small change asked for in chat, no written plan; only the code stage was audited.",
+  "code_review": {
+    "reviewer": "pocock-code-review (Standards and Spec sub-agents), origin/main...603b83c85",
+    "findings": [
+      "stale conftest comment and p4b pin did not name the local file",
+      "evaluator docstring left out the one-time copy",
+      "temp-file path built in two places"
+    ],
+    "fixes": "922c0ce34 updates the comment, pin and docstring and adds _tmp_path()"
+  },
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "round_1_code_round_1": {
+      "reviewer": "fresh auditor (gate-auditor agent; bmad-review-adversarial-general), diff origin/main...922c0ce34",
+      "findings": [],
+      "sabotage": "four breaks, each turned tests red: no one-time copy (3 red), default path set to the tracked file (1 red), copy failure drops the old watches (1 red), gitignore line removed (1 red); tree restored clean",
+      "outstanding": "none"
+    }
+  },
+  "evidence": "Red first: all 9 new tests failed before the code. Green: watch tests 486 passed (Python 3.11). Full backend suite: 14632 passed; the 10 failures and 1 error also fail on clean origin/main d316b10c3 on this Windows machine (atomic_yaml, heston probe, Telegram, state_split, historical_store_settle) except p3a forming-only, which fails only in the full run and passes alone on both."
+}

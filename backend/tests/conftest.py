@@ -106,9 +106,11 @@ os.environ.setdefault("BAMENDJOU_SCAN_SCHEDULE_PATH", _TEST_SCAN_SCHEDULE_PATH)
 # ── strategy_watch_store safety pin (MUST run before any app import) ──────────
 # Same class again (P4b, TESTS-PIN-STRATEGY-WATCHES-PATH): strategy_watch_store.py
 # builds a module-level store at import time on BAMENDJOU_STRATEGY_WATCHES_PATH,
-# defaulting to the TRACKED backend/config/strategy_watches.yaml, and its load()
-# can rewrite that file (the A4f HMM_intraday interval migration) -- so the first
-# test run to import it (usually via app.main) could edit the repo's config.
+# defaulting to the operator's gitignored backend/config/strategy_watches.local.yaml
+# (STRATEGY-WATCHES-LOCAL): import can create it by copying the tracked
+# strategy_watches.yaml, and load() can rewrite it (the A4f HMM_intraday interval
+# migration) -- so the first test run to import it (usually via app.main) could
+# create or edit the real watches. A path set here never copies the tracked file.
 # Only two tests set the variable themselves, and only for their own reload.
 # setdefault lets their monkeypatch.setenv still win.
 _TEST_STRATEGY_WATCHES_PATH = Path(_TEST_DB_DIR, "test_strategy_watches.yaml").as_posix()
