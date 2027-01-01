@@ -126,9 +126,19 @@ tradier_live:
   '<key>' is not yet activated. ...")` (same text as today, so `phone_order.classify_failure` and the desktop keep
   treating it as provably not sent); grant refused → `OrderPreflightRefusedError("live order refused: <reason>")`.
   Only when the grant is consumed does `_selected_adapter` return `build_live_tradier_adapter()` for
-  `tradier_live`. Every other live key raises as today. Paper brokers are untouched.
+  `tradier_live`; if that build raises (credentials cleared or rotated after the switch went on), `_dispatch_order`
+  raises `OrderPreflightRefusedError("live order refused: live credentials missing")` (proven not sent, nothing
+  admitted or reserved). Every other live key raises as today. Paper brokers are untouched.
 - `phone_order.classify_failure` (:1034) adds `status == 400 and detail.startswith("live order refused")` to the
   pre-submit list (row deleted, `not_sent`).
+- **The durable attempt decides first** (round 1 F1). In `phone_order._send`, after `_submit` returns or raises,
+  read the attempt `phone-<recId>` fresh (`populate_existing=True`). State `proven-not-submitted` → delete the row
+  and answer `not_sent`, whatever the HTTP status or text (this also covers a governor refusal,
+  `OrderAdmissionRefusedError` → 502 `proven-not-submitted`, for paper and live alike). State `submitted` / `filled`
+  → `classify_reply` on the reply body as today. No attempt row (the claim itself failed: 409/422/503 from
+  `_submit` before dispatch) or any other state → the existing text classification (`classify_failure` /
+  `classify_reply`) as today. The row is never deleted on text alone when the attempt says `outcome-unknown`,
+  `preparing` or `dispatching`.
 
 **PC routes** (new, in `routers/broker.py`, so the guard's `/broker` deny covers them for the phone without a guard
 change; a guard test pins 403 for each from the phone):
@@ -145,12 +155,15 @@ Reads the newest 50 phone paper attempts (`BrokerAttempt.id LIKE 'phone-REC-%'`,
 state `submitted` or `filled`, usable broker order id). For each, `TradierPaperAdapter.get_order(order_id)` (built
 from the paper credentials as today; broker errors make that attempt **unreadable**, it counts neither way):
 
-- **clean**: broker status `filled`, `exec_quantity` a whole number equal to the payload `quantity`, and the books
-  hold exactly that quantity for the rec id: open row `qty` (0 if no open row) + sum of `ClosedPositionModel.qty_closed`
-  for that `rec_id` == `exec_quantity`.
-- **mismatch**: broker status `filled` or `partially_filled` and the clean test fails (quantity differs, fractional,
-  or books do not match).
-- anything else (working, canceled, rejected, expired, unreadable): not counted.
+Let **books** = open row `qty` (0 if no open row) + sum of `ClosedPositionModel.qty_closed` for that `rec_id`.
+
+- **clean**: broker status `filled`, `exec_quantity` a whole number equal to the payload `quantity`, and
+  books == `exec_quantity`.
+- **mismatch** (round 1 F3): the broker order has **ended** (`filled`, `canceled`, `expired`, `rejected`) and either
+  `exec_quantity` is not a whole number, or books != `exec_quantity`; or status `filled` with `exec_quantity` !=
+  payload `quantity`. An expired or cancelled DAY order with 0 filled whose row was never reconciled (books 2, broker
+  0) is a mismatch; the same order after reconcile removed the row (books 0) counts neither way.
+- **not counted**: working / pending / `partially_filled` (not ended), and unreadable (broker read failed).
 
 Passes when `clean >= 10` and `mismatches == 0`. `MIN_CLEAN_PAPER_ORDERS = 10` is a code constant in
 `live_trading.py` (changing the bar is a code change, audited). Returns `{clean, mismatches, inspected, unreadable,
@@ -188,6 +201,7 @@ Settings > Risk (`routers/risk_settings.py` model, load and save; the PC Risk fo
 | code | rule |
 |---|---|
 | `live_off` | `live_trading.is_enabled("tradier_live")` is False |
+| `live_credentials` | `build_live_tradier_adapter()` raises (no live token or account) |
 | `live_market` | `order_type != "LMT"` |
 | `live_unconfirmed` | `confirm_live` is not True |
 | `live_config` | the `phone_live` caps are missing or invalid (3.4) |
@@ -206,15 +220,19 @@ fails without one). The draft stores `account`.
 
 1. As today: consume the draft, verify the passkey, run the gates again.
 2. Take `live_trading.confirm_lock` (one `asyncio.Lock`), held until `_send` returns.
-3. Under the lock, re-check `live_off`, `live_config`, `live_daily_count`, `live_over_notional` with the draft's
+3. Under the lock, re-check `live_off`, `live_credentials`, `live_config`, `live_daily_count`, `live_over_notional` with the draft's
    quantity and limit (a fresh `used_today`). Refused → answer with that code, nothing saved or sent.
 4. `_save_row` as today.
 5. `_send` with `account == "live"`: `attempt_id = phone-<recId>`; `grant = mint_grant(attempt_id, option_symbol,
    quantity, limit)`; request `PhoneLiveOptionOrder(broker="tradier_live", live_grant=grant, ...)`, all other fields
    as the paper send. Classification unchanged.
 6. Audit trail: after `_send` returns (any result), write `AuditEventModel` event `phone_live_order` for the rec id
-   with `{credential_id, account: "live", contract, quantity, limit, result, order_id, reason, at}`. Never fatal
-   (logged on failure, as `log_approval`). The durable attempt row is the primary record; this is the readable one.
+   with `{credential_id, account: "live", contract, quantity, limit, result, order_id, reason, at}`, and the same
+   payload to the JSONL audit log (`services/audit.log_event`). Never fatal (logged on failure, as `log_approval`).
+   The durable attempt row is the primary record; this is the readable one. **It survives the rec-id cascades**
+   (round 1 F2): the three deletes of `AuditEventModel` by `rec_id` (`phone_order._apply_books` :1325-1328,
+   `routers/portfolio.delete_position` :576, `services/history_cleanup.py:64`) add
+   `AuditEventModel.event_type != "phone_live_order"`. Nothing else in them changes.
 
 Because the cap re-check and the attempt claim (inside `_submit`) both happen under `confirm_lock`, two live confirms
 cannot both pass a cap of 1.
@@ -268,7 +286,7 @@ two fields). The static and network read-only tests are updated to allow exactly
 |---|---|---|---|
 | T1 | Tradier live adapter, governor budget, attempt broker allowlist, `build_live_tradier_adapter` | – | `data/tradier_paper.py`, `data/governor.py`, `services/broker_attempts.py`, `services/broker_router.py` |
 | T2 | Switch file, proof check, live grant, dispatch unlock, PC `/broker/live/tradier` routes, caps config + Settings > Risk backend fields | T1 | `services/live_trading.py`, `routers/broker.py`, `routers/risk_settings.py`, `.gitignore`s |
-| T3 | Phone live preview/confirm, caps, lock, audit event, status/list/cancel/reconcile by broker, `GET /api/phone-orders/live`, guard tests | T2 | `services/phone_order.py`, `routers/phone_orders.py`, guard tests |
+| T3 | Phone live preview/confirm, caps, lock, attempt-state classification, audit event (cascade-proof), status/list/cancel/reconcile by broker, `GET /api/phone-orders/live`, guard tests | T2 | `services/phone_order.py`, `routers/phone_orders.py`, `routers/portfolio.py` (audit delete filter), `services/history_cleanup.py`, guard tests |
 | T4 | PC Settings section and Risk form fields | T2 | `frontend/app/(frame)/settings/`, `frontend/lib/api.ts` |
 | T5 | Phone: LIVE banner, account choice, second confirmation, countdown, Paper/LIVE chips | T3 | `frontend/lib/mobile/phoneOrders.ts`, `frontend/components/mobile/` |
 | T6 | Docs: `docs/mobile/SETUP.md` (Live orders), `docs/architecture.md` (mobile + risk rules) | T3, T4, T5 | docs |
@@ -283,7 +301,9 @@ two fields). The static and network read-only tests are updated to allow exactly
 - Switch file: missing, unparsable, `enabled: "true"` (string), other key → off. Enable refused below 10 clean, with a
   mismatch, without live credentials; succeeds at exactly 10 clean and 0 mismatches.
 - Proof check: each clean / mismatch / not-counted case of 3.3, including a partial close on the PC (open 1 + closed 1
-  = 2 filled → clean), a fractional `exec_quantity` (mismatch), a broker read error (unreadable).
+  = 2 filled → clean), a fractional `exec_quantity` (mismatch), a broker read error (unreadable), expired with 0
+  filled and the row still there (mismatch), cancelled with 1 of 2 filled and the row not reduced (mismatch),
+  cancelled with 0 filled and the row removed (not counted), `partially_filled` still working (not counted).
 - Caps: refused at count 1 of 1; notional refused when one contract does not fit; maximum quantity limited by
   notional (known answer: account $100,000, 1% → $1,000 left, limit $3.40 → max 2 contracts; with $700 used → 0 →
   `live_over_notional`); a cancelled and an unknown live attempt both count; a `proven-not-submitted` one does not;
@@ -292,7 +312,12 @@ two fields). The static and network read-only tests are updated to allow exactly
 - Confirm re-checks: switch turned off between preview and confirm → `live_off`, nothing saved.
 - Live order request agrees with the row (contract, quantity, limit, LMT) and carries `broker: "tradier_live"`.
 - Status, cancel and reconcile of a live order use the live adapter, also with the switch off.
-- Audit event written for sent, not sent and unknown live results.
+- Audit event written for sent, not sent and unknown live results, and still present after a zero-fill cancel
+  (reconcile), a PC delete of the row, and history cleanup.
+- Attempt-state classification: live credentials cleared after the switch went on → `not_sent`, row deleted,
+  nothing placed; a governor refusal (`proven-not-submitted`, 502) → row deleted, paper and live; an
+  `outcome-unknown` attempt with a 400 text → row kept, `unknown`; a claim failure with no attempt → today's text
+  classification.
 - Settings > Risk round-trip keeps the `phone_live` section and edits both caps.
 - Guard: 3.7.
 - Frontend: banner shown only when enabled; Live choice hidden when off; `confirm_live` only with the checkbox; Cancel
