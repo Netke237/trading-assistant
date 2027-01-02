@@ -9,16 +9,19 @@ import asyncio
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field, asdict, is_dataclass
-from datetime import date
+from datetime import date, datetime, timedelta
 import logging
 import math
 import re
+from typing import get_args
 
 from fastapi import HTTPException
 from pydantic import BaseModel
 from app.data.option_identity import PARTS, projection_text
 from app.database import AsyncSessionLocal
 from app.schemas import AlternativeIdentity, ContractIdentity
+from app.scoring.prefilter_evidence import COMPONENTS, PLACEHOLDER_REASONS, QUALITY_COMPONENTS
+from app.scoring.setup_assessment import RiskBand, StructuralState
 from app.scoring.trend_methods import MULTI_FACTOR_REASONS
 from app.services import scan_reports
 
@@ -31,6 +34,10 @@ _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_
 _TREND_TIMEFRAMES = {'5min', '15min', '1h', '4h', 'daily', 'weekly', 'monthly'}
 _THRESHOLD_VERSION = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\.[A-Za-z0-9._-]{1,32}')
 _ISO_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+# An evidence time is an ISO date or a UTC timestamp. The looser `timestamp`
+# rule below is separate and keeps legacy bytes.
+_EVIDENCE_TIME_KEYS = {'evaluated_at'}
+_EVIDENCE_TIME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?(\+00:00|Z))?')
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
     # app.schemas.PricingMethod values; a phone order's exit targets need it.
@@ -126,7 +133,21 @@ def _safe_key(key):
     return isinstance(key, str) and bool(_KEY.fullmatch(key)) and key.lower() not in scan_reports.FORBIDDEN_KEYS and not any(p in key.lower() for p in ('password', 'token', 'secret', 'credential', 'api_key', 'authorization'))
 
 
+def _is_evidence_time(value):
+    if not _EVIDENCE_TIME.fullmatch(value):
+        return False
+    try:
+        if 'T' not in value:
+            date.fromisoformat(value)
+            return True
+        return datetime.fromisoformat(value).utcoffset() == timedelta(0)
+    except ValueError:
+        return False
+
+
 def _safe_string(key, value, multi_factor=False):
+    if key in _EVIDENCE_TIME_KEYS:
+        return _is_evidence_time(value)
     if key in _DOMAINS:
         return value in _DOMAINS[key]
     if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'rs_market_benchmark', 'benchmark'}:
@@ -172,6 +193,9 @@ def project(value, *, path='', unavailable=None, key='', _identity=None, _multi_
     if key in {'contract', 'expiry'}:
         if isinstance(value, str) and _identity and _identity.get(path) == value:
             return value
+        unavailable.append(path)
+        return _OMIT
+    if key in _EVIDENCE_TIME_KEYS and not isinstance(value, str):
         unavailable.append(path)
         return _OMIT
     if value is None or isinstance(value, bool):
@@ -253,6 +277,156 @@ def project_terminal_record(symbol, terminal, code, *, observations=None, thresh
         if safe:
             record[name] = safe
     return record
+
+
+# ── Prefilter / setup evidence (P03) ─────────────────────────────────────────
+# Its own finite domains: the setup vocabulary (`Intact`, ...) is not the trend
+# `structural_state` in _DOMAINS, and the failure record's `error` key is
+# forbidden in storage. No production caller yet; wiring it into scans is a later
+# slice.
+
+def _one_of(*values):
+    allowed = frozenset(values)
+    return lambda value: (value is None or isinstance(value, str)) and value in allowed
+
+
+def _finite(value):
+    return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and math.isfinite(value)
+
+
+def _optional_finite(value):
+    return value is None or _finite(value)
+
+
+def _flag(value):
+    return isinstance(value, bool)
+
+
+def _optional_flag(value):
+    return value is None or isinstance(value, bool)
+
+
+def _list_of(item, limit=None):
+    return lambda value: (isinstance(value, (list, tuple)) and (limit is None or len(value) <= limit)
+                          and all(item(x) for x in value))
+
+
+_ROUTER_VETOES = ('earnings', 'regime_headwind')
+# Card caps that can REJECT, plus the names the routers and the builder add.
+_VETOES = _ROUTER_VETOES + ('card_caps', 'confidence', 'regime', 'fundamentals', 'pullback_timing',
+                            'trend_method_gate', 'multi_factor_incomplete', 'trend_alignment')
+_CHECK_NAMES = ('structure', 'primary_support', 'trend_strength', 'pullback_health', 'quality', 'risk', 'no_veto', 'alignment')
+_STAGE_REASONS = ('setup_not_computed', 'invalid_bar_data', 'no_confirmed_thesis', 'insufficient_bars', 'zero_atr',
+                  *(f'pullback_timeframe_not_supplied:{tf}' for tf in sorted(_TREND_TIMEFRAMES)))
+_OUTCOME_REASONS = (
+    *_STAGE_REASONS, 'invalidated', 'severe_risk', 'unconfirmed', 'conflicting_primary', 'primary_unknown',
+    'primary_not_supporting', 'no_eligible_contract_evaluated',
+    *(f'{prefix}:{name}' for prefix in ('veto', 'unknown_veto') for name in _VETOES),
+    *(f'{prefix}:{name}' for prefix in ('failed', 'unknown') for name in _CHECK_NAMES),
+)
+_alignment = _one_of(None, *_DOMAINS['alignment'])
+_veto_list = _list_of(_one_of(*_VETOES))
+_reason_list = _list_of(_one_of(*_OUTCOME_REASONS))
+
+
+def _check_shape(operand):
+    return {'result': _one_of('pass', 'fail', 'unknown'), 'operand': operand}
+
+
+_NO_VETO = _check_shape(_veto_list)
+# A dict is a nested object with exactly these keys; anything else tests a value.
+_EVIDENCE_SHAPE = {
+    'instrument': _one_of('options', 'stocks'),
+    'direction': _one_of(*_DOMAINS['direction']),
+    'horizon_preset': _one_of(*_DOMAINS['horizon_preset']),
+    'bar_count': _finite,
+    'components': {name: {
+        'raw': _optional_finite, 'weight': _optional_finite, 'available': _flag,
+        'reason': _one_of(None, 'rule_absent', 'not_measured', 'unscored', 'no_score', 'non_finite_score',
+                          *PLACEHOLDER_REASONS),
+    } for name in COMPONENTS},
+    'early_quality': _optional_finite,
+    'early_quality_reason': _one_of(None, 'zero_denominator', 'non_finite_quality', *(
+        f'{prefix}:{name}' for prefix in ('missing_input', 'invalid_weight') for name in QUALITY_COMPONENTS)),
+    'trigger_state': _one_of('missing', 'zero', 'partial', 'complete'),
+    'trigger_reason': _one_of(None, 'rule_absent', 'not_measured', 'insufficient_bars', 'malformed_detail'),
+    'vetoes': _veto_list,
+    'unknown_vetoes': _veto_list,
+    'alignment': _alignment,
+    'primary_thesis_intact': _optional_flag,
+    'stage': _one_of(None, 'Early', 'Developing', 'Confirmed', 'Invalidated'),
+    'stage_reason': _one_of(None, *_STAGE_REASONS),
+    'checks': {
+        'structure': _check_shape(_one_of(None, *(s for s in get_args(StructuralState) if s != 'unavailable'))),
+        'primary_support': _check_shape(_optional_flag),
+        'trend_strength': _check_shape(_optional_finite),
+        'pullback_health': _check_shape(_one_of(None, 'PASS', 'CAUTION', 'REJECT')),
+        'quality': _check_shape(_optional_finite),
+        'risk': _check_shape(_one_of(None, *get_args(RiskBand))),
+        'no_veto': _NO_VETO,
+    },
+    'confirmed_checks': {'no_veto': _NO_VETO, 'alignment': _check_shape(_alignment)},
+    'list_outcome': _one_of('confirmed', 'early', 'recovery_watch', 'diagnostic'),
+    'outcome_reasons': _reason_list,
+    'pass_blocked': _flag,
+    'pass_block_reasons': _reason_list,
+    'contract_stage': _one_of(None, 'not_evaluated'),
+    'classic_status': _one_of(None, 'PASS', 'CAUTION', 'REJECT'),
+    'classic_score': _optional_finite,
+    'classic_reject_cause': _one_of(None, 'trend_unmeasured', 'veto', 'veto_unknown', 'composite_total', 'min_score'),
+    # Older trial versions stay readable.
+    'evidence_version': lambda v: isinstance(v, str) and bool(re.fullmatch(r'prefilter-[a-z]+-[0-9]{1,4}', v)),
+    'non_finite_fields': _list_of(
+        lambda v: isinstance(v, str) and all(_safe_key(part) for part in v.split('.')), limit=64),
+}
+_RECORD_SHAPE = {'instrument': _one_of('options', 'stocks'),
+                 'checkpoint': _one_of('pre_screen', 'score_gate', 'status_gate')}
+
+
+def _project_shape(value, shape, path, refused):
+    """The keys of `shape`, each kept only when its value passes. A missing key
+    is None, a refused one is left out; both are marked and listed."""
+    out = {}
+    for key, rule in shape.items():
+        p = f'{path}{key}'
+        if key not in value:
+            out[key] = None
+        elif isinstance(rule, dict) and isinstance(value[key], dict):
+            out[key] = _project_shape(value[key], rule, f'{p}.', refused)
+            continue
+        elif not isinstance(rule, dict) and rule(value[key]):
+            out[key] = list(value[key]) if isinstance(value[key], (list, tuple)) else value[key]
+            continue
+        out[key + '_unavailable'] = True
+        refused.append(p)
+    refused.extend(f'{path}{k}' if _safe_key(k) else f'{path}[unavailable_field]'
+                   for k in value if k not in shape)
+    return out
+
+
+def project_prefilter_record(record):
+    """Dedicated finite-domain projection of one `retain_prefilter_evidence`
+    record, or None without a ticker; never route this evidence through project."""
+    if not isinstance(record, dict):
+        return None
+    symbol = record.get('symbol')
+    if not isinstance(symbol, str) or not _TICKER.fullmatch(symbol):
+        return None
+    body = {k: v for k, v in record.items() if k != 'symbol'}
+    # The helper's failure record. Its key is `error`, which storage forbids.
+    failed = body.get('error') == 'evidence_failed' and 'evidence' not in body
+    shape = dict(_RECORD_SHAPE)
+    if failed:
+        del body['error']
+    else:
+        shape.update(classic_rejected=_flag, evidence=_EVIDENCE_SHAPE)
+    refused = []
+    out = {'symbol': symbol, **_project_shape(body, shape, '', refused)}
+    if failed:
+        out['evidence_failed'] = True
+    if refused:
+        out['fields_unavailable'] = refused
+    return out
 
 
 @dataclass
