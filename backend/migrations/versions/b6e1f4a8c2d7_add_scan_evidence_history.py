@@ -38,6 +38,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if op.get_bind().dialect.name == 'postgresql':
+        # Held until commit: no writer can add a row between the check and the drop.
+        op.execute('LOCK TABLE scan_evidence_history IN ACCESS EXCLUSIVE MODE')
     if op.get_bind().execute(sa.text('SELECT 1 FROM scan_evidence_history LIMIT 1')).first():
         raise RuntimeError(
             'scan_evidence_history holds retained evidence; refusing destructive downgrade')
