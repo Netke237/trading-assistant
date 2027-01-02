@@ -239,16 +239,11 @@ Storage-touching tests run on SQLite and, parametrized, on PostgreSQL via `SCAN_
 - **Verify search, stable paging, comparable history, concurrent categories, old runs, no out-of-order overwrite and negative authorization** → tests 5, 6, 10, 7, 8, 9 and 13, plus 14 (read-only).
 - **Evidence and limits** → the PR attaches the revision, fixtures, and SQLite and PostgreSQL results. Classic default and the risk, order and access controls are untouched. Isolated data only. No activation, migration or broker write.
 
-## Open questions for Kenneth (owner decisions)
+## Owner decisions (Kenneth, in chat, 2027-01-02)
 
-1. **Prefilter evidence in reports.** P03.2 says the evidence is "sandboxed until P04", but no P04 row names the slice that writes it into reports.
-   - Recommendation: this slice only defines and tests the typed projector, with no production caller.
-   - Wiring the sink into dispatch (extra work per symbol, a write-path change) becomes its own approved slice after P04.4.
-2. **Phone access to history.** Today the phone (edge session) can GET every `/api/scan-reports` route; history widens that to all retained evidence.
-   - Recommendation: allow it, with the same projection as `/latest` and no grants or identities, pinned by test 13.
-   - The alternative is adding `/api/scan-reports/history` to `DENIED_PREFIXES`, which is a guard change.
-3. **Comparability basis.** The effective configuration is not captured (`effective_configuration_complete: false`), so comparability can only be at request level.
-   - Recommendation: accept it with the `configuration_complete: false` disclosure, and revisit when capture of the effective configuration lands.
-4. **Pre-existing dropped typed fields** (`cell_verdict.state` / `adopted_at`, `wire_name`, rule detail codes).
-   - Recommendation: leave them dropped, and pinned here.
-   - Widen them in a separate board item if the P05 log needs them.
+The four questions of this plan were answered with the recommendation each time (recorded on #944):
+
+1. **Prefilter evidence in reports:** typed projector only, with no production caller. Wiring the sink into dispatch is a later approved slice, after P04.4.
+2. **Phone access to history:** allowed, with the same projection as `/latest`. No guard change; pinned by test 13.
+3. **Comparability basis:** request level, with the `configuration_complete: false` disclosure. Revisit when capture of the effective configuration lands.
+4. **Pre-existing dropped typed fields** (`cell_verdict.state` / `adopted_at`, `wire_name`, rule detail codes): they stay dropped and pinned. Any widening is a separate board item.

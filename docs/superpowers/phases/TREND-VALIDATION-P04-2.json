@@ -7,15 +7,27 @@
   "size": "L",
   "complexity": 5,
   "priority": "P2",
-  "completion_pct": 10,
+  "completion_pct": 20,
   "plan": "docs/search-profiles/redesign/P04-944-historical-reads-plan.md",
   "verify": {
     "kind": "contains",
     "path": "docs/search-profiles/redesign/P04-944-historical-reads-plan.md",
     "pattern": "P04.2"
   },
-  "audit_rounds": 0,
+  "audit_rounds": 1,
   "audit_clean": false,
-  "note": "Taken 2027-01-02 after syncing integration/trend-validation-875 with main (dfda312dc).",
-  "seq": 26
+  "note": "Taken 2027-01-02 after syncing integration/trend-validation-875 with main (dfda312dc). Owner answered the plan's 4 questions in chat 2027-01-02 (all recommendations); door two-way.",
+  "seq": 26,
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 1,
+    "clean": true,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan 47b2efded",
+      "findings": [],
+      "outside_gate_notes": "legacy entries lack schema_version (do not hide them); engine lives under horizon_settings.engine_settings; recorded_* string-compare boundary; PG sequence id committed late may appear on a later page (no dup/drop) -- carried into ticket bodies",
+      "outstanding": "none"
+    },
+    "closed_by": "clean"
+  }
 }
