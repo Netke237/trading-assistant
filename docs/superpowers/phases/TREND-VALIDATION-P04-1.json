@@ -1,0 +1,60 @@
+{
+  "id": "TREND-VALIDATION-P04-1",
+  "name": "Retain scan evidence through cleanup and legacy import (#943 P04.1)",
+  "status": "built",
+  "tracking_issue": 943,
+  "branch": "board/trend-validation-p04-1-c3e0f5df",
+  "size": "L",
+  "complexity": 5,
+  "priority": "P2",
+  "completion_pct": 90,
+  "plan": "docs/search-profiles/redesign/P04-943-evidence-history-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "backend/app/models/scan_report.py",
+    "pattern": "scan_evidence_history"
+  },
+  "audit_rounds": 3,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "note": "Door: one-way (database schema). Plan 2026-12-31; Kenneth's answers 2027-01-02 (build T1-T3, retention off, fail-closed + kill switch). Tickets #1188-#1190 built; PR into integration/trend-validation-875 waits for Kenneth's merge.",
+  "seq": 24,
+  "plan_stage": {
+    "rounds": 2,
+    "clean": true,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan 531a5c851",
+      "findings": [
+        "G1 rows terminal before switch-on could be pruned before the import; _prune must record before delete"
+      ],
+      "fixes": "_prune records every row it is about to delete when retention is on; activation-order dependency removed; test 8a",
+      "outstanding": "none"
+    },
+    "closed_by": "clean",
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan diff 531a5c851..7b9a45600",
+      "findings": [],
+      "outstanding": "none"
+    }
+  },
+  "tickets": [
+    1188,
+    1189,
+    1190
+  ],
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "review": "one /pocock-code-review (standards + spec), 0 blocking; fixed once in e0f820cd6 (error class in log, wording, architecture entry)",
+    "round_3": {
+      "label": "round 3 (code round 1)",
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief)",
+      "target": "origin/integration/trend-validation-875...e0f820cd6",
+      "findings": [],
+      "sabotage": "removed _prune record-before-delete -> 8 red; removed downgrade guard -> 2 red; restored",
+      "outstanding": "none"
+    },
+    "closed_by": "clean",
+    "audited_head": "e0f820cd6"
+  }
+}
