@@ -61,8 +61,8 @@ Kenneth's real Tradier live check is his own (section 7). The PR may merge on au
    (`broker_attempts.py:316-318`), and the phone's marker has none (`position_writer._prepared_marker`, :401).
 9. Days are UTC days in the daily risk service (`services/daily_risk.py:107, 150`) and in the phone's daily count
    (`phone_order._rows_today`, :463).
-10. Settings > Risk saves read-modify-write (`routers/risk_settings.py:183-213`): a new section in `risk_rules.yaml`
-    survives a save.
+10. Settings > Risk saves read-modify-write (`routers/risk_settings.py:183-213`). `risk_rules.yaml` is a hashed member
+    of the horizon evidence, so the caps do not go there (3.4).
 11. The phone guard denies `/settings/credentials`, `/broker`, `/auto-trade`, `/api/stock-scan` for every method
     (`mobile_auth_guard.py:78`) and allows only the listed writes. A read (`GET`) under `/api/phone-orders` passes
     with a session.
@@ -169,15 +169,19 @@ Passes when `clean >= 10` and `mismatches == 0`. `MIN_CLEAN_PAPER_ORDERS = 10` i
 `live_trading.py` (changing the bar is a code change, audited). Returns `{clean, mismatches, inspected, unreadable,
 passed}`.
 
-### 3.4 Caps — `risk_rules.yaml` section `phone_live`
+### 3.4 Caps — `backend/config/phone_live.yaml`
+
+**Changed during the build (Kenneth in chat, 2027-01-02, #722 comment 8304202535).** The caps were first planned as a
+`phone_live` section of `risk_rules.yaml`. That file is hashed into the published horizon evidence
+(`config/verdict_files.lock.json` `data_files`), so any change to it makes every adopted cell stale. The caps live in
+their own committed file instead, read only by `live_trading.load_caps`, outside the horizon evidence:
 
 ```yaml
-phone_live:
-  max_daily_orders: 1
-  max_daily_notional_pct: 0.01
+max_daily_orders: 1
+max_daily_notional_pct: 0.01
 ```
 
-Read through `portfolio_risk._load_config()` (cached; Settings > Risk clears it). Missing section or key, non-finite,
+Read fresh on each call (no cache). Missing file or key, unparsable, non-finite,
 `max_daily_orders` not an integer ≥ 0, `max_daily_notional_pct` outside `[0, 1]` → live refused (`live_config`), paper
 unaffected. `max_daily_notional = max_daily_notional_pct × account_value(config)` (the existing
 `portfolio_risk.account_value`).
@@ -188,7 +192,8 @@ unaffected. `max_daily_notional = max_daily_notional_pct × account_value(config
 filled; over-count, never under).
 
 Settings > Risk (`routers/risk_settings.py` model, load and save; the PC Risk form) gains
-`phoneLiveMaxDailyOrders` (int ≥ 0) and `phoneLiveMaxDailyNotionalPct` (0–1), saved into that section.
+`phoneLiveMaxDailyOrders` (int ≥ 0) and `phoneLiveMaxDailyNotionalPct` (0–1), saved atomically into
+`phone_live.yaml` (never into `risk_rules.yaml`). `account_value` still comes from `risk_rules.yaml`.
 
 ### 3.5 Phone preview and confirm with `account`
 
@@ -318,7 +323,9 @@ two fields). The static and network read-only tests are updated to allow exactly
   nothing placed; a governor refusal (`proven-not-submitted`, 502) → row deleted, paper and live; an
   `outcome-unknown` attempt with a 400 text → row kept, `unknown`; a claim failure with no attempt → today's text
   classification.
-- Settings > Risk round-trip keeps the `phone_live` section and edits both caps.
+- Settings > Risk round-trip edits both caps in `phone_live.yaml` and leaves `risk_rules.yaml` byte-identical when
+  only the caps change.
+- Enable and disable share one lock: a Turn off pressed while an Enable's proof check runs ends with live off.
 - Guard: 3.7.
 - Frontend: banner shown only when enabled; Live choice hidden when off; `confirm_live` only with the checkbox; Cancel
   during the countdown posts nothing; exactly one confirm post at 0; offline at 0 posts nothing; read-only tests allow
