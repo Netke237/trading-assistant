@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     PUSH_VAPID_PUBLIC_KEY: str = ""
     PUSH_VAPID_PRIVATE_KEY: str = ""
     PUSH_VAPID_SUBJECT: str = ""
+    # Copy terminal scan evidence into scan_evidence_history (#943). Off until
+    # persistence and capacity are validated; only the owner switches it on.
+    SCAN_EVIDENCE_HISTORY_ENABLED: bool = False
 
 
 MIN_EDGE_SECRET_LENGTH = 32
