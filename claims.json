@@ -15,14 +15,6 @@
       "expires_at": "2027-01-02T13:51:49Z",
       "note": "#944 P04.2 typed historical reports + filtering",
       "task": "TREND-VALIDATION-P04-2"
-    },
-    {
-      "agent": "claude",
-      "branch": "board/docker-history-switch-70621eae",
-      "claimed_at": "2027-01-02T10:55:56Z",
-      "expires_at": "2027-01-02T14:07:54Z",
-      "note": "#1192 compose migrations + evidence history switch",
-      "task": "DOCKER-HISTORY-SWITCH"
     }
   ]
 }
