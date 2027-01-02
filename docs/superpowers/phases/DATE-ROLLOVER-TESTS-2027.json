@@ -1,0 +1,33 @@
+{
+  "id": "DATE-ROLLOVER-TESTS-2027",
+  "name": "Two tests that fail since 2027-01-01: 2029 market holidays and a hardcoded exit date (Kenneth's request in chat)",
+  "status": "built",
+  "tracking_issue": null,
+  "branch": "fix/date-rollover-2027-dbca9de1",
+  "size": "XS",
+  "complexity": 1,
+  "completion_pct": 90,
+  "plan": null,
+  "door": "two-way",
+  "audit_rounds": 1,
+  "audit_clean": true,
+  "verify": {
+    "kind": "present",
+    "path": "frontend/lib/chart/marketHolidays.ts",
+    "pattern": "US_MARKET_HOLIDAY_MAX_YEAR = 2029",
+    "note": "Presence only; not proof of behaviour, audit or merge."
+  },
+  "seq": 25,
+  "scope": "Add the 2029 NYSE full-day holidays (the table must reach current year + 2) and let test_performance_buckets_and_curve close its trade today.",
+  "plan_audit_clean": null,
+  "plan_audit_note": "Small change asked for in chat, no written plan; only the code stage was audited.",
+  "code_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean",
+    "reviewer": "fresh general-purpose subagent, bmad-review-adversarial-general",
+    "reviewed": "origin/main..4ad906d7",
+    "findings": 0
+  },
+  "evidence": "Both tests failed before the change on main. Frontend typecheck clean, 9083 Jest tests passed. test_portfolio_close_history.py 22 passed (Python 3.11). Full backend suite not rerun on this branch. Sabotage breaks turned tests red."
+}

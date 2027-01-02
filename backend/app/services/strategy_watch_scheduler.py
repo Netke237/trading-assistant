@@ -48,7 +48,7 @@ class StrategyWatchScheduler:
         cfg = self._load_schedule()
         if not cfg.get("enabled"):
             return False
-        # max(0, ...) defends against a manually-edited strategy_watches.yaml
+        # max(0, ...) defends against a manually-edited strategy_watches.local.yaml
         # (this schedule dict is loaded straight from YAML on startup, bypassing
         # the /schedule PUT endpoint's Pydantic ge=0 validation).
         sustain_minutes = max(0, int(cfg.get("sustain_minutes", 0)))

@@ -7,6 +7,7 @@ so exit-price auto-fill is deterministic.
 """
 from __future__ import annotations
 
+from datetime import date as _date
 from typing import AsyncGenerator
 from unittest.mock import AsyncMock, patch
 
@@ -194,7 +195,7 @@ async def test_performance_buckets_and_curve(client):
     await _add(client, qty=4, entry=1.00, rec="REC-A")
     # close 2 today at 1.50 -> +100
     await client.post("/api/portfolio/REC-A/close",
-                      json={"qtyToClose": 2, "exitPrice": 1.50, "exitDate": "2026-05-31"})
+                      json={"qtyToClose": 2, "exitPrice": 1.50, "exitDate": _date.today().isoformat()})
     perf = (await client.get("/api/portfolio/performance")).json()
     assert perf["realizedYear"] == 100.0
     assert perf["realizedCurve"][-1]["value"] == 100.0
@@ -287,8 +288,6 @@ async def test_get_portfolio_stock_leg_mirrors_current_price_not_fetched_separat
 # expiry or an ask of 0. The row's 0.0 currentPrice/pnl are defaults, not a
 # price: the row says quoteUnavailable, and the request writes NO equity
 # snapshot (open_value would count the position at 0 and persist that).
-
-from datetime import date as _date  # noqa: E402
 
 from sqlalchemy import select  # noqa: E402
 

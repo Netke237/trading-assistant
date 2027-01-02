@@ -4,11 +4,19 @@
 Mirrors credential_store.py: an in-memory dict guarded by a lock, persisted to a
 local YAML file with an atomic temp-file replace. One file holds two blocks:
 a `watches` list and a `schedule` config.
+
+STRATEGY-WATCHES-LOCAL: everything in that file is runtime data the app writes
+itself (watches added in the UI, the schedule, each watch's `last_state`), so it
+lives in the gitignored `config/strategy_watches.local.yaml`, like
+`scan_schedule.yaml`. The tracked `config/strategy_watches.yaml` is only read,
+once: when the local file does not exist yet, it is copied over so no watch and
+no armed state is lost. The store never writes the tracked file.
 """
 from __future__ import annotations
 
 import logging
 import os
+import shutil
 import threading
 import uuid
 from collections.abc import Callable
@@ -32,7 +40,9 @@ VALID_STRATEGIES = {
     "mean_reversion_bb",    # SWS-1: added
 }
 
-_DEFAULT_PATH = Path(__file__).parent.parent.parent / "config" / "strategy_watches.yaml"
+_CONFIG_DIR = Path(__file__).parent.parent.parent / "config"
+_DEFAULT_PATH = _CONFIG_DIR / "strategy_watches.local.yaml"   # gitignored, read and written
+_LEGACY_PATH = _CONFIG_DIR / "strategy_watches.yaml"          # tracked, read once to seed
 
 # 21:30 ET (BG-SCHEDULE-MAINT): a daily bar is stored only once it settles at
 # 18:00 ET (historical_store._SETTLE) and the nightly download runs ~20:00 ET.
@@ -97,20 +107,59 @@ def _migrate_interval_spellings(watches: list[dict]) -> list[tuple]:
 
 
 class StrategyWatchStore:
-    def __init__(self, path: Path | None = _DEFAULT_PATH) -> None:
+    def __init__(self, path: Path | None = _DEFAULT_PATH,
+                 legacy_path: Path | None = None) -> None:
+        """``legacy_path``: a file to copy into ``path`` once, only while
+        ``path`` does not exist. An existing ``path`` -- even an unreadable one --
+        is never replaced, and ``legacy_path`` is never written."""
         self._path = path
         self._lock = threading.RLock()
         self._watches: list[dict] = []
         self._schedule: dict = dict(_DEFAULT_SCHEDULE)
-        if self._path and self._path.exists():
+        if not self._path:
+            return
+        if not self._path.exists() and legacy_path is not None and legacy_path.exists():
+            self._seed_from(legacy_path)
+        elif self._path.exists():
             self.load()
 
     # ── persistence ──────────────────────────────────────────────────────────
-    def load(self) -> None:
+    def _seed_from(self, legacy_path: Path) -> None:
+        """Copy ``legacy_path`` to ``self._path`` (atomic), then load it. Runs at
+        import time and must never raise: if the copy fails, the watches are
+        loaded from ``legacy_path`` in memory, so the next save() writes all of
+        them to ``self._path`` -- never only the newly added ones."""
+        tmp = self._tmp_path()
         try:
-            raw = yaml.safe_load(self._path.read_text()) or {}
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(legacy_path, tmp)
+            os.replace(tmp, self._path)
+        except OSError as exc:
+            logger.error(
+                "STRATEGY-WATCHES-LOCAL: could not copy %s to %s (%s); running on the "
+                "old file's watches in memory, written to %s on the next save",
+                legacy_path, self._path, exc, self._path,
+            )
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self.load(source=legacy_path)
+            return
+        logger.warning(
+            "STRATEGY-WATCHES-LOCAL: copied %s to %s once; watches are now read from and "
+            "saved to the local file only", legacy_path, self._path,
+        )
+        self.load()
+
+    def load(self, source: Path | None = None) -> None:
+        """Read watches and schedule from ``source`` (default: ``self._path``).
+        A migration found here is saved to ``self._path``, never to ``source``."""
+        src = source or self._path
+        try:
+            raw = yaml.safe_load(src.read_text()) or {}
         except (yaml.YAMLError, OSError) as exc:
-            logger.warning("strategy_watch_store: failed to load %s — %s", self._path, exc)
+            logger.warning("strategy_watch_store: failed to load %s — %s", src, exc)
             return
         with self._lock:
             self._watches = list(raw.get("watches") or [])
@@ -153,12 +202,16 @@ class StrategyWatchStore:
                 "retried on the next save or reload: [%s]", exc, listing,
             )
 
+    def _tmp_path(self) -> Path:
+        """Sidecar for atomic replaces (gitignored with the local file)."""
+        return self._path.with_suffix(".yaml.tmp")
+
     def save(self) -> None:
         if not self._path:
             return
         with self._lock:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".yaml.tmp")
+            tmp = self._tmp_path()
             data = {"schedule": dict(self._schedule),
                     "watches": [dict(w) for w in self._watches]}
             tmp.write_text(yaml.dump(data, default_flow_style=False, sort_keys=False))
@@ -324,5 +377,14 @@ class StrategyWatchStore:
         return result
 
 
-_path = Path(os.getenv("BAMENDJOU_STRATEGY_WATCHES_PATH", str(_DEFAULT_PATH)))
-strategy_watch_store = StrategyWatchStore(path=_path)
+def _resolve_paths(env_value: str | None) -> tuple[Path, Path | None]:
+    """(store path, file to seed it from). A path set in
+    BAMENDJOU_STRATEGY_WATCHES_PATH (tests, other operators) never seeds from
+    the tracked file, so it cannot pick up the watches committed there."""
+    if env_value:
+        return Path(env_value), None
+    return _DEFAULT_PATH, _LEGACY_PATH
+
+
+_path, _legacy_path = _resolve_paths(os.getenv("BAMENDJOU_STRATEGY_WATCHES_PATH"))
+strategy_watch_store = StrategyWatchStore(path=_path, legacy_path=_legacy_path)
