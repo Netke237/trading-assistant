@@ -1,5 +1,5 @@
 /**
- * Canonical full-day observed NYSE/NASDAQ market holidays (2026–2028).
+ * Canonical full-day observed NYSE/NASDAQ market holidays (2026–2029).
  *
  * Verified exact against `backend/app/services/history_gap_detector.py:get_nyse_holidays_for_year`.
  * Early-close half days (e.g. day after Thanksgiving, Christmas Eve) are intentionally omitted
@@ -11,7 +11,7 @@
  * Expiry test in `marketHolidays.test.ts` fails when `US_MARKET_HOLIDAY_MAX_YEAR < currentYear + 2`
  * so the 2-year `1W` future reach cap is always covered.
  */
-export const US_MARKET_HOLIDAY_MAX_YEAR = 2028;
+export const US_MARKET_HOLIDAY_MAX_YEAR = 2029;
 
 export const US_MARKET_HOLIDAYS: ReadonlySet<string> = new Set([
   // 2026
@@ -48,6 +48,18 @@ export const US_MARKET_HOLIDAYS: ReadonlySet<string> = new Set([
   '2028-09-04', // Labor Day
   '2028-11-23', // Thanksgiving Day
   '2028-12-25', // Christmas Day
+
+  // 2029
+  '2029-01-01', // New Year's Day
+  '2029-01-15', // Martin Luther King Jr. Day
+  '2029-02-19', // Presidents' Day
+  '2029-03-30', // Good Friday
+  '2029-05-28', // Memorial Day
+  '2029-06-19', // Juneteenth National Independence Day
+  '2029-07-04', // Independence Day
+  '2029-09-03', // Labor Day
+  '2029-11-22', // Thanksgiving Day
+  '2029-12-25', // Christmas Day
 ]);
 
 const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;

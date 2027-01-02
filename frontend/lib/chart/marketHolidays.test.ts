@@ -62,6 +62,24 @@ describe('marketHolidays', () => {
     expect(isUsMarketHoliday('2028-01-03')).toBe(false);
   });
 
+  it('matches exact NYSE full-day observed holidays for 2029', () => {
+    const expected2029 = [
+      '2029-01-01',
+      '2029-01-15',
+      '2029-02-19',
+      '2029-03-30',
+      '2029-05-28',
+      '2029-06-19',
+      '2029-07-04',
+      '2029-09-03',
+      '2029-11-22',
+      '2029-12-25',
+    ];
+
+    const actual2029 = [...US_MARKET_HOLIDAYS].filter((d) => d.startsWith('2029-')).sort();
+    expect(actual2029).toEqual(expected2029);
+  });
+
   it('omits early-close half days (kept as trading days)', () => {
     expect(isUsMarketHoliday('2026-11-27')).toBe(false); // Day after Thanksgiving
     expect(isUsTradingDay('2026-11-27')).toBe(true);
