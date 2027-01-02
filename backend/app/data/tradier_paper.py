@@ -14,6 +14,7 @@ from app.data.order_errors import OrderAdmissionRefusedError, OrderSubmissionUnk
 logger = logging.getLogger(__name__)
 
 _SANDBOX_BASE = "https://sandbox.tradier.com/v1"
+_LIVE_BASE = "https://api.tradier.com/v1"
 
 OrderType = Literal["MKT", "LMT"]
 ActionType = Literal["BUY", "SELL"]
@@ -72,14 +73,36 @@ class OrderResult:
 class TradierPaperAdapter:
     """Places, reads and cancels orders on Tradier sandbox (paper) account.
 
+    `TradierLiveAdapter` is the same client pointed at the live account.
+
     Sandbox endpoint: https://sandbox.tradier.com/v1/
     Get a sandbox token at: https://developer.tradier.com/
     """
 
-    def __init__(self, token: str, account_id: str, timeout: float = 10.0) -> None:
+    _label = "Tradier paper"
+    # A live (api.tradier.com) token does NOT work against the sandbox
+    # endpoint, and sandbox tokens are rotated/expire — the most common
+    # cause of this once-working path breaking. Make the fix actionable
+    # instead of surfacing a raw "Invalid Access Token".
+    _unauthorized_message = (
+        "Tradier paper order rejected: 401 Invalid Access Token. The "
+        "sandbox (paper) token is missing or expired. Re-generate it at "
+        "developer.tradier.com and paste it under Settings → Brokers → "
+        "Tradier Paper. Note: a live api.tradier.com token cannot place "
+        "sandbox/paper orders."
+    )
+
+    def __init__(
+        self, token: str, account_id: str, timeout: float = 10.0, *,
+        base_url: str = _SANDBOX_BASE, governor_key: str = "tradier_paper",
+        broker_key: str = "tradier_paper",
+    ) -> None:
         self._token = token
         self._account = account_id
         self._timeout = timeout
+        self._tradier_base = base_url
+        self._governor_key = governor_key
+        self._broker_key = broker_key
 
     def _headers(self) -> dict:
         return {
@@ -105,12 +128,12 @@ class TradierPaperAdapter:
 
     def place_order(self, order: BrokerOrder) -> OrderResult:
         from app.data.governor import get_governor
-        url = f"{_SANDBOX_BASE}/accounts/{self._account}/orders"
-        # Admitted on the sandbox account's own budget before anything is sent
+        url = f"{self._tradier_base}/accounts/{self._account}/orders"
+        # Admitted on this account's own budget before anything is sent
         # (TRADIER-GOVERNOR D4). A typed refusal proves no POST was attempted,
         # allowing dispatch callers to release their durable risk reservation.
-        if not get_governor().admit_sync("tradier_paper", admit_timeout=float(self._timeout)):
-            msg = "Tradier paper order failed: rate-limit budget busy — order not sent"
+        if not get_governor().admit_sync(self._governor_key, admit_timeout=float(self._timeout)):
+            msg = f"{self._label} order failed: rate-limit budget busy — order not sent"
             logger.error(msg)
             raise OrderAdmissionRefusedError(msg)
         try:
@@ -119,46 +142,36 @@ class TradierPaperAdapter:
                 headers=self._headers(), timeout=self._timeout,
             )
         except Exception as exc:
-            msg = f"Tradier paper order failed: connection error — {exc}"
+            msg = f"{self._label} order failed: connection error — {exc}"
             logger.error(msg)
             raise OrderSubmissionUnknownError(msg) from exc
         if resp.status_code == 401:
-            # A live (api.tradier.com) token does NOT work against the sandbox
-            # endpoint, and sandbox tokens are rotated/expire — the most common
-            # cause of this once-working path breaking. Make the fix actionable
-            # instead of surfacing a raw "Invalid Access Token".
-            msg = (
-                "Tradier paper order rejected: 401 Invalid Access Token. The "
-                "sandbox (paper) token is missing or expired. Re-generate it at "
-                "developer.tradier.com and paste it under Settings → Brokers → "
-                "Tradier Paper. Note: a live api.tradier.com token cannot place "
-                "sandbox/paper orders."
-            )
+            msg = self._unauthorized_message
             logger.error("%s (raw: %s)", msg, resp.text[:300])
             raise OrderSubmissionUnknownError(msg)
         if resp.status_code >= 400:
-            msg = f"Tradier paper order failed: HTTP {resp.status_code} — {resp.text[:500]}"
+            msg = f"{self._label} order failed: HTTP {resp.status_code} — {resp.text[:500]}"
             logger.error(msg)
             raise OrderSubmissionUnknownError(msg)
         try:
             data = resp.json()
         except ValueError as exc:
-            msg = f"Tradier paper order failed: response was not JSON — {exc}"
+            msg = f"{self._label} order failed: response was not JSON — {exc}"
             logger.error(msg)
             raise OrderSubmissionUnknownError(msg) from exc
         if not isinstance(data, dict):
-            msg = "Tradier paper order failed: response was not an order object"
+            msg = f"{self._label} order failed: response was not an order object"
             logger.error(msg)
             raise OrderSubmissionUnknownError(msg)
         data = data.get("order", {})
         if not isinstance(data, dict):
-            msg = "Tradier paper order failed: response was not an order object"
+            msg = f"{self._label} order failed: response was not an order object"
             logger.error(msg)
             raise OrderSubmissionUnknownError(msg)
         return OrderResult(
             order_id=str(data.get("id", "")),
             status=str(data.get("status", "unknown")),
-            broker="tradier_paper",
+            broker=self._broker_key,
             message=str(data.get("partner_id", "")),
         )
 
@@ -189,9 +202,8 @@ class TradierPaperAdapter:
         if self._order_call("DELETE", order_id).get("status") != "ok":
             raise self._query_error("cancel was not acknowledged")
 
-    @staticmethod
-    def _query_error(reason: str) -> OrderQueryError:
-        msg = f"Tradier paper order query failed: {reason}"
+    def _query_error(self, reason: str) -> OrderQueryError:
+        msg = f"{self._label} order query failed: {reason}"
         logger.error(msg)
         return OrderQueryError(msg)
 
@@ -205,9 +217,9 @@ class TradierPaperAdapter:
         # The id goes into the URL path, so only Tradier's numeric form is sent.
         if not isinstance(order_id, str) or not re.fullmatch(r"[0-9]+", order_id):
             raise self._query_error("not a usable order id")
-        if not get_governor().admit_sync("tradier_paper", admit_timeout=float(self._timeout)):
+        if not get_governor().admit_sync(self._governor_key, admit_timeout=float(self._timeout)):
             raise self._query_error("rate-limit budget busy, request not sent")
-        url = f"{_SANDBOX_BASE}/accounts/{self._account}/orders/{order_id}"
+        url = f"{self._tradier_base}/accounts/{self._account}/orders/{order_id}"
         try:
             if method == "GET":
                 resp = httpx.get(url, headers=self._headers(), timeout=self._timeout)
@@ -225,3 +237,19 @@ class TradierPaperAdapter:
         if not isinstance(order, dict) or str(order.get("id")) != order_id:
             raise self._query_error("response did not describe the requested order")
         return order
+
+
+class TradierLiveAdapter(TradierPaperAdapter):
+    """The live account. Only `broker_router.build_live_tradier_adapter` builds it."""
+
+    _label = "Tradier LIVE"
+    _unauthorized_message = (
+        "Tradier LIVE order rejected: 401 Invalid Access Token. The live token "
+        "is missing or expired. Check it under Settings → Brokers → Tradier Live."
+    )
+
+    def __init__(self, token: str, account_id: str, timeout: float = 10.0) -> None:
+        super().__init__(
+            token, account_id, timeout, base_url=_LIVE_BASE,
+            governor_key="tradier_live", broker_key="tradier_live",
+        )

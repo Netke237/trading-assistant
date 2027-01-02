@@ -38,7 +38,9 @@ _FIELDS = frozenset({
     "quantity", "order_type", "limit", "tif", "conid",
 })
 _KINDS = frozenset({"stock", "option"})
-_BROKERS = frozenset({"ibkr_paper", "tradier_paper", "alpaca_paper", "tastytrade_paper"})
+_BROKERS = frozenset({
+    "ibkr_paper", "tradier_paper", "alpaca_paper", "tastytrade_paper", "tradier_live",
+})
 _ACTIONS = frozenset({"BUY", "SELL"})
 _EFFECTS = frozenset({"OPEN", "CLOSE"})
 _ORDER_TYPES = frozenset({"MKT", "LMT"})

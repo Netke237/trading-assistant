@@ -4,6 +4,27 @@ from app.data.ibkr_paper import BrokerOrder, OrderResult
 from app.services.credential_store import LIVE_BROKER_KEYS as _LIVE_BROKERS  # single source of truth
 
 
+class LiveBrokerUnavailable(Exception):
+    """The live account cannot be used: its stored credentials are incomplete."""
+
+
+def build_live_tradier_adapter():
+    """The Tradier live adapter, from the `tradier_live` credential slot only.
+
+    No environment-variable fallback, and no router holds it: dispatch asks for
+    it for one granted order (MOBILE-P4).
+    """
+    from app.data.tradier_paper import TradierLiveAdapter
+    from app.services.credential_store import credential_store
+    credential_store.load()
+    slot = credential_store.get("tradier_live") or {}
+    token = str(slot.get("token") or "").strip()
+    account_id = str(slot.get("account_id") or "").strip()
+    if not token or not account_id:
+        raise LiveBrokerUnavailable("no Tradier live token and account id are stored")
+    return TradierLiveAdapter(token=token, account_id=account_id)
+
+
 class BrokerRouter:
     """Routes a BrokerOrder to the correct adapter by broker key.
 

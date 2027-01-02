@@ -1,3 +1,4 @@
 alert_dedup.json
 sent_messages.log
 config/local_credentials.yaml
+config/local_live_trading.yaml

@@ -337,3 +337,73 @@ def test_order_call_never_exposes_the_token(governor, caplog, method, failure):
         getattr(_adapter(), method)("111222")
     assert "sandbox_tok" not in "".join(traceback.format_exception(info.value))
     assert "sandbox_tok" not in caplog.text
+
+
+# ── MOBILE-P4 T1: the live adapter ───────────────────────────────────────────
+
+_LIVE_ORDERS = "https://api.tradier.com/v1/accounts/LIVE1/orders"
+
+
+def _live_rig(monkeypatch):
+    from app.data import governor
+    from app.data.tradier_paper import TradierLiveAdapter
+    keys = []
+
+    class _Gov:
+        def admit_sync(self, key, admit_timeout=None):
+            keys.append(key)
+            return True
+
+    monkeypatch.setattr(governor, "get_governor", lambda: _Gov())
+    return TradierLiveAdapter("live-token", "LIVE1"), keys
+
+
+def _live_option():
+    return BrokerOrder(
+        symbol="NVDA", action="BUY", effect="OPEN", quantity=1, order_type="LMT",
+        limit_price=3.5, tif="DAY", option_symbol="NVDA260620C00130000",
+    )
+
+
+@respx.mock
+def test_live_adapter_uses_the_live_endpoint_budget_and_broker_key(monkeypatch):
+    adapter, keys = _live_rig(monkeypatch)
+    route = respx.post(_LIVE_ORDERS).mock(
+        return_value=httpx.Response(200, json={"order": {"id": 5, "status": "ok"}}),
+    )
+    result = adapter.place_order(_live_option())
+    assert route.calls.last.request.headers["authorization"] == "Bearer live-token"
+    assert (result.order_id, result.broker) == ("5", "tradier_live")
+    assert keys == ["tradier_live"]
+
+
+@respx.mock
+def test_live_adapter_reads_and_cancels_on_the_live_endpoint(monkeypatch):
+    adapter, keys = _live_rig(monkeypatch)
+    respx.get(f"{_LIVE_ORDERS}/5").mock(return_value=httpx.Response(200, json={"order": {
+        "id": 5, "status": "open", "quantity": 1.0, "exec_quantity": 0.0, "avg_fill_price": 0.0,
+    }}))
+    cancel = respx.delete(f"{_LIVE_ORDERS}/5").mock(
+        return_value=httpx.Response(200, json={"order": {"id": 5, "status": "ok"}}),
+    )
+    assert adapter.get_order("5")["status"] == "open"
+    adapter.cancel_order("5")
+    assert cancel.called
+    assert keys == ["tradier_live", "tradier_live"]
+
+
+@respx.mock
+def test_live_adapter_errors_never_mention_the_sandbox(monkeypatch):
+    from app.data.order_errors import OrderSubmissionUnknownError
+    from app.data.tradier_paper import OrderQueryError
+    adapter, _ = _live_rig(monkeypatch)
+    for status in (401, 500):
+        respx.post(_LIVE_ORDERS).mock(return_value=httpx.Response(status, text="no"))
+        with pytest.raises(OrderSubmissionUnknownError) as failed:
+            adapter.place_order(_live_option())
+        message = str(failed.value)
+        assert message.startswith("Tradier LIVE order")
+        assert "sandbox" not in message.lower() and "paper" not in message.lower()
+    respx.get(f"{_LIVE_ORDERS}/5").mock(return_value=httpx.Response(500))
+    with pytest.raises(OrderQueryError, match="^Tradier LIVE order query failed: HTTP 500$"):
+        adapter.get_order("5")

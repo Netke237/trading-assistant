@@ -508,3 +508,13 @@ def test_default_tradier_never_trips_and_tradier_paper_registered():
     assert gov._providers["alpaca"].bucket.rate == pytest.approx(200 / 60)
     assert gov._providers["alpaca"].breaker.fail_threshold == 5
     assert gov._providers["tastytrade"].breaker.fail_threshold == 3
+
+
+def test_default_tradier_live_has_the_paper_budget():
+    gov = build_default_governor()
+    live = gov._providers["tradier_live"]
+    paper = gov._providers["tradier_paper"]
+    assert (live.bucket.rate, live.bucket.capacity, live.breaker.fail_threshold) == (
+        paper.bucket.rate, paper.bucket.capacity, paper.breaker.fail_threshold,
+    )
+    assert live.bucket is not paper.bucket

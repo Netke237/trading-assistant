@@ -24,6 +24,7 @@ from app.data.order_errors import (
 from app.data.option_symbol import option_right
 from app.database import get_db
 from app.services import cell_grant as cell_grant_gate
+from app.services import live_trading
 from app.services.unvalidated import BEARISH_UNVALIDATED_MESSAGE
 from app.services.broker_attempts import (
     BrokerAttemptConflict,
@@ -34,7 +35,7 @@ from app.services.broker_attempts import (
     coverage_note,
     outcome_label,
 )
-from app.services.broker_router import build_router_from_credentials
+from app.services.broker_router import build_live_tradier_adapter, build_router_from_credentials
 from app.services.audit import log_event, new_rec_id
 
 router = APIRouter(prefix="/broker", tags=["broker"])
@@ -42,6 +43,18 @@ router = APIRouter(prefix="/broker", tags=["broker"])
 
 def _selected_adapter(router_, broker):
     return router_.resolve(broker)
+
+
+def _granted_live_adapter(order, attempt_id, live_grant):
+    """Use the grant up; only then is there a live adapter for this one order."""
+    try:
+        live_trading.consume_grant(live_grant, order, attempt_id)
+    except live_trading.LiveGrantRefused as exc:
+        raise OrderPreflightRefusedError(f"live order refused: {exc}") from exc
+    try:
+        return build_live_tradier_adapter()
+    except Exception as exc:
+        raise OrderPreflightRefusedError("live order refused: live credentials missing") from exc
 
 
 def _bridged(hooks) -> bool:
@@ -85,7 +98,7 @@ def _reserve_open_budget(hooks, attempt_id, *, instrument, quantity, source, mul
 
 
 def _dispatch_order(router_, broker, order, hooks, attempt_id, saved_rec_id=None, exposure_hooks=None,
-                    cell_grant=None):
+                    cell_grant=None, live_grant=None):
     """Validate current configuration in the worker immediately before dispatch."""
     if order.effect == "OPEN":
         bearish = order.sec_type == "STK" and order.action == "SELL"
@@ -100,10 +113,15 @@ def _dispatch_order(router_, broker, order, hooks, attempt_id, saved_rec_id=None
         # STOCKS-HORIZON-T2: an OPEN stock order must present a server-minted grant for an ADOPTED
         # cell, re-checked here against the live verdict. CLOSE orders and options never reach it.
         cell_grant_gate.require_stock_open_grant(order, cell_grant)
-    try:
-        adapter = _selected_adapter(router_, broker)
-    except ValueError as exc:
-        raise OrderPreflightRefusedError(str(exc)) from exc
+    # MOBILE-P4: a granted tradier_live order is the one way past the router's
+    # refusal of live keys. Decided before anything is admitted or reserved.
+    if broker == "tradier_live" and live_grant is not None:
+        adapter = _granted_live_adapter(order, attempt_id, live_grant)
+    else:
+        try:
+            adapter = _selected_adapter(router_, broker)
+        except ValueError as exc:
+            raise OrderPreflightRefusedError(str(exc)) from exc
     reserved = False
     exposure_held = False
     if order.effect == "OPEN":
@@ -396,6 +414,14 @@ class OptionOrderRequest(BaseModel):
     )
 
 
+class PhoneLiveOptionOrder(OptionOrderRequest):
+    """A live option order (MOBILE-P4). The body of no route: server code builds
+    it, and dispatch refuses it without a valid `live_grant`."""
+
+    broker: Literal["tradier_live"]
+    live_grant: str
+
+
 _FILLED_STATUSES = frozenset({"filled", "fill"})
 _UNKNOWN_STATUSES = frozenset({"", "unknown", "unknownstatus"})
 _UNUSABLE_ORDER_IDS = frozenset({"", "unknown", "none", "null"})
@@ -591,6 +617,7 @@ async def _lead_submission(kind, req, order, service, claim, rec_id, exposure_se
     result = await asyncio.to_thread(
         _dispatch_order, router_, req.broker, order, hooks, claim.attempt_id,
         claim.saved_rec_id, exposure_hooks, getattr(req, "cell_grant", None),
+        getattr(req, "live_grant", None),
     )
     if _confirmation_question(result) is not None:
         _raise_if_awaiting_confirmation(result, rec_id, kind, req.symbol)

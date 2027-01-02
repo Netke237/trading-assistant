@@ -430,6 +430,8 @@ def build_default_governor() -> Governor:
         # The paper sandbox account is rate-limited separately from live.
         # 60/min is a conservative assumption (plan §5); same no-trip breaker.
         "tradier_paper": _state("tradier_paper", rate=60 / 60, capacity=5, fail=10**9),
+        # Live order calls (MOBILE-P4), same conservative numbers.
+        "tradier_live": _state("tradier_live", rate=60 / 60, capacity=5, fail=10**9),
         "tiingo":   _state("tiingo",   rate=1 / 72,  capacity=2,
                            budget=SymbolBudget(max_symbols=50, window=3600.0)),
         "yfinance": _state("yfinance", rate=2,        capacity=2),
