@@ -1,0 +1,21 @@
+{
+  "id": "TREND-VALIDATION-P04-2",
+  "name": "Read typed historical reports with stable filtering (#944 P04.2)",
+  "status": "planned",
+  "tracking_issue": 944,
+  "branch": "board/trend-validation-p04-2-d72a07c9",
+  "size": "L",
+  "complexity": 5,
+  "priority": "P2",
+  "completion_pct": 10,
+  "plan": "docs/search-profiles/redesign/P04-944-historical-reads-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "docs/search-profiles/redesign/P04-944-historical-reads-plan.md",
+    "pattern": "P04.2"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "note": "Taken 2027-01-02 after syncing integration/trend-validation-875 with main (dfda312dc).",
+  "seq": 26
+}

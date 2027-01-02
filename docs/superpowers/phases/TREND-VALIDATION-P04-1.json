@@ -1,13 +1,13 @@
 {
   "id": "TREND-VALIDATION-P04-1",
   "name": "Retain scan evidence through cleanup and legacy import (#943 P04.1)",
-  "status": "built",
+  "status": "shipped",
   "tracking_issue": 943,
   "branch": "board/trend-validation-p04-1-c3e0f5df",
   "size": "L",
   "complexity": 5,
   "priority": "P2",
-  "completion_pct": 90,
+  "completion_pct": 100,
   "plan": "docs/search-profiles/redesign/P04-943-evidence-history-plan.md",
   "verify": {
     "kind": "contains",
@@ -56,5 +56,7 @@
     },
     "closed_by": "clean",
     "audited_head": "e0f820cd6"
-  }
+  },
+  "merged": "PR #1191 merged into integration/trend-validation-875 at fb5bd52 on Kenneth's instruction in chat (2027-01-02); reaches main with integration PR #969",
+  "archived": true
 }
