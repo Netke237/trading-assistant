@@ -9,7 +9,7 @@ Covers T3 of P02.2 (#939):
   intraday_prices_are_raw, R3-F1 feed_lag_seconds gating & validation, missing intraday
   never silently substitutes daily
 - confidence_history.has_complete_settled_history (leaving has_complete_history intact)
-- confidence_cache.set_cached(..., is_settled_input=False) and set_cached_if_settled
+- confidence_settled.set_cached_if_settled
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.data.confidence_cache as cc
+from app.data.confidence_settled import set_cached_if_settled
 import app.services.confidence_history as ch
 import app.services.historical_store as hs
 from app.models.ohlcv_daily import OhlcvBase, OhlcvDailyModel, OhlcvHistoryStateModel
@@ -728,21 +729,8 @@ def test_has_complete_settled_history_and_legacy_contract():
 # ── confidence_cache guards ───────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_confidence_cache_set_cached_unsettled_writes_nothing(conf_cache):
-    assert conf_cache.BARS_BASIS_VERSION == "b5"
-    key = conf_cache.cache_key("AAPL", "Bullish", "Swing")
-    await conf_cache.set_cached(key, {"confidence": 0.72, "sample_size": 50}, is_settled_input=False)
-    assert conf_cache.get_cached(key) is None
-    assert _cache_db_keys(conf_cache) == set()
-
-    # Default (is_settled_input=True) keeps existing behavior unchanged.
-    await conf_cache.set_cached(key, {"confidence": 0.72, "sample_size": 50})
-    assert conf_cache.get_cached(key) == {"confidence": 0.72, "sample_size": 50}
-    assert _cache_db_keys(conf_cache) == {key}
-
-
-@pytest.mark.asyncio
 async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inputs(conf_cache):
+    assert conf_cache.BARS_BASIS_VERSION == "b5"
     days = get_nyse_trading_days(date(2026, 3, 2), date(2026, 3, 6))
     valid_bars = [_raw_row_dict(d, 100.0 + i) for i, d in enumerate(days)]
     as_of = _et(days[-1], 20, 0)
@@ -751,7 +739,7 @@ async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inpu
     # Reject forming bar (before 18:00 ET settle)
     k_forming = conf_cache.cache_key("FORM", "Bullish", "Swing")
     forming_bars = valid_bars[:-1] + [_raw_row_dict(days[-1], 105.0, fetched_at=_et(days[-1], 14, 0))]
-    assert await conf_cache.set_cached_if_settled(
+    assert await set_cached_if_settled(
         k_forming, {"confidence": 0.6}, bars=forming_bars, as_of=_et(days[-1], 15, 0), prices_are_raw=True
     ) is False
     assert conf_cache.get_cached(k_forming) is None
@@ -760,7 +748,7 @@ async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inpu
     # Reject provisional row
     k_prov = conf_cache.cache_key("PROV", "Bullish", "Swing")
     prov_bars = valid_bars[:-1] + [_raw_row_dict(days[-1], 105.0, fetched_at=_et(days[-1], 15, 0))]
-    assert await conf_cache.set_cached_if_settled(
+    assert await set_cached_if_settled(
         k_prov, {"confidence": 0.6}, bars=prov_bars, as_of=as_of, prices_are_raw=True
     ) is False
     assert conf_cache.get_cached(k_prov) is None
@@ -773,7 +761,7 @@ async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inpu
          "close": b["close"], "volume": b["volume"]}
         for b in valid_bars
     ]
-    assert await conf_cache.set_cached_if_settled(
+    assert await set_cached_if_settled(
         k_strip, {"confidence": 0.6}, bars=read_bars_shape, as_of=as_of, prices_are_raw=True
     ) is False
     assert conf_cache.get_cached(k_strip) is None
@@ -785,14 +773,14 @@ async def test_set_cached_if_settled_accepts_valid_and_rejects_contaminated_inpu
         _raw_row_dict(days[0], 10.0),
         _raw_row_dict(days[1], 80.0),
     ]
-    assert await conf_cache.set_cached_if_settled(
+    assert await set_cached_if_settled(
         k_adj, {"confidence": 0.6}, bars=jump_bars, as_of=_et(days[1], 20, 0), prices_are_raw=True
     ) is False
     assert conf_cache.get_cached(k_adj) is None
     assert k_adj not in _cache_db_keys(conf_cache)
 
     # Accept valid settled provenance-bearing rows -> writes both memory and SQLite
-    assert await conf_cache.set_cached_if_settled(
+    assert await set_cached_if_settled(
         k_ok, {"confidence": 0.81, "sample_size": 120}, bars=valid_bars, as_of=as_of, prices_are_raw=True
     ) is True
     assert conf_cache.get_cached(k_ok) == {"confidence": 0.81, "sample_size": 120}

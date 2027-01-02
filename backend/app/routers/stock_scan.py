@@ -61,9 +61,10 @@ from app.services.historical_store import get_bars as get_historical_bars
 # from here too) -- not strategy_engine's same-named one, which is a different
 # implementation. The two endpoints must build their ATR floor on one number.
 from app.scoring.stock_scorer import (
-    score_stock, _atr, resolve_rs_benchmark, effective_event_window, effective_veto_days,
+    _atr, resolve_rs_benchmark, effective_event_window, effective_veto_days,
     effective_hold_caution_days, Horizon as ScoringHorizon,
 )
+from app.scoring.trend_dispatch import score_stock
 from app.scoring.trend_methods import MULTI_FACTOR_TREND_WINDOW_BARS
 from app.scoring.prefilter_evidence import classic_reject_cause_for, retain_prefilter_evidence
 from app.services.strategy_engine import (
@@ -81,8 +82,8 @@ from app.services.strategy_backtest import run_strategy_backtest
 from app.services.strategy_backtest_details import ENGINE_CONTRACT_VERSION
 from app.services.horizon_profiles import (
     STRATEGY_REQUEST_FIELDS, hold_for_backtest, migrate_saved_stock_request, resolve_params_horizon,
-    effective_horizon_preset as _effective_horizon_preset,
 )
+from app.services.horizon_request import effective_horizon_preset as _effective_horizon_preset
 from app.services.strategy_param_store import get_active, get_costs, get_exit, get_profile
 from app.services.walk_forward import commission_for
 from app.data.confidence_cache import BARS_BASIS_VERSION, cache_key as conf_cache_key, get_cached, set_cached

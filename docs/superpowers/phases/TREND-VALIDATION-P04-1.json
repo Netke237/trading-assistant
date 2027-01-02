@@ -3,7 +3,7 @@
   "name": "Retain scan evidence through cleanup and legacy import (#943 P04.1)",
   "status": "planned",
   "tracking_issue": 943,
-  "branch": "board/trend-validation-p04-1-86b68481",
+  "branch": "board/trend-validation-p04-1-c3e0f5df",
   "size": "L",
   "complexity": 5,
   "priority": "P2",
