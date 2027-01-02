@@ -2,12 +2,15 @@
 check it requires, today's use and the `phone_live` caps. No test calls Tradier
 or writes the real config directory.
 """
+import asyncio
 import json
 import os
 import stat
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -34,8 +37,11 @@ NOW = datetime(2027, 1, 2, 12, 0, tzinfo=timezone.utc)
 RISK_YAML = (
     "portfolio:\n  portfolio_value: 100000.0\n"
     "reward_risk:\n  premium_stop_pct: 0.6\n"
-    "phone_live:\n  max_daily_orders: 1\n  max_daily_notional_pct: 0.01\n"
 )
+CAPS_YAML = "max_daily_orders: 1\nmax_daily_notional_pct: 0.01\n"
+CONFIG_DIR = Path(__file__).parent.parent / "config"
+# Taken at import, before the fixture points the module at a temp file.
+DEFAULT_CAPS_PATH = getattr(live_trading, "CAPS_PATH", None)
 
 
 class _Paper:
@@ -66,11 +72,14 @@ def files(tmp_path, monkeypatch):
     switch = tmp_path / "local_live_trading.yaml"
     risk = tmp_path / "risk_rules.yaml"
     risk.write_text(RISK_YAML)
+    caps = tmp_path / "phone_live.yaml"
+    caps.write_text(CAPS_YAML)
     monkeypatch.setattr(live_trading, "SWITCH_PATH", switch)
+    monkeypatch.setattr(live_trading, "CAPS_PATH", caps, raising=False)
     monkeypatch.setattr(portfolio_risk, "CONFIG_PATH", risk)
     monkeypatch.setattr(risk_settings, "_RISK_PATH", risk)
     portfolio_risk._load_config.cache_clear()
-    yield SimpleNamespace(switch=switch, risk=risk)
+    yield SimpleNamespace(switch=switch, risk=risk, caps=caps)
     portfolio_risk._load_config.cache_clear()
 
 
@@ -307,6 +316,35 @@ async def test_disable_switches_off_when_the_audit_cannot_be_written(env, files)
     assert live_trading.is_enabled("tradier_live") is False
 
 
+async def test_a_disable_pressed_during_an_enable_lands_last(env, files, monkeypatch):
+    await _clean_orders(env, 10)
+    started, release = threading.Event(), threading.Event()
+    read = env.paper.get_order
+
+    def blocked_read(order_id):
+        started.set()
+        assert release.wait(5), "the test never released the broker read"
+        return read(order_id)
+
+    env.paper.get_order = blocked_read
+    writes, write = [], live_trading._write_switch
+
+    def recording_write(enabled, proof):
+        writes.append(enabled)
+        write(enabled, proof)
+
+    monkeypatch.setattr(live_trading, "_write_switch", recording_write)
+    async with env.factory() as other:
+        turn_on = asyncio.create_task(live_trading.enable("tradier_live", env.db))
+        assert await asyncio.to_thread(started.wait, 5)
+        turn_off = asyncio.create_task(live_trading.disable("tradier_live", other))
+        await asyncio.wait({turn_off}, timeout=0.5)  # a disable that does not wait ends here
+        release.set()
+        await asyncio.gather(turn_on, turn_off)
+    assert writes == [True, False]
+    assert live_trading.is_enabled("tradier_live") is False
+
+
 # ── today's use (plan 3.4) ──────────────────────────────────────────────────
 
 async def _live(env, n, **over):
@@ -344,6 +382,23 @@ def _risk(files, text):
     portfolio_risk._load_config.cache_clear()
 
 
+def _caps(orders="1", pct="0.01"):
+    return f"max_daily_orders: {orders}\nmax_daily_notional_pct: {pct}\n"
+
+
+def _stored_caps(files):
+    return yaml.safe_load(files.caps.read_text())
+
+
+def test_the_shipped_caps_file_is_the_default_and_no_evidence_member():
+    assert DEFAULT_CAPS_PATH.resolve() == (CONFIG_DIR / "phone_live.yaml").resolve()
+    assert yaml.safe_load(DEFAULT_CAPS_PATH.read_text()) == {
+        "max_daily_orders": 1, "max_daily_notional_pct": 0.01,
+    }
+    lock = json.loads((CONFIG_DIR / "verdict_files.lock.json").read_text())
+    assert "config/phone_live.yaml" not in lock["data_files"]
+
+
 def test_caps_known_answer():
     caps = live_trading.load_caps()
     assert (caps.max_daily_orders, caps.max_daily_notional_pct) == (1, 0.01)
@@ -351,32 +406,43 @@ def test_caps_known_answer():
     assert isinstance(caps.max_daily_notional, Decimal)
 
 
+def test_caps_are_read_fresh_every_call(files):
+    assert live_trading.load_caps().max_daily_orders == 1
+    files.caps.write_text(_caps(orders="3", pct="0.02"))
+    caps = live_trading.load_caps()
+    assert (caps.max_daily_orders, caps.max_daily_notional) == (3, Decimal("2000"))
+
+
 def test_zero_caps_are_valid(files):
-    _risk(files, "portfolio:\n  portfolio_value: 100000.0\n"
-                 "phone_live:\n  max_daily_orders: 0\n  max_daily_notional_pct: 0\n")
+    files.caps.write_text(_caps(orders="0", pct="0"))
     caps = live_trading.load_caps()
     assert (caps.max_daily_orders, caps.max_daily_notional) == (0, Decimal("0"))
 
 
-def _section(orders="1", pct="0.01", value="100000.0"):
-    return (f"portfolio:\n  portfolio_value: {value}\n"
-            f"phone_live:\n  max_daily_orders: {orders}\n  max_daily_notional_pct: {pct}\n")
-
-
 @pytest.mark.parametrize("text", [
-    "portfolio:\n  portfolio_value: 100000.0\n",
-    "phone_live: 5\n",
-    "phone_live:\n  max_daily_orders: 1\n",
-    "phone_live:\n  max_daily_notional_pct: 0.01\n",
-    _section(orders="-1"), _section(orders="1.0"), _section(orders="true"),
-    _section(orders="'1'"), _section(orders=".inf"),
-    _section(pct="-0.01"), _section(pct="1.01"), _section(pct=".nan"), _section(pct=".inf"),
-    _section(pct="true"), _section(pct="'0.01'"),
-    _section(value="-1"),
-    "phone_live: [",
+    None,                                   # no file
+    "",
+    "5\n",
+    "- 1\n- 0.01\n",
+    "max_daily_orders: [",
+    "max_daily_orders: 1\n",
+    "max_daily_notional_pct: 0.01\n",
+    _caps(orders="-1"), _caps(orders="1.0"), _caps(orders="true"),
+    _caps(orders="'1'"), _caps(orders=".inf"),
+    _caps(pct="-0.01"), _caps(pct="1.01"), _caps(pct=".nan"), _caps(pct=".inf"),
+    _caps(pct="true"), _caps(pct="'0.01'"),
 ])
 def test_unusable_caps_are_refused(files, text):
-    _risk(files, text)
+    if text is None:
+        files.caps.unlink()
+    else:
+        files.caps.write_text(text)
+    with pytest.raises(live_trading.LiveConfigInvalid):
+        live_trading.load_caps()
+
+
+def test_caps_are_refused_without_a_usable_account_value(files):
+    _risk(files, "portfolio:\n  portfolio_value: -1\n")
     with pytest.raises(live_trading.LiveConfigInvalid):
         live_trading.load_caps()
 
@@ -407,40 +473,95 @@ async def test_risk_settings_round_trip_both_caps(files):
     assert (saved.json()["phoneLiveMaxDailyOrders"],
             saved.json()["phoneLiveMaxDailyNotionalPct"]) == (2, 0.02)
     assert (after["phoneLiveMaxDailyOrders"], after["phoneLiveMaxDailyNotionalPct"]) == (2, 0.02)
-    assert yaml.safe_load(files.risk.read_text())["phone_live"] == {
-        "max_daily_orders": 2, "max_daily_notional_pct": 0.02,
-    }
-    # The cached config is cleared, so the new caps apply without a restart.
+    assert _stored_caps(files) == {"max_daily_orders": 2, "max_daily_notional_pct": 0.02}
+    assert list(files.caps.parent.glob("phone_live*")) == [files.caps]
     assert live_trading.load_caps().max_daily_notional == Decimal("2000")
 
 
-async def test_a_save_without_the_caps_keeps_phone_live(files):
+@pytest.mark.parametrize("body,stored", [
+    ({"phoneLiveMaxDailyOrders": 4}, (4, 0.01)),
+    ({"phoneLiveMaxDailyNotionalPct": 0.5}, (1, 0.5)),
+])
+async def test_saving_one_cap_keeps_the_other(files, body, stored):
+    async with _client() as client:
+        assert (await client.post("/settings/risk", json=body)).status_code == 200
+    saved = _stored_caps(files)
+    assert (saved["max_daily_orders"], saved["max_daily_notional_pct"]) == stored
+
+
+async def test_a_save_without_the_caps_leaves_the_caps_file_alone(files):
+    files.caps.write_text("# untouched\n" + CAPS_YAML)
+    before = files.caps.read_bytes()
     async with _client() as client:
         assert (await client.post("/settings/risk", json={"premiumStopPct": 0.5})).status_code == 200
-    assert yaml.safe_load(files.risk.read_text())["phone_live"] == {
-        "max_daily_orders": 1, "max_daily_notional_pct": 0.01,
-    }
+    assert files.caps.read_bytes() == before
+    assert "phone_live" not in yaml.safe_load(files.risk.read_text())
+
+
+async def test_a_caps_only_save_leaves_risk_rules_byte_identical(files):
+    # Stored values that differ from the request model's defaults: a rewrite would reset them.
+    _risk(files, "# kept\nportfolio:\n  portfolio_value: 100000.0\n"
+                 "reward_risk:\n  premium_stop_pct: 0.4\n  target_t1_pct: 0.1\n")
+    before = files.risk.read_bytes()
+    async with _client() as client:
+        saved = await client.post("/settings/risk", json={"phoneLiveMaxDailyOrders": 2})
+    assert saved.status_code == 200
+    assert (saved.json()["premiumStopPct"], saved.json()["targetT1Pct"]) == (0.4, 0.1)
+    assert files.risk.read_bytes() == before
+    assert _stored_caps(files)["max_daily_orders"] == 2
+
+
+async def test_the_whole_form_with_only_a_new_cap_leaves_risk_rules_byte_identical(files):
+    # The shipped file is a hashed member of the horizon evidence, comments included.
+    files.risk.write_bytes((CONFIG_DIR / "risk_rules.yaml").read_bytes())
+    portfolio_risk._load_config.cache_clear()
+    before = files.risk.read_bytes()
+    async with _client() as client:
+        form = (await client.get("/settings/risk")).json()
+        del form["portfolioValueUpdatedAt"]
+        form["phoneLiveMaxDailyOrders"] = 2
+        assert (await client.post("/settings/risk", json=form)).status_code == 200
+    assert files.risk.read_bytes() == before
+    assert _stored_caps(files)["max_daily_orders"] == 2
+
+
+async def test_a_changed_risk_value_is_saved_with_a_new_cap(files):
+    async with _client() as client:
+        saved = await client.post("/settings/risk", json={
+            "premiumStopPct": 0.5, "phoneLiveMaxDailyOrders": 2,
+        })
+    assert saved.status_code == 200
+    risk = yaml.safe_load(files.risk.read_text())
+    assert risk["reward_risk"]["premium_stop_pct"] == 0.5
+    assert "phone_live" not in risk
+    assert _stored_caps(files)["max_daily_orders"] == 2
 
 
 @pytest.mark.parametrize("body", [
     {"phoneLiveMaxDailyOrders": -1}, {"phoneLiveMaxDailyOrders": 1.5},
-    {"phoneLiveMaxDailyOrders": True}, {"phoneLiveMaxDailyNotionalPct": -0.1},
-    {"phoneLiveMaxDailyNotionalPct": 1.1}, {"phoneLiveMaxDailyNotionalPct": True},
+    {"phoneLiveMaxDailyOrders": True}, {"phoneLiveMaxDailyOrders": "2"},
+    {"phoneLiveMaxDailyNotionalPct": -0.1}, {"phoneLiveMaxDailyNotionalPct": 1.1},
+    {"phoneLiveMaxDailyNotionalPct": True}, {"phoneLiveMaxDailyNotionalPct": "0.5"},
+    {"premiumStopPct": 0.5, "phoneLiveMaxDailyOrders": -1},
 ])
 async def test_risk_settings_refuses_bad_caps(files, body):
     async with _client() as client:
         assert (await client.post("/settings/risk", json=body)).status_code == 422
     assert files.risk.read_text() == RISK_YAML
+    assert files.caps.read_text() == CAPS_YAML
 
 
 async def test_risk_settings_shows_unusable_caps_as_missing(files):
-    _risk(files, "portfolio:\n  portfolio_value: 100000.0\n"
-                 "phone_live:\n  max_daily_orders: many\n")
-    async with _client() as client:
-        response = await client.get("/settings/risk")
-    assert response.status_code == 200
-    assert response.json()["phoneLiveMaxDailyOrders"] is None
-    assert response.json()["phoneLiveMaxDailyNotionalPct"] is None
+    for text in ("max_daily_orders: many\n", "max_daily_orders: [", None):
+        if text is None:
+            files.caps.unlink()
+        else:
+            files.caps.write_text(text)
+        async with _client() as client:
+            response = await client.get("/settings/risk")
+        assert response.status_code == 200
+        assert response.json()["phoneLiveMaxDailyOrders"] is None
+        assert response.json()["phoneLiveMaxDailyNotionalPct"] is None
 
 
 # ── the PC routes ───────────────────────────────────────────────────────────
@@ -478,7 +599,7 @@ async def test_get_with_check_runs_the_proof(env, files):
 
 
 async def test_get_answers_with_invalid_caps_and_no_credentials(env, files, monkeypatch):
-    _risk(files, "portfolio:\n  portfolio_value: 100000.0\n")
+    files.caps.unlink()
     _live_credentials(monkeypatch, present=False)
     async with _client(env) as client:
         response = await client.get("/broker/live/tradier")

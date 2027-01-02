@@ -1,6 +1,7 @@
 """GET/POST /settings/risk — read and persist premium_stop_pct from risk_rules.yaml."""
 from __future__ import annotations
 
+import copy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -30,6 +31,8 @@ def _save_settings(data: dict) -> None:
         _SETTINGS_PATH, data, default_flow_style=False, allow_unicode=True
     )
 
+
+_CAP_FIELDS = {'phoneLiveMaxDailyOrders', 'phoneLiveMaxDailyNotionalPct'}
 
 # DOCC-4 / decision DOCC-9.3B-D1-ACCEPT-COMMENT-LOSS-2026-09-28: every save
 # rewrites the whole file with yaml.dump, which drops every comment. The header
@@ -137,7 +140,7 @@ class RiskConfig(BaseModel):
         le=5.0,
         description='Third profit-target level, as a fraction of premium (0.50 = 50%)',
     )
-    # MOBILE-P4: the caps on live orders sent from the phone (`phone_live`).
+    # MOBILE-P4: the caps on live orders sent from the phone (phone_live.yaml).
     phoneLiveMaxDailyOrders: Optional[int] = Field(
         default=None,
         ge=0,
@@ -174,8 +177,7 @@ async def get_risk_settings() -> dict:
     rr = cfg.get('reward_risk', {})
     portfolio = cfg.get('portfolio', {})
     # No defaults: a missing or unusable live cap refuses orders, so it is null.
-    phone_live = cfg.get('phone_live')
-    phone_live = phone_live if isinstance(phone_live, dict) else {}
+    phone_live = live_trading.read_caps_file()
     live_orders = phone_live.get('max_daily_orders')
     live_pct = phone_live.get('max_daily_notional_pct')
     return {
@@ -201,7 +203,52 @@ async def get_risk_settings() -> dict:
 
 @router.post('/risk')
 async def save_risk_settings(body: RiskConfig) -> dict:
+    caps = {
+        key: value for key, value in (
+            ('max_daily_orders', body.phoneLiveMaxDailyOrders),
+            ('max_daily_notional_pct', body.phoneLiveMaxDailyNotionalPct),
+        ) if value is not None
+    }
+    # risk_rules.yaml is hashed into the horizon evidence, comments included, so
+    # a save that changes only the live caps must not rewrite it.
+    caps_only = bool(caps) and body.model_fields_set <= _CAP_FIELDS
     cfg = _load_risk()
+    if not caps_only:
+        stored = copy.deepcopy(cfg)
+        _apply_risk(cfg, body)
+        if not caps or cfg != stored:
+            _save_risk(cfg)
+    if caps:
+        atomic_write_yaml(
+            live_trading.CAPS_PATH, {**live_trading.read_caps_file(), **caps},
+            default_flow_style=False, sort_keys=False,
+        )
+    # Clear in-memory caches so the new value takes effect without a restart
+    portfolio_risk._load_config.cache_clear()
+    alert_generator._load_risk_config.cache_clear()
+    scan_router._rr_cfg.cache_clear()
+    rr = cfg.get('reward_risk', {})
+    return {
+        'premiumStopPct': rr.get('premium_stop_pct', body.premiumStopPct),
+        'portfolioValue': body.portfolioValue,
+        'portfolioValueUpdatedAt': cfg.get('portfolio', {}).get('portfolio_value_updated_at'),
+        'maxSinglePositionPct': body.maxSinglePositionPct,
+        'maxLossPerTradePct': body.maxLossPerTradePct,
+        'maxTotalExposurePct': body.maxTotalExposurePct,
+        'maxSingleStockPositionPct': body.maxSingleStockPositionPct,
+        'maxTotalStockExposurePct': body.maxTotalStockExposurePct,
+        'maxConcurrentPositions': body.maxConcurrentPositions,
+        'maxDailyRecommendations': body.maxDailyRecommendations,
+        'targetT1Pct': rr.get('target_t1_pct', body.targetT1Pct),
+        'targetT2Pct': rr.get('target_t2_pct', body.targetT2Pct),
+        'targetT3Pct': rr.get('target_t3_pct', body.targetT3Pct),
+        'phoneLiveMaxDailyOrders': body.phoneLiveMaxDailyOrders,
+        'phoneLiveMaxDailyNotionalPct': body.phoneLiveMaxDailyNotionalPct,
+    }
+
+
+def _apply_risk(cfg: dict, body: RiskConfig) -> None:
+    """Put the request's risk_rules.yaml values into `cfg`."""
     if 'reward_risk' not in cfg:
         cfg['reward_risk'] = {}
     cfg['reward_risk']['premium_stop_pct'] = body.premiumStopPct
@@ -231,37 +278,6 @@ async def save_risk_settings(body: RiskConfig) -> dict:
         cfg['portfolio']['max_concurrent_positions'] = body.maxConcurrentPositions
     if body.maxDailyRecommendations is not None:
         cfg['portfolio']['max_daily_recommendations'] = body.maxDailyRecommendations
-    phone_live = {
-        key: value for key, value in (
-            ('max_daily_orders', body.phoneLiveMaxDailyOrders),
-            ('max_daily_notional_pct', body.phoneLiveMaxDailyNotionalPct),
-        ) if value is not None
-    }
-    if phone_live:
-        stored = cfg.get('phone_live')
-        cfg['phone_live'] = {**(stored if isinstance(stored, dict) else {}), **phone_live}
-    _save_risk(cfg)
-    # Clear in-memory caches so the new value takes effect without a restart
-    portfolio_risk._load_config.cache_clear()
-    alert_generator._load_risk_config.cache_clear()
-    scan_router._rr_cfg.cache_clear()
-    return {
-        'premiumStopPct': body.premiumStopPct,
-        'portfolioValue': body.portfolioValue,
-        'portfolioValueUpdatedAt': cfg['portfolio'].get('portfolio_value_updated_at'),
-        'maxSinglePositionPct': body.maxSinglePositionPct,
-        'maxLossPerTradePct': body.maxLossPerTradePct,
-        'maxTotalExposurePct': body.maxTotalExposurePct,
-        'maxSingleStockPositionPct': body.maxSingleStockPositionPct,
-        'maxTotalStockExposurePct': body.maxTotalStockExposurePct,
-        'maxConcurrentPositions': body.maxConcurrentPositions,
-        'maxDailyRecommendations': body.maxDailyRecommendations,
-        'targetT1Pct': body.targetT1Pct,
-        'targetT2Pct': body.targetT2Pct,
-        'targetT3Pct': body.targetT3Pct,
-        'phoneLiveMaxDailyOrders': body.phoneLiveMaxDailyOrders,
-        'phoneLiveMaxDailyNotionalPct': body.phoneLiveMaxDailyNotionalPct,
-    }
 
 
 class SchedulingConfig(BaseModel):

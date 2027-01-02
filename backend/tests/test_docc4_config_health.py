@@ -889,12 +889,6 @@ def test_a1b_misspelled_confidence_backtest_key_warns(cfg_dir):
     assert [w["path"] for w in rep["warnings"]] == ["confidence_backtest.swing.history_yeras"]
 
 
-def test_the_phone_live_caps_section_is_a_known_key(cfg_dir):
-    rewrite(cfg_dir, "risk_rules.yaml", lambda doc: doc.__setitem__(
-        "phone_live", {"max_daily_orders": 1, "max_daily_notional_pct": 0.01}))
-    assert config_health.report()["warnings"] == []
-
-
 def test_a1c_shipped_files_match_their_closed_specs():
     for file, spec in (("risk_rules.yaml", ch_mod.RISK_KEYS),
                        ("contract_rules.yaml", ch_mod.CONTRACT_KEYS)):

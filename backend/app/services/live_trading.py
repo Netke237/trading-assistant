@@ -33,6 +33,8 @@ from app.services import broker_router, portfolio_risk
 from app.services.credential_store import _restrict_permissions
 
 SWITCH_PATH = Path(__file__).parent.parent.parent / "config" / "local_live_trading.yaml"
+# Not in risk_rules.yaml: that file is hashed into the horizon evidence.
+CAPS_PATH = SWITCH_PATH.with_name("phone_live.yaml")
 _LIVE_KEY = "tradier_live"  # the only broker that can ever be switched on
 GRANT_TTL_SECONDS = 60
 MIN_CLEAN_PAPER_ORDERS = 10  # the proof bar; changing it is a code change
@@ -72,6 +74,9 @@ class _Grant:
 
 
 _grants: dict[str, _Grant] = {}  # in memory: one backend process
+# One switch change at a time: a Turn off pressed while an Enable is still
+# checking the proof waits, and lands last.
+_switch_lock = asyncio.Lock()
 
 
 def is_enabled(broker_key: str) -> bool:
@@ -174,29 +179,33 @@ async def enable(broker_key: str, db: AsyncSession) -> None:
     """
     if broker_key != _LIVE_KEY:
         raise LiveSwitchRefused(f"live trading via '{broker_key}' cannot be switched on")
-    record = await paper_track_record(db)
-    if not record["passed"]:
-        raise LiveProofNotMet(record)
-    try:
-        broker_router.build_live_tradier_adapter()
-    except Exception as exc:
-        raise broker_router.LiveBrokerUnavailable("Tradier live credentials are missing.") from exc
-    proof = {key: record[key] for key in ("clean", "mismatches", "inspected")}
-    proof["checked_at"] = _utc_text(datetime.now(timezone.utc))
-    # Audit first: if it cannot be written, live stays off.
-    await _audit(db, "live_trading_enabled", broker_key, proof)
-    _write_switch(True, proof)
+    async with _switch_lock:
+        record = await paper_track_record(db)
+        if not record["passed"]:
+            raise LiveProofNotMet(record)
+        try:
+            broker_router.build_live_tradier_adapter()
+        except Exception as exc:
+            raise broker_router.LiveBrokerUnavailable(
+                "Tradier live credentials are missing.") from exc
+        proof = {key: record[key] for key in ("clean", "mismatches", "inspected")}
+        proof["checked_at"] = _utc_text(datetime.now(timezone.utc))
+        # Audit first: if it cannot be written, live stays off.
+        await _audit(db, "live_trading_enabled", broker_key, proof)
+        _write_switch(True, proof)
 
 
 async def disable(broker_key: str, db: AsyncSession) -> None:
     """Switch live off. Never refused, whatever the key, file or database says."""
-    proof = read_switch()["proof"]
-    _write_switch(False, proof)  # first: off must not depend on the audit
-    try:
-        await _audit(db, "live_trading_disabled", broker_key, proof)
-    except Exception:
-        _log.error("live trading was switched off; the audit event was not saved", exc_info=True)
-        await db.rollback()
+    async with _switch_lock:
+        proof = read_switch()["proof"]
+        _write_switch(False, proof)  # first: off must not depend on the audit
+        try:
+            await _audit(db, "live_trading_disabled", broker_key, proof)
+        except Exception:
+            _log.error("live trading was switched off; the audit event was not saved",
+                       exc_info=True)
+            await db.rollback()
 
 
 # ── the proof check (plan 3.3) ──────────────────────────────────────────────
@@ -291,14 +300,23 @@ class LiveCaps:
     max_daily_notional: Decimal
 
 
-def load_caps() -> LiveCaps:
-    """The `phone_live` caps, or LiveConfigInvalid: no live order without them."""
+def read_caps_file() -> dict:
+    """The stored caps mapping, unvalidated; empty when it cannot be read."""
     try:
-        config = portfolio_risk._load_config()
-        section = config["phone_live"]
-        orders = section["max_daily_orders"]
-        pct = section["max_daily_notional_pct"]
-        account = portfolio_risk.account_value(config)
+        stored = yaml.safe_load(CAPS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        _log.warning("the live order caps file could not be read", exc_info=True)
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def load_caps() -> LiveCaps:
+    """The caps, read now, or LiveConfigInvalid: no live order without them."""
+    try:
+        stored = read_caps_file()
+        orders = stored["max_daily_orders"]
+        pct = stored["max_daily_notional_pct"]
+        account = portfolio_risk.account_value(portfolio_risk._load_config())
     except Exception as exc:
         raise LiveConfigInvalid(f"the live order caps could not be read: {exc}") from exc
     if not valid_daily_orders(orders) or not valid_notional_pct(pct):

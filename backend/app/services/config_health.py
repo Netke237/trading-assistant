@@ -193,11 +193,6 @@ RISK_KEYS: dict = {
         "clamp": {"min_days": None, "max_fraction_of_dte": None},
     },
 }
-# Read when present, absent from the shipped file (MOBILE-P4: no section means
-# live phone orders are refused; Settings > Risk writes it).
-RISK_OPTIONAL_KEYS: dict = {
-    "phone_live": {"max_daily_orders": None, "max_daily_notional_pct": None},
-}
 VALUATION_KEYS: dict = {k: None for k in (
     "windows_years", "min_bars", "max_multiple_factor", "k", "iqr_divisor",
     "max_eps_stale_days", "ttl_hours", "split_cache_ttl_days",
@@ -656,7 +651,7 @@ def _check_scoring_other(doc: dict, r: _FileResult) -> None:
 
 
 def _check_risk_keys(doc: dict, r: _FileResult) -> None:
-    _walk_closed(doc, {**RISK_KEYS, **RISK_OPTIONAL_KEYS}, "", r, "risk_rules.yaml")
+    _walk_closed(doc, RISK_KEYS, "", r, "risk_rules.yaml")
 
 
 def _check_contract_keys(doc: dict, r: _FileResult) -> None:
