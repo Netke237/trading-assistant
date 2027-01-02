@@ -13,7 +13,9 @@ jest.mock('@/lib/api', () => {
     getScanSchedule: jest.fn(), getScanScheduleEntryRuns: jest.fn(), updateScanScheduleEntry: jest.fn(), postCredentials: jest.fn(),
   }, getHistoryRetention: jest.fn(), saveHistoryRetention: jest.fn(),
   getIngestionSchedule: jest.fn(), saveIngestionSchedule: jest.fn(), getEdgarSchedule: jest.fn(), saveEdgarSchedule: jest.fn(),
-  getSp500Schedule: jest.fn(), saveSp500Schedule: jest.fn(), getTuningSchedule: jest.fn(), saveTuningSchedule: jest.fn(), getTuningJobCount: jest.fn() };
+  getSp500Schedule: jest.fn(), saveSp500Schedule: jest.fn(), getTuningSchedule: jest.fn(), saveTuningSchedule: jest.fn(), getTuningJobCount: jest.fn(),
+  // MOBILE-P4: the Brokers tab's own read, kept out of the fetch counts below.
+  getPhoneLiveStatus: jest.fn(() => new Promise(() => {})) };
 });
 const api = apiModule.api as jest.Mocked<typeof apiModule.api>;
 const footer = () => within(document.querySelector('footer')!);

@@ -18,6 +18,7 @@ import { useSettingsStore, MARKOV_PRESETS, clampGateThresholds, type MarkovPrese
 import { Row, SectionIntro } from './SettingsRow';
 import { useSettingsSaveStatus, trackSave, settleAll, outstanding, retryLocalWrites, isSaving, setDraft as reportDraft, discardDraft, clearDiscarded } from '@/lib/settingsSaveStatus';
 import { IvThresholdsSection } from './IvThresholdsSection';
+import { PhoneLiveSwitch } from '@/components/organisms/PhoneLiveSwitch';
 import { HorizonCellAdopt } from '@/components/organisms/HorizonCellAdopt';
 import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { TiingoBudget } from '@/components/molecules/TiingoBudget';
@@ -86,7 +87,7 @@ export default function SettingsPage() {
         <div className={styles.panel}>
           {active === 'theme'   && <ThemeForm   />}
           {active === 'scan'    && <ScanForm    />}
-          {active === 'brokers' && <BrokersForm />}
+          {active === 'brokers' && <BrokersForm onOpenRisk={() => setActive('risk')} />}
           {active === 'risk'    && <RiskForm    />}
           {active === 'regime'  && <RegimeForm markov={markov} setMarkov={setMarkov} />}
           {active === 'notifications' && <NotificationForm />}
@@ -1447,6 +1448,12 @@ function daysSince(iso: string | null): number | null {
 
 const PORTFOLIO_VALUE_STALE_DAYS = 30;
 
+/** Fraction <-> percent without float noise (0.0057 <-> 0.57); a typed percent
+ *  is clamped to 0-100. */
+const trimFloat = (n: number) => Number(n.toPrecision(12));
+const asPercent = (fraction: number) => trimFloat(fraction * 100);
+const fromPercent = (pct: number) => trimFloat(Math.max(0, Math.min(100, pct)) / 100);
+
 function RiskForm() {
   const { limits, setLimits, portfolioValueUpdatedAt, riskStatus } = useRiskStore();
   // MOBILE-P0 T3b-2: the server's LAST-READ risk object. Every save is built
@@ -1458,6 +1465,10 @@ function RiskForm() {
   const [localLimits, setLocalLimits] = useState<RiskLimits>(limits);
   const [localStopPct, setLocalStopPct] = useState(premiumStopPct);
   const [localTargetPct, setLocalTargetPct] = useState(targetProfitPct);
+  // MOBILE-P4: server-only values (never persisted in the browser). null = not
+  // set (or the field cleared): the save then leaves the stored cap alone.
+  const [liveOrders, setLiveOrders] = useState<number | null>(null);
+  const [liveNotionalPct, setLiveNotionalPct] = useState<number | null>(null);
   const [saveResult, setSaveResult] = useState('');
 
   useEffect(() => {
@@ -1483,6 +1494,8 @@ function RiskForm() {
         return false;
       }
       setServerRisk(s);
+      setLiveOrders(s.phoneLiveMaxDailyOrders ?? null);
+      setLiveNotionalPct(s.phoneLiveMaxDailyNotionalPct ?? null);
       if (applyNonLimit) {
         setPremiumStopPct(s.premiumStopPct);
         setLocalStopPct(s.premiumStopPct);
@@ -1549,6 +1562,8 @@ function RiskForm() {
         targetT1Pct: orderedTargetPct.t1,
         targetT2Pct: orderedTargetPct.t2,
         targetT3Pct: orderedTargetPct.t3,
+        ...(liveOrders !== null && { phoneLiveMaxDailyOrders: liveOrders }),
+        ...(liveNotionalPct !== null && { phoneLiveMaxDailyNotionalPct: liveNotionalPct }),
       };
       await trackSave('risk', 'Risk limits', () => saveRiskSettings(payload));
       // Re-read: the server stamps portfolioValueUpdatedAt and is the truth.
@@ -1792,6 +1807,39 @@ function RiskForm() {
           step={0.05}
           value={localTargetPct.t3}
           onChange={(e) => setLocalTargetPct((prev) => ({ ...prev, t3: Math.max(0.01, Math.min(5.0, Number(e.target.value))) }))}
+          onBlur={handleSaveRisk}
+        />
+      </Row>
+      <Row
+        label="Live phone orders per day"
+        hint="Real-money orders the phone may send in one day. 0 refuses all of them."
+        defaultValue="1"
+      >
+        <input
+          type="number"
+          aria-label="Live phone orders per day"
+          className={styles.input}
+          min={0}
+          step={1}
+          value={liveOrders ?? ''}
+          onChange={(e) => setLiveOrders(e.target.value === '' ? null : Math.max(0, Math.floor(Number(e.target.value))))}
+          onBlur={handleSaveRisk}
+        />
+      </Row>
+      <Row
+        label="Live phone premium per day (% of portfolio)"
+        hint="Total premium of the phone's real-money orders in one day, as % of portfolio value."
+        defaultValue="1%"
+      >
+        <input
+          type="number"
+          aria-label="Live phone premium per day (% of portfolio)"
+          className={styles.input}
+          min={0}
+          max={100}
+          step={0.25}
+          value={liveNotionalPct === null ? '' : asPercent(liveNotionalPct)}
+          onChange={(e) => setLiveNotionalPct(e.target.value === '' ? null : fromPercent(Number(e.target.value)))}
           onBlur={handleSaveRisk}
         />
       </Row>
@@ -2141,7 +2189,7 @@ function NotificationForm() {
 
 /* ---------- Brokers ---------- */
 
-function BrokersForm() {
+function BrokersForm({ onOpenRisk }: { onOpenRisk: () => void }) {
   const {
     ibkrPaper, setIbkrPaper,
     tradierPaper, setTradierPaper,
@@ -2165,6 +2213,8 @@ function BrokersForm() {
   const [saving, setSaving] = useState<string | null>(null);
 
   const [saveFailures, setSaveFailures] = useState<Record<string, boolean>>({});
+  // Saved live credentials change what the phone-live section may offer.
+  const [liveCredentialsSaves, setLiveCredentialsSaves] = useState(0);
   useSaveDraft('broker:ibkr_paper', 'IBKR Paper credentials', JSON.stringify([ibkrUrl, ibkrAcct]), JSON.stringify([ibkrPaper.baseUrl, ibkrPaper.accountId]));
   useSaveDraft('broker:tradier_paper', 'Tradier Paper credentials', JSON.stringify([tradierTok, tradierAcct]), JSON.stringify([tradierPaper.token, tradierPaper.accountId]));
   useSaveDraft('broker:tradier_live', 'Tradier Live credentials', JSON.stringify([tradierLiveTok, tradierLiveAcct]), JSON.stringify([tradierLive.token, tradierLive.accountId]));
@@ -2210,6 +2260,7 @@ function BrokersForm() {
     await saveBroker('tradierLive', 'broker:tradier_live', 'Tradier Live credentials', async () => {
       setTradierLive({ token: tradierLiveTok, accountId: tradierLiveAcct });
       await api.postCredentials('tradier_live', { token: tradierLiveTok, account_id: tradierLiveAcct });
+      setLiveCredentialsSaves((n) => n + 1);
     });
   }
 
@@ -2295,6 +2346,8 @@ function BrokersForm() {
           {saveFailures.tradierLive && <Text size={11} tone="reject">Save failed</Text>}
         </div>
       </div>
+
+      <PhoneLiveSwitch onOpenRisk={onOpenRisk} reloadKey={liveCredentialsSaves} />
 
       <SectionIntro
         title="Tradier Paper (Sandbox)"

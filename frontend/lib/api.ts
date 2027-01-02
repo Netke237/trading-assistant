@@ -1256,6 +1256,11 @@ export interface RiskSettings {
   targetT1Pct?: number;
   targetT2Pct?: number;
   targetT3Pct?: number;
+  /** MOBILE-P4: caps on live orders sent from the phone; null = not set, and
+   *  live orders are refused. Left out of a save, the stored cap stays. */
+  phoneLiveMaxDailyOrders?: number | null;
+  /** A fraction of portfolio value (0.01 = 1%). */
+  phoneLiveMaxDailyNotionalPct?: number | null;
   /** ISO time the server last saw portfolioValue change; null until known. */
   portfolioValueUpdatedAt?: string | null;
 }
@@ -1279,6 +1284,64 @@ export async function saveRiskSettings(s: RiskSettings): Promise<void> {
     }
   }
   await post<unknown>('/settings/risk', s);
+}
+
+/* ---------- Live orders from the phone (MOBILE-P4) ---------- */
+
+export interface PhoneLiveProof {
+  /** null = never checked, not zero. */
+  clean: number | null;
+  mismatches: number | null;
+  inspected: number | null;
+  checked_at: string | null;
+  needed: number;
+}
+
+export interface PhoneLiveStatus {
+  enabled: boolean;
+  changed_at: string | null;
+  credentials_present: boolean;
+  proof: PhoneLiveProof;
+  caps: {
+    max_daily_orders: number | null;
+    max_daily_notional_pct: number | null;
+    max_daily_notional: number | null;
+  };
+  used_today: { orders: number; notional: number };
+}
+
+const PHONE_LIVE_PATH = '/broker/live/tradier';
+
+/** `check` reads the broker for a fresh paper proof; nothing is stored. */
+export async function getPhoneLiveStatus(check = false): Promise<PhoneLiveStatus> {
+  return get<PhoneLiveStatus>(check ? `${PHONE_LIVE_PATH}?check=1` : PHONE_LIVE_PATH);
+}
+
+/** A refused enable. `proof` is set when the paper proof was not met. */
+export class PhoneLiveRefusedError extends Error {
+  constructor(message: string, public readonly proof?: Pick<PhoneLiveProof, 'clean' | 'mismatches' | 'inspected' | 'needed'>) {
+    super(message);
+    this.name = 'PhoneLiveRefusedError';
+  }
+}
+
+export async function enablePhoneLive(): Promise<PhoneLiveStatus> {
+  const path = `${PHONE_LIVE_PATH}/enable`;
+  const res = await fetch(`${getApiBase()}${path}`, { method: 'POST' });
+  if (res.ok) return res.json() as Promise<PhoneLiveStatus>;
+  if (res.status === 409) {
+    const body = await res.json().catch(() => null);
+    if (typeof body?.detail === 'string') throw new PhoneLiveRefusedError(body.detail, body.proof);
+    throw new PhoneLiveRefusedError(`API ${path} → 409`);
+  }
+  return apiError(path, res);
+}
+
+export async function disablePhoneLive(): Promise<PhoneLiveStatus> {
+  const path = `${PHONE_LIVE_PATH}/disable`;
+  const res = await fetch(`${getApiBase()}${path}`, { method: 'POST' });
+  if (!res.ok) return apiError(path, res);
+  return res.json() as Promise<PhoneLiveStatus>;
 }
 
 /* ---------- History retention ---------- */
