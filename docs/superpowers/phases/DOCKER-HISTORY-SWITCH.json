@@ -15,9 +15,21 @@
     "path": "docker-compose.yml",
     "pattern": "SCAN_EVIDENCE_HISTORY_ENABLED"
   },
-  "audit_rounds": 0,
+  "audit_rounds": 1,
   "audit_clean": false,
   "plan_audit_clean": false,
   "note": "Kenneth asked for this item in chat 2027-01-02. Base and PR target: integration/trend-validation-875. Retention stays off.",
-  "seq": 27
+  "seq": 27,
+  "plan_stage": {
+    "rounds": 1,
+    "clean": false,
+    "round_1": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan ea07e74c8",
+      "findings": [
+        "F1 the documented up -d steps recreate the container and discard settings saved in the app (risk rules, credentials, schedules)"
+      ],
+      "fixes": "reproduced; tested save-and-restore steps added to the docs changes, runbook routes and A4",
+      "outstanding": "none"
+    }
+  }
 }
