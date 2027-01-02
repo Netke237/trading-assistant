@@ -130,6 +130,11 @@ Key paths: `backend/app/main.py` (entry), `backend/app/routers/` (endpoints), `b
 
 Test fixtures live in `backend/tests/fixtures/` (OHLCV JSON files per symbol).
 
+### Scan reports and evidence history
+
+- **`scan_reports`** (`services/scan_reports.py`): the stored scan report of a run. Cleanup keeps the latest and the last usable report per category, plus running ones.
+- **`scan_evidence_history`** (`services/scan_evidence_history.py`, table of the same name, migration `b6e1f4a8c2d7`): append-only copies of terminal scan reports and of the safe view of legacy scan sessions; no foreign keys. Setting `SCAN_EVIDENCE_HISTORY_ENABLED` (`config.py`, default `False`) is the kill switch; when on, a failed copy rolls back the whole report write (fail-closed). `python scripts/import_scan_evidence_history.py` (from `backend/`; dry run unless `--apply`) copies what already exists. Runbook: [P04-943-evidence-history-runbook.md](search-profiles/redesign/P04-943-evidence-history-runbook.md).
+
 ---
 
 ## Screener workflow

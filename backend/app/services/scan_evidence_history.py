@@ -40,7 +40,7 @@ async def _insert(db: AsyncSession, **values) -> bool:
     return inserted.scalar_one_or_none() is not None
 
 
-_SCAN_WRITE_LOST = ('the whole scan report write is rolled back. '
+_SCAN_WRITE_LOST = ('the scan report write (begin, finish or startup recovery) is rolled back. '
                     'Kill switch: SCAN_EVIDENCE_HISTORY_ENABLED=False.')
 
 
@@ -56,10 +56,10 @@ async def record_report(db: AsyncSession, row: ScanReport, *,
         return await _insert(
             db, source='scan_report', source_id=run_id, category=category,
             generation=row.generation, status=row.status, envelope_json=row.envelope_json)
-    except Exception:
-        # No exception text or traceback: database errors carry the payload.
-        logger.error('scan_evidence_history write failed for run %s (category %s); %s',
-                     run_id, category, on_failure)
+    except Exception as error:
+        # Class name only. No exception text or traceback: database errors carry the payload.
+        logger.error('scan_evidence_history write failed for run %s (category %s): %s; %s',
+                     run_id, category, type(error).__name__, on_failure)
         raise
 
 

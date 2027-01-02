@@ -291,6 +291,12 @@ async def test_failure_rolls_back_the_terminal_write_and_the_history_row(store, 
     assert [r.id for r in await _history(store)] == [r.id for r in rows]
 
 
+def _missing_table_error(store):
+    """The class name the driver's "table is gone" error has on this database."""
+    return {"sqlite": "OperationalError", "postgresql": "ProgrammingError"}[
+        store.kw["bind"].dialect.name]
+
+
 @pytest.mark.parametrize("path", ["begin_run", "finish_run", "recover_interrupted"])
 async def test_history_write_failure_rolls_back_and_is_logged_safely(store, monkeypatch, caplog, path):
     if path == "begin_run":
@@ -324,7 +330,7 @@ async def test_history_write_failure_rolls_back_and_is_logged_safely(store, monk
     assert [r.levelno for r in records] == [logging.ERROR]
     message = records[0].getMessage()
     for expected in ("scan_evidence_history", failing["run_id"], "stocks",
-                     "SCAN_EVIDENCE_HISTORY_ENABLED=False"):
+                     "SCAN_EVIDENCE_HISTORY_ENABLED=False", _missing_table_error(store)):
         assert expected in message
     # No payload and no database exception text.
     for leaked in ("AAPL", "INSERT", "no such table", "does not exist", "envelope_json"):
@@ -627,6 +633,7 @@ async def test_failed_import_writes_nothing_and_says_so(store, monkeypatch, capl
     if failing == "report_write":
         assert len(messages) == 2
         assert "write failed for run" in messages[0] and "the import is rolled back" in messages[0]
+        assert _missing_table_error(store) in messages[0]
     for message in messages:
         assert "scan report write" not in message
         assert "Kill switch" not in message
