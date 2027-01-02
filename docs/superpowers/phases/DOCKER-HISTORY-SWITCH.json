@@ -1,0 +1,23 @@
+{
+  "id": "DOCKER-HISTORY-SWITCH",
+  "name": "Let Docker Compose run the migrations and switch on scan evidence history (#1192)",
+  "status": "in_progress",
+  "tracking_issue": 1192,
+  "branch": "board/docker-history-switch-70621eae",
+  "size": "S",
+  "complexity": 2,
+  "priority": "P2",
+  "completion_pct": 10,
+  "door": "two-way",
+  "plan": "docs/superpowers/plans/2027-01-02-docker-history-switch-plan.md",
+  "verify": {
+    "kind": "contains",
+    "path": "docker-compose.yml",
+    "pattern": "SCAN_EVIDENCE_HISTORY_ENABLED"
+  },
+  "audit_rounds": 0,
+  "audit_clean": false,
+  "plan_audit_clean": false,
+  "note": "Kenneth asked for this item in chat 2027-01-02. Base and PR target: integration/trend-validation-875. Retention stays off.",
+  "seq": 27
+}
