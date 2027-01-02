@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p4-live-orders-65a3a276",
       "claimed_at": "2027-01-02T05:04:51Z",
-      "expires_at": "2027-01-02T08:04:51Z",
+      "expires_at": "2027-01-02T08:05:29Z",
       "note": "resume #722 at /to-tickets (plan audit clean r2)",
       "task": "MOBILE-P4-LIVE-ORDERS"
     }
