@@ -9,7 +9,7 @@ import yaml
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from app.services import portfolio_risk, alert_generator
+from app.services import portfolio_risk, alert_generator, live_trading
 from app.services.atomic_yaml import atomic_write_yaml
 from app.routers import scan as scan_router
 
@@ -137,6 +137,20 @@ class RiskConfig(BaseModel):
         le=5.0,
         description='Third profit-target level, as a fraction of premium (0.50 = 50%)',
     )
+    # MOBILE-P4: the caps on live orders sent from the phone (`phone_live`).
+    phoneLiveMaxDailyOrders: Optional[int] = Field(
+        default=None,
+        ge=0,
+        strict=True,
+        description='Max live orders from the phone per day',
+    )
+    phoneLiveMaxDailyNotionalPct: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        strict=True,
+        description='Max live premium from the phone per day, as a fraction of portfolio value',
+    )
 
     @model_validator(mode='after')
     def check_target_order(self) -> 'RiskConfig':
@@ -159,6 +173,11 @@ async def get_risk_settings() -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     rr = cfg.get('reward_risk', {})
     portfolio = cfg.get('portfolio', {})
+    # No defaults: a missing or unusable live cap refuses orders, so it is null.
+    phone_live = cfg.get('phone_live')
+    phone_live = phone_live if isinstance(phone_live, dict) else {}
+    live_orders = phone_live.get('max_daily_orders')
+    live_pct = phone_live.get('max_daily_notional_pct')
     return {
         'premiumStopPct': float(rr.get('premium_stop_pct', 0.60)),
         'portfolioValue': server_value,
@@ -175,6 +194,8 @@ async def get_risk_settings() -> dict:
         'targetT1Pct': float(rr.get('target_t1_pct', 0.20)),
         'targetT2Pct': float(rr.get('target_t2_pct', 0.35)),
         'targetT3Pct': float(rr.get('target_t3_pct', 0.50)),
+        'phoneLiveMaxDailyOrders': live_orders if live_trading.valid_daily_orders(live_orders) else None,
+        'phoneLiveMaxDailyNotionalPct': float(live_pct) if live_trading.valid_notional_pct(live_pct) else None,
     }
 
 
@@ -210,6 +231,15 @@ async def save_risk_settings(body: RiskConfig) -> dict:
         cfg['portfolio']['max_concurrent_positions'] = body.maxConcurrentPositions
     if body.maxDailyRecommendations is not None:
         cfg['portfolio']['max_daily_recommendations'] = body.maxDailyRecommendations
+    phone_live = {
+        key: value for key, value in (
+            ('max_daily_orders', body.phoneLiveMaxDailyOrders),
+            ('max_daily_notional_pct', body.phoneLiveMaxDailyNotionalPct),
+        ) if value is not None
+    }
+    if phone_live:
+        stored = cfg.get('phone_live')
+        cfg['phone_live'] = {**(stored if isinstance(stored, dict) else {}), **phone_live}
     _save_risk(cfg)
     # Clear in-memory caches so the new value takes effect without a restart
     portfolio_risk._load_config.cache_clear()
@@ -229,6 +259,8 @@ async def save_risk_settings(body: RiskConfig) -> dict:
         'targetT1Pct': body.targetT1Pct,
         'targetT2Pct': body.targetT2Pct,
         'targetT3Pct': body.targetT3Pct,
+        'phoneLiveMaxDailyOrders': body.phoneLiveMaxDailyOrders,
+        'phoneLiveMaxDailyNotionalPct': body.phoneLiveMaxDailyNotionalPct,
     }
 
 

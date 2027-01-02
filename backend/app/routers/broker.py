@@ -8,6 +8,7 @@ import re
 import threading
 import time
 import logging
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,6 +36,7 @@ from app.services.broker_attempts import (
     coverage_note,
     outcome_label,
 )
+from app.services import broker_router
 from app.services.broker_router import build_live_tradier_adapter, build_router_from_credentials
 from app.services.audit import log_event, new_rec_id
 
@@ -864,6 +866,68 @@ async def verify_broker_attempt(
                     "daily risk release failed for %s", view.attempt_id,
                 )
     return _public_attempt(view)
+
+
+# ── MOBILE-P4: the live switch for phone orders. PC only: the phone guard denies
+# every /broker path. ────────────────────────────────────────────────────────
+
+async def _live_status(db: AsyncSession, record: Optional[dict] = None) -> dict:
+    """The switch as stored; `record` replaces the stored proof with a fresh one."""
+    now = datetime.now(timezone.utc)
+    state = live_trading.read_switch()
+    proof = state["proof"]
+    if record is not None:
+        proof = {key: record[key] for key in ("clean", "mismatches", "inspected")}
+        proof["checked_at"] = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        broker_router.build_live_tradier_adapter()
+        credentials_present = True
+    except Exception:
+        credentials_present = False
+    try:
+        limits = live_trading.load_caps()
+        caps = {
+            "max_daily_orders": limits.max_daily_orders,
+            "max_daily_notional_pct": limits.max_daily_notional_pct,
+            "max_daily_notional": float(limits.max_daily_notional),
+        }
+    except live_trading.LiveConfigInvalid:
+        caps = dict.fromkeys(("max_daily_orders", "max_daily_notional_pct", "max_daily_notional"))
+    used = await live_trading.used_today(db, now)
+    return {
+        "enabled": state["enabled"],
+        "changed_at": state["changed_at"],
+        "credentials_present": credentials_present,
+        "proof": {**proof, "needed": live_trading.MIN_CLEAN_PAPER_ORDERS},
+        "caps": caps,
+        "used_today": {"orders": used["orders"], "notional": float(used["notional"])},
+    }
+
+
+@router.get("/live/tradier")
+async def live_tradier_status(check: bool = False, db: AsyncSession = Depends(get_db)):
+    """`check=1` reads the broker for a fresh paper proof; nothing is changed."""
+    record = await live_trading.paper_track_record(db) if check else None
+    return await _live_status(db, record)
+
+
+@router.post("/live/tradier/enable")
+async def enable_live_tradier(db: AsyncSession = Depends(get_db)):
+    try:
+        await live_trading.enable("tradier_live", db)
+    except live_trading.LiveProofNotMet as exc:
+        proof = {key: exc.proof[key] for key in ("clean", "mismatches", "inspected", "unreadable")}
+        proof["needed"] = live_trading.MIN_CLEAN_PAPER_ORDERS
+        return JSONResponse(status_code=409, content={"detail": str(exc), "proof": proof})
+    except broker_router.LiveBrokerUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await _live_status(db)
+
+
+@router.post("/live/tradier/disable")
+async def disable_live_tradier(db: AsyncSession = Depends(get_db)):
+    await live_trading.disable("tradier_live", db)
+    return await _live_status(db)
 
 
 @router.get("/status")
