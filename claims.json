@@ -12,7 +12,7 @@
       "agent": "claude",
       "branch": "board/trend-validation-p04-2-d72a07c9",
       "claimed_at": "2027-01-02T10:37:39Z",
-      "expires_at": "2027-01-02T13:49:05Z",
+      "expires_at": "2027-01-02T13:51:03Z",
       "note": "#944 P04.2 typed historical reports + filtering",
       "task": "TREND-VALIDATION-P04-2"
     }
