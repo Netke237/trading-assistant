@@ -4,7 +4,7 @@
       "agent": "claude",
       "branch": "board/mobile-p4-live-orders-e20db400",
       "claimed_at": "2027-01-02T08:04:05Z",
-      "expires_at": "2027-01-02T13:04:24Z",
+      "expires_at": "2027-01-02T13:26:20Z",
       "note": "#722 live phone orders, Kenneth's go in chat",
       "task": "MOBILE-P4-LIVE-ORDERS"
     },
