@@ -15,13 +15,13 @@
     "path": "docker-compose.yml",
     "pattern": "SCAN_EVIDENCE_HISTORY_ENABLED"
   },
-  "audit_rounds": 1,
+  "audit_rounds": 2,
   "audit_clean": false,
   "plan_audit_clean": false,
   "note": "Kenneth asked for this item in chat 2027-01-02. Base and PR target: integration/trend-validation-875. Retention stays off.",
   "seq": 27,
   "plan_stage": {
-    "rounds": 1,
+    "rounds": 2,
     "clean": false,
     "round_1": {
       "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan ea07e74c8",
@@ -29,6 +29,15 @@
         "F1 the documented up -d steps recreate the container and discard settings saved in the app (risk rules, credentials, schedules)"
       ],
       "fixes": "reproduced; tested save-and-restore steps added to the docs changes, runbook routes and A4",
+      "outstanding": "none"
+    },
+    "round_2": {
+      "reviewer": "fresh auditor (Opus, general-purpose with the gate-auditor brief), plan diff ea07e74c8..d0f525878",
+      "findings": [
+        "R2-1 redirected tar is corrupted by Windows PowerShell 5.1 before the old container is removed",
+        "R2-2 audit.log, its archives and sent_messages.log are lost too and were not named"
+      ],
+      "fixes": "stop + docker commit snapshot + extraction without redirection, listing check before recreation, log files named; sequence run in containers",
       "outstanding": "none"
     }
   }
