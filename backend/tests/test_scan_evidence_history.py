@@ -9,8 +9,11 @@ import hashlib
 import json
 import logging
 import os
+import subprocess
+import sys
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, event, inspect, select, text
@@ -414,3 +417,219 @@ async def test_concurrent_finishes_in_different_categories_all_record(store, ena
     rows = await _history(store)
     assert sorted(r.source_id for r in rows) == sorted(r["run_id"] for r in runs)
     assert {r.status for r in rows} == {"complete"}
+
+
+# --- P04.1 (#1190): idempotent import of evidence that already exists ---
+
+_IMPORT_SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "import_scan_evidence_history.py"
+
+
+async def _session(store, session_id, request_json, result_json):
+    async with store() as db:
+        db.add(ScanSession(id=session_id, status="complete", last_request_json=request_json,
+                           last_result_json=result_json,
+                           created_at=datetime(2026, 12, 1), updated_at=datetime(2026, 12, 2)))
+        await db.commit()
+
+
+async def _import(store, **kw):
+    async with store() as db:
+        return await _history_module().import_existing(db, **kw)
+
+
+async def _existing_evidence(store):
+    """Written with retention off: three retained terminal reports, one running
+    row, one clean legacy session and one with unreadable and unsafe fields."""
+    usable = await _write(store)
+    latest = await _write(store, status="failed", error_code="scan_failed")
+    other = await _write(store, category="fib")
+    running = await _begin(store, "prebreakout")
+    await _session(store, "stock-current", '{"symbols":["MSFT"]}', '{"symbols":["NVDA"]}')
+    await _session(store, "stock-old", '{"api_key":"CRED-SENTINEL"}', 'RAW-SENTINEL{not json')
+    return [usable, latest, other], running
+
+
+async def _sources(store):
+    async with store() as db:
+        return {model.__tablename__: sorted(
+            tuple(row) for row in (await db.execute(select(model.__table__))).all())
+            for model in (ScanReport, ScanReportHead, ScanSession)}
+
+
+def _counts(reports_new=0, reports_old=0, running=0, sessions_new=0, sessions_old=0):
+    return {"scan_report": {"inserted": reports_new, "already_present": reports_old,
+                            "skipped_running": running},
+            "legacy_session": {"inserted": sessions_new, "already_present": sessions_old}}
+
+
+# 14
+async def test_import_copies_terminal_reports_and_safe_legacy_entries(store):
+    reports, running = await _existing_evidence(store)
+    assert await _history(store) == []
+
+    assert await _import(store) == _counts(reports_new=3, running=1, sessions_new=2)
+
+    rows = await _history(store)
+    copied = {r.source_id: r for r in rows if r.source == "scan_report"}
+    assert set(copied) == {r["run_id"] for r in reports}
+    assert running["run_id"] not in copied
+    for report in reports:
+        row = copied[report["run_id"]]
+        assert row.envelope_json == await _envelope(store, report["run_id"])
+        assert (row.category, row.generation, row.status) == (
+            report["category"], report["generation"], report["status"])
+
+    legacy = {r.source_id: r for r in rows if r.source == "legacy_session"}
+    assert set(legacy) == {"stock-current", "stock-old"}
+    async with store() as db:
+        entries = {e["legacy_id"]: e for e in await get_legacy(db)}
+    for source_id, row in legacy.items():
+        assert row.envelope_json == scan_reports._encode(entries[source_id])
+        assert row.content_sha256 == _sha(row.envelope_json)
+        assert (row.category, row.generation, row.status, row.schema_version) == (
+            "legacy/unclassified", None, "complete", 1)
+    clean = json.loads(legacy["stock-current"].envelope_json)
+    assert clean["result"] == {"symbols": ["NVDA"]}
+    assert clean["unavailable_fields"] == []
+    bad = json.loads(legacy["stock-old"].envelope_json)
+    assert bad["unavailable_fields"] == ["inputs", "result"]
+    assert (bad["inputs"], bad["result"]) == (None, None)
+    for row in rows:
+        for leaked in ("RAW-SENTINEL", "CRED-SENTINEL", "api_key"):
+            assert leaked not in row.envelope_json
+
+
+# 15
+async def test_second_import_inserts_nothing(store):
+    await _existing_evidence(store)
+    first = await _import(store)
+    before = [(r.id, r.source_id, r.envelope_json) for r in await _history(store)]
+
+    assert await _import(store) == _counts(
+        reports_old=first["scan_report"]["inserted"], running=1,
+        sessions_old=first["legacy_session"]["inserted"])
+
+    assert [(r.id, r.source_id, r.envelope_json) for r in await _history(store)] == before
+
+
+# 16
+async def test_changed_legacy_content_adds_one_row_and_keeps_the_old_one(store):
+    await _existing_evidence(store)
+    await _import(store)
+    before = await _history(store)
+    async with store() as db:
+        (await db.get(ScanSession, "stock-current")).last_result_json = '{"symbols":["TSLA"]}'
+        await db.commit()
+
+    assert await _import(store) == _counts(
+        reports_old=3, running=1, sessions_new=1, sessions_old=1)
+
+    rows = await _history(store)
+    assert [(r.id, r.envelope_json) for r in rows[:-1]] == [(r.id, r.envelope_json) for r in before]
+    assert (rows[-1].source, rows[-1].source_id) == ("legacy_session", "stock-current")
+    assert json.loads(rows[-1].envelope_json)["result"] == {"symbols": ["TSLA"]}
+
+
+# 17
+async def test_import_never_duplicates_rows_recorded_by_retention(store, enabled):
+    kept = await _write(store, category="fib")
+    await _write(store)
+    await _write(store)
+    before = [(r.id, r.source_id) for r in await _history(store)]
+    assert len(before) == 3
+    assert kept["run_id"] in await _report_ids(store)
+
+    assert await _import(store) == _counts(reports_old=2)
+
+    assert [(r.id, r.source_id) for r in await _history(store)] == before
+
+
+# 18
+async def test_import_leaves_its_sources_untouched(store):
+    await _existing_evidence(store)
+    before = await _sources(store)
+
+    await _import(store)
+
+    assert await _sources(store) == before
+
+
+def _run_script(url, cwd, *args):
+    # DEBUG=true turns on SQL echo, which would print payloads unless the script stops it.
+    env = {**os.environ, "DATABASE_URL": url, "DEBUG": "true"}
+    return subprocess.run([sys.executable, str(_IMPORT_SCRIPT), *args], env=env, cwd=cwd,
+                          capture_output=True, text=True, timeout=120)
+
+
+# 19
+async def test_script_is_a_dry_run_unless_applied_and_prints_only_counts(store, tmp_path):
+    reports, _ = await _existing_evidence(store)
+    url = store.kw["bind"].url.render_as_string(hide_password=False)
+
+    dry = _run_script(url, tmp_path)
+    assert dry.returncode == 0, dry.stderr
+    assert await _history(store) == []
+    applied = _run_script(url, tmp_path, "--apply")
+    assert applied.returncode == 0, applied.stderr
+    assert len(await _history(store)) == 5
+
+    assert dry.stdout.splitlines() == [
+        "Dry run: nothing was written. Use --apply to commit.",
+        "scan_report: inserted=3 already_present=0 skipped_running=1",
+        "legacy_session: inserted=2 already_present=0",
+    ]
+    assert applied.stdout.splitlines() == ["Applied.", *dry.stdout.splitlines()[1:]]
+    for output in (dry, applied):
+        assert output.stderr == ""
+        for leaked in ("://", "AAPL", "MSFT", "NVDA", "envelope", reports[0]["run_id"]):
+            assert leaked not in output.stdout
+
+
+async def test_script_failure_exits_nonzero_without_url_or_payload(store, tmp_path):
+    await _existing_evidence(store)
+    url = store.kw["bind"].url.render_as_string(hide_password=False)
+    async with store() as db:
+        await db.execute(text("DROP TABLE scan_evidence_history"))
+        await db.commit()
+
+    failed = _run_script(url, tmp_path, "--apply")
+
+    assert failed.returncode == 1
+    assert "Import failed" in failed.stderr
+    output = failed.stdout + failed.stderr
+    for leaked in ("://", "AAPL", "Traceback", "INSERT"):
+        assert leaked not in output
+
+
+@pytest.mark.parametrize("failing", ["report_write", "legacy_read"])
+async def test_failed_import_writes_nothing_and_says_so(store, monkeypatch, caplog, failing):
+    reports, _ = await _existing_evidence(store)
+    if failing == "report_write":
+        async with store() as db:
+            await db.execute(text("DROP TABLE scan_evidence_history"))
+            await db.commit()
+    else:
+        async def broken_legacy(db):
+            raise ScanReportStorageError("Scan report storage unavailable")
+
+        monkeypatch.setattr(scan_reports, "get_legacy", broken_legacy)
+
+    with caplog.at_level(logging.ERROR, logger=_LOGGER):
+        with pytest.raises(ScanReportStorageError) as raised:
+            await _import(store)
+
+    assert str(raised.value) == "Scan report storage unavailable"
+    if failing == "legacy_read":
+        assert await _history(store) == []  # the report copies were rolled back
+    records = [r for r in caplog.records if r.name == _LOGGER]
+    messages = [r.getMessage() for r in records]
+    assert messages[-1] == "scan_evidence_history import failed; rolled back, nothing written."
+    if failing == "report_write":
+        assert len(messages) == 2
+        assert "write failed for run" in messages[0] and "the import is rolled back" in messages[0]
+    for message in messages:
+        assert "scan report write" not in message
+        assert "Kill switch" not in message
+        for leaked in ("AAPL", "INSERT", "no such table", "does not exist", "envelope_json"):
+            assert leaked not in message
+    assert all(r.exc_info is None for r in records)
