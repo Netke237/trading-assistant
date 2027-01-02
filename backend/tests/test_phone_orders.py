@@ -1002,7 +1002,7 @@ def _gate_codes() -> set:
     import inspect
     import re
     functions = (phone_order.load_card, phone_order.select_contract, phone_order._earnings_window,
-                 phone_order._earnings, phone_order.run_gates)
+                 phone_order._earnings, phone_order.run_gates, phone_order._live_gates)
     found = set()
     for fn in functions:
         found |= set(re.findall(r'PhoneOrderRefused\(\s*"(\w+)"', inspect.getsource(fn)))
@@ -1014,7 +1014,8 @@ def test_every_gate_code_has_a_reason_row():
     assert codes == {
         "card_not_found", "stale_run", "bearish", "spread_card", "put_contract", "no_contract",
         "earnings_red", "earnings_unverifiable", "no_live_quote", "no_stop", "reject_unconfirmed",
-        "daily_count",
+        "daily_count", "live_off", "live_credentials", "live_market", "live_unconfirmed",
+        "live_config", "live_daily_count", "live_over_notional",
     }
     missing = codes - set(phone_order.ORDER_REASON_FIX)
     assert not missing, f"gate codes with no 'what you can do' line: {sorted(missing)}"

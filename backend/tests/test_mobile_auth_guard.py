@@ -70,14 +70,15 @@ def hdrs(*pairs: tuple[str, str]) -> list[tuple[bytes, bytes]]:
     return [(k.lower().encode(), v.encode()) for k, v in pairs]
 
 
-async def http(guard, *, method="GET", path="/api/things", headers=(), client=("127.0.0.1", 5000), root_path=""):
+async def http(guard, *, method="GET", path="/api/things", headers=(), client=("127.0.0.1", 5000), root_path="",
+               body=b""):
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method,
              "scheme": "https", "path": path, "raw_path": path.encode(), "root_path": root_path,
              "query_string": b"", "headers": list(headers), "client": client, "server": ("127.0.0.1", 8000)}
     sent: list[dict] = []
 
     async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message):
         sent.append(message)
@@ -440,6 +441,34 @@ REC = "REC-1700000000000-A9ZZ"
 ORDER_WRITES = [("POST", "/api/phone-orders/exit-methods"), ("POST", "/api/phone-orders/preview"),
                 ("POST", "/api/phone-orders/confirm"), ("POST", f"/api/phone-orders/{REC}/cancel"),
                 ("POST", f"/api/phone-orders/{REC}/reconcile")]
+
+
+# MOBILE-P4 (#722, plan 3.7): live is switched on the PC only.
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method, path", [
+    ("GET", "/broker/live/tradier"), ("POST", "/broker/live/tradier/enable"),
+    ("POST", "/broker/live/tradier/disable")])
+async def test_edge_the_live_switch_is_out_of_reach_from_the_phone(method, path):
+    guard, inner = make_guard()
+    assert (await http(guard, method=method, headers=edge(), path=path))[0] == 403
+    assert inner.reached == []
+
+
+@pytest.mark.asyncio
+async def test_edge_the_live_state_read_needs_a_session():
+    guard, inner = make_guard()
+    assert (await http(guard, headers=edge(session=False), path="/api/phone-orders/live"))[0] == 401
+    assert inner.reached == []
+    assert (await http(guard, headers=edge(), path="/api/phone-orders/live"))[0] == 200
+    assert inner.reached == [("http", "/api/phone-orders/live")]
+
+
+@pytest.mark.asyncio
+async def test_edge_a_live_preview_is_the_same_allowed_write():
+    guard, inner = make_guard()
+    assert (await http(guard, method="POST", headers=edge(), path="/api/phone-orders/preview",
+                       body=b'{"account": "live", "confirm_live": true}'))[0] == 200
+    assert inner.reached == [("http", "/api/phone-orders/preview")]
 
 
 @pytest.mark.asyncio

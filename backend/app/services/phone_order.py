@@ -1,4 +1,4 @@
-"""Phone paper orders: card loading, gates, exit methods, the order draft, and
+"""Phone orders: card loading, gates, exit methods, the order draft, and
 the confirm, status, cancel and reconcile of an order
 (MOBILE-P3-PAPER-TRADE T4/T5, plan 2026-12-11 sections 1, 2, 3.1-3.7).
 
@@ -12,6 +12,8 @@ the check, exit methods and the preview write nothing and call no broker. The co
 `position_writer.create_position` and `routers.broker._submit`. The status read
 changes nothing; only `reconcile_order` (also the second half of a cancel)
 changes the books, and only on the broker's own evidence.
+
+A live review (MOBILE-P4, #722) adds `_live_gates` on top of the same preview.
 
 Drafts, exit-method results and the "sending" markers live in memory only
 (single backend process): a restart drops them, and the phone starts the review
@@ -31,7 +33,7 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
@@ -51,7 +53,7 @@ from app.models.broker_attempt import BrokerAttempt, ExposureHold
 from app.models.portfolio import PortfolioPositionModel
 from app.routers import contracts as contract_routes
 from app.schemas import PortfolioPositionCreate, PricingMethod
-from app.services import auto_trader, daily_risk, mobile_auth, portfolio_risk
+from app.services import auto_trader, broker_router, daily_risk, live_trading, mobile_auth, portfolio_risk
 from app.services import manual_run_view as manual
 from app.services import phone_trade_card, position_writer
 from app.services import scan_job_store, scheduled_run_view as run_view
@@ -65,6 +67,8 @@ _log = logging.getLogger(__name__)
 
 METHODS = ("ladder", "arithmetic", "monte_carlo", "barrier_race")
 BROKER_LABEL = "Tradier paper"
+LIVE_BROKER_LABEL = "Tradier LIVE"
+_LIVE_WARNING = "This is a real-money order."
 DRAFT_TTL = timedelta(minutes=5)
 METHOD_TTL = timedelta(minutes=15)
 _NY = ZoneInfo("America/New_York")
@@ -445,6 +449,13 @@ ORDER_REASON_FIX: dict[str, str] = {
     "no_stop": "Wait for the price to move back above the stop, or run a new scan.",
     "reject_unconfirmed": "Tick the REJECT box to confirm you still want this order.",
     "daily_count": "Try again tomorrow: today's new-position limit is used up.",
+    "live_off": "Turn live orders on in Settings on the PC, or choose Paper.",
+    "live_credentials": "Enter the Tradier live token and account in Settings on the PC.",
+    "live_market": "Choose a limit order: live orders cannot be market orders.",
+    "live_unconfirmed": "Tick the box to confirm this is a real-money order.",
+    "live_config": "Set both live order limits in Settings > Risk on the PC.",
+    "live_daily_count": "Try again after midnight UTC, or choose Paper.",
+    "live_over_notional": "Choose a cheaper contract, try again after midnight UTC, or choose Paper.",
 }
 
 # The codes that ask for the user's OK instead of blocking.
@@ -629,6 +640,70 @@ def order_hint(result: dict, card: dict, mode: str, *, origin: str, run_id: str,
 
 
 
+# ── the live gates (MOBILE-P4, plan 3.5) ─────────────────────────────────────
+
+@dataclass(frozen=True)
+class LiveRoom:
+    orders_left: int
+    notional_left: Decimal          # today's, before this order
+    fits: int                       # contracts that fit in it at the limit
+
+
+def _money(amount: Decimal) -> float:
+    """What is left, for the phone: whole cents, rounded down, never below 0."""
+    return float(max(amount, Decimal(0)).quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
+
+async def _live_gates(db: AsyncSession, *, order_type: str | None, confirm_live: bool,
+                      limit: float | None, now: datetime | None = None) -> LiveRoom:
+    """The refusals a live order adds to run_gates, in plan order. Reads the
+    switch, the caps and today's use fresh; calls no broker."""
+    if not live_trading.is_enabled("tradier_live"):
+        raise PhoneOrderRefused("live_off", "Live orders from the phone are switched off.")
+    try:
+        broker_router.build_live_tradier_adapter()
+    except Exception:
+        raise PhoneOrderRefused("live_credentials", "Tradier live credentials are missing.") from None
+    if order_type != "LMT":
+        raise PhoneOrderRefused("live_market", "A live order must be a limit order.")
+    if confirm_live is not True:
+        raise PhoneOrderRefused("live_unconfirmed", "Confirm that this is a real-money order.")
+    try:
+        caps = live_trading.load_caps()
+    except live_trading.LiveConfigInvalid:
+        _log.warning("live order refused: the caps are unusable", exc_info=True)
+        raise PhoneOrderRefused("live_config", "The live order limits could not be read.") from None
+    used = await live_trading.used_today(db, _now(now))
+    if used["orders"] >= caps.max_daily_orders:
+        raise PhoneOrderRefused(
+            "live_daily_count", f"The limit of {caps.max_daily_orders} live order(s) a day is reached.")
+    left = caps.max_daily_notional - used["notional"]
+    per_contract = Decimal(str(limit)) * 100
+    fits = int(left // per_contract)
+    if fits < 1:
+        raise PhoneOrderRefused(
+            "live_over_notional", f"Today's live limit has ${_money(left):,.2f} left; "
+                                  f"one contract costs ${per_contract:,.2f}.")
+    return LiveRoom(caps.max_daily_orders - used["orders"], left, fits)
+
+
+async def live_state(db: AsyncSession, *, now: datetime | None = None) -> dict:
+    """The switch and what today's caps leave, for the phone's banner and review
+    screen. The three cap values are None when the caps are unusable."""
+    state = {"enabled": live_trading.is_enabled("tradier_live"),
+             "max_daily_orders": None, "orders_left": None, "notional_left": None}
+    try:
+        caps = live_trading.load_caps()
+    except live_trading.LiveConfigInvalid:
+        _log.warning("the live order caps are unusable", exc_info=True)
+        return state
+    used = await live_trading.used_today(db, _now(now))
+    state.update(max_daily_orders=caps.max_daily_orders,
+                 orders_left=max(caps.max_daily_orders - used["orders"], 0),
+                 notional_left=_money(caps.max_daily_notional - used["notional"]))
+    return state
+
+
 # ── memory stores ────────────────────────────────────────────────────────────
 
 class _Store:
@@ -676,6 +751,7 @@ class OrderDraft:
     fingerprint: str                # create_position(review_fingerprint=...)
     review: dict
     expires_at: datetime
+    account: str                    # "paper" | "live"
 
 
 class DraftStore(_Store):
@@ -929,7 +1005,8 @@ async def _budget_quantity(option_symbol: str, order_type: str, limit: float | N
 
 async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, action: str,
                         order_type: str, quantity: int | None, pick: Mapping | None,
-                        confirm_reject: bool, credential_id: str) -> OrderDraft:
+                        confirm_reject: bool, credential_id: str, account: str = "paper",
+                        confirm_live: bool = False) -> OrderDraft:
     ref = {"origin": ref["origin"], "id": ref["id"], "symbol": ref["symbol"]}
     pick_required = PhoneOrderRefused("pick_required", "Choose an exit method first.")
     chosen = method_results.get(pick["result_id"]) if pick else None
@@ -947,9 +1024,12 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
     limit = _positive(_dict(card.get("entry")).get("limit")) if kind == "LMT" else None
     if kind == "LMT" and limit is None:
         raise PhoneOrderRefused("method_unavailable", "This card has no limit price. Use a market order.")
+    live = None
+    if account == "live":
+        live = await _live_gates(db, order_type=kind, confirm_live=confirm_live, limit=limit)
     config = portfolio_risk._load_config()
     try:
-        account = portfolio_risk.account_value(config)
+        account_value = portfolio_risk.account_value(config)
     except portfolio_risk.AccountValueError as exc:
         raise PhoneOrderRefused("over_limit", str(exc)) from None
     rec_id = _new_rec_id()
@@ -961,7 +1041,7 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
                   "rowOptionPrice": _positive(row.get("option_price")),
                   "stopBasis": pick["stop_basis"], "pickedAt": picked_at},
             structural_stop=chosen.structural_stop, exit_plan=chosen.exit_plan,
-            rec_id=rec_id, entry_date=date.today().isoformat(), portfolio_value=account)
+            rec_id=rec_id, entry_date=date.today().isoformat(), portfolio_value=account_value)
 
     sized = await _writer_preview(db, body_for(config["sizing"]["max_contracts_per_trade"]))
     maximum = sized.position.qty
@@ -973,6 +1053,8 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
                 "over_limit", f"Today's daily risk budget has ${left / 100:,.2f} left; "
                               f"one contract costs ${price * 100:,.2f}.")
         maximum = min(maximum, fits)
+    if live is not None:
+        maximum = min(maximum, live.fits)
     if maximum < 1:
         raise PhoneOrderRefused("over_limit", "The risk limits allow no contracts for this trade.")
     final = maximum if quantity is None else quantity
@@ -992,12 +1074,15 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
     warnings = _earnings_warnings(report.earnings)
     if report.loaded.card.get("finalStatus") == "REJECT":
         warnings.append("The scan rated this trade REJECT")
+    if live is not None:
+        warnings.append(_LIVE_WARNING)
 
     draft_id = secrets.token_urlsafe(24)
     expires_at = _now() + DRAFT_TTL
     review = {
         "draft_id": draft_id, "rec_id": rec_id, "expires_at": expires_at.isoformat(),
-        "action": action, "broker": BROKER_LABEL if order else None,
+        "action": action, "account": account,
+        "broker": LIVE_BROKER_LABEL if live is not None else BROKER_LABEL if order else None,
         "symbol": card["symbol"], "contract": report.contract.option_symbol,
         "order_type": kind, "limit_price": limit,
         "quantity": final, "max_quantity": maximum,
@@ -1008,11 +1093,14 @@ async def build_preview(db: AsyncSession, *, ref: Mapping, choice: str | int, ac
         "pick": {"method": chosen.method, "row": pick["row"], "stop_basis": pick["stop_basis"],
                  "rows": chosen.rows},
     }
+    if live is not None:
+        review["live_caps"] = {"orders_left": live.orders_left, "notional_left": _money(live.notional_left)}
     draft = OrderDraft(
         draft_id=draft_id, rec_id=rec_id, credential_id=credential_id, ref=ref, contract=choice,
         action=action, order_type=kind, limit_price=limit, quantity=final, symbol=card["symbol"],
         option_symbol=report.contract.option_symbol, confirm_reject=confirm_reject, card=card,
         body=body, fingerprint=resolved.fingerprint, review=review, expires_at=expires_at,
+        account=account,
     )
     drafts.put(draft_id, draft)
     return draft
@@ -1100,6 +1188,11 @@ async def confirm_order(db: AsyncSession, draft_id: str, assertion: dict, creden
         except mobile_auth.StepUpError as exc:
             mobile_auth.step_up_limiter.fail(source)
             raise PhoneOrderRefused(exc.code, exc.detail, exc.status_code) from None
+        if draft.account == "live":
+            # Until #1183 builds the live send: _send only knows the paper broker.
+            return _confirm_answer(
+                draft, "not_sent", draft.quantity,
+                reason="Live orders cannot be confirmed yet. Nothing was saved or sent.")
         await run_gates(db, draft.ref, draft.contract, confirm_reject=draft.confirm_reject,
                         planned_card=draft.card)
         quantity = await _save_row(db, draft)

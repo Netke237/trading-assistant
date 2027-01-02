@@ -1,5 +1,5 @@
-"""/api/phone-orders: paper orders from the phone (MOBILE-P3-PAPER-TRADE T4/T5,
-plan 2026-12-11 section 3). Mounted by create_app() together with mobile auth.
+"""/api/phone-orders: orders from the phone (MOBILE-P3-PAPER-TRADE T4/T5,
+plan 2026-12-11 section 3; live review MOBILE-P4, plan 2027-01-01 section 3.5). Mounted by create_app() together with mobile auth.
 
 Every route resolves the passkey session itself, so a direct request from the PC
 or the LAN without one is refused too, and every POST checks the Origin header.
@@ -20,7 +20,7 @@ from typing import Annotated, Any, Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, Path, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -67,6 +67,14 @@ class PreviewBody(_Strict):
     pick: Optional[PickIn] = None
     confirm_reject: StrictBool = False
     action: Literal["order", "track"]
+    account: Literal["paper", "live"] = "paper"
+    confirm_live: StrictBool = False
+
+    @model_validator(mode="after")
+    def _track_is_paper(self):
+        if self.action == "track" and self.account != "paper":
+            raise ValueError("Track only has no broker account.")
+        return self
 
 
 class ConfirmBody(_Strict):
@@ -119,7 +127,8 @@ async def preview(
             db, ref=body.ref.model_dump(), choice=body.contract, action=body.action,
             order_type=body.order_type, quantity=body.quantity,
             pick=body.pick.model_dump() if body.pick else None,
-            confirm_reject=body.confirm_reject, credential_id=session)
+            confirm_reject=body.confirm_reject, credential_id=session,
+            account=body.account, confirm_live=body.confirm_live)
     except orders.PhoneOrderRefused as exc:
         return _refusal(exc)
     options = await mobile_auth.begin_step_up(session, draft.draft_id, rp_id=settings.WEBAUTHN_RP_ID)
@@ -161,6 +170,14 @@ async def list_orders(session=Depends(_session), db: AsyncSession = Depends(get_
     if isinstance(session, JSONResponse):
         return session
     return {"orders": await orders.list_orders(db)}
+
+
+@router.get("/live")          # before /{rec_id}, which would take "live" as an id
+async def live_state(session=Depends(_session), db: AsyncSession = Depends(get_db)):
+    """The live switch and today's caps. Reads only; no broker."""
+    if isinstance(session, JSONResponse):
+        return session
+    return await orders.live_state(db)
 
 
 def _unknown_rec_id() -> JSONResponse:
