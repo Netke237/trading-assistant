@@ -54,9 +54,17 @@ async def _prune(db, category):
     head = await db.get(ScanReportHead, category, populate_existing=True)
     retained = [v for v in (head.latest_id, head.usable_id) if v]
     # Never delete another category or any inflight attempt.
-    await db.execute(delete(ScanReport).where(
-        ScanReport.category == category, ScanReport.status != 'running',
-        ScanReport.id.not_in(retained)))
+    doomed = (ScanReport.category == category, ScanReport.status != 'running',
+              ScanReport.id.not_in(retained))
+    # Imported here: scan_evidence_history imports this module.
+    from app.services import scan_evidence_history
+    if scan_evidence_history.history_enabled():
+        # Nothing is deleted before it has its history copy, including rows that
+        # became terminal while retention was off.
+        for row in (await db.execute(select(ScanReport).where(*doomed)
+                    .execution_options(populate_existing=True))).scalars().all():
+            await scan_evidence_history.record_report(db, row)
+    await db.execute(delete(ScanReport).where(*doomed))
 
 
 async def begin_run(db: AsyncSession, *, category: str, trigger: str, inputs: dict) -> dict:
@@ -125,6 +133,10 @@ async def finish_run(db: AsyncSession, run_id: str, *, status: str,
                 status=status, envelope_json=encoded).returning(ScanReport.id))).scalar_one_or_none()
             if changed is None:
                 raise ValueError('Run is already terminal')
+            from app.services import scan_evidence_history
+            if scan_evidence_history.history_enabled():
+                await scan_evidence_history.record_report(
+                    db, await db.get(ScanReport, run_id, populate_existing=True))
             # Only the newest started attempt can replace usable evidence. A
             # failed run with usable diagnostics is inspectable in its own right.
             # promote_usable=False keeps partial diagnostics on this run's own
@@ -243,6 +255,10 @@ async def recover_interrupted(db: AsyncSession) -> int:
                 row.status = 'interrupted'
                 row.envelope_json = _encode(envelope)
             await db.flush()
+            from app.services import scan_evidence_history
+            if scan_evidence_history.history_enabled():
+                for row in rows:
+                    await scan_evidence_history.record_report(db, row)
             for category in CATEGORIES:
                 if await db.get(ScanReportHead, category) is not None:
                     await _prune(db, category)
