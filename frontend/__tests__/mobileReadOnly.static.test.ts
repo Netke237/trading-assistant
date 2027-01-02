@@ -194,6 +194,17 @@ describe('the phone app is read-only', () => {
     expect(found).toEqual([]);
   });
 
+  it('decides no contract block itself: no module of the phone tree reaches the desktop identity gate or trade card', () => {
+    const DESKTOP_GATE = /^(lib\/contractIdentityGate\.ts|components\/organisms\/TradeCard\/)/;
+    // Both must exist, or the pattern would refuse nothing.
+    for (const file of ['lib/contractIdentityGate.ts', 'components/organisms/TradeCard/index.tsx']) {
+      expect(fs.existsSync(path.join(ROOT, file))).toBe(true);
+      expect(file).toMatch(DESKTOP_GATE);
+    }
+    const found = [...closure.modules].filter(([file]) => DESKTOP_GATE.test(relative(file))).map(([, chain]) => chain);
+    expect(found).toEqual([]);
+  });
+
   it('loads no other package', () => {
     expect(closure.packages).toEqual([]);
   });

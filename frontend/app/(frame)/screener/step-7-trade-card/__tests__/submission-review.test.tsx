@@ -7,6 +7,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { ExitPlan, MethodPick, TradeCardData } from '@/types/domain';
 // #583 confirmReview, and role queries scoped to the section each test targets.
@@ -105,7 +106,7 @@ const originalFetch = global.fetch;
 function setup(cards: TradeCardData[], picks: Record<string, MethodPick> = { [AAA_KEY]: ladderPick(), [BBB_KEY]: ladderPick() }) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'review-scan', timestamp: '2026-09-14T10:00:00', candidates: cards } as any,
+      scanResult: checkedScan({ scan_id: 'review-scan', timestamp: '2026-09-14T10:00:00', candidates: cards }) as any,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'review-scan', picks },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as any);

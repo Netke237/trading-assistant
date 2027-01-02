@@ -6,6 +6,7 @@ import { emptyCardEdits } from '@/lib/cardEdits';
 import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useSettingsStore } from '@/lib/settingsStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
 // #583 confirmReview, and role queries scoped to the section each test targets.
@@ -144,7 +145,7 @@ function mount(
   localStorage.clear();
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard(invalidation, extra)] } as any,
+      scanResult: checkedScan({ scan_id: 'test-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard(invalidation, extra)] }) as any,
       // Phase G piece 5: the three edit caches this file exercises now live in
       // a SCAN-STAMPED slice on scanStore (lib/cardEdits.ts), so the fixture
       // has to carry the `scan_id` the real type has always declared required

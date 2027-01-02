@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import type { MethodPick, TradeCardData } from '@/types/domain';
 // Role queries scoped to the section each test targets.
 import { findInDecision } from '../../../../../test-utils/tradeCardQueries';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
@@ -90,7 +91,7 @@ const originalFetch = global.fetch;
 function setup() {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'basket-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] } as never,
+      scanResult: checkedScan({ scan_id: 'basket-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] }) as never,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'basket-scan', picks: { [AAA_KEY]: ladderPick(), [BBB_KEY]: ladderPick() } },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as never);
@@ -239,10 +240,10 @@ describe('EARNINGS-HOLD-TIERS -- tracking under an earnings override', () => {
   function scanWithAaa(tier: typeof RED_EARNINGS | typeof YELLOW_EARNINGS) {
     act(() => {
       useScanStore.setState((s: any) => ({
-        scanResult: {
+        scanResult: checkedScan({
           ...s.scanResult, timestamp: scannedToday(), event_window: tier.eventWindow,
           candidates: [{ ...makeCard('AAA'), ...tier.card }, makeCard('BBB')],
-        },
+        }),
       }) as never);
     });
   }

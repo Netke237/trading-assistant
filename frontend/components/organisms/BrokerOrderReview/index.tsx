@@ -75,7 +75,7 @@ const SETTING_LABEL: Record<string, string> = {
   value: 'Est. position value (estimate)',
 };
 const STALE_LABEL: Record<string, string> = {
-  contract: 'contract', broker: 'broker', plan: 'plan', quantity: 'quantity', limitPrice: 'limit price',
+  contract: 'contract', identity: 'contract check', broker: 'broker', plan: 'plan', quantity: 'quantity', limitPrice: 'limit price',
   stockStop: 'stock stop', stockStopIsUserSet: 'stock stop', structuralStop: 'structural stop',
   premiumStopDollar: 'premium stop', premiumStopPct: 'premium stop', maxLossOverride: 'max-loss override',
   exitPlan: 'exit plan', targets: 'targets', pickedMethod: 'method pick', pickedRowStockPrice: 'method pick',

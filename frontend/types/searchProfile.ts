@@ -1,6 +1,6 @@
 import type { Direction } from './domain';
 import type { Universe, CapUnit } from '@/lib/universeStore';
-import type { HorizonKey } from '@/lib/horizonPresets';
+import type { EngineKind, HorizonKey } from '@/lib/horizonPresets';
 import type { SavedScanParams } from '@/lib/scanParamsStore';
 import type { ConfidenceGate, FundamentalsGate, SpreadsConfig } from '@/lib/settingsStore';
 
@@ -39,6 +39,9 @@ export interface SearchProfile {
   horizonPreset: HorizonKey;
   holdMin:       number;
   holdMax:       number;
+  // Absent means Classic (resolveHorizon). Capture never writes it; a stored
+  // value survives updateProfile's merge.
+  engineSettings?: { version: number; engine: EngineKind };
   scanOverrides: Record<string, number | boolean | string>;
   scanSettings:  SearchProfileScanSettings;
   // Stocks-mode profiles only — present only when a strategy has actually

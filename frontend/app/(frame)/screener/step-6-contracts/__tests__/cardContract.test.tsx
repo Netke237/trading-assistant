@@ -9,6 +9,7 @@ import Step6Page from '../page';
 import { api } from '@/lib/api';
 import { useScanStore } from '@/lib/scanStore';
 import type { TradeCardData } from '@/types/domain';
+import { blockedCard, checkedCard } from '../../../../../test-utils/identityFixtures';
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
@@ -31,13 +32,19 @@ const OTHER = row('XOM|185|2026-12-18|C', 185, 80);
 const CARD_ROW = row(CARD_ID, 190, 70);
 const RULES = { min_volume: 20 };
 
-function setup(pickedContracts: Record<string, string> = {}) {
+const CARD = {
+  symbol: 'XOM', stockScore: 80, direction: 'Bullish', contract: CARD_ID,
+  contractDetails: { strike: 190, expiry: '2026-12-18', right: 'C' },
+} as TradeCardData;
+
+function setup(
+  pickedContracts: Record<string, string> = {},
+  { card = checkedCard(CARD), checked = true }: { card?: TradeCardData; checked?: boolean } = {},
+) {
   useScanStore.setState({
     scanResult: {
-      candidates: [{
-        symbol: 'XOM', stockScore: 80, direction: 'Bullish', contract: CARD_ID,
-        contractDetails: { strike: 190, expiry: '2026-12-18', right: 'C' },
-      } as TradeCardData],
+      candidates: [card],
+      ...(checked ? { identity_checked: true } : {}),
       rejected: [], scan_id: 'x', timestamp: '', contract_rules: RULES,
     } as never,
     context: { direction: 'Bullish', horizon: 'Swing (5–20d)', holdMin: 5, holdMax: 20 } as never,
@@ -201,8 +208,9 @@ describe('Step 6 always lists the card\'s own contract', () => {
     getContracts.mockResolvedValue([OTHER]);
     useScanStore.setState({
       scanResult: {
-        candidates: [{ symbol: 'XOM', stockScore: 80, direction: 'Bullish', contract: CARD_ID,
-          contractDetails: { strike: 190, expiry: 'TBD', right: 'C' } } as TradeCardData],
+        identity_checked: true,
+        candidates: [checkedCard({ symbol: 'XOM', stockScore: 80, direction: 'Bullish', contract: CARD_ID,
+          contractDetails: { strike: 190, expiry: 'TBD', right: 'C' } } as TradeCardData)],
         rejected: [], scan_id: 'y', timestamp: '', contract_rules: RULES,
       } as never,
       context: { direction: 'Bullish', horizon: 'Swing (5–20d)', holdMin: 5, holdMax: 20 } as never,
@@ -238,5 +246,57 @@ describe('Step 6 always lists the card\'s own contract', () => {
     await waitFor(() => expect(getContracts).toHaveBeenCalledTimes(2));
     await screen.findByText(/185C/);
     expect(selectedRow()).toBe('');
+  });
+
+  /* #936 — a gated card's own contract is never asked for, appended or
+   * preselected, so Step 6 cannot carry it into Step 7. */
+  it.each<[string, { card?: TradeCardData; checked?: boolean }]>([
+    ['conflicting', { card: blockedCard(CARD) }],
+    ['unverified', { checked: false }],
+  ])('a %s card contract is not requested or listed', async (_name, options) => {
+    getContracts.mockImplementation((_s: string, _r: string, ctx: { strikes?: number[] }) =>
+      Promise.resolve(ctx.strikes ? [CARD_ROW] : [OTHER]));
+    setup({}, options);
+    render(<Step6Page />);
+    await waitFor(() => expect(useScanStore.getState().contractsBySymbol.XOM).toHaveLength(1));
+    await act(async () => {});
+    expect(getContracts).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/190C/)).not.toBeInTheDocument();
+  });
+
+  it('a gated card contract listed by the chain itself is not preselected', async () => {
+    getContracts.mockResolvedValue([CARD_ROW, OTHER]);
+    setup({}, { card: blockedCard(CARD) });
+    render(<Step6Page />);
+    await waitFor(() => expect(selectedRow()).toMatch(/185C/));
+    expect(selectedRow()).not.toMatch(/190C/);
+  });
+});
+
+describe('Step 6 candidate spread snapshot (#936)', () => {
+  beforeEach(() => { getContracts.mockReset(); getContracts.mockResolvedValue([OTHER, CARD_ROW]); });
+
+  const spread = {
+    ...CARD, spreadType: 'bear_call', netDebitCredit: -4.17, maxProfit: 583.25, maxLoss: 417.75, breakeven: 154.17,
+  } as TradeCardData;
+  const snapshot = () => screen.getByText(/Candidate spread snapshot/).parentElement!;
+  const FIGURES = /4\.17|583\.25|417\.75|154\.17/;
+
+  it('dashes the four figures of a conflicting spread primary and says why', async () => {
+    setup({}, { card: blockedCard(spread) });
+    render(<Step6Page />);
+    await screen.findByText(/Candidate spread snapshot/);
+    expect(snapshot()).not.toHaveTextContent(FIGURES);
+    for (const label of ['Net D/C', 'Max Gain', 'Max Loss', 'Breakeven']) {
+      expect(snapshot()).toHaveTextContent(`${label}: —`);
+    }
+    expect(snapshot()).toHaveTextContent("This contract's expiry did not match its other saved details");
+  });
+
+  it('keeps them on an unverified scan', async () => {
+    setup({}, { card: spread, checked: false });
+    render(<Step6Page />);
+    await screen.findByText(/Candidate spread snapshot/);
+    expect(snapshot()).toHaveTextContent('$583.25');
   });
 });

@@ -90,7 +90,7 @@ def _alternatives(card):
     if alts is None:
         return None
     return [{**_pick(a, nums=("strike", "dte", "mid", "delta", "score", "rrRatio"),
-                     texts=("expiry", "right", "reason")),
+                     texts=("expiry", "right", "reason", "blockedReason")),
              "contractConfidence": _enum(a, "contractConfidence", _STATUS)} for a in alts]
 
 
@@ -122,7 +122,8 @@ def options_card_view(card) -> dict | None:
     out.update(_pick(card, nums=("stockScore", "contractScore", "rrRatio", "nextEventDays", "earningsDays",
                                  "netDebitCredit", "maxProfit", "maxLoss", "breakeven", "alternativesCount",
                                  "stopCostPct"),
-                     texts=("contract", "nextEventLabel", "unvalidatedReason", "earningsReason"),
+                     texts=("contract", "nextEventLabel", "unvalidatedReason", "earningsReason",
+                            "contractBlockedReason"),
                      bools=("earningsVeto", "earningsHold", "earningsUnknown", "isEtf", "noLiveQuote")))
     out["status"] = _enum(card, "status", _STATUS)
     out["stockConfidence"] = _enum(card, "stockConfidence", _STATUS)

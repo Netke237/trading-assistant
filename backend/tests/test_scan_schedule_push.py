@@ -44,7 +44,12 @@ def run_env(monkeypatch):
         return await callback()
 
     monkeypatch.setattr(sss, "run_reported_scan", _reported)
-    monkeypatch.setattr(sss, "persisted_result", lambda result: {"candidates": []})
+
+    def fake_projection(result, *, mode):
+        assert mode == "options"
+        return {"candidates": []}
+
+    monkeypatch.setattr(sss, "persisted_result", fake_projection)
 
     state = SimpleNamespace(calls=[], core=None, entry_ids=[])
 

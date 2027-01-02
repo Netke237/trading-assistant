@@ -1,0 +1,96 @@
+[
+  {
+    "name": "inspector-complete",
+    "inventory": [
+      "I04",
+      "I06"
+    ],
+    "path": "/screener/step-6-backtest",
+    "fixture": "inspector-complete",
+    "observation": "Enter opens inspector, DAY lookup yields insufficient history",
+    "png": "c5a3b2cb43896942565c4f2a3676e43128c3a1854fb786685fecca1d88e117ca",
+    "controls": 40,
+    "ledger": "85e24746b81a6428616eb4d2ed5d188dfa2e74df7da303cc9402cb479f2c0313"
+  },
+  {
+    "name": "keyboard-complete",
+    "inventory": [
+      "I04",
+      "I06"
+    ],
+    "path": "/screener/step-6-backtest",
+    "fixture": "keyboard-complete",
+    "observation": "Escape closes inspector and restores focus",
+    "png": "3524ec5e7c780c8ac3237ef339783665428f5c2faf62914272bef604b8cf9105",
+    "controls": 21,
+    "ledger": "e794da02ce482d44f7e0801a41ff60fa86f269aa0f78e32753be475b98cea3d1"
+  },
+  {
+    "name": "trade-card-json",
+    "inventory": [
+      "I10"
+    ],
+    "path": "/screener/step-7-trade-card",
+    "fixture": "trade-card-json",
+    "observation": "Downloaded JSON preserves the synthetic symbol and contract",
+    "export": [
+      "AAPL-trade-card.json",
+      "AAPL",
+      "AAPL|185|2025-05-16|C"
+    ],
+    "png": "62782604961f4c81cf05b1008f3a3876b8f5f69f5eab87f26a25be9af82ac56e",
+    "controls": 56,
+    "ledger": "05b8d8cdf198a34181782ac7bae80a473cb69f33c0f091d93ba983839739ea58"
+  },
+  {
+    "name": "search-profile-loaded",
+    "inventory": [
+      "I01",
+      "I17"
+    ],
+    "path": "/screener/step-3-direction",
+    "fixture": "search-profile-loaded",
+    "observation": "Applied the synthetic Swing search profile",
+    "png": "5608429ab755170b00a8bf58516b5bd3edb8bafd53a508d0580509a904aceffc",
+    "controls": 37,
+    "ledger": "fee49925ad9ff280816b4e736fcaeb4e3876d0e6a9e32167e0868aab0be8251d"
+  },
+  {
+    "name": "search-profile-override",
+    "inventory": [
+      "I01",
+      "I17"
+    ],
+    "path": "/screener/step-3-direction",
+    "fixture": "search-profile-override",
+    "observation": "Loaded min stock score override of 71",
+    "png": "96474a6862d847c8031411fbee8b2a825cd3b6adad2c1b4a684f6edd80957c32",
+    "controls": 118,
+    "ledger": "63771d4c4a0f4c2d4968a4c7e598dfba3c0e7a5c4d5933f7c4601034154c08c8"
+  },
+  {
+    "name": "search-profile-reset",
+    "inventory": [
+      "I01",
+      "I17"
+    ],
+    "path": "/screener/step-3-direction",
+    "fixture": "search-profile-reset",
+    "observation": "Reset restores the minimum score default of 35",
+    "png": "0e9fb06b4b69f2dd9e17304c18cc09e40693dc9b1270758b887efbf44af3b72d",
+    "controls": 118,
+    "ledger": "0f6f15dabbbeeab8380a607e7ac49e4bc0f1178a231a97a7f1acb5a3db1c93fc"
+  },
+  {
+    "name": "chart-standalone",
+    "inventory": [
+      "I11"
+    ],
+    "path": "/chart/standalone",
+    "fixture": "AAPL",
+    "observation": "Pop out opens a separate AAPL chart",
+    "png": "22d3d704b1a60e1d25b9d6969c53ebc5a63ad4be0b9931b6122ed8fd98ff69a4",
+    "controls": 49,
+    "ledger": "b1bc3a0ed1cb0dee8b59523c42c9d9b5f8325a55c3e46f27da29c72f8c4ea488"
+  }
+]

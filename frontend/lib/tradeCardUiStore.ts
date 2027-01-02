@@ -18,11 +18,14 @@
 
 import { create } from 'zustand';
 import type { TradeCardData } from '@/types/domain';
+import type { IdentitySlot } from '@/lib/contractIdentityGate';
 
 export interface PublishedTradeCard {
   card:      TradeCardData;
   rrPending: boolean;
   rrStale?: boolean;
+  /** #936 — the shown card's identity verdict; the contract gates read it. */
+  identity?: IdentitySlot;
 }
 
 interface TradeCardUiState {

@@ -16,6 +16,7 @@ import { useScanStore } from '@/lib/scanStore';
 import { StoreHydration } from '@/components/StoreHydration';
 import { api } from '@/lib/api';
 import type { OptionContract, TradeCardData } from '@/types/domain';
+import { checkedCard } from '../../test-utils/identityFixtures';
 
 jest.mock('@/lib/api', () => ({
   api: {
@@ -128,18 +129,19 @@ describe('rrOverridesForPlan', () => {
 
 describe('missingCardContracts / withCardContract', () => {
   const ID = 'XOM|190|2026-12-18|C';
-  const card = (over: Partial<TradeCardData> = {}) => ({
+  // #936 — a checked, clear card: a gated one is never asked for.
+  const card = (over: Partial<TradeCardData> = {}) => checkedCard({
     symbol: 'XOM', contract: ID,
     contractDetails: { strike: 190, expiry: '2026-12-18', right: 'C' },
     ...over,
-  }) as TradeCardData;
+  } as TradeCardData);
   const row = (id: string) => ({ id }) as OptionContract;
 
   it('asks only for a card whose contract is not in its rows', () => {
-    expect(missingCardContracts([card()], [[row(ID)]], 'C')).toEqual([]);
-    expect(missingCardContracts([card()], [[row('other')]], 'C'))
+    expect(missingCardContracts([card()], [[row(ID)]], 'C', true)).toEqual([]);
+    expect(missingCardContracts([card()], [[row('other')]], 'C', true))
       .toEqual([{ index: 0, id: ID, expiry: '2026-12-18', strike: 190 }]);
-    expect(missingCardContracts([card()], [undefined], 'C')).toHaveLength(1);
+    expect(missingCardContracts([card()], [undefined], 'C', true)).toHaveLength(1);
   });
 
   // EXACT-STRIKE ES-3: the backend matches strikes exactly, so the rescue
@@ -148,21 +150,21 @@ describe('missingCardContracts / withCardContract', () => {
   it('sends a fractional strike exactly', () => {
     const c = card({ contract: 'XOM|182.5|2026-12-18|C',
       contractDetails: { strike: 182.5, expiry: '2026-12-18', right: 'C' } as never });
-    expect(missingCardContracts([c], [[]], 'C')[0]?.strike).toBe(182.5);
-    expect(missingCardContracts([c], [[]], 'C'))
+    expect(missingCardContracts([c], [[]], 'C', true)[0]?.strike).toBe(182.5);
+    expect(missingCardContracts([c], [[]], 'C', true))
       .toEqual([{ index: 0, id: 'XOM|182.5|2026-12-18|C', expiry: '2026-12-18', strike: 182.5 }]);
   });
 
   it('skips a card of the other right, or with no contract details', () => {
-    expect(missingCardContracts([card()], [[]], 'P')).toEqual([]);
-    expect(missingCardContracts([card({ contractDetails: undefined })], [[]], 'C')).toEqual([]);
-    expect(missingCardContracts([card({ contract: '' })], [[]], 'C')).toEqual([]);
+    expect(missingCardContracts([card()], [[]], 'P', true)).toEqual([]);
+    expect(missingCardContracts([card({ contractDetails: undefined })], [[]], 'C', true)).toEqual([]);
+    expect(missingCardContracts([card({ contract: '' })], [[]], 'C', true)).toEqual([]);
   });
 
   it('keeps each request on its own candidate index', () => {
     const other = card({ symbol: 'CVX', contract: 'CVX|150|2026-12-18|C',
       contractDetails: { strike: 150, expiry: '2026-12-18', right: 'C' } as never });
-    expect(missingCardContracts([card(), other], [[row(ID)], []], 'C').map((r) => r.index)).toEqual([1]);
+    expect(missingCardContracts([card(), other], [[row(ID)], []], 'C', true).map((r) => r.index)).toEqual([1]);
   });
 
   // Ids carry the exact strike, so 182 and 182.5 are different ids.

@@ -1,0 +1,27 @@
+{
+  "id": "TREND-VALIDATION-P00",
+  "name": "Screening baseline and safety prerequisites (#932\u2013934)",
+  "status": "built",
+  "tracking_issue": 875,
+  "branch": "integration/trend-validation-875",
+  "size": "XL",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 85,
+  "plan": "docs/search-profiles/redesign/P00.md",
+  "audit_rounds": 2,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "plan_stage": {
+    "rounds": 1,
+    "clean": true,
+    "closed_by": "clean"
+  },
+  "verify": {
+    "kind": "present",
+    "path": "docs/search-profiles/redesign/baseline/P00-evidence.md",
+    "pattern": "^# P00 evidence"
+  },
+  "note": "Exact audit evidence in baseline/P00-evidence.md. Approved deployment restore and release gates remain open.",
+  "seq": 19
+}

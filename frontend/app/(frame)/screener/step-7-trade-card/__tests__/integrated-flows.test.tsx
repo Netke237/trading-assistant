@@ -9,6 +9,7 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { useDirectSendNotesStore } from '@/lib/directSendNotesStore';
 import { classifyDirectFailure } from '@/lib/directOrder';
 import { responseFacts } from '@/lib/brokerReview';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick } from '@/types/domain';
 // Role queries scoped to the section each test targets.
@@ -118,7 +119,7 @@ const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeou
 function seed(card: TradeCardData, edits: Partial<ReturnType<typeof emptyCardEdits>> = {}) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'flow-scan', timestamp: '2026-09-14T10:00:00', candidates: [card] } as any,
+      scanResult: checkedScan({ scan_id: 'flow-scan', timestamp: '2026-09-14T10:00:00', candidates: [card] }) as any,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'flow-scan', ...edits },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as any);

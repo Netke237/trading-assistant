@@ -1,0 +1,22 @@
+{
+  "id": "TREND-VALIDATION-P02",
+  "name": "Horizon contract and shared trend (#938 merged; #939 PR #1134 waiting-merge)",
+  "status": "in_progress",
+  "tracking_issue": 939,
+  "branch": "board/trend-validation-p02-939-cc0afced",
+  "size": "L",
+  "complexity": 4,
+  "priority": "P2",
+  "completion_pct": 65,
+  "plan": "docs/search-profiles/redesign/P02-939-settled-trend-inputs-plan.md",
+  "verify": {
+    "kind": "absent",
+    "path": "docs/search-profiles/redesign/baseline/P02-evidence.md"
+  },
+  "audit_rounds": 8,
+  "audit_clean": true,
+  "plan_audit_clean": true,
+  "note": "Slice #938 (P02.1) merged via PR #1123 at 9ad74d16 (reconciliation #1127 at 013091bc). Slice #939 (P02.2) built on board/trend-validation-p02-939-cc0afced (tickets #1130-#1132, all closed). Plan rounds 1-3 (8->3->1 R3-F1) + Kenneth-authorized follow-up plan round 1 (cbf7c0c64, 0 gate findings). One /pocock-code-review (2 spec bugs fixed in 4a953ceac). Code round 1 (c19d77fe, 3 findings F1-F3 fixed in fd79d1a5e); code round 2 (83f7ad01, 0 gate findings, CLEAN). 6/6 sabotage checks red. PR #1134 into integration/trend-validation-875 waiting for Kenneth merge (no CI on integration PRs). Phase P02 continues with P02.3 (#940).",
+  "pr": "#1123 (merged 9ad74d16 into integration/trend-validation-875); #1134 (waiting-merge)",
+  "seq": 21
+}

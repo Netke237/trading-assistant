@@ -25,7 +25,9 @@ interface Props {
 function json(value: unknown) { return JSON.stringify(value, null, 2); }
 function canonical(value: unknown): string | undefined { return JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).filter(k => v[k] != null).sort().map(k => [k, v[k]])) : v ?? undefined); }
 export function scanReportInputsDiffer(frozen: Record<string, unknown>, current: Record<string, unknown>): boolean {
-    return Array.from(new Set([...Object.keys(frozen), ...Object.keys(current)])).filter(key => key !== 'category').some(key => canonical(frozen[key]) !== canonical(current[key]));
+    // #938: a run saved before the horizon contract has no block (or a null one); its legacy fields are still compared.
+    const skipped = frozen.horizon_settings == null ? ['category', 'horizon_settings'] : ['category'];
+    return Array.from(new Set([...Object.keys(frozen), ...Object.keys(current)])).filter(key => !skipped.includes(key)).some(key => canonical(frozen[key]) !== canonical(current[key]));
 }
 export function SavedScanReportInspector({ category, currentInputs, isOpen = true, isDrawer = false, onClose, tableRunId }: Props) {
     const liveInputs = useCurrentScanReportInputs(category);

@@ -263,3 +263,19 @@ async def test_mixed_options_run_notice_has_no_clause(monkeypatch):
     plain, html_body = await _run_options_entry(monkeypatch, "nlq-mixed", result)
     assert plain == "Scan entry 'Test entry': 0 candidate(s) found"
     assert _NLQ_CLAUSE not in html_body
+
+
+def test_entry_with_a_pending_engine_is_refused_at_save():
+    block = {
+        "contract_version": 1, "horizon_preset": "Swing", "hold_min_days": 5, "hold_max_days": 15,
+        "horizon": "Swing", "params_horizon": "Swing",
+        "engine_settings": {"version": 1, "engine": "Enhanced"},
+    }
+    bodies = {
+        "options": {**_base_options_request(), "horizon_preset": "Swing",
+                    "hold_min_days": 5, "hold_max_days": 15},
+        "stocks": {**_base_stock_request(), "hold_max_days": 15, "params_horizon": "Swing"},
+    }
+    for mode, body in bodies.items():
+        with pytest.raises(ValidationError, match="engine 'Enhanced' is pending"):
+            ScanScheduleEntry(**_entry(mode=mode, resolved_request={**body, "horizon_settings": block}))

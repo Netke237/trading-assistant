@@ -1,0 +1,23 @@
+schema_version: 1
+threshold_version: "2026-12-25.trial-1"
+approval_status: "trial"   # "trial" | "approved"
+enabled: false             # HARD GATE: live scans refuse multi_factor while false
+approved_versions: []      # threshold_version must appear here when enabled: true
+weights:
+  ma_alignment: 0.20
+  slopes: 0.15
+  market_structure: 0.25
+  directional_strength: 0.15
+  relative_strength: 0.15
+  higher_timeframe: 0.10
+status_thresholds:
+  pass: 70
+  caution: 40
+minimum_trend_qualification: 40
+horizons:
+  Intraday:   { dominant_timeframe: "1h",      primary_timeframes: ["1h"],                pullback_timeframe: "15min",  trigger_timeframe: "5min",  ma_type: "EMA", fast_ma: 9,  mid_ma: 20, slow_ma: 50,  slope_lookback: 5,  slope_flat_pct: 0.02, swing_left: 2, swing_right: 2, adx_period: 14, adx_pass: 25, adx_caution: 20, adx_di_min_spread: 0.0, rs_period: 10, rs_market_benchmark: "SPY", rs_pass_pct: 1.0, rs_caution_pct: -0.5, htf_ma_period: 20, htf_slope_lookback: 5 }
+  Swing:      { dominant_timeframe: "daily",   primary_timeframes: ["daily"],             pullback_timeframe: "4h",     trigger_timeframe: "1h",    ma_type: "EMA", fast_ma: 10, mid_ma: 20, slow_ma: 50,  slope_lookback: 10, slope_flat_pct: 0.05, swing_left: 3, swing_right: 3, adx_period: 14, adx_pass: 25, adx_caution: 20, adx_di_min_spread: 0.0, rs_period: 20, rs_market_benchmark: "SPY", rs_pass_pct: 2.0, rs_caution_pct: -1.0, htf_ma_period: 20, htf_slope_lookback: 5 }
+  Position:   { dominant_timeframe: "weekly",  primary_timeframes: ["weekly"],            pullback_timeframe: "daily",  trigger_timeframe: "4h",    ma_type: "SMA", fast_ma: 20, mid_ma: 50, slow_ma: 100, slope_lookback: 10, slope_flat_pct: 0.05, swing_left: 3, swing_right: 3, adx_period: 14, adx_pass: 25, adx_caution: 15, adx_di_min_spread: 0.0, rs_period: 50, rs_market_benchmark: "SPY", rs_pass_pct: 3.0, rs_caution_pct: -1.5, htf_ma_period: 20, htf_slope_lookback: 5 }
+  Quarterly:  { dominant_timeframe: "weekly",  primary_timeframes: ["weekly"],            pullback_timeframe: "daily",  trigger_timeframe: "daily", ma_type: "SMA", fast_ma: 20, mid_ma: 50, slow_ma: 100, slope_lookback: 10, slope_flat_pct: 0.05, swing_left: 3, swing_right: 3, adx_period: 14, adx_pass: 25, adx_caution: 15, adx_di_min_spread: 0.0, rs_period: 50, rs_market_benchmark: "SPY", rs_pass_pct: 3.0, rs_caution_pct: -1.5, htf_ma_period: 20, htf_slope_lookback: 5 }
+  SemiAnnual: { dominant_timeframe: "weekly",  primary_timeframes: ["weekly", "monthly"], pullback_timeframe: "daily",  trigger_timeframe: "daily", ma_type: "SMA", fast_ma: 20, mid_ma: 50, slow_ma: 100, slope_lookback: 10, slope_flat_pct: 0.05, swing_left: 3, swing_right: 3, adx_period: 14, adx_pass: 25, adx_caution: 15, adx_di_min_spread: 0.0, rs_period: 60, rs_market_benchmark: "SPY", rs_pass_pct: 4.0, rs_caution_pct: -2.0, htf_ma_period: 10, htf_slope_lookback: 4 }
+  Annual:     { dominant_timeframe: "monthly", primary_timeframes: ["monthly", "weekly"], pullback_timeframe: "weekly", trigger_timeframe: "daily", ma_type: "SMA", fast_ma: 20, mid_ma: 50, slow_ma: 100, slope_lookback: 10, slope_flat_pct: 0.05, swing_left: 3, swing_right: 3, adx_period: 14, adx_pass: 25, adx_caution: 15, adx_di_min_spread: 0.0, rs_period: 60, rs_market_benchmark: "SPY", rs_pass_pct: 5.0, rs_caution_pct: -2.5, htf_ma_period: 10, htf_slope_lookback: 4 }

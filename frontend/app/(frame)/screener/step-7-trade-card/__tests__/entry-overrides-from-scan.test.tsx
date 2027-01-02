@@ -8,6 +8,7 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, OptionContract } from '@/types/domain';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 
 const pick = (): MethodPick => ({
   method: 'ladder',
@@ -98,10 +99,10 @@ const PICKED_BBB = { ...picked, id: 'BBB|160|2026-05-15|C', symbol: 'BBB' };
 function seed(entryOverrides: Record<string, number> | null | undefined) {
   act(() => {
     useScanStore.setState({
-      scanResult: {
+      scanResult: checkedScan({
         scan_id: 'test-scan', candidates: [makeCard('AAA'), makeCard('BBB')],
         ...(entryOverrides !== undefined ? { entry_overrides: entryOverrides } : {}),
-      } as any,
+      }) as any,
       optionsCardEdits: {
         ...emptyCardEdits(), scanId: 'test-scan',
         picks: {

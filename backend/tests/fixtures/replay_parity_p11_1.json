@@ -1,0 +1,1949 @@
+{
+  "meta": {
+    "base_commit": "2c91c8495",
+    "python_minor": "3.11",
+    "python_recorded": "3.11.9",
+    "backtesting_version": "0.6.6",
+    "cash": 100000.0,
+    "base_start_date": "2022-01-03",
+    "base_n_bars": 120,
+    "base_price": 100.0
+  },
+  "trade_scenarios": [
+    {
+      "name": "costs_bullish_c0",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "costs_bullish_c0005",
+      "direction": "Bullish",
+      "commission": 0.0005,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 9.89500000000001,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "costs_bullish_c002",
+      "direction": "Bullish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 9.580000000000009,
+          "exit_reason": "target",
+          "size": 998
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "costs_bearish_c0",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 90.0,
+          "net_return_pct": 9.999999999999998,
+          "exit_reason": "target",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "costs_bearish_c0005",
+      "direction": "Bearish",
+      "commission": 0.0005,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 90.0,
+          "net_return_pct": 9.904999999999998,
+          "exit_reason": "target",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "costs_bearish_c002",
+      "direction": "Bearish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 90.0,
+          "net_return_pct": 9.619999999999997,
+          "exit_reason": "target",
+          "size": -998
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "day_limit_next_bar_fill",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 98.0,
+          "stop": 95.0,
+          "target": 104.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "low": 97.5
+        },
+        "76": {
+          "high": 105.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-19",
+          "entry_price": 98.0,
+          "exit_price": 104.0,
+          "net_return_pct": 6.1224489795918435,
+          "exit_reason": "target",
+          "size": 1020
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "day_limit_stale_expired_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 98.0,
+          "stop": 95.0,
+          "target": 104.0
+        }
+      },
+      "overrides": {
+        "72": {
+          "low": 97.0
+        },
+        "76": {
+          "high": 105.0
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "day_limit_stale_expired_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 102.0,
+          "stop": 105.0,
+          "target": 96.0
+        }
+      },
+      "overrides": {
+        "72": {
+          "high": 103.0
+        },
+        "76": {
+          "low": 95.0
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "fill_bar_touches_sl_and_tp_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "low": 90.0,
+          "high": 115.0
+        },
+        "75": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "fill_bar_touches_sl_and_tp_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "high": 110.0,
+          "low": 85.0
+        },
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 90.0,
+          "net_return_pct": 9.999999999999998,
+          "exit_reason": "target",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_weekend_and_holiday",
+      "direction": "Bullish",
+      "commission": 0.0005,
+      "hold_max_days": 15,
+      "holidays": [
+        "2022-04-27"
+      ],
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 101.25
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-29",
+          "entry_price": 100.0,
+          "exit_price": 101.25,
+          "net_return_pct": 1.1493749999999956,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_hold_minus_one_target_wins",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": 15,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "82": {
+          "high": 111.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-27",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_ahead_of_gap_through_stop",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": 15,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 92.0,
+          "low": 91.0,
+          "high": 100.5
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 92.0,
+          "net_return_pct": -7.9999999999999964,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_ahead_of_intraday_stop_and_target",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": 15,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 100.5,
+          "low": 93.0,
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 100.5,
+          "net_return_pct": 0.49999999999998934,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_open_at_entry_end",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": 15,
+      "entry_end": "2022-04-13",
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 101.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 101.0,
+          "net_return_pct": 1.0000000000000009,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "time_exit_bearish",
+      "direction": "Bearish",
+      "commission": 0.0005,
+      "hold_max_days": 15,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 98.5
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 98.5,
+          "net_return_pct": 1.4007500000000013,
+          "exit_reason": "time",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_below_buy_limit",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": 97.0,
+          "low": 96.5,
+          "high": 100.0
+        },
+        "75": {
+          "high": 111.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 97.0,
+          "exit_price": 110.0,
+          "net_return_pct": 13.4020618556701,
+          "exit_reason": "target",
+          "size": 1030
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_above_sell_limit",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": 103.0,
+          "high": 103.5,
+          "low": 100.0
+        },
+        "75": {
+          "low": 89.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 103.0,
+          "exit_price": 90.0,
+          "net_return_pct": 12.621359223300976,
+          "exit_reason": "target",
+          "size": -970
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_through_stop_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 92.0,
+          "low": 91.5,
+          "high": 93.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 92.0,
+          "net_return_pct": -7.9999999999999964,
+          "exit_reason": "stop",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_through_stop_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 108.0,
+          "high": 108.5,
+          "low": 107.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 108.0,
+          "net_return_pct": -8.000000000000007,
+          "exit_reason": "stop",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_through_target_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 113.0,
+          "low": 112.0,
+          "high": 114.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 113.0,
+          "net_return_pct": 12.99999999999999,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "gap_through_target_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 87.0,
+          "high": 88.0,
+          "low": 86.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 87.0,
+          "net_return_pct": 13.0,
+          "exit_reason": "target",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "ambiguous_stop_and_target_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "low": 94.0,
+          "high": 111.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 95.0,
+          "net_return_pct": -5.000000000000004,
+          "exit_reason": "stop",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "ambiguous_stop_and_target_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "high": 106.0,
+          "low": 89.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 105.0,
+          "net_return_pct": -5.000000000000004,
+          "exit_reason": "stop",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "ambiguous_gap_target_and_intraday_stop_bullish",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 112.0,
+          "low": 94.0,
+          "high": 113.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 95.0,
+          "net_return_pct": -5.000000000000004,
+          "exit_reason": "stop",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "ambiguous_gap_target_and_intraday_stop_bearish",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "74": {
+          "open": 88.0,
+          "high": 106.0,
+          "low": 87.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-15",
+          "entry_price": 100.0,
+          "exit_price": 105.0,
+          "net_return_pct": -5.000000000000004,
+          "exit_reason": "stop",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "overlap_signal_while_open_ignored",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        },
+        "72": {
+          "entry": 100.0,
+          "stop": 94.0,
+          "target": 115.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        },
+        "78": {
+          "high": 116.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "reentry_signal_on_exit_bar",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        },
+        "75": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "low": 94.0
+        },
+        "76": {
+          "low": 99.0
+        },
+        "80": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 95.0,
+          "net_return_pct": -5.000000000000004,
+          "exit_reason": "stop",
+          "size": 999
+        },
+        {
+          "entry_date": "2022-04-19",
+          "exit_date": "2022-04-25",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 950
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "missing_bars_halt_fills_next_available_index",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "drop_indices": [
+        71,
+        72,
+        73,
+        74,
+        75
+      ],
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "79": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-19",
+          "exit_date": "2022-04-22",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "zero_units_exact_equality_buy",
+      "direction": "Bullish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "base_price": 99800.39920159681,
+      "signals": {
+        "70": {
+          "entry": 99800.39920159681,
+          "stop": 89820.35928143714,
+          "target": 109780.4391217565
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 111776.44710578844
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "zero_units_exact_equality_sell",
+      "direction": "Bearish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "base_price": 99800.39920159681,
+      "signals": {
+        "70": {
+          "entry": 99800.39920159681,
+          "stop": 109780.4391217565,
+          "target": 89820.35928143714
+        }
+      },
+      "overrides": {
+        "75": {
+          "low": 87824.3512974052
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "zero_units_gap_below_limit_fills_one_share",
+      "direction": "Bullish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "base_price": 100000.0,
+      "signals": {
+        "70": {
+          "entry": 100000.0,
+          "stop": 85000.0,
+          "target": 105000.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": 90000.0,
+          "low": 89000.0,
+          "high": 91000.0
+        },
+        "75": {
+          "high": 106000.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 90000.0,
+          "exit_price": 105000.0,
+          "net_return_pct": 16.23333333333334,
+          "exit_reason": "target",
+          "size": 1
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "nan_quote_returns_empty",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": "__NaN__"
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "inf_high_active_long_fills_normally",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": "__Inf__"
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "inf_high_short_entry_fills_normally",
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "high": "__Inf__"
+        },
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 90.0,
+          "net_return_pct": 9.999999999999998,
+          "exit_reason": "target",
+          "size": -999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "inf_open_high_short_entry_positive_commission_cancels",
+      "direction": "Bearish",
+      "commission": 0.0005,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": "__Inf__",
+          "high": "__Inf__"
+        },
+        "75": {
+          "low": 88.0
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "zero_ohlc_earlier_bar_trades_normally",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "60": {
+          "open": 0.0,
+          "high": 0.0,
+          "low": 0.0,
+          "close": 0.0
+        },
+        "75": {
+          "high": 112.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-18",
+          "entry_price": 100.0,
+          "exit_price": 110.0,
+          "net_return_pct": 10.000000000000009,
+          "exit_reason": "target",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "tz_utc_matches_naive",
+      "direction": "Bullish",
+      "commission": 0.0005,
+      "hold_max_days": 15,
+      "tz_suffix": "T00:00:00+00:00",
+      "entry_start": "2022-04-04",
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 101.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 101.0,
+          "net_return_pct": 0.8995000000000009,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "tz_non_utc_offset_matches_naive",
+      "direction": "Bullish",
+      "commission": 0.0005,
+      "hold_max_days": 15,
+      "tz_suffix": "T16:00:00-05:00",
+      "entry_start": "2022-04-04",
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "83": {
+          "open": 101.0
+        }
+      },
+      "expected_trades": [
+        {
+          "entry_date": "2022-04-12",
+          "exit_date": "2022-04-28",
+          "entry_price": 100.0,
+          "exit_price": 101.0,
+          "net_return_pct": 0.8995000000000009,
+          "exit_reason": "time",
+          "size": 999
+        }
+      ],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "duplicate_timestamp_does_not_extend_day_limit",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "duplicate_time": {
+        "72": "71"
+      },
+      "signals": {
+        "70": {
+          "entry": 98.0,
+          "stop": 95.0,
+          "target": 104.0
+        }
+      },
+      "overrides": {
+        "72": {
+          "low": 97.0
+        },
+        "76": {
+          "high": 105.0
+        }
+      },
+      "expected_trades": [],
+      "expected_dropped_open": 0
+    },
+    {
+      "name": "open_trade_dropped_at_end",
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {},
+      "expected_trades": [],
+      "expected_dropped_open": 1
+    }
+  ],
+  "divergence_scenarios": {
+    "none_close_quote": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "close": null
+        }
+      },
+      "bt": {
+        "trades": [],
+        "dropped_open": 0,
+        "summary_text": "Some OHLC values are missing (NaN). Please strip those lines with `df.dropna()` or fill them in with `df.interpolate()` or whatever.",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "raises",
+        "exc_type": "TypeError",
+        "exc_msg": "float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    "inf_open_high_short_entry_zero_comm": {
+      "direction": "Bearish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 105.0,
+          "target": 90.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": "__Inf__",
+          "high": "__Inf__"
+        },
+        "75": {
+          "low": 88.0
+        }
+      },
+      "bt": {
+        "trades": [],
+        "dropped_open": 0,
+        "summary_text": "cannot convert float NaN to integer",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "raises",
+        "exc_type": "ValueError",
+        "exc_msg": "cannot convert float NaN to integer"
+      }
+    },
+    "zero_entry_bar_nonzero_close": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": 0.0,
+          "low": 0.0,
+          "close": 105.0
+        },
+        "75": {
+          "high": 112.0
+        }
+      },
+      "bt": {
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 105.0,
+            "exit_price": 110.0,
+            "net_return_pct": 4.761904761904767,
+            "exit_reason": "target",
+            "size": 952
+          }
+        ],
+        "dropped_open": 0,
+        "summary_text": "1 trades \u00b7 Win 100% \u00b7 Return 4.8% \u00b7 MaxDD -4.8% \u00b7 Sharpe 0.58 \u00b7 Expectancy $4.76",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "raises",
+        "exc_type": "ZeroDivisionError",
+        "exc_msg": "float floor division by zero"
+      }
+    },
+    "zero_entry_bar_zero_close": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "71": {
+          "open": 0.0,
+          "low": 0.0,
+          "close": 0.0
+        },
+        "75": {
+          "high": 112.0
+        }
+      },
+      "bt": {
+        "trades": [],
+        "dropped_open": 0,
+        "summary_text": "cannot convert float infinity to integer",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "raises",
+        "exc_type": "ZeroDivisionError",
+        "exc_msg": "float floor division by zero"
+      }
+    },
+    "zero_exit_bar_matching_last_close_zero_comm": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "open": 0.0,
+          "high": 0.0,
+          "low": 0.0,
+          "close": 100.0
+        }
+      },
+      "bt": {
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 100.0,
+            "exit_price": 0.0,
+            "net_return_pct": 0.0,
+            "exit_reason": "stop",
+            "size": 999
+          }
+        ],
+        "dropped_open": 0,
+        "summary_text": "1 trades \u00b7 Win 0% \u00b7 Return 0.0% \u00b7 MaxDD -0.0% \u00b7 Sharpe 0.00 \u00b7 Expectancy $0.00",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "ok",
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 100.0,
+            "exit_price": 0.0,
+            "net_return_pct": -100.0,
+            "exit_reason": "stop",
+            "size": 999
+          }
+        ],
+        "dropped_open": 0
+      }
+    },
+    "zero_exit_bar_higher_last_close_with_comm": {
+      "direction": "Bullish",
+      "commission": 0.002,
+      "hold_max_days": null,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "open": 0.0,
+          "high": 0.0,
+          "low": 0.0,
+          "close": 100.0
+        },
+        "119": {
+          "close": 120.0
+        }
+      },
+      "bt": {
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 100.0,
+            "exit_price": 0.0,
+            "net_return_pct": 19.799999999999997,
+            "exit_reason": "stop",
+            "size": 998
+          }
+        ],
+        "dropped_open": 0,
+        "summary_text": "1 trades \u00b7 Win 100% \u00b7 Return -0.2% \u00b7 MaxDD -0.2% \u00b7 Sharpe -1.46 \u00b7 Expectancy $19.80",
+        "unsorted_warning": false
+      },
+      "sim": {
+        "status": "ok",
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 100.0,
+            "exit_price": 0.0,
+            "net_return_pct": -100.2,
+            "exit_reason": "stop",
+            "size": 998
+          }
+        ],
+        "dropped_open": 0
+      }
+    },
+    "unsorted_timestamps": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "swap_times": [
+        [
+          71,
+          72
+        ]
+      ],
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        }
+      },
+      "bt": {
+        "trades": [
+          {
+            "entry_date": "2022-04-12",
+            "exit_date": "2022-04-18",
+            "entry_price": 100.0,
+            "exit_price": 110.0,
+            "net_return_pct": 10.000000000000009,
+            "exit_reason": "target",
+            "size": 999
+          }
+        ],
+        "dropped_open": 0,
+        "summary_text": "1 trades \u00b7 Win 100% \u00b7 Return 10.0% \u00b7 MaxDD -0.0% \u00b7 Sharpe 1.25 \u00b7 Expectancy $10.00",
+        "unsorted_warning": true
+      },
+      "sim": {
+        "status": "raises",
+        "exc_type": "ValueError",
+        "exc_msg": "simulate_trades needs bars in ascending date order"
+      }
+    },
+    "missing_time_key_refused": {
+      "direction": "Bullish",
+      "commission": 0.0,
+      "hold_max_days": null,
+      "omit_time": true,
+      "signals": {
+        "70": {
+          "entry": 100.0,
+          "stop": 95.0,
+          "target": 110.0
+        }
+      },
+      "overrides": {
+        "75": {
+          "high": 112.0
+        }
+      },
+      "bt": {
+        "trades": [],
+        "summary_text": "trade records need dated bars"
+      }
+    }
+  },
+  "walk_forward_baseline": {
+    "rolling_folds": [
+      {
+        "train_start": "2020-01-01",
+        "train_end": "2021-01-01",
+        "test_start": "2021-01-01",
+        "test_end": "2021-04-01"
+      },
+      {
+        "train_start": "2020-04-01",
+        "train_end": "2021-04-01",
+        "test_start": "2021-04-01",
+        "test_end": "2021-07-01"
+      },
+      {
+        "train_start": "2020-07-01",
+        "train_end": "2021-07-01",
+        "test_start": "2021-07-01",
+        "test_end": "2021-10-01"
+      },
+      {
+        "train_start": "2020-10-01",
+        "train_end": "2021-10-01",
+        "test_start": "2021-10-01",
+        "test_end": "2022-01-01"
+      }
+    ],
+    "anchored_folds": [
+      {
+        "train_start": "2020-01-01",
+        "train_end": "2021-01-01",
+        "test_start": "2021-01-01",
+        "test_end": "2021-04-01"
+      },
+      {
+        "train_start": "2020-01-01",
+        "train_end": "2021-04-01",
+        "test_start": "2021-04-01",
+        "test_end": "2021-07-01"
+      },
+      {
+        "train_start": "2020-01-01",
+        "train_end": "2021-07-01",
+        "test_start": "2021-07-01",
+        "test_end": "2021-10-01"
+      },
+      {
+        "train_start": "2020-01-01",
+        "train_end": "2021-10-01",
+        "test_start": "2021-10-01",
+        "test_end": "2022-01-01"
+      }
+    ],
+    "commission_for_default": 0.002,
+    "commission_for_explicit": 0.002,
+    "commission_for_horizon_like": 0.0005,
+    "slice_with_warmup": {
+      "len": 324,
+      "n_scored": 64,
+      "first": "2020-01-03",
+      "last": "2021-03-31"
+    },
+    "consensus": {
+      "ema_period": 50,
+      "ma_type": "EMA",
+      "tolerance": 0.06
+    },
+    "consistency": 0.5,
+    "degradation_positive_is": 0.75,
+    "degradation_non_positive_is": 0.0,
+    "complexity_penalty_center": 0.0,
+    "complexity_penalty_edge": 0.05,
+    "settings_constants": {
+      "costs": {
+        "fee_pct": 0.001,
+        "slippage_pct": 0.001
+      },
+      "windows": {
+        "type": "rolling",
+        "train_months": 12,
+        "test_months": 3
+      },
+      "optimization": {
+        "min_trades": 20,
+        "min_consistency": 0.5,
+        "min_symbols": 3
+      },
+      "basket_per_sector": 5,
+      "warmup_bars": 260,
+      "min_scored_bars": 40,
+      "warmup_fetch": {
+        "months": 14
+      },
+      "uses_hold_max_days": false,
+      "uses_entry_end": false
+    },
+    "horizon_constants": {
+      "cost_per_leg": 0.0005,
+      "stress_cost_per_leg": 0.002,
+      "held_out_months": 12,
+      "exit_buffer_days": 14,
+      "windows": {
+        "Swing": {
+          "train_months": 12,
+          "test_months": 3
+        },
+        "Position": {
+          "train_months": 12,
+          "test_months": 3
+        },
+        "Quarterly": {
+          "train_months": 12,
+          "test_months": 4
+        },
+        "SemiAnnual": {
+          "train_months": 16,
+          "test_months": 8
+        },
+        "Annual": {
+          "train_months": 24,
+          "test_months": 12
+        }
+      },
+      "min_train_trades": 30,
+      "min_folds_not_thin": 4,
+      "basket_per_sector": 10,
+      "hold_max_days": {
+        "Swing": 15,
+        "Position": 45,
+        "Quarterly": 60,
+        "SemiAnnual": 105,
+        "Annual": 200
+      },
+      "signal_window_bars": 400
+    }
+  },
+  "optimizer_baseline": {
+    "build_proposal_cases": [
+      {
+        "name": "eligible_adopt",
+        "input": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "fold_winners": [
+            {
+              "ema_period": 20
+            },
+            {
+              "ema_period": 50
+            },
+            {
+              "ema_period": 50
+            }
+          ],
+          "fold_test_returns": [
+            5.0,
+            2.0,
+            -1.0
+          ],
+          "in_sample_return": 10.0,
+          "walk_forward_return": 6.0,
+          "oos_metrics": {
+            "sharpe": 0.9,
+            "expectancy": 0.5,
+            "win_rate": 0.6,
+            "total_return": 6.0,
+            "max_drawdown": -4.0,
+            "n_trades": 30,
+            "n_symbols": 4
+          },
+          "min_trades": 20,
+          "min_consistency": 0.5,
+          "min_symbols": 3
+        },
+        "expected": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "proposed": {
+            "ema_period": 50
+          },
+          "consistency": 0.6667,
+          "eligible": true,
+          "oos_metrics": {
+            "sharpe": 0.9,
+            "expectancy": 0.5,
+            "win_rate": 0.6,
+            "total_return": 6.0,
+            "max_drawdown": -4.0,
+            "n_trades": 30,
+            "n_symbols": 4
+          },
+          "fold_winners": [
+            {
+              "ema_period": 20
+            },
+            {
+              "ema_period": 50
+            },
+            {
+              "ema_period": 50
+            }
+          ],
+          "verdict": {
+            "in_sample_return": 10.0,
+            "walk_forward_return": 6.0,
+            "degradation_pct": 0.4
+          },
+          "recommendation": "Proposed beats current \u2014 safe to adopt."
+        }
+      },
+      {
+        "name": "eligible_marginal",
+        "input": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "fold_winners": [
+            {
+              "ema_period": 20
+            },
+            {
+              "ema_period": 20
+            }
+          ],
+          "fold_test_returns": [
+            4.0,
+            2.0
+          ],
+          "in_sample_return": 10.0,
+          "walk_forward_return": 3.0,
+          "oos_metrics": {
+            "sharpe": 0.4,
+            "expectancy": 0.2,
+            "win_rate": 0.52,
+            "total_return": 3.0,
+            "max_drawdown": -6.0,
+            "n_trades": 25,
+            "n_symbols": 3
+          },
+          "min_trades": 20,
+          "min_consistency": 0.5,
+          "min_symbols": 3
+        },
+        "expected": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "proposed": {
+            "ema_period": 20
+          },
+          "consistency": 1.0,
+          "eligible": true,
+          "oos_metrics": {
+            "sharpe": 0.4,
+            "expectancy": 0.2,
+            "win_rate": 0.52,
+            "total_return": 3.0,
+            "max_drawdown": -6.0,
+            "n_trades": 25,
+            "n_symbols": 3
+          },
+          "fold_winners": [
+            {
+              "ema_period": 20
+            },
+            {
+              "ema_period": 20
+            }
+          ],
+          "verdict": {
+            "in_sample_return": 10.0,
+            "walk_forward_return": 3.0,
+            "degradation_pct": 0.7
+          },
+          "recommendation": "Marginal \u2014 your call."
+        }
+      },
+      {
+        "name": "ineligible_too_few_symbols",
+        "input": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "fold_winners": [
+            {
+              "ema_period": 20
+            }
+          ],
+          "fold_test_returns": [
+            5.0
+          ],
+          "in_sample_return": 10.0,
+          "walk_forward_return": 5.0,
+          "oos_metrics": {
+            "sharpe": 1.2,
+            "expectancy": 0.8,
+            "win_rate": 0.7,
+            "total_return": 5.0,
+            "max_drawdown": -2.0,
+            "n_trades": 25,
+            "n_symbols": 2
+          },
+          "min_trades": 20,
+          "min_consistency": 0.5,
+          "min_symbols": 3
+        },
+        "expected": {
+          "strategy": "pullback_ema",
+          "direction": "Bullish",
+          "proposed": {
+            "ema_period": 20
+          },
+          "consistency": 1.0,
+          "eligible": false,
+          "oos_metrics": {
+            "sharpe": 1.2,
+            "expectancy": 0.8,
+            "win_rate": 0.7,
+            "total_return": 5.0,
+            "max_drawdown": -2.0,
+            "n_trades": 25,
+            "n_symbols": 2
+          },
+          "fold_winners": [
+            {
+              "ema_period": 20
+            }
+          ],
+          "verdict": {
+            "in_sample_return": 10.0,
+            "walk_forward_return": 5.0,
+            "degradation_pct": 0.5
+          },
+          "recommendation": "Edge looks fake \u2014 consider dropping."
+        }
+      }
+    ]
+  }
+}

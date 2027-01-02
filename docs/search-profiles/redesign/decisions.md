@@ -85,7 +85,7 @@ Closed after Q83. The 83 primary questions and four Q48 subquestions form 87 dec
 | Q75 | Restore investigation context | Back restores run, profile, engine, symbol, setup, entry, category, filters, sort, search, page, scroll, chart and comparison | P05 |
 | Q76 | Current, Delayed, Stale and Unavailable by source | Show actual timestamps and session basis, refresh stale data without overwriting history | P02 |
 | Q77 | Explicit partial, interrupted and recovered execution | Reconcile every intended symbol, mark provisional rankings, retain previous success and prevent duplicate effects | P04 |
-| Q78 | Verified encrypted backups, restore exercises and safe migration | Exercise isolated restoration before schema changes, no destructive recovery or external target without approval | P00 |
+| Q78 | Protect historical market data and avoid lengthy re-ingestion. Verify backups and successful restoration before production database changes. Encryption is optional only for non-sensitive local backups under owner control. | Isolated synthetic implementation and testing may proceed. No destructive recovery or external target without approval. [Owner decision](https://github.com/Netke237/trading-assistant/issues/936) | P00 |
 | Q79 | Consolidated service health and failure reporting | Differentiate closed, disabled, degraded, missed, restored, unknown and offline | P13 |
 | Q80 | Dependency-ordered phases P00–P14 | Each phase remains independently testable with Classic operational | P00 |
 | Q81 | Realistic interactive previews before substantial UI changes | Record owner approval against versioned baseline, prototype and parity matrix | P00 |

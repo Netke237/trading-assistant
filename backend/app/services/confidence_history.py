@@ -12,7 +12,7 @@ first stored row, so a short stored history must not be pinned for the cache TTL
 from __future__ import annotations
 
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from app.scoring.signal_confidence import load_backtest_cfg
 
@@ -38,3 +38,52 @@ def widest_window_start(end: date) -> date:
 
 def has_complete_history(horizon: str, bars: list[dict]) -> bool:
     return len(bars) >= _max_bars(horizon)
+
+
+def has_complete_settled_history(
+    horizon: str,
+    bars: list[dict],
+    *,
+    as_of: datetime,
+    prices_are_raw: bool,
+    timeframe: str = "daily",
+    settle_lag: timedelta = timedelta(hours=2),
+    feed_lag_seconds: int = 0,
+    require_provenance: bool = True,
+    verified_seam: dict | None = None,
+) -> bool:
+    """Strict point-in-time complete-history check for settled bars only.
+
+    Returns True iff ``bars_are_cache_safe`` passes (no forming, provisional,
+    future, late, invalid, incoherent, or — when ``require_provenance=True`` —
+    provenance-missing bars) AND at least ``_max_bars(horizon)`` settled bars
+    survive ``filter_settled_for_confidence``.
+    """
+    from app.scoring.trend_assessment import (
+        bars_are_cache_safe,
+        filter_settled_for_confidence,
+    )
+
+    safe, _ = bars_are_cache_safe(
+        bars,
+        as_of=as_of,
+        prices_are_raw=prices_are_raw,
+        timeframe=timeframe,
+        settle_lag=settle_lag,
+        feed_lag_seconds=feed_lag_seconds,
+        require_provenance=require_provenance,
+        verified_seam=verified_seam,
+    )
+    if not safe:
+        return False
+    settled = filter_settled_for_confidence(
+        bars,
+        as_of=as_of,
+        prices_are_raw=prices_are_raw,
+        timeframe=timeframe,
+        settle_lag=settle_lag,
+        feed_lag_seconds=feed_lag_seconds,
+        require_provenance=require_provenance,
+        verified_seam=verified_seam,
+    )
+    return len(settled) >= _max_bars(horizon)

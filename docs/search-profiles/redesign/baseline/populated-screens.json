@@ -1,0 +1,113 @@
+[
+  {
+    "name": "portfolio-populated",
+    "inventory": [
+      "I12"
+    ],
+    "path": "/portfolio",
+    "fixture": "portfolio-populated",
+    "observation": "AAPL stock position",
+    "png": "046316b6d9655f2d6e28991607c003443e624bc75023201acb3264017fd186b0",
+    "controls": 34,
+    "ledger": "1763d07aadb670256ad507a4c3766f55a281d0e849171ef1817864f9b8a744ac"
+  },
+  {
+    "name": "journal-populated",
+    "inventory": [
+      "I12"
+    ],
+    "path": "/journal",
+    "fixture": "journal-populated",
+    "observation": "AAPL journal trade",
+    "png": "10a592c032fe54ded76d3d6afd979a49be45f075c094ca8620b4d1f453bf5a1e",
+    "controls": 30,
+    "ledger": "bff8671e90de644bec1b5568b956c9ed3eef94eb8b020af78eae4d5ae435d8b5"
+  },
+  {
+    "name": "strategy-watch-populated",
+    "inventory": [
+      "I13"
+    ],
+    "path": "/strategy-watch",
+    "fixture": "strategy-watch-populated",
+    "observation": "MSFT watch",
+    "png": "080859b6d6db9bbe0727f8f457473cd7f6b76332729619c8e33b7fb8c06d8e88",
+    "controls": 33,
+    "ledger": "642efc37fa47f9fafc62b972403c15b324ebfefaba9a769a9d1df79e176917e1"
+  },
+  {
+    "name": "alerts-populated",
+    "inventory": [
+      "I13"
+    ],
+    "path": "/alerts",
+    "fixture": "alerts-populated",
+    "observation": "Delivery loaded with 17 minute deduplication window",
+    "png": "84dc0990213e82dac80350b255bfbc657473d090c0b16686662fd65f4aa725eb",
+    "controls": 38,
+    "ledger": "f6fba37692a1b94e2ea5ddc4caf0275242808fdf9e373af6af2362940a1569d5"
+  },
+  {
+    "name": "scan-settings-ready",
+    "inventory": [
+      "I01",
+      "I14"
+    ],
+    "path": "/settings",
+    "fixture": "scan-settings-ready",
+    "observation": "Timezone and empty schedule",
+    "png": "3422ed27c890d3ff69cc5cf436a8fc4c25ffc7229004ec04bd373458aa8c6bed",
+    "controls": 59,
+    "ledger": "0746a7915a65b81e13dc7ece6eaefa8650527d41734d40a5ae85175036350ddc"
+  },
+  {
+    "name": "data-ready",
+    "inventory": [
+      "I16"
+    ],
+    "path": "/settings",
+    "fixture": "data-ready",
+    "observation": "Four usage meters after completed synthetic run",
+    "png": "5db8048225dcecf109bee4096cf29da7b7e61bc85e66c724cf84cfe5968ad5c7",
+    "controls": 55,
+    "ledger": "c3ce97491fc70c05e7033aea313e6162e635817d48b22c9104b33d2372887771"
+  },
+  {
+    "name": "tuning-ready",
+    "inventory": [
+      "I15"
+    ],
+    "path": "/settings",
+    "fixture": "tuning-ready",
+    "observation": "Unvalidated cell returned",
+    "png": "f39ec61a6cbc8c2d67acb68f0ff829bdf5a450a03c3920da1fd474fb8580ced7",
+    "controls": 42,
+    "ledger": "e6bbe9dfc806149c564313e22ebeda20b16d6e8a50ba348489c0ffdd6281d5f1"
+  },
+  {
+    "name": "direction-ready",
+    "inventory": [
+      "I01",
+      "I06"
+    ],
+    "path": "/screener/step-3-direction",
+    "fixture": "direction-ready",
+    "observation": "No saved report after successful read",
+    "png": "17f3965337bb521bada64e30f35cdadf62aeb7cf24bdb48ec3dd96477f48fdf3",
+    "controls": 34,
+    "ledger": "c9ab1a7dd8327fde788c5c7c183ad1432f0ca894c72102da46e56439b379ef31"
+  },
+  {
+    "name": "setup-context-ready",
+    "inventory": [
+      "I05",
+      "I02"
+    ],
+    "path": "/screener/step-4-prebreakout",
+    "fixture": "setup-context-ready",
+    "observation": "Supplementary AAPL analysis returns measured zero",
+    "png": "1919376bc9cd0fcd3bd1b736c99164de366129d9bedb8229535a31f875c7f176",
+    "controls": 55,
+    "ledger": "d15d2a10dcc7bb340fe62629f6278d5176e5488f2d98f0ccb78ffbeed2e68d4a"
+  }
+]

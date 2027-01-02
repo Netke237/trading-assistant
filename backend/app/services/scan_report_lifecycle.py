@@ -15,7 +15,11 @@ import math
 import re
 
 from fastapi import HTTPException
+from pydantic import BaseModel
+from app.data.option_identity import PARTS, projection_text
 from app.database import AsyncSessionLocal
+from app.schemas import AlternativeIdentity, ContractIdentity
+from app.scoring.trend_methods import MULTI_FACTOR_REASONS
 from app.services import scan_reports
 
 log = logging.getLogger(__name__)
@@ -23,27 +27,34 @@ HEADERS = ('X-Scan-Report-Run-Id', 'X-Scan-Report-Generation', 'X-Scan-Report-Pe
 _TICKER = re.compile(r'[A-Z][A-Z0-9.\-^]{0,14}\Z')
 _KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,80}\Z')
 _NUMBER = r'-?\d+(?:\.\d+)?'
-_EXPIRY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
-_STRIKE = re.compile(r'[0-9]{1,5}(?:\.[0-9]{1,3})?')
 _STRATEGIES = {'pullback_ema', 'breakout_base', 'ma_crossover', 'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_multi'}
+_TREND_TIMEFRAMES = {'5min', '15min', '1h', '4h', 'daily', 'weekly', 'monthly'}
+_THRESHOLD_VERSION = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}\.[A-Za-z0-9._-]{1,32}')
+_ISO_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 _DOMAINS = {
     'direction': {'Bullish', 'Bearish'},
     # app.schemas.PricingMethod values; a phone order's exit targets need it.
     'pricingMethod': {'Heston repriced', 'BS repriced (IV-derived)', 'Delta approximation', 'Unavailable'},
     'horizon': {'Intraday', 'Swing', 'Position'},
+    'engine': {'Classic', 'Enhanced', 'Comparison'},
     'horizon_preset': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual', 'Custom'},
     'params_horizon': {'Intraday', 'Swing', 'Position', 'Weekly', 'Monthly', 'Quarterly', 'SemiAnnual', 'Annual'},
     'category': set(scan_reports.CATEGORIES), 'strategy': _STRATEGIES,
     'mean_reversion_variants': {'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_vwap_daily'},
     'variants': {'mean_reversion_rsi', 'mean_reversion_bb', 'mean_reversion_vwap', 'mean_reversion_vwap_daily'},
-    'state': {'IDLE', 'SCANNING', 'COMPLETED', 'FAILED', 'PARTIAL', 'CANCELLED', 'Bull', 'Bear', 'Choppy', 'Trending', 'Mean-reverting'},
+    'state': {'IDLE', 'SCANNING', 'COMPLETED', 'FAILED', 'PARTIAL', 'CANCELLED', 'Bull', 'Bear', 'Choppy', 'Trending', 'Mean-reverting', 'Complete', 'Partial', 'Unavailable'},
+    'data_state': {'Complete', 'Partial', 'Unavailable'},
     'status': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA', 'Unvalidated'},
     'stock_status': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA'},
     'finalStatus': {'PASS', 'CAUTION', 'REJECT', 'PENDING', 'NO_DATA'},
-    'method': {'crossover', 'additive', 'relative_strength', 'Markov', 'HMM', 'markov', 'hmm', 'fixed', 'structural'},
-    'trend_method': {'crossover', 'additive', 'relative_strength'},
+    'method': {'crossover', 'additive', 'relative_strength', 'multi_factor', 'Markov', 'HMM', 'markov', 'hmm', 'fixed', 'structural'},
+    'trend_method': {'crossover', 'additive', 'relative_strength', 'multi_factor'},
     'ma_type': {'EMA', 'SMA'}, 'additive_ma_type': {'EMA', 'SMA'}, 'pullback_ma_type': {'EMA', 'SMA'},
     'timeframe': {'15min', 'daily', '1d', '1D', 'weekly', '1W'},
+    'dominant_timeframe': _TREND_TIMEFRAMES,
+    'primary_timeframes': _TREND_TIMEFRAMES,
+    'pullback_timeframe': _TREND_TIMEFRAMES,
+    'trigger_timeframe': _TREND_TIMEFRAMES,
     'backtest_artifact_status': {'available', 'unsupported', 'insufficient_history', 'invalid_input', 'failed', 'invalid_evidence', 'storage_unavailable', 'capture_unavailable', 'original_unavailable'},
     'params_source': {'tuned', 'baseline'}, 'next_event_label': {'earnings', 'dividend'},
     'right': {'C', 'P', 'call', 'put'}, 'sizing_basis': {'off', 'measured', 'floor:unmeasured'},
@@ -57,19 +68,33 @@ _DOMAINS = {
     'trendDir': {'up', 'flat', 'down'}, 'rrModel': {'Heston repriced', 'BS repriced (IV-derived)', 'Delta approximation'},
     'tpMethod': {'ladder', 'monte_carlo', 'exit_plan_2r', 'exit_plan_3r'},
     'pickedMethod': {'arithmetic', 'monte_carlo', 'ladder', 'barrier_race'},
-    'pickedStopBasis': {'stock', 'premium'}, 'alignment': {'Aligned', 'Diverging', 'Unavailable'},
+    'pickedStopBasis': {'stock', 'premium'},
+    'alignment': {'Aligned', 'Diverging', 'Unavailable', 'Fully aligned', 'Partially aligned', 'Conflicting', 'Emerging', 'Countertrend', 'Opposite', 'Indeterminate'},
+    'alignment_ceiling': {'Usual checks', 'Conditional on validated profile rules', 'No PASS for conflicting primary frames', 'Review only', 'Diagnostics', 'Cannot establish direction', 'Missing primary evidence'},
+    'primary_direction': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'secondary_direction': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'short_term_momentum': {'bullish', 'bearish', 'neutral', 'unavailable'},
+    'directional_qualification': {'qualified', 'unqualified', 'unavailable'},
+    'structural_state': {'rising', 'falling', 'expanding', 'consolidating', 'reversal_risk', 'unavailable'},
+    'structure': {'rising', 'falling', 'expanding', 'consolidating', 'reversal_risk', 'unavailable'},
+    'direction_requested': {'Bullish', 'Bearish'},
+    'approval_status': {'trial', 'approved'},
+    'kind': {'high', 'low'},
     'iv_basis': {'rank', 'absolute', 'none'}, 'basis': {'rank', 'absolute', 'none'},
     'outcome': {'blocked', 'aggregate'}, 'scoring_mode': {'stock', 'options'},
     'rounding': {'python_round_ties_to_even'}, 'stability': {'Stable', 'Fragile'},
-    'source': {'broker', 'manual', 'final_stop', 'flat_fallback'}, 'sentiment': {'bull', 'bear', 'neutral'},
+    'source': {'broker', 'manual', 'final_stop', 'flat_fallback', 'input_bars'}, 'sentiment': {'bull', 'bear', 'neutral'},
     'stopSource': {'structural', 'atr_widened'}, 'structuralSource': {'order_block', 'swing_low', 'swing_high'},
     'rrRiskBasis': {'premium_stop', 'stock_stop', 'full_premium'},
     'targetSource': {'structural_snap', 'arithmetic', 'flat_fallback', 'capped'},
     'action': {'BUY', 'SELL'}, 'spreadType': {'single', 'bear_put', 'bear_call'},
     'stopCostStatus': {'PASS', 'CAUTION'},
+    # #936: which part of a refused contract conflicted (option_identity.PARTS).
+    'contractIdentityParts': set(PARTS),
+    'identityParts': set(PARTS),
 
     'trend': {'up', 'flat', 'down'},
-    'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence'},
+    'name': {'trend', 'pullback', 'trigger', 'event', 'vol', 'regime', 'fundamentals', 'confidence', 'ma_alignment', 'slopes', 'market_structure', 'directional_strength', 'relative_strength', 'higher_timeframe', 'trend_method_gate', 'multi_factor_incomplete', 'trend_alignment'},
     'gate': {'regime', 'fundamentals', 'confidence', 'backtest', 'earnings', 'bearish'},
 }
 # Fixed scanner field names only. Values are separately typed below.
@@ -101,64 +126,77 @@ def _safe_key(key):
     return isinstance(key, str) and bool(_KEY.fullmatch(key)) and key.lower() not in scan_reports.FORBIDDEN_KEYS and not any(p in key.lower() for p in ('password', 'token', 'secret', 'credential', 'api_key', 'authorization'))
 
 
-def _is_expiry(value):
-    """A real calendar date written exactly YYYY-MM-DD."""
-    if not _EXPIRY.fullmatch(value):
-        return False
-    try:
-        date.fromisoformat(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _is_contract_label(value):
-    """The scan's contract id, exactly SYMBOL|STRIKE|YYYY-MM-DD|C or P."""
-    parts = value.split('|')
-    return len(parts) == 4 and bool(_TICKER.fullmatch(parts[0]) and _STRIKE.fullmatch(parts[1])) and _is_expiry(parts[2]) and parts[3] in {'C', 'P'}
-
-
-def _safe_string(key, value):
+def _safe_string(key, value, multi_factor=False):
     if key in _DOMAINS:
         return value in _DOMAINS[key]
-    if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'benchmark'}:
+    if key in {'symbol', 'symbols', 'accepted_symbols', 'expanded_symbols', 'dispatched_symbols', 'rs_benchmark', 'rs_market_benchmark', 'benchmark'}:
         return bool(_TICKER.fullmatch(value))
+    if key == 'threshold_version':
+        return bool(_THRESHOLD_VERSION.fullmatch(value))
+    if key in _TREND_TIMEFRAMES:
+        if not _ISO_DATE.fullmatch(value):
+            return False
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return False
+        return True
+    if key in {'market_reason', 'sector_reason', 'self_reason'}:
+        return value in MULTI_FACTOR_REASONS
     if key == 'universe':
         from app.data.universe_presets import PRESET_UNIVERSES, SECTOR_ETF_TO_NAME
         return bool(_TICKER.fullmatch(value)) or value in PRESET_UNIVERSES or value in {'SECTOR:'+s for s in SECTOR_ETF_TO_NAME}
+    # audit.new_rec_id()'s shape: the producer's own scan id.
+    if key in {'scan_id', 'previous_run_id'} and re.fullmatch(r'REC-[0-9]{8}-[0-9A-F]{8}', value):
+        return True
     if key in {'scan_id', 'previous_run_id', 'report_run_id'}:
         return bool(re.fullmatch(r'[a-fA-F0-9\-]{8,64}', value))
     if key == 'backtest_artifact_id':
         return bool(re.fullmatch(r'[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}', value))
-    if key == 'expiry':
-        return _is_expiry(value)
-    if key == 'contract':
-        return _is_contract_label(value)
     if key == 'timestamp':
         return bool(re.fullmatch(r'\d{4}-\d\d-\d\dT[\d:.+Z\-]{8,30}', value))
-    if key in {'reason', 'detail'}:
-        return any(re.fullmatch(p, value) for p in _REASON_PATTERNS)
+    if key in {'reason', 'detail', 'reasons'}:
+        # Multi-factor codes include words like "ok": only `reasons` and the
+        # fields under a multi-factor trend detail may carry them.
+        return ((key == 'reasons' or multi_factor) and value in MULTI_FACTOR_REASONS) or (
+            key in {'reason', 'detail'}
+            and any(re.fullmatch(p, value) for p in _REASON_PATTERNS)
+        )
     return False
 
 
-def project(value, *, path='', unavailable=None, key=''):
+def project(value, *, path='', unavailable=None, key='', _identity=None, _multi_factor=False):
     """Retain typed measured values and known domain strings, never free text."""
     unavailable = unavailable if unavailable is not None else []
     value = _dump(value)
+    if key in {'contract', 'expiry'}:
+        if isinstance(value, str) and _identity and _identity.get(path) == value:
+            return value
+        unavailable.append(path)
+        return _OMIT
     if value is None or isinstance(value, bool):
         return value
     if (isinstance(value, int) or isinstance(value, float) and math.isfinite(value)):
         return value
-    if isinstance(value, str) and _safe_string(key, value):
+    if isinstance(value, str) and _safe_string(key, value, _multi_factor):
         return value
     if isinstance(value, dict):
+        # A multi-factor trend detail (or the scorer's unknown-method refusal):
+        # everything below it may carry MULTI_FACTOR_REASONS.
+        _multi_factor = (_multi_factor or value.get('method') == 'multi_factor'
+                         or value.get('reason') == 'unknown_trend_method')
         out = {}
         for k, v in value.items():
-            p = f'{path}.{k}' if _safe_key(k) else f'{path}.[unavailable_field]'
-            if not _safe_key(k) or (key in {'overrides', 'params_override'} and k not in _OVERRIDE_KEYS):
+            key_ok = _safe_key(k) or (key == 'latest_frame_keys' and k in _TREND_TIMEFRAMES)
+            p = f'{path}.{k}' if key_ok else f'{path}.[unavailable_field]'
+            if not key_ok or (key in {'overrides', 'params_override'} and k not in _OVERRIDE_KEYS):
                 unavailable.append(p)
                 continue
-            projected = project(v, path=p, unavailable=unavailable, key=k)
+            # A caller-supplied false marker must never undo a rejection.
+            if k.endswith('_unavailable') and out.get(k) is True:
+                continue
+            projected = project(v, path=p, unavailable=unavailable, key=k, _identity=_identity,
+                                _multi_factor=_multi_factor)
             if projected is not _OMIT:
                 out[k] = projected
             else:
@@ -169,7 +207,14 @@ def project(value, *, path='', unavailable=None, key=''):
     if isinstance(value, (list, tuple)):
         out = []
         for i, v in enumerate(value):
-            projected = project(v, path=f'{path}[{i}]', unavailable=unavailable, key=key)
+            slot = f'{path}[{i}]'
+            if _identity is not None and key in {'candidates', 'alternatives', 'legs'} and not isinstance(v, dict):
+                # Phone readers filter non-dicts. Keep the original position.
+                unavailable.append(slot)
+                out.append({})
+                continue
+            projected = project(v, path=slot, unavailable=unavailable, key=key, _identity=_identity,
+                                _multi_factor=_multi_factor)
             if projected is not _OMIT:
                 out.append(projected)
         return out
@@ -334,9 +379,64 @@ def observe_no_data():
         c.no_data = True
 
 
-def persisted_result(result):
+def _mark_refused_identities(raw, cards):
+    """Carry the producer's verdicts (#936) into our private dump as inline
+    markers. A card without a contractIdentity that matches its shape fails closed."""
+    def legs_of(alt):
+        return getattr(alt, 'legs', None) or []      # a malformed alternative has none
+
+    def mark_legs(rows, verdicts):
+        for row, reason in zip(rows or [], verdicts, strict=True):
+            if reason and isinstance(row, dict):
+                for key in ('strike', 'expiry', 'right', 'qty', 'action'):
+                    row[key + '_unavailable'] = True
+
+    for row, card in zip(raw['candidates'], cards, strict=True):
+        verdict, alts = card.contractIdentity, card.alternatives or []
+        if (not isinstance(verdict, ContractIdentity) or len(verdict.legs) != len(card.legs or [])
+                or len(verdict.alternatives) != len(alts)
+                or not all(isinstance(v, AlternativeIdentity) for v in verdict.alternatives)
+                or any(len(v.legs) != len(legs_of(a)) for v, a in zip(verdict.alternatives, alts))):
+            verdict = ContractIdentity(
+                primary='missing', legs=['missing'] * len(card.legs or []),
+                alternatives=[AlternativeIdentity(summary='missing', legs=['missing'] * len(legs_of(a)))
+                              for a in alts])
+        if verdict.primary:
+            row['contract_unavailable'] = row['contractDetails_unavailable'] = True
+        if (verdict.primary or any(verdict.legs)) and verdict.primaryParts:
+            row['contractIdentityParts'] = list(verdict.primaryParts)
+        mark_legs(row.get('legs'), verdict.legs)
+        for alt, alt_verdict in zip(row.get('alternatives') or [], verdict.alternatives, strict=True):
+            if not isinstance(alt, dict):
+                continue                             # projected to an empty slot
+            if (alt_verdict.summary or any(alt_verdict.legs)) and alt_verdict.summaryParts:
+                alt['identityParts'] = list(alt_verdict.summaryParts)
+            if alt_verdict.summary:
+                for key in ('strike', 'expiry', 'right'):
+                    alt[key + '_unavailable'] = True
+            mark_legs(alt.get('legs'), alt_verdict.legs)
+
+
+def persisted_result(result, *, mode=None):
     unavailable = []
-    projected = project(result, path='result', unavailable=unavailable)
+    # A Pydantic warning can echo the original text of a malformed slot.
+    # Refusals are recorded as bounded paths by the projection below.
+    raw = (result.model_dump(mode='json', warnings=False)
+           if mode == 'options' and isinstance(result, BaseModel) else _dump(result))
+    checked = mode == 'options' and getattr(result, 'identity_checked', False) is True
+    if checked:
+        _mark_refused_identities(raw, result.candidates)
+    if isinstance(raw, dict):
+        # A saved copy carries the inline markers as its only per-slot status,
+        # and the stamp only when a typed, checked result earned it (#936).
+        raw.pop('identity_checked', None)
+        for row in raw.get('candidates') or []:
+            if isinstance(row, dict):
+                row.pop('contractIdentity', None)
+    # Use dispatch mode. Carry path refusals into inline flags on our private
+    # dump so a phone reader cannot display a refused number as available.
+    identity = projection_text(raw, mode=mode, unavailable=unavailable) if mode == 'options' else None
+    projected = project(raw, path='result', unavailable=unavailable, _identity=identity)
     c = current_collector()
     if c is not None and isinstance(projected, dict):
         failed = {x['symbol'] for x in c.data_failures}
@@ -346,6 +446,9 @@ def persisted_result(result):
                 row.update(reason='data_processing_failed', reason_unavailable=True)
             elif row.get('symbol') in excluded:
                 row.update(reason='excluded_by_scan_policy', reason_unavailable=True)
+    unavailable = list(dict.fromkeys(unavailable))
+    if checked:
+        projected['identity_checked'] = True
     return {'candidates': projected, 'fields_unavailable': unavailable} if isinstance(projected, list) else {**projected, 'fields_unavailable': unavailable}
 
 
@@ -408,7 +511,7 @@ async def run_reported_scan(request, *, category, trigger, callback, response=No
                 raise
             raise HTTPException(500, 'Scan failed', headers=_headers(run, persistence)) from None
         try:
-            snapshot = persisted_result(result)
+            snapshot = persisted_result(result, mode=category)
         except (ValueError, TypeError, OverflowError):
             log.error('scan report serialization unavailable')
             if response is not None:

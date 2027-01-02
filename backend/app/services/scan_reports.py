@@ -54,9 +54,17 @@ async def _prune(db, category):
     head = await db.get(ScanReportHead, category, populate_existing=True)
     retained = [v for v in (head.latest_id, head.usable_id) if v]
     # Never delete another category or any inflight attempt.
-    await db.execute(delete(ScanReport).where(
-        ScanReport.category == category, ScanReport.status != 'running',
-        ScanReport.id.not_in(retained)))
+    doomed = (ScanReport.category == category, ScanReport.status != 'running',
+              ScanReport.id.not_in(retained))
+    # Imported here: scan_evidence_history imports this module.
+    from app.services import scan_evidence_history
+    if scan_evidence_history.history_enabled():
+        # Nothing is deleted before it has its history copy, including rows that
+        # became terminal while retention was off.
+        for row in (await db.execute(select(ScanReport).where(*doomed)
+                    .execution_options(populate_existing=True))).scalars().all():
+            await scan_evidence_history.record_report(db, row)
+    await db.execute(delete(ScanReport).where(*doomed))
 
 
 async def begin_run(db: AsyncSession, *, category: str, trigger: str, inputs: dict) -> dict:
@@ -125,6 +133,10 @@ async def finish_run(db: AsyncSession, run_id: str, *, status: str,
                 status=status, envelope_json=encoded).returning(ScanReport.id))).scalar_one_or_none()
             if changed is None:
                 raise ValueError('Run is already terminal')
+            from app.services import scan_evidence_history
+            if scan_evidence_history.history_enabled():
+                await scan_evidence_history.record_report(
+                    db, await db.get(ScanReport, run_id, populate_existing=True))
             # Only the newest started attempt can replace usable evidence. A
             # failed run with usable diagnostics is inspectable in its own right.
             # promote_usable=False keeps partial diagnostics on this run's own
@@ -140,15 +152,37 @@ async def finish_run(db: AsyncSession, run_id: str, *, status: str,
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
 
-async def get_run(db: AsyncSession, run_id: str) -> dict | None:
+def _read_row(row, display, category=None):
+    if row is None:
+        return None
+    if category is not None and row.category != category:
+        raise ScanReportStorageError("Scan report storage unavailable")
+    if display and row.category == "options":
+        from app.services.options_report_view import present_options_report
+        return present_options_report(row)
+    return json.loads(row.envelope_json)
+
+
+async def get_run(db: AsyncSession, run_id: str, *, display=False) -> dict | None:
     try:
         row = await db.get(ScanReport, run_id, populate_existing=True)
-        return json.loads(row.envelope_json) if row else None
+        return _read_row(row, display)
     except SQLAlchemyError:
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
 
-async def get_latest(db: AsyncSession, category: str) -> dict:
+async def get_envelope_json(db: AsyncSession, run_id: str) -> str | None:
+    """The stored envelope text of one run, byte for byte, or None when the row
+    is gone (pruned or never written). For the linked-read check (#936), which
+    compares original bytes; never the display reader. Reads only."""
+    try:
+        row = await db.get(ScanReport, run_id, populate_existing=True)
+        return row.envelope_json if row is not None else None
+    except SQLAlchemyError:
+        raise ScanReportStorageError('Scan report storage unavailable') from None
+
+
+async def get_latest(db: AsyncSession, category: str, *, display=False) -> dict:
     if category not in CATEGORIES:
         raise ValueError('Unknown scan category')
     try:
@@ -157,13 +191,13 @@ async def get_latest(db: AsyncSession, category: str) -> dict:
         from sqlalchemy.orm import aliased
         latest, usable = aliased(ScanReport), aliased(ScanReport)
         row = (await db.execute(select(ScanReportHead.latest_id, ScanReportHead.usable_id,
-            latest.envelope_json, usable.envelope_json).outerjoin(
+            latest, usable).outerjoin(
             latest, latest.id == ScanReportHead.latest_id).outerjoin(
             usable, usable.id == ScanReportHead.usable_id).where(
-            ScanReportHead.category == category))).one_or_none()
+            ScanReportHead.category == category).execution_options(populate_existing=True))).one_or_none()
         return dict(category=category,
-                    latest_attempt=json.loads(row[2]) if row and row[2] else None,
-                    previous_report=json.loads(row[3]) if row and row[3] and row[0] != row[1] else None)
+                    latest_attempt=_read_row(row[2], display, category) if row else None,
+                    previous_report=_read_row(row[3], display, category) if row and row[0] != row[1] else None)
     except SQLAlchemyError:
         raise ScanReportStorageError('Scan report storage unavailable') from None
 
@@ -221,6 +255,10 @@ async def recover_interrupted(db: AsyncSession) -> int:
                 row.status = 'interrupted'
                 row.envelope_json = _encode(envelope)
             await db.flush()
+            from app.services import scan_evidence_history
+            if scan_evidence_history.history_enabled():
+                for row in rows:
+                    await scan_evidence_history.record_report(db, row)
             for category in CATEGORIES:
                 if await db.get(ScanReportHead, category) is not None:
                     await _prune(db, category)

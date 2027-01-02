@@ -3,7 +3,7 @@ import { useUniverseStore } from './universeStore';
 import { useScanStore } from './scanStore';
 import { useScanParamsStore, OVERRIDE_FIELDS } from './scanParamsStore';
 import { useSettingsStore } from './settingsStore';
-import { horizonDisplayString, presetByKey, resolveParamsHorizon } from './horizonPresets';
+import { horizonDisplayString, presetByKey, resolveParamsHorizon, resolveEngineSettings } from './horizonPresets';
 import { assertStrategyScanOverrides } from './strategyScanValidation';
 import type { SearchProfile, SearchProfileSnapshot } from '@/types/searchProfile';
 
@@ -66,6 +66,9 @@ export function captureCurrentSnapshot(mode: 'options' | 'stocks'): SearchProfil
 }
 
 export function applySearchProfile(profile: SearchProfile): void {
+  // #938: refuse a pending or unknown engine before any store changes. An
+  // off-range horizon still applies as saved.
+  resolveEngineSettings(profile.engineSettings);
   if (profile.strategyParams) {
     assertStrategyScanOverrides({
       pullbackTolerancePct: profile.strategyParams.pullbackTolerancePct,

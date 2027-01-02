@@ -27,6 +27,7 @@ import { api } from '@/lib/api';
 import { exportToXlsx } from '@/lib/export';
 import { useScanStore } from '@/lib/scanStore';
 import { cardToRow } from './cardToRow';
+import { conflictingPrimaryReason } from '@/lib/contractIdentityGate';
 import { SavedScanReportInspector } from '@/components/organisms/SavedScanReportInspector';
 import { trendDetailText, pullbackDetailText, triggerDetailText, eventDetailText, volDetailText } from '@/components/organisms/TradeCard';
 import { Tooltip } from '@/components/atoms/Tooltip';
@@ -164,6 +165,7 @@ export default function Step4Page() {
   const contractRules = useScanStore((s) => s.scanResult?.contract_rules);
   const dteWindow = useScanStore((s) => s.scanResult?.dte_window);
   const directionBanner = useScanStore((s) => s.scanResult?.direction_banner);
+  const identityChecked = useScanStore((s) => s.scanResult?.identity_checked);
   const previousRun = useScanStore((s) => s.previousRun);
   const context = useScanStore((s) => s.context);
   const setSelectedSymbol = useScanStore((s) => s.setSelectedSymbol);
@@ -183,7 +185,8 @@ export default function Step4Page() {
   ];
 
   useEffect(() => {
-    const list = candidates?.map((c, idx) => cardToRow(c, idx + 1, previousRun, context?.horizon)) ?? [];
+    const list = candidates?.map((c, idx) => cardToRow(c, idx + 1, previousRun, context?.horizon,
+      conflictingPrimaryReason(identityChecked, c) !== null)) ?? [];
     setWatchlist(list);
     setCurrentPage(1);
     if (list.length > 0) {
@@ -191,7 +194,7 @@ export default function Step4Page() {
       setSelectedSym(sym);
       setSelectedSymbol(sym);
     }
-  }, [candidates, previousRun, context, setSelectedSymbol]);
+  }, [candidates, identityChecked, previousRun, context, setSelectedSymbol]);
 
   const sorted = useMemo(
     () => sortRows(watchlist, sortKey, sortDir),

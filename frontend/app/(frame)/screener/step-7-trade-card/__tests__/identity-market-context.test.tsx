@@ -7,6 +7,7 @@ import { usePortfolioStore } from '@/lib/portfolioStore';
 import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, OptionContract, FundamentalsOut } from '@/types/domain';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 
 // TC-REVIEW-02 (#577). Market Sentiment stays above the card and the page
 // renders Fundamental Health directly beneath it, once, for the active
@@ -75,7 +76,7 @@ const originalFetch = global.fetch;
 function seed(pickedContracts: Record<string, string> = {}) {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'test-scan', candidates: [makeCard('AAA', health(64)), makeCard('BBB', null)] } as any,
+      scanResult: checkedScan({ scan_id: 'test-scan', candidates: [makeCard('AAA', health(64)), makeCard('BBB', null)] }) as any,
       optionsCardEdits: {
         ...emptyCardEdits(), scanId: 'test-scan',
         picks: { 'AAA|150|2026-05-15|C': pick(), 'BBB|150|2026-05-15|C': pick(), [PICKED_ID]: pick() },

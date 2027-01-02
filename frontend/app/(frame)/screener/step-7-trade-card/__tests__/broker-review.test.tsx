@@ -15,6 +15,7 @@ import {
 } from '../../../../../test-utils/tradeCardQueries';
 import { useRiskStore } from '@/lib/riskStore';
 import { YELLOW_EARNINGS, scannedToday } from '../../../../../test-utils/earningsTierFixtures';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 beforeEach(() => { useRiskStore.setState({ riskStatus: 'ready' }); });
 
 /*
@@ -96,7 +97,7 @@ const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeou
 function resetStores() {
   act(() => {
     useScanStore.setState({
-      scanResult: { scan_id: 'review-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] } as any,
+      scanResult: checkedScan({ scan_id: 'review-scan', timestamp: '2026-09-14T10:00:00', candidates: [makeCard('AAA'), makeCard('BBB')] }) as any,
       optionsCardEdits: { ...emptyCardEdits(), scanId: 'review-scan', picks: { [AAA_KEY]: pick(), 'BBB|155|2026-05-15|C': pick() } },
       stocksCardEdits: emptyCardEdits(), pickedContracts: {}, contractsBySymbol: {}, scanOverrides: {},
     } as any);
@@ -382,7 +383,7 @@ describe('#583 — nothing later rebuilds or bypasses the reviewed request', () 
     await openReview();
     act(() => {
       useScanStore.setState((s: any) => ({
-        scanResult: { ...s.scanResult, candidates: s.scanResult.candidates.map((c: TradeCardData) => ({ ...c, earningsVeto: true })) },
+        scanResult: checkedScan({ ...s.scanResult, candidates: s.scanResult.candidates.map((c: TradeCardData) => ({ ...c, earningsVeto: true })) }),
       }) as any);
     });
     await settle();
@@ -397,10 +398,10 @@ describe('#583 — nothing later rebuilds or bypasses the reviewed request', () 
   it('a yellow earnings card is reviewed and sent, with no override mark', async () => {
     act(() => {
       useScanStore.setState((s: any) => ({
-        scanResult: {
+        scanResult: checkedScan({
           ...s.scanResult, timestamp: scannedToday(), event_window: YELLOW_EARNINGS.eventWindow,
           candidates: s.scanResult.candidates.map((c: TradeCardData) => ({ ...c, ...YELLOW_EARNINGS.card })),
-        },
+        }),
       }) as any);
     });
     await renderPage();

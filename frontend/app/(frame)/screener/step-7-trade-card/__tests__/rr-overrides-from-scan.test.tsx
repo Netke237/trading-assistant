@@ -9,6 +9,7 @@ import { useAutoTradeStore } from '@/lib/autoTradeStore';
 import { api } from '@/lib/api';
 import type { TradeCardData, MethodPick, OptionContract } from '@/types/domain';
 import { useTradeCardUiStore } from '@/lib/tradeCardUiStore';
+import { checkedScan } from '../../../../../test-utils/identityFixtures';
 
 // Phase G piece 5, build step 4 — this suite is about the shared Contracts
 // map, not the method-pick gate, so every fixture stamps a satisfied pick
@@ -110,10 +111,10 @@ const PICKED_BBB = { ...picked, id: 'BBB|160|2026-05-15|C', symbol: 'BBB' };
 function seed(rr: Record<string, number> | null | undefined) {
   act(() => {
     useScanStore.setState({
-      scanResult: {
+      scanResult: checkedScan({
         scan_id: 'test-scan', candidates: [makeCard('AAA'), makeCard('BBB')],
         ...(rr !== undefined ? { rr_overrides: rr } : {}),
-      } as any,
+      }) as any,
       optionsCardEdits: {
         ...emptyCardEdits(), scanId: 'test-scan',
         picks: {
@@ -177,9 +178,9 @@ describe('step-7-trade-card -- recompute-plan sends the scan\'s rr_* (STEP3-PARA
     seed(RECORDED);
     act(() => {
       const result = useScanStore.getState().scanResult!;
-      useScanStore.setState({ scanResult: { ...result, candidates: result.candidates.map((card) => ({
+      useScanStore.setState({ scanResult: checkedScan({ ...result, candidates: result.candidates.map((card) => ({
         ...card, exit: { ...card.exit, target: 164.23, targetSource: 'structural_snap' as const },
-      })) } });
+      })) }) });
     });
     (api.recomputePlan as jest.Mock).mockReturnValueOnce(new Promise(() => {}));
     render(<Step7TradeCardPage />);
